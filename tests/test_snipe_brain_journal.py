@@ -1,7 +1,7 @@
 import sqlite3
 import unittest
 
-from poly_multi_asset_bot import brain_accuracy_stats
+from poly_multi_asset_bot import brain_accuracy_stats, record_brain_predictions
 
 
 class BrainAccuracyJournalTests(unittest.TestCase):
@@ -39,6 +39,31 @@ class BrainAccuracyJournalTests(unittest.TestCase):
         self.assertEqual(stats["CONTRACT"]["accuracy"], 0.0)
         self.assertEqual(stats["MAJORITY"]["sample"], 1)
         self.assertIsNone(stats["ORDERFLOW"].get("missing"))
+
+    def test_records_each_brain_and_the_two_vote_majority(self):
+        self.db.execute("""
+            CREATE UNIQUE INDEX vote_key ON brain_vote_journal
+            (market_id,asset,timeframe,side,brain)
+        """)
+        adjudication = {
+            "brains": [
+                {"name": "ORDERFLOW", "side": "UP"},
+                {"name": "CHART", "side": "UP"},
+                {"name": "CONTRACT", "side": "DOWN"},
+            ],
+            "up": {"votes": 2},
+            "down": {"votes": 1},
+        }
+        record_brain_predictions(self.db, "BTC", 5, {"id": "market-1"}, adjudication)
+        rows = self.db.execute(
+            "SELECT brain,vote FROM brain_vote_journal ORDER BY brain"
+        ).fetchall()
+        self.assertEqual([(row["brain"], row["vote"]) for row in rows], [
+            ("CHART", "UP"),
+            ("CONTRACT", "DOWN"),
+            ("MAJORITY", "UP"),
+            ("ORDERFLOW", "UP"),
+        ])
 
     def test_unsettled_predictions_do_not_inflate_accuracy(self):
         self.db.execute(
