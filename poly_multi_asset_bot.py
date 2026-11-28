@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import quote
 import requests
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot
+from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 
 GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
@@ -660,7 +661,7 @@ def snipe_learning_adjustment(c, asset, tf):
             "loss_streak":loss_streak,"caution":caution,"pause":pause,"patterns":patterns}
 
 
-def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, flow=None, exchange=None):
+def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, flow=None, exchange=None, coinbase=None):
     """Challenge a directional call with current evidence and resolved flip memory."""
     if side not in ("UP","DOWN"):
         return {"agrees":False,"label":"NO VERDICT · WAIT","score":0,
@@ -692,6 +693,21 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     elif flow_n>=3 and flow_net<=-15:
         objections.append(f"live trade tape sell pressure {flow_net:.0f}%")
     if flow_n>=3 and flow_move is not None and float(flow_move)<=-0.50:        objections.append("recent selected-token trades are falling")
+    # Independent Coinbase public order-flow evidence (Brain 1). Missing/stale feeds abstain.
+    coinbase=coinbase or {}
+    cb_fresh=bool(coinbase.get("available")) and bool(coinbase.get("fresh"))
+    cb_n=int(coinbase.get("trade_count",0) or 0)
+    cb_net=coinbase.get("net_flow_pct")
+    cb_imb=coinbase.get("imbalance")
+    cb_depth=coinbase.get("depth_usd")
+    if cb_fresh and cb_n>=3 and cb_net is not None:
+        cb_directional=float(cb_net)*sign
+        if cb_directional>=15 and cb_imb is not None and float(cb_imb)*sign>=0.03:
+            support.append(f"Coinbase independent order flow/book supports ({float(cb_net):+.0f}% net)")
+        elif cb_directional<=-15:
+            objections.append(f"Coinbase independent order flow opposes ({float(cb_net):+.0f}% net)")
+        elif cb_imb is not None and float(cb_imb)*sign<=-0.08:
+            objections.append("Coinbase independent order book is stacked against direction")
     # Independent Binance spot evidence: aggressor trades, top-of-book depth and completed candles.
     exchange=exchange or {}
     ex_n=int(exchange.get("trade_count",0) or 0)
@@ -768,6 +784,7 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
             f"FORECAST MEMORY: {memory['sample']} resolved, {memory['flip_rate']*100:.0f}% flip rate | "
             f"SNIPE MEMORY: {snipe_memory['sample']} settled, {snipe_wr}, loss streak {snipe_memory['loss_streak']} | "
             f"POLYMARKET TAPE: {flow_n} prints/10s, net {flow_net:+.0f}% | "
+            f"COINBASE: {'fresh' if cb_fresh else 'stale/abstain'} · {cb_n} prints · net {float(cb_net):+.0f}% | " if cb_net is not None else f"COINBASE: {'fresh' if cb_fresh else 'stale/abstain'} · no flow prints | "
             f"BINANCE SPOT: {ex_n} prints/10s, net {ex_net:+.0f}%, book {ex_imb:+.2f} | "
             f"CURRENT WINDOW: {current_flips} flips | VERDICT: {verdict}")
     return {"agrees":agrees,"label":"CONFIRMS" if agrees else "DISAGREES · SIT OUT",
@@ -794,7 +811,8 @@ def scalp_call(c, asset, tf, market, tech):
         return "SCALP: SIT OUT · price, spread, or liquidity is not safe enough"
     flow=live_flow_snapshot(tid,seconds=5)
     exchange=exchange_snapshot(asset,seconds=5)
-    brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=market.get('id'),flow=flow,exchange=exchange)
+    coinbase=coinbase_snapshot(asset,seconds=10)
+    brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=market.get('id'),flow=flow,exchange=exchange,coinbase=coinbase)
     if not brain["agrees"]: return "SCALP: SIT OUT · second brain does not confirm"
     # Reject paper scalp calls without fresh, direction-aligned contract and exchange evidence.
     flow_age=flow.get("trade_age"); q_age=flow.get("quote_age"); tape_move=flow.get("trade_move_pct")
@@ -1009,7 +1027,8 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     confirm=(tech["move1"]>0 and tech["move3"]>0) if side=="UP" else (tech["move1"]<0 and tech["move3"]<0)
     flow=live_flow_snapshot(tid,seconds=10)
     exchange=exchange_snapshot(asset,seconds=10)
-    brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=m.get('id'),flow=flow,exchange=exchange)
+    coinbase=coinbase_snapshot(asset,seconds=10)
+    brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=m.get('id'),flow=flow,exchange=exchange,coinbase=coinbase)
     snipe=snipe_update(c,m.get("id"),side,stats,tech,brain,token=tid,exchange=exchange,asset=asset,tf=tf)
     trade_type="SCALP" if tf==5 and "SNIPE CONFIRMED" in str(snipe).upper() else "HOLD"
     confidence=entry_confidence(c,asset,tf,trade_type)
@@ -2097,6 +2116,7 @@ def dashboard(c, lines):
 def cycle(c):
     global _ASSET_CYCLE
     register_exchange_assets(TOP_ASSETS)
+    register_coinbase_assets(TOP_ASSETS)
     resolve_calls(c); lines=[]
     # Scan every supported top asset each cycle instead of rotating only two.
     # The service remains paper-only; API latency may make a cycle exceed 5 seconds.
@@ -2117,9 +2137,12 @@ def cycle(c):
                 register_live_tokens(list(tokens(m).values()))
                 save_observation(c,asset,tf,m,tech)
                 exchange=exchange_snapshot(asset,seconds=5)
+                coinbase=coinbase_snapshot(asset,seconds=10)
                 candidate_side,flip_reason,flip_immediate=adaptive_forecast_side(c,m.get("id"),tf,tech,exchange)
                 forecast_features=dict(tech)
                 forecast_features["exchange_flow"]=exchange
+                forecast_features["coinbase_orderflow"]=coinbase
+                forecast_features["chart_source"]="Binance 1m candles · locally computed EMA9/21/50, RSI, MACD, momentum, volume ratio and range position"
                 forecast_features["adaptive_forecast"]={"candidate":candidate_side,"reason":flip_reason}
                 forecast_side,forecast_note=record_forecast(
                     c,m,asset,tf,candidate_side,forecast_features,
