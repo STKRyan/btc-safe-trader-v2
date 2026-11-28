@@ -24,7 +24,7 @@ _BX_CONNECTED = False
 _BX_REST_MODE = False
 _ASSET_SYMBOLS = {
     "BTC":"btcusdt", "ETH":"ethusdt", "SOL":"solusdt",
-    "XRP":"xrpusdt", "DOGE":"dogeusdt", "BNB":"bnbusdt"
+    "XRP":"xrpusdt", "DOGE":"dogeusdt", "BNB":"bnbusdt", "HYPE":"hypeusdt"
 }
 
 
