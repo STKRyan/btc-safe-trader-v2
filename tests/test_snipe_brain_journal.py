@@ -17,7 +17,7 @@ class BrainAccuracyJournalTests(unittest.TestCase):
                 brain TEXT NOT NULL,
                 vote TEXT NOT NULL DEFAULT 'UP',
                 result TEXT,
-                status TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'OPEN',
                 winning_side TEXT,
                 created_at TEXT NOT NULL DEFAULT '',
                 resolved_at TEXT,
@@ -30,15 +30,15 @@ class BrainAccuracyJournalTests(unittest.TestCase):
 
     def test_scores_only_settled_predictions_by_brain(self):
         rows = [
-            ("ORDERFLOW", "WIN", "RESOLVED"),
-            ("ORDERFLOW", "LOSS", "RESOLVED"),
-            ("CHART", "WIN", "RESOLVED"),
-            ("CONTRACT", "LOSS", "RESOLVED"),
-            ("MAJORITY", "WIN", "RESOLVED"),
-            ("MAJORITY", None, "OPEN"),
+            ("market-1", "ORDERFLOW", "WIN", "RESOLVED"),
+            ("market-2", "ORDERFLOW", "LOSS", "RESOLVED"),
+            ("market-3", "CHART", "WIN", "RESOLVED"),
+            ("market-4", "CONTRACT", "LOSS", "RESOLVED"),
+            ("market-5", "MAJORITY", "WIN", "RESOLVED"),
+            ("market-6", "MAJORITY", None, "OPEN"),
         ]
         self.db.executemany(
-            "INSERT INTO brain_vote_journal(brain,result,status) VALUES(?,?,?)",
+            "INSERT INTO brain_vote_journal(market_id,brain,result,status) VALUES(?,?,?,?)",
             rows,
         )
         stats = brain_accuracy_stats(self.db)
