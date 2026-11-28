@@ -44,8 +44,8 @@ MAX_SPREAD = min(0.025, float(os.getenv("MAX_SPREAD", "0.025")))
 MIN_ASK, MAX_ASK = 0.25, 0.75
 # Polymarket's actively listed short-window crypto set; do not emit false NO-MARKET cards for unsupported tickers.
 TIMEFRAMES = {a: (5, 15) for a in ("BTC","ETH","SOL","XRP","DOGE","BNB","HYPE")}
-# Fixed top-five major assets supported by the short-window market scanner.
-TOP_ASSETS = ("BTC","ETH","SOL","XRP","BNB")
+# All seven configured crypto assets are scanned and represented in the unified radar.
+TOP_ASSETS = ("BTC","ETH","SOL","XRP","DOGE","BNB","HYPE")
 SYMBOLS = {a: f"{a}USDT" for a in TIMEFRAMES}
 _DISCOVERY_CACHE = {}
 _CANDLE_CACHE = {}
@@ -1380,7 +1380,7 @@ def line_asset(raw):
     return m.group(1) if m else None
 
 def select_top_assets(lines):
-    """Show the same five major crypto assets consistently, not whichever score is highest."""
+    """Show every configured crypto asset consistently, not whichever score is highest."""
     return set(TOP_ASSETS)
 
 
@@ -2132,7 +2132,7 @@ def dashboard(c, lines):
     summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[brain_field,streak_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
     cards=market_embeds(display_lines); positions=position_embeds(c)
     # One editable message per multi-bot channel: summary, organized crypto radar, and positions.
-    # Five concise coin cards, refreshed with the latest scan values.
+    # Seven concise coin cards, refreshed with the latest scan values.
     import re
     by_asset={}
     for card in cards:
@@ -2161,7 +2161,7 @@ def dashboard(c, lines):
         frm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',rate_source)
         signal_source=get_field('SIGNAL STRENGTH')
         sm=re.search(r'Net score\s*([+-]?\d+)',signal_source,re.I) or re.search(r'([+-]?\d+)/5',signal_source)
-        snipe_setup=get_field('🎯 SNIPE SETUP · ENTRY / TARGET / STOP')
+        snipe_setup=get_field('🎯  SNIPE METER · BOTH SIDES / ENTRY')
         contract_move=get_field('LIVE SNIPE · CONTRACT MOVE')
         snipe_text=snipe_setup or 'SNIPE WATCH · no entry approved'
         if contract_move:
@@ -2223,6 +2223,9 @@ def dashboard(c, lines):
             else:
                 bias=(direction_match.group(1).upper() if direction_match else item.get("side","WAIT"))
                 snipe_label=f'👀 **SNIPE WATCH · {bias} BIAS** · **EVIDENCE {strength}/100** {color_pct_bar(strength,"🎯")} · WAIT FOR CONFIRMATION'
+            two_sided_match=re.search(r'(TWO-SIDED SNIPE REVIEW[\\s\\S]*?Evidence score is not a win probability)',snipe_text,re.I)
+            if two_sided_match:
+                snipe_label="🎯 "+two_sided_match.group(1)
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
@@ -2300,7 +2303,7 @@ def dashboard(c, lines):
         })
     if not asset_embeds:
         asset_embeds=[{'title':'⚪ CRYPTO RADAR · WAITING','description':'No verified markets this scan.','color':0x8794a8}]
-    publish_board(c,[summary]+asset_embeds[:5])
+    publish_board(c,[summary]+asset_embeds[:7])
 def cycle(c):
     global _ASSET_CYCLE
     register_exchange_assets(TOP_ASSETS)
