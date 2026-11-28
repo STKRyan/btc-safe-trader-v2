@@ -1147,7 +1147,7 @@ def format_two_sided_snipe(result):
         reasons="; ".join(item.get("reasons",[])[:2])
         supporting=",".join(item.get("supporting_brains",[])) or "none"
         opposing=",".join(item.get("opposing_brains",[])) or "none"
-        parts.append(f"{item.get('label','NO SNIPE')} · evidence {item.get('confidence',0):.0f}/100 · flip risk {item.get('flip_risk',100):.0f}/100 · {item.get('votes',0)}/3 brains"
+        parts.append(f"{side}: {item.get('label','NO SNIPE')} · evidence {item.get('confidence',0):.0f}/100 · flip risk {item.get('flip_risk',100):.0f}/100 · {item.get('votes',0)}/3 brains"
                      +f" · agree {supporting} · dissent {opposing}"
                      +(f" · {reasons}" if reasons else ""))
     return "🎯 TWO-SIDED SNIPE REVIEW\n"+"\n".join(parts)+"\nEvidence score is not a win probability."
@@ -1663,13 +1663,13 @@ def compact_discord_board(embeds):
         embed=dict(original)
         title=str(embed.get("title",""))
         if title.startswith("SIGNALFORGE"):
-            kind="summary"; budget=1000
+            kind="summary"; budget=1100
         elif "LIVE PAPER POSITIONS" in title:
             kind="live"; budget=850
         elif "MARKET RESULT" in title:
             kind="result"; budget=250
         elif "LIVE RADAR" in title:
-            kind="asset"; budget=900
+            kind="asset"; budget=685
         else:
             kind="other"; budget=300
 
@@ -1709,7 +1709,7 @@ def compact_discord_board(embeds):
             name=clip(field.get("name",""),80 if kind=="summary" else 45)
             if kind=="asset":
                 label=str(field.get("name",""))
-                value_limit=360 if "⏱" in label else 120 if "MARKET-BY-MARKET" in label else 160
+                value_limit=260 if "⏱" in label else 120 if "MARKET-BY-MARKET" in label else 160
             elif kind=="live":
                 value_limit=220
             elif kind=="summary":
@@ -2137,8 +2137,7 @@ def dashboard(c, lines):
     streak_field={"name":"🔥 STREAK-FIRST · CROSS-CURRENCY","value":(
         f"GLOBAL FORECAST {fw}W/{ff}F/{fl}L · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}%\n"
         f"GLOBAL PAPER {paper_all['wins']}W/{paper_all['losses']}L · {paper_all_rate} win · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
-        f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L\n"
-        + "\n".join(streak_lines) + "\nBRAIN ACCURACY · settled outcomes only\n" + " · ".join(brain_lines))[:1024],"inline":False}
+        f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L")[:1024],"inline":False}
     summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[brain_field,streak_field,currency_forecast_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
     cards=market_embeds(display_lines); positions=position_embeds(c)
     # One editable message per multi-bot channel: summary, organized crypto radar, and positions.
@@ -2233,11 +2232,14 @@ def dashboard(c, lines):
             else:
                 bias=(direction_match.group(1).upper() if direction_match else item.get("side","WAIT"))
                 snipe_label=f'👀 **SNIPE WATCH · {bias} BIAS** · **EVIDENCE {strength}/100** {color_pct_bar(strength,"🎯")} · WAIT FOR CONFIRMATION'
-            two_sided_start=snipe_text.find("TWO-SIDED SNIPE REVIEW")
-            two_sided_end=snipe_text.find("Evidence score is not a win probability",two_sided_start)
-            if two_sided_start>=0 and two_sided_end>=0:
-                end=two_sided_end+len("Evidence score is not a win probability")
-                snipe_label="🎯 "+snipe_text[two_sided_start:end]
+            two_sided_lines=snipe_text.splitlines()
+            up_review=next((line for line in two_sided_lines if line.startswith("UP: ")),None)
+            down_review=next((line for line in two_sided_lines if line.startswith("DOWN: ")),None)
+            if up_review or down_review:
+                compact_reviews=[]
+                if up_review: compact_reviews.append(up_review.split(" · agree ",1)[0])
+                if down_review: compact_reviews.append(down_review.split(" · agree ",1)[0])
+                snipe_label="🎯 TWO-SIDED SNIPE REVIEW\n"+"\n".join(compact_reviews)
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
