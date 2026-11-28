@@ -1663,13 +1663,13 @@ def compact_discord_board(embeds):
         embed=dict(original)
         title=str(embed.get("title",""))
         if title.startswith("SIGNALFORGE"):
-            kind="summary"; budget=1100
+            kind="summary"; budget=1000
         elif "LIVE PAPER POSITIONS" in title:
             kind="live"; budget=850
         elif "MARKET RESULT" in title:
             kind="result"; budget=250
         elif "LIVE RADAR" in title:
-            kind="asset"; budget=685
+            kind="asset"; budget=700
         else:
             kind="other"; budget=300
 
@@ -1709,7 +1709,7 @@ def compact_discord_board(embeds):
             name=clip(field.get("name",""),80 if kind=="summary" else 45)
             if kind=="asset":
                 label=str(field.get("name",""))
-                value_limit=260 if "⏱" in label else 120 if "MARKET-BY-MARKET" in label else 160
+                value_limit=270 if "⏱" in label else 120 if "MARKET-BY-MARKET" in label else 160
             elif kind=="live":
                 value_limit=220
             elif kind=="summary":
