@@ -1710,7 +1710,7 @@ def compact_discord_board(embeds):
                 value_limit=220
             elif kind=="summary":
                 label=str(field.get("name",""))
-                value_limit=230 if "PAPER ACCOUNT" in label else 160 if any(p in label for p in ("PAPER WIN / LOSS","SNIPE SCORE","THREE-BRAIN ACCURACY")) else 120
+                value_limit=230 if any(p in label for p in ("PAPER ACCOUNT","STREAK-FIRST")) else 160 if any(p in label for p in ("PAPER WIN / LOSS","SNIPE SCORE","THREE-BRAIN ACCURACY")) else 120
             elif kind=="result":
                 value_limit=170
             else:
