@@ -2223,9 +2223,11 @@ def dashboard(c, lines):
             else:
                 bias=(direction_match.group(1).upper() if direction_match else item.get("side","WAIT"))
                 snipe_label=f'👀 **SNIPE WATCH · {bias} BIAS** · **EVIDENCE {strength}/100** {color_pct_bar(strength,"🎯")} · WAIT FOR CONFIRMATION'
-            two_sided_match=re.search(r'(TWO-SIDED SNIPE REVIEW[\\s\\S]*?Evidence score is not a win probability)',snipe_text,re.I)
-            if two_sided_match:
-                snipe_label="🎯 "+two_sided_match.group(1)
+            two_sided_start=snipe_text.find("TWO-SIDED SNIPE REVIEW")
+            two_sided_end=snipe_text.find("Evidence score is not a win probability",two_sided_start)
+            if two_sided_start>=0 and two_sided_end>=0:
+                end=two_sided_end+len("Evidence score is not a win probability")
+                snipe_label="🎯 "+snipe_text[two_sided_start:end]
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
