@@ -779,17 +779,20 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
              min(20,snipe_memory["loss_streak"]*5)+(8 if snipe_memory["caution"] else 0))
     verdict="DEFENSE WINS · CONFIRMED" if agrees else "PROSECUTION WINS · WAIT"
     snipe_wr=f"{snipe_memory['win_rate']:.0f}%" if snipe_memory["win_rate"] is not None else "—"
+    cb_summary=(f"COINBASE: fresh · {cb_n} prints · net {float(cb_net):+.0f}%"
+                if cb_fresh and cb_net is not None else
+                f"COINBASE: {'stale' if not cb_fresh else 'fresh'} · abstain")
     debate=(f"FOR: {', '.join(support[:3]) or 'no strong evidence'} | "
             f"AGAINST: {', '.join(objections[:3]) or 'no strong objection'} | "
             f"FORECAST MEMORY: {memory['sample']} resolved, {memory['flip_rate']*100:.0f}% flip rate | "
             f"SNIPE MEMORY: {snipe_memory['sample']} settled, {snipe_wr}, loss streak {snipe_memory['loss_streak']} | "
             f"POLYMARKET TAPE: {flow_n} prints/10s, net {flow_net:+.0f}% | "
-            f"COINBASE: {'fresh' if cb_fresh else 'stale/abstain'} · {cb_n} prints · net {float(cb_net):+.0f}% | " if cb_net is not None else f"COINBASE: {'fresh' if cb_fresh else 'stale/abstain'} · no flow prints | "
+            f"{cb_summary} | "
             f"BINANCE SPOT: {ex_n} prints/10s, net {ex_net:+.0f}%, book {ex_imb:+.2f} | "
             f"CURRENT WINDOW: {current_flips} flips | VERDICT: {verdict}")
     return {"agrees":agrees,"label":"CONFIRMS" if agrees else "DISAGREES · SIT OUT",
             "score":score,"flip_risk":risk,"market_flips":current_flips,
-            "memory":memory,"snipe_memory":snipe_memory,"exchange":exchange,"debate":debate}
+            "memory":memory,"snipe_memory":snipe_memory,"exchange":exchange,"coinbase":coinbase,"debate":debate}
 
 def scalp_call(c, asset, tf, market, tech):
     """Readable 5m scalp idea only when momentum and live liquidity align."""
