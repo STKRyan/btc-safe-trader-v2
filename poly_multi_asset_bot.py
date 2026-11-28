@@ -1869,6 +1869,7 @@ def dashboard(c, lines):
     paper_all=paper_trade_stats(c)
     paper_scalp=paper_trade_stats(c,mode="SCALP")
     paper_hold=paper_trade_stats(c,mode="HOLD")
+    paper_all_rate=(f"{paper_all['win_rate']:.1f}%" if paper_all["win_rate"] is not None else "—")
     top_assets=select_top_assets(lines)
     display_lines=[raw for raw in lines if line_asset(raw) in top_assets]
     desc='\n'.join(display_lines)[:2500] or 'No matching active markets found.'
@@ -1918,7 +1919,7 @@ def dashboard(c, lines):
         )
     streak_field={"name":"🔥 STREAK-FIRST · CROSS-CURRENCY","value":(
         f"GLOBAL FORECAST {fw}W/{ff}F/{fl}L · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}%\n"
-        f"GLOBAL PAPER {paper_all['wins']}W/{paper_all['losses']}L · {paper_all['win_rate']:.1f}% win · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
+        f"GLOBAL PAPER {paper_all['wins']}W/{paper_all['losses']}L · {paper_all_rate} win · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
         f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L\n"
         + "\n".join(streak_lines))[:1024],"inline":False}
     summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[streak_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
@@ -2021,16 +2022,38 @@ def dashboard(c, lines):
                 exposure_left=max(0.0,total_cap-float(portfolio["invested"]))
                 paper_size=max(0.0,min(float(portfolio["equity"])*PAPER_POSITION_FRACTION,float(portfolio["cash"]),exposure_left))
                 open_call=c.execute(
-                    "SELECT stake,entry,remaining_qty FROM calls "
-                    "WHERE asset=? AND timeframe=? AND side=? AND status='OPEN' "
+                    "SELECT stake,entry,remaining_qty,token_id,partial_taken,realized_pnl,side FROM calls "
+                    "WHERE asset=? AND timeframe=? AND status='OPEN' "
                     "ORDER BY id DESC LIMIT 1",
-                    (asset,int(tf),item['side'])
+                    (asset,int(tf))
                 ).fetchone()
+                position_line="🟡 BUY / SELL: WAIT · no open paper position"
                 if open_call:
                     actual_stake=float(open_call["stake"] or 0)
                     remaining_cost=float(open_call["entry"] or 0)*float(open_call["remaining_qty"] or 0)
                     plan_base=max(0.0,remaining_cost)
                     amount_line=(f"🧾 PAPER IN: ${actual_stake:,.0f} · LEFT ${remaining_cost:,.0f}")
+                    position_side=str(open_call["side"])
+                    live_quote=book_stats(open_call["token_id"])
+                    if live_quote:
+                        live_bid=float(live_quote["bid"]); live_ask=float(live_quote["ask"])
+                        live_entry=float(open_call["entry"] or 0)
+                        live_roi=(live_bid/live_entry-1)*100 if live_entry>0 else 0.0
+                        position_risk=flip_risk({"score":item["score"],"move1":0,"move3":0},position_side)
+                        position_hold=max(0,min(100,100-position_risk))
+                        if live_roi<=-5 or position_risk>=70:
+                            buy_sell=f"🔴 SELL / EXIT {position_side}"
+                        elif live_roi>=10:
+                            buy_sell=f"🟢 SELL / TAKE PROFIT {position_side}"
+                        elif live_roi>=4 and not int(open_call["partial_taken"] or 0):
+                            buy_sell=f"🟠 SELL 50% {position_side}"
+                        else:
+                            buy_sell=f"🩵 HOLD {position_side}"
+                        position_line=(f"**{buy_sell}** · BUY {position_side} originally\n"
+                                       f"Contract bid/ask {live_bid:.3f}/{live_ask:.3f} · entry {live_entry:.3f}\n"
+                                       f"Contract P&L {live_roi:+.2f}% · HOLD {position_hold}% · EXIT risk {position_risk}%")
+                    else:
+                        position_line=f"🟠 HOLD / SELL {position_side} · live contract quote unavailable"
                 else:
                     plan_base=paper_size
                     amount_line=(f"🧾 SIZE IDEA ${paper_size:,.0f} · not entered\n"
@@ -2052,7 +2075,7 @@ def dashboard(c, lines):
                 # paper sizing and a concise contract-based risk plan.
                 value=(f'📍 **FORECAST: {item["side"]}** · {oddsline}\n'
                        f'{holdline}\n{flipline}\n{rateline}\n**SIGNAL POWER {sigp}/100** {color_pct_bar(sigp,"🟦")}\n'
-                       f'{snipe_label}\n{snipe_record}\n{amount_line}\n'
+                       f'{snipe_label}\n{snipe_record}\n{position_line}\n{amount_line}\n'
                        f'PLAN +4% / +10% / -5% · +${partial_usd:,.0f} / +${target_usd:,.0f} / -${risk_usd:,.0f}\n'
                        f'{tf}m · exit at target, stop or reversal')
             else:
