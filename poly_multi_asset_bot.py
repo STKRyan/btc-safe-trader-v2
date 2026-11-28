@@ -14,6 +14,7 @@ from urllib.parse import quote
 import requests
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
+from three_brain_intelligence import adjudicate_snipes
 
 GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
@@ -1016,6 +1017,131 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     return (f"🎯 SNIPE DIRECTION: {side} · {status} · {review_level} · ask {ask_text} · contract trade {tape_text} · {band} · "
             f"{flow_text} · {ex_summary} · CHART {chart} · strength {strength}/100 evidence (not win probability) · "
             f"SNIPE HOLD METER {snipe_hold}/100 (separate evidence blend, not odds) · flip risk {flip_risk_value}/100{streak_note}{reason_text}")
+def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbase=None):
+    """Independently adjudicate UP and DOWN; never let the vote bypass legacy safety."""
+    mapping=tokens(market)
+    if not mapping.get("UP") or not mapping.get("DOWN"):
+        return {"up":{"status":"NONE","label":"NO SNIPE","reasons":["both outcome tokens not verified"]},
+                "down":{"status":"NONE","label":"NO SNIPE","reasons":["both outcome tokens not verified"]},
+                "overall":"NO SNIPE · outcome tokens not verified"}
+    register_live_tokens(list(mapping.values()))
+    exchange=exchange or exchange_snapshot(asset,seconds=5)
+    coinbase=coinbase or coinbase_snapshot(asset,seconds=10)
+    learning=learning_adjustment(c,asset,tf)
+    confidence=entry_confidence(c,asset,tf,"SCALP" if tf==5 else "HOLD")
+    daily_block=daily_paper_pnl(c)<=-DAILY_LOSS_LIMIT
+    open_n=c.execute("SELECT COUNT(*) n FROM calls WHERE status='OPEN'").fetchone()["n"]
+    capacity_ok=open_n<MAX_OPEN and not daily_block
+    # Brain 1: independent Coinbase spot aggressor flow and book pressure.
+    cb_side=None; cb_conf=0.0
+    cb_net=coinbase.get("net_flow_pct") if coinbase else None
+    cb_imb=coinbase.get("imbalance") if coinbase else None
+    cb_fresh=bool(coinbase and coinbase.get("available") and coinbase.get("fresh")
+                  and int(coinbase.get("trade_count",0) or 0)>=3)
+    if cb_fresh and cb_net is not None and cb_imb is not None:
+        if float(cb_net)>=15 and float(cb_imb)>=0.03: cb_side="UP"
+        elif float(cb_net)<=-15 and float(cb_imb)<=-0.03: cb_side="DOWN"
+        if cb_side: cb_conf=min(95.0,60.0+min(25.0,abs(float(cb_net))*0.35)+min(10.0,abs(float(cb_imb))*100))
+    orderflow={"available":cb_fresh,"fresh":cb_fresh,"side":cb_side,"confidence":cb_conf,
+               "reasons":[f"Coinbase net flow {float(cb_net):+.1f}% / book {float(cb_imb):+.2f}"] if cb_fresh and cb_net is not None and cb_imb is not None else ["Coinbase feed unavailable, stale, or too few prints"]}
+    # Brain 2: independent Binance candle/indicator vote. No directional majority means abstain.
+    up_votes=int(tech.get("up_votes",0) or 0); down_votes=int(tech.get("down_votes",0) or 0)
+    chart_side="UP" if up_votes>down_votes and up_votes>=3 else "DOWN" if down_votes>up_votes and down_votes>=3 else None
+    chart_votes=max(up_votes,down_votes) if chart_side else 0
+    chart={"available":chart_side is not None,"fresh":chart_side is not None,"side":chart_side,
+           "confidence":min(95.0,55.0+chart_votes*8.0) if chart_side else 0.0,
+           "reasons":[f"Binance technical votes UP {up_votes}/5 · DOWN {down_votes}/5"]}
+    contracts={}; token_flows={}; side_stats={}; side_brains={}; side_risks={}
+    for side in ("UP","DOWN"):
+        token=mapping[side]
+        stats=book_stats(token)
+        flow=live_flow_snapshot(token,seconds=5)
+        side_stats[side]=stats or {}
+        token_flows[side]=flow or {}
+        imbalance=float((stats or {}).get("imbalance",0) or 0)
+        side_risks[side]=flip_risk(tech,side,imbalance)
+        quote_age=flow.get("quote_age")
+        contracts[side.lower()]={"bid":(stats or {}).get("bid"),"ask":(stats or {}).get("ask"),
+            "depth_usd":(stats or {}).get("depth",0),"quote_age_seconds":quote_age if quote_age is not None else 999999,
+            "min_depth_usd":MIN_DEPTH,"max_spread_pct":MAX_SPREAD*100,"max_quote_age_seconds":5}
+        # Legacy gate is deliberately stricter than the ordinary entry gate: exact 5/5,
+        # fresh contract tape, second-brain agreement, learned floor, and all risk limits.
+        brain=second_brain(tech,stats or {},side,c=c,asset=asset,tf=tf,market_id=market.get("id"),
+                           flow=flow,exchange=exchange,coinbase=coinbase) if stats else {
+                               "agrees":False,"flip_risk":95,"label":"contract book unavailable"}
+        side_brains[side]=brain
+        directional_votes=up_votes if side=="UP" else down_votes
+        momentum_ok=(float(tech.get("move1",0))* (1 if side=="UP" else -1)>0
+                     and float(tech.get("move3",0))* (1 if side=="UP" else -1)>0)
+        contract_flow_ok=(bool(flow.get("stream_connected")) and int(flow.get("trade_count",0) or 0)>=3
+                          and flow.get("trade_age") is not None and float(flow["trade_age"])<=3
+                          and quote_age is not None and float(quote_age)<=5)
+        contract_buying=(float(flow.get("net_flow_pct",0) or 0)*(1 if side=="UP" else -1)>=20
+                         and flow.get("trade_move_pct") is not None
+                         and float(flow["trade_move_pct"])*(1 if side=="UP" else -1)>=0.20)
+        legacy_ok=bool(stats and directional_votes==5 and momentum_ok and brain.get("agrees")
+            and confidence.get("ready") and float(confidence.get("rate",0) or 0)>=MIN_ENTRY_CONFIDENCE
+            and side_risks[side]<65 and float(stats.get("imbalance",0) or 0)>=-0.10
+            and float(stats.get("spread",1))<=MAX_SPREAD and float(stats.get("depth",0))>=MIN_DEPTH
+            and MIN_ASK<=float(stats.get("ask",0) or 0)<=MAX_ASK and not learning.get("pause")
+            and capacity_ok and contract_flow_ok and contract_buying)
+        side_brains[side]["legacy_gate_passed"]=legacy_ok
+    # Brain 3 independently judges the relative UP/DOWN contract tape. It abstains
+    # unless one side has fresh, materially stronger buying than the other.
+    upf=token_flows["UP"]; dnf=token_flows["DOWN"]
+    def directional_flow(flow, side):
+        sign=1 if side=="UP" else -1
+        n=int(flow.get("trade_count",0) or 0)
+        age=flow.get("trade_age")
+        if not flow.get("stream_connected") or n<3 or age is None or float(age)>3: return None,0.0
+        net=float(flow.get("net_flow_pct",0) or 0)*sign
+        move=flow.get("trade_move_pct")
+        if net<20 or move is None or float(move)*sign<0.20: return None,0.0
+        return side,min(95.0,60.0+min(25.0,net*0.35)+min(10.0,abs(float(move))*10))
+    up_vote,up_conf=directional_flow(upf,"UP")
+    down_vote,down_conf=directional_flow(dnf,"DOWN")
+    contract_side=None
+    if up_vote and not down_vote: contract_side=up_vote
+    elif down_vote and not up_vote: contract_side=down_vote
+    elif up_vote and down_vote:
+        up_strength=up_conf; down_strength=down_conf
+        if abs(up_strength-down_strength)>=8: contract_side="UP" if up_strength>down_strength else "DOWN"
+    contract_brain={"available":contract_side is not None,"fresh":contract_side is not None,
+        "side":contract_side,"confidence":max(up_conf,down_conf) if contract_side else 0.0,
+        "reasons":[f"UP contract flow {float(upf.get('net_flow_pct',0) or 0):+.0f}% · DOWN contract flow {float(dnf.get('net_flow_pct',0) or 0):+.0f}%"]}
+    result=adjudicate_snipes(orderflow,chart,contract_brain,up_contract=contracts["up"],
+        down_contract=contracts["down"],up_flip_risk=side_risks["UP"],down_flip_risk=side_risks["DOWN"],
+        legacy_gate_passed=False)
+    # The legacy gate is side-specific; re-adjudicate each side so one side cannot
+    # inherit the other's entry permission.
+    from three_brain_intelligence import adjudicate_side, contract_quality
+    for side,key in (("UP","up"),("DOWN","down")):
+        ok,reason=contract_quality(contracts[key])
+        result[key]=adjudicate_side(side,result["brains"],flip_risk=side_risks[side],
+            contract_ok=ok,contract_reason=reason,legacy_gate_passed=bool(side_brains[side].get("legacy_gate_passed")))
+        result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
+        result[key]["second_brain"]=side_brains[side].get("label","")
+        if result[key]["status"]=="CONFIRMED":
+            record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
+                **tech,"three_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
+                "contract_flow":token_flows[side]})
+    rank={"CONFIRMED":3,"RISKY":2,"NONE":1}
+    best=max((result["up"],result["down"]),key=lambda x:(rank[x["status"]],x["votes"],x["confidence"],-x["flip_risk"]))
+    result["overall"]="BOTH SIDES CONFIRMED — REVIEW CONTRACTS" if result["up"]["status"]==result["down"]["status"]=="CONFIRMED" else best["label"]
+    result["evidence_is_probability"]=False
+    return result
+
+
+def format_two_sided_snipe(result):
+    """Compact dashboard text; strength/confidence are evidence scores, never win odds."""
+    parts=[]
+    for key,side in (("up","UP"),("down","DOWN")):
+        item=result.get(key,{})
+        reasons="; ".join(item.get("reasons",[])[:2])
+        parts.append(f"{item.get('label','NO SNIPE')} · evidence {item.get('confidence',0):.0f}/100 · flip risk {item.get('flip_risk',100):.0f}/100 · {item.get('votes',0)}/3 brains"
+                     +(f" · {reasons}" if reasons else ""))
+    return "🎯 TWO-SIDED SNIPE REVIEW\n"+"\n".join(parts)+"\nEvidence score is not a win probability."
+
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     side=tech["side"]
     if side not in ("UP","DOWN"):return "WAIT · mixed indicators"
@@ -2167,20 +2293,8 @@ def cycle(c):
                     if lr["win_rate"] is not None else
                     f" · learning sample {lr['sample']}/12 · flips {lr['flip_rate']*100:.0f}%")
                 scalp=scalp_call(c,asset,tf,m,decision_tech)
-                if scalp.startswith("SCALP CALL "):
-                    smatch=re.search(r"entry ([0-9.]+)",scalp)
-                    sside=re.search(r"SCALP CALL (UP|DOWN)",scalp)
-                    if smatch and sside:
-                        record_snipe_signal(c,asset,tf,m,sside.group(1),float(smatch.group(1)),features=decision_tech)
-                        alert_key=f"snipe:{asset}:{tf}:{m.get('id','')}:{sside.group(1)}"
-                        target_match=re.search(r"target ([0-9.]+)",scalp)
-                        stop_match=re.search(r"stop ([0-9.]+)",scalp)
-                        alert=(f"⚡ **SCALP {sside.group(1)} · {asset} {tf}m**\n"
-                               f"**ENTRY:** {float(smatch.group(1)):.3f} · **TAKE PROFIT:** {float(target_match.group(1)) if target_match else 0:.3f} (+4%) · "
-                               f"**STOP:** {float(stop_match.group(1)) if stop_match else 0:.3f} (−3%) · **MAX HOLD:** 5m\n"
-                               f"**EXIT:** target, stop, direction invalidation, or 5-minute limit.\n"
-                               f"{scalp}\nPaper signal only; no guaranteed outcome.")
-                        send_signal_once(c,alert_key,alert)
+                two_sided=evaluate_two_sided_snipes(c,asset,tf,m,decision_tech,exchange=exchange,coinbase=coinbase)
+                # Snipe calls are shown in the single editable dashboard, not separate Discord alerts.
                 side=forecast_side
                 action_display=action.replace("WAIT ·","ENTRY NOT CONFIRMED ·",1)
                 scalp_display=scalp
@@ -2191,7 +2305,7 @@ def cycle(c):
                 # The persistent, editable board below contains the latest call and avoids channel clutter.
                 vote_line=(f"MAJORITY VOTE: UP {decision_tech['up_votes']}/5" if decision_tech['up_votes']>=3 else f"MAJORITY VOTE: DOWN {decision_tech['down_votes']}/5" if decision_tech['down_votes']>=3 else f"DIRECTIONAL BIAS: {side} · UP {decision_tech['up_votes']}/5 vs DOWN {decision_tech['down_votes']}/5")
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
-                lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}")
+                lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\n{format_two_sided_snipe(two_sided)}")
             except Exception as e:
                 msg=f"**{asset} {tf}m** · SCAN ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg)
     if candidate_pool:
