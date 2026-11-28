@@ -14,7 +14,7 @@ from urllib.parse import quote
 import requests
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
-from three_brain_intelligence import adjudicate_snipes
+from three_brain_intelligence import adjudicate_snipes, settled_brain_score
 
 GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
@@ -163,6 +163,12 @@ def db():
       created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'OPEN',
       result TEXT, resolved_at TEXT, last_check REAL NOT NULL DEFAULT 0,
       features TEXT NOT NULL DEFAULT '{}', UNIQUE(market_id,asset,timeframe,side));
+    CREATE TABLE IF NOT EXISTS brain_vote_journal(
+      id INTEGER PRIMARY KEY, market_id TEXT NOT NULL, asset TEXT NOT NULL,
+      timeframe INTEGER NOT NULL, side TEXT NOT NULL, brain TEXT NOT NULL,
+      vote TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'OPEN',
+      result TEXT, winning_side TEXT, created_at TEXT NOT NULL, resolved_at TEXT,
+      UNIQUE(market_id,asset,timeframe,side,brain));
     CREATE TABLE IF NOT EXISTS forecast_journal(
       market_id TEXT NOT NULL, timeframe INTEGER NOT NULL, slug TEXT NOT NULL,
       asset TEXT NOT NULL, initial_side TEXT NOT NULL, current_side TEXT NOT NULL,
@@ -1245,8 +1251,16 @@ def resolve_calls(c):
             winning="UP" if mapping.get("up",mapping.get("yes",0))>=0.99 else "DOWN" if mapping.get("down",mapping.get("no",0))>=0.99 else None
             if not winning: continue
             result="WIN" if winning==sr["side"] else "LOSS"
+            resolved_at=iso()
             c.execute("UPDATE snipe_journal SET status='RESOLVED',result=?,resolved_at=? WHERE id=?",
-                      (result,iso(),sr["id"]))
+                      (result,resolved_at,sr["id"]))
+            vote_rows=c.execute("SELECT id,brain,vote FROM brain_vote_journal WHERE market_id=? AND asset=? AND timeframe=? AND side=? AND status='OPEN'",
+                                (str(sr["market_id"]),sr["asset"],int(sr["timeframe"]),sr["side"])).fetchall()
+            for vote_row in vote_rows:
+                scored=settled_brain_score(vote_row["vote"],winning)
+                if scored.get("scored"):
+                    c.execute("UPDATE brain_vote_journal SET status='RESOLVED',result=?,winning_side=?,resolved_at=? WHERE id=?",
+                              (scored["result"],winning,resolved_at,vote_row["id"]))
             c.commit()
         except Exception as e: print(f"Snipe resolve {sr['market_id']}: {type(e).__name__}: {e}",flush=True)
     rows=c.execute("SELECT * FROM calls WHERE status='OPEN'").fetchall()
@@ -1785,7 +1799,34 @@ def record_snipe_signal(c, asset, tf, market, side, entry, features=None):
     c.execute(
         "INSERT OR IGNORE INTO snipe_journal(market_id,asset,timeframe,side,entry,created_at,features) VALUES(?,?,?,?,?,?,?)",
         (market_id,asset,int(tf),side,float(entry),iso(),json.dumps(captured)))
+    # Save each independent directional vote for settlement-based learning.
+    three=captured.get("three_brain") or {}
+    for brain in three.get("brains",[]):
+        vote=str(brain.get("side") or "").upper()
+        name=str(brain.get("name") or "").upper()
+        if name and vote in ("UP","DOWN"):
+            c.execute("INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
+                      (market_id,asset,int(tf),side,name,vote,iso()))
+    side_result=three.get(side.lower(),{})
+    if int(side_result.get("votes",0) or 0)>=2:
+        c.execute("INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
+                  (market_id,asset,int(tf),side,"MAJORITY",side,iso()))
     c.commit()
+def brain_accuracy_stats(c):
+    """Settlement-only accuracy for each independent brain and the 2+ vote majority."""
+    rows=c.execute("SELECT brain,result FROM brain_vote_journal WHERE status='RESOLVED' AND result IN ('WIN','LOSS')").fetchall()
+    grouped={}
+    for row in rows:
+        item=grouped.setdefault(row["brain"],{"wins":0,"losses":0})
+        item["wins" if row["result"]=="WIN" else "losses"]+=1
+    result={}
+    for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"):
+        item=grouped.get(name,{"wins":0,"losses":0})
+        n=item["wins"]+item["losses"]
+        result[name]={**item,"sample":n,"accuracy":100*item["wins"]/n if n else None}
+    return result
+
+
 def all_snipe_stats(c):
     """Global settled snipe scoreboard and persistent all-time win streak."""
     rows=c.execute("SELECT result FROM snipe_journal WHERE status='RESOLVED' "
@@ -2072,11 +2113,17 @@ def dashboard(c, lines):
             f"correct {f_rate} / loss {f_loss} · PAPER {trade_asset['wins']}W/{trade_asset['losses']}L · "
             f"{p_rate} win · streak {forecast_asset['current_streak']}/{forecast_asset['best_streak']}"
         )
+    brain_stats=brain_accuracy_stats(c)
+    brain_lines=[]
+    for brain_name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"):
+        item=brain_stats[brain_name]
+        accuracy=f"{item['accuracy']:.1f}%" if item["accuracy"] is not None else "warming up"
+        brain_lines.append(f"{brain_name} {item['wins']}W/{item['losses']}L · {accuracy} · n={item['sample']}")
     streak_field={"name":"🔥 STREAK-FIRST · CROSS-CURRENCY","value":(
         f"GLOBAL FORECAST {fw}W/{ff}F/{fl}L · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}%\n"
         f"GLOBAL PAPER {paper_all['wins']}W/{paper_all['losses']}L · {paper_all_rate} win · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
         f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L\n"
-        + "\n".join(streak_lines))[:1024],"inline":False}
+        + "\n".join(streak_lines) + "\nBRAIN ACCURACY · settled outcomes only\n" + " · ".join(brain_lines))[:1024],"inline":False}
     summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[streak_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
     cards=market_embeds(display_lines); positions=position_embeds(c)
     # One editable message per multi-bot channel: summary, organized crypto radar, and positions.
