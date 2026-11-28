@@ -2292,7 +2292,7 @@ def cycle(c):
                     if lr["win_rate"] is not None else
                     f" · learning sample {lr['sample']}/12 · flips {lr['flip_rate']*100:.0f}%")
                 scalp=scalp_call(c,asset,tf,m,decision_tech)
-                two_sided=evaluate_two_sided_snipes(c,asset,tf,m,decision_tech,exchange=exchange,coinbase=coinbase)
+                two_sided=evaluate_two_sided_snipes(c,asset,tf,m,tech,exchange=exchange,coinbase=coinbase)
                 # A legacy-qualified setup is only eligible for paper entry when the
                 # exact selected side also passes independent three-brain adjudication.
                 selected_key=str(decision_tech.get("side","")).lower()
