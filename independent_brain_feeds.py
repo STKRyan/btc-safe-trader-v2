@@ -1,0 +1,200 @@
+"""Read-only Coinbase Exchange market-data brain for SignalForge.
+
+Uses public product book/trade endpoints only. No account endpoints, API keys,
+orders, or trading permissions are used. Missing/stale data abstains.
+"""
+from __future__ import annotations
+
+import json
+import threading
+import time
+import urllib.parse
+import urllib.request
+from collections import deque
+from datetime import datetime
+
+_BASE = "https://api.exchange.coinbase.com"
+_PRODUCTS = {
+    "BTC": "BTC-USD",
+    "ETH": "ETH-USD",
+    "SOL": "SOL-USD",
+    "XRP": "XRP-USD",
+    "DOGE": "DOGE-USD",
+    "BNB": "BNB-USD",
+}
+_LOCK = threading.RLock()
+_STATE = {}
+_ASSETS = set()
+_STARTED = False
+_CONNECTED = False
+_POLL_SECONDS = 4.0
+_MAX_AGE = 9.0
+
+
+def _state(product):
+    return _STATE.setdefault(product, {
+        "trades": deque(maxlen=500),
+        "bids": [],
+        "asks": [],
+        "book_ts": 0.0,
+        "trade_ts": 0.0,
+        "last_price": None,
+        "last_error": None,
+    })
+
+
+def _request_json(path, params=None, timeout=7):
+    query = urllib.parse.urlencode(params or {})
+    url = _BASE + path + (("?" + query) if query else "")
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "SignalForge-Public-Market-Data/1.0",
+                 "Accept": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _parse_time(value, fallback):
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return fallback
+
+
+def _poll_product(asset, product, fetch_json=None):
+    fetch = fetch_json or _request_json
+    # Coinbase Exchange public endpoints; level 2 is a full book snapshot.
+    book = fetch(f"/products/{product}/book", {"level": 2})
+    trades = fetch(f"/products/{product}/trades", {"limit": 100})
+    received = time.time()
+    bids = sorted(
+        [(float(row[0]), float(row[1])) for row in book.get("bids", [])
+         if float(row[0]) > 0 and float(row[1]) > 0],
+        key=lambda row: row[0], reverse=True,
+    )
+    asks = sorted(
+        [(float(row[0]), float(row[1])) for row in book.get("asks", [])
+         if float(row[0]) > 0 and float(row[1]) > 0],
+        key=lambda row: row[0],
+    )
+    if not bids or not asks or bids[0][0] > asks[0][0]:
+        raise ValueError("Coinbase returned an empty or crossed order book")
+    parsed_trades = []
+    for row in trades if isinstance(trades, list) else []:
+        try:
+            side = str(row.get("side", "")).upper()
+            price, size = float(row["price"]), float(row["size"])
+            if side not in ("BUY", "SELL") or price <= 0 or size <= 0:
+                continue
+            stamp = _parse_time(row.get("time"), received)
+            parsed_trades.append((stamp, side, price, size))
+        except (TypeError, ValueError, KeyError):
+            continue
+    with _LOCK:
+        st = _state(product)
+        # Deduplicate the descending recent-trades response by timestamp/price/size/side.
+        existing = set(st["trades"])
+        for trade in parsed_trades:
+            if trade not in existing:
+                st["trades"].append(trade)
+                existing.add(trade)
+        st.update({
+            "bids": bids[:20],
+            "asks": asks[:20],
+            "book_ts": received,
+            "trade_ts": received if parsed_trades else st["trade_ts"],
+            "last_price": parsed_trades[0][2] if parsed_trades else st["last_price"],
+            "last_error": None,
+        })
+    return True
+
+
+def register_coinbase_assets(assets):
+    """Start one daemon poller for supported assets; safe to call each scan cycle."""
+    global _STARTED
+    with _LOCK:
+        _ASSETS.update(str(asset).upper() for asset in assets if str(asset).upper() in _PRODUCTS)
+        for asset in _ASSETS:
+            _state(_PRODUCTS[asset])
+        if not _STARTED and _ASSETS:
+            _STARTED = True
+            threading.Thread(target=_poll_loop, daemon=True,
+                             name="coinbase-public-market-data").start()
+
+
+def _poll_loop():
+    global _CONNECTED
+    while True:
+        with _LOCK:
+            assets = sorted(_ASSETS)
+        successes = 0
+        for asset in assets:
+            product = _PRODUCTS[asset]
+            try:
+                _poll_product(asset, product)
+                successes += 1
+            except Exception as exc:
+                with _LOCK:
+                    _state(product)["last_error"] = type(exc).__name__
+        _CONNECTED = successes > 0
+        time.sleep(_POLL_SECONDS)
+
+
+def coinbase_snapshot(asset, seconds=10):
+    """Return fresh public Coinbase order-flow/book evidence or an abstention."""
+    asset = str(asset).upper()
+    product = _PRODUCTS.get(asset)
+    empty = {
+        "source": "COINBASE", "asset": asset, "product": product,
+        "available": False, "fresh": False, "trade_count": 0,
+        "buy_notional": 0.0, "sell_notional": 0.0, "net_flow_pct": None,
+        "bid": None, "ask": None, "spread_pct": None,
+        "imbalance": None, "depth_usd": None, "book_age": None,
+        "trade_age": None, "last_price": None, "reason": "feed not registered",
+    }
+    if not product:
+        empty["reason"] = "Coinbase USD market unavailable for this asset"
+        return empty
+    now = time.time()
+    with _LOCK:
+        st = _STATE.get(product)
+        if not st:
+            return empty
+        bids, asks = list(st["bids"]), list(st["asks"])
+        trades_all = list(st["trades"])
+        book_ts, trade_ts = st["book_ts"], st["trade_ts"]
+        last_price, error = st["last_price"], st["last_error"]
+    book_age = now - book_ts if book_ts else None
+    trade_age = now - trade_ts if trade_ts else None
+    fresh = (book_age is not None and book_age <= min(_MAX_AGE, seconds)
+             and trade_age is not None and trade_age <= min(_MAX_AGE, seconds))
+    recent = [row for row in trades_all if now - row[0] <= seconds]
+    buy = sum(price * size for _, side, price, size in recent if side == "BUY")
+    sell = sum(price * size for _, side, price, size in recent if side == "SELL")
+    total = buy + sell
+    bid = bids[0][0] if bids else None
+    ask = asks[0][0] if asks else None
+    bid_depth = sum(price * size for price, size in bids[:10])
+    ask_depth = sum(price * size for price, size in asks[:10])
+    depth = min(bid_depth, ask_depth) if bids and asks else None
+    imbalance = ((bid_depth - ask_depth) / max(1.0, bid_depth + ask_depth)
+                 if bids and asks else None)
+    spread = ((ask - bid) / ((ask + bid) / 2) * 100
+              if bid is not None and ask is not None and ask >= bid else None)
+    result = {
+        **empty,
+        "available": bool(fresh and recent and depth is not None),
+        "fresh": bool(fresh),
+        "trade_count": len(recent),
+        "buy_notional": buy,
+        "sell_notional": sell,
+        "net_flow_pct": 100.0 * (buy - sell) / total if total else None,
+        "bid": bid, "ask": ask, "spread_pct": spread,
+        "imbalance": imbalance, "depth_usd": depth,
+        "book_age": book_age, "trade_age": trade_age,
+        "last_price": last_price,
+        "reason": ("fresh Coinbase book and trades" if fresh and recent
+                   else error or "Coinbase book/trade data stale or insufficient"),
+    }
+    return result
