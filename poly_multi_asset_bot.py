@@ -1169,7 +1169,11 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     coinbase=coinbase_snapshot(asset,seconds=10)
     brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=m.get('id'),flow=flow,exchange=exchange,coinbase=coinbase)
     snipe=snipe_update(c,m.get("id"),side,stats,tech,brain,token=tid,exchange=exchange,asset=asset,tf=tf)
-    trade_type="SCALP" if tf==5 and "SNIPE CONFIRMED" in str(snipe).upper() else "HOLD"
+    legacy_snipe_passed="SNIPE CONFIRMED" in str(snipe).upper()
+    trade_type="SCALP" if tf==5 and legacy_snipe_passed else "HOLD"
+    if legacy_snipe_passed:
+        # This is only the legacy sub-check; the dashboard's three-brain verdict is authoritative.
+        snipe=str(snipe).replace("SNIPE CONFIRMED","LEGACY FILTERS PASS · THREE-BRAIN VERDICT REQUIRED",1)
     confidence=entry_confidence(c,asset,tf,trade_type)
     # The three-brain adjudicator is the only path that records a confirmed snipe.
     current_risk=int(brain.get("flip_risk",95))
@@ -2358,6 +2362,8 @@ def cycle(c):
                     if lr["win_rate"] is not None else
                     f" · learning sample {lr['sample']}/12 · flips {lr['flip_rate']*100:.0f}%")
                 scalp=scalp_call(c,asset,tf,m,decision_tech)
+                if scalp.startswith("SCALP CALL "):
+                    scalp=scalp.replace("SCALP CALL ","SCALP CANDIDATE · ",1)
                 two_sided=evaluate_two_sided_snipes(c,asset,tf,m,tech,exchange=exchange,coinbase=coinbase)
                 # A legacy-qualified setup is only eligible for paper entry when the
                 # exact selected side also passes independent three-brain adjudication.
