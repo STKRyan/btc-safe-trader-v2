@@ -1090,13 +1090,13 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     # unless one side has fresh, materially stronger buying than the other.
     upf=token_flows["UP"]; dnf=token_flows["DOWN"]
     def directional_flow(flow, side):
-        sign=1 if side=="UP" else -1
         n=int(flow.get("trade_count",0) or 0)
         age=flow.get("trade_age")
         if not flow.get("stream_connected") or n<3 or age is None or float(age)>3: return None,0.0
-        net=float(flow.get("net_flow_pct",0) or 0)*sign
+        # Buying the DOWN token is bullish evidence for DOWN; do not invert its tape.
+        net=float(flow.get("net_flow_pct",0) or 0)
         move=flow.get("trade_move_pct")
-        if net<20 or move is None or float(move)*sign<0.20: return None,0.0
+        if net<20 or move is None or float(move)<0.20: return None,0.0
         return side,min(95.0,60.0+min(25.0,net*0.35)+min(10.0,abs(float(move))*10))
     up_vote,up_conf=directional_flow(upf,"UP")
     down_vote,down_conf=directional_flow(dnf,"DOWN")
