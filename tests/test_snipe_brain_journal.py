@@ -10,9 +10,18 @@ class BrainAccuracyJournalTests(unittest.TestCase):
         self.db.row_factory = sqlite3.Row
         self.db.execute("""
             CREATE TABLE brain_vote_journal (
+                market_id TEXT NOT NULL DEFAULT '',
+                asset TEXT NOT NULL DEFAULT '',
+                timeframe INTEGER NOT NULL DEFAULT 5,
+                side TEXT NOT NULL DEFAULT 'UP',
                 brain TEXT NOT NULL,
+                vote TEXT NOT NULL DEFAULT 'UP',
                 result TEXT,
-                status TEXT NOT NULL
+                status TEXT NOT NULL,
+                winning_side TEXT,
+                created_at TEXT NOT NULL DEFAULT '',
+                resolved_at TEXT,
+                UNIQUE(market_id,asset,timeframe,side,brain)
             )
         """)
 
@@ -41,10 +50,6 @@ class BrainAccuracyJournalTests(unittest.TestCase):
         self.assertIsNone(stats["ORDERFLOW"].get("missing"))
 
     def test_records_each_brain_and_the_two_vote_majority(self):
-        self.db.execute("""
-            CREATE UNIQUE INDEX vote_key ON brain_vote_journal
-            (market_id,asset,timeframe,side,brain)
-        """)
         adjudication = {
             "brains": [
                 {"name": "ORDERFLOW", "side": "UP"},
