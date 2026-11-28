@@ -1139,7 +1139,10 @@ def format_two_sided_snipe(result):
     for key,side in (("up","UP"),("down","DOWN")):
         item=result.get(key,{})
         reasons="; ".join(item.get("reasons",[])[:2])
+        supporting=",".join(item.get("supporting_brains",[])) or "none"
+        opposing=",".join(item.get("opposing_brains",[])) or "none"
         parts.append(f"{item.get('label','NO SNIPE')} · evidence {item.get('confidence',0):.0f}/100 · flip risk {item.get('flip_risk',100):.0f}/100 · {item.get('votes',0)}/3 brains"
+                     +f" · agree {supporting} · dissent {opposing}"
                      +(f" · {reasons}" if reasons else ""))
     return "🎯 TWO-SIDED SNIPE REVIEW\n"+"\n".join(parts)+"\nEvidence score is not a win probability."
 
