@@ -1132,6 +1132,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"three_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
                 "contract_flow":token_flows[side]})
+    record_brain_predictions(c,asset,tf,market,result)
     rank={"CONFIRMED":3,"RISKY":2,"NONE":1}
     best=max((result["up"],result["down"]),key=lambda x:(rank[x["status"]],x["votes"],x["confidence"],-x["flip_risk"]))
     result["overall"]="BOTH SIDES CONFIRMED — REVIEW CONTRACTS" if result["up"]["status"]==result["down"]["status"]=="CONFIRMED" else best["label"]
@@ -1240,6 +1241,29 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     return f"PAPER ENTRY {side} @ ask {stats['ask']:.3f} · ${stake:,.2f} invested · {qty:.2f} contracts · cash ${cash:,.2f} · spread {stats['spread']:.3f} · {pm_quote} · {snipe} · COURT: {brain['debate']}"
 def resolve_calls(c):
     resolve_forecasts(c)
+    # Score every saved directional brain vote once its market's forecast settles,
+    # including risky/no-entry opportunities (not just confirmed snipe journals).
+    pending_markets=c.execute(
+        "SELECT DISTINCT market_id,asset,timeframe FROM brain_vote_journal WHERE status='OPEN'"
+    ).fetchall()
+    for pending in pending_markets:
+        settled=c.execute(
+            "SELECT winning_side FROM forecast_journal WHERE market_id=? AND asset=? AND timeframe=? AND status='RESOLVED'",
+            (str(pending["market_id"]),pending["asset"],int(pending["timeframe"]))
+        ).fetchone()
+        winning=str(settled["winning_side"] or "").upper() if settled else ""
+        if winning not in ("UP","DOWN"): continue
+        vote_rows=c.execute(
+            "SELECT id,vote FROM brain_vote_journal WHERE market_id=? AND asset=? AND timeframe=? AND status='OPEN'",
+            (str(pending["market_id"]),pending["asset"],int(pending["timeframe"]))
+        ).fetchall()
+        resolved_at=iso()
+        for vote_row in vote_rows:
+            scored=settled_brain_score(vote_row["vote"],winning)
+            if scored.get("scored"):
+                c.execute("UPDATE brain_vote_journal SET status='RESOLVED',result=?,winning_side=?,resolved_at=? WHERE id=?",
+                          (scored["result"],winning,resolved_at,vote_row["id"]))
+        c.commit()
     # Resolve saved snipe-direction calls separately from ordinary paper entries.
     snipe_rows=c.execute("SELECT * FROM snipe_journal WHERE status='OPEN' ORDER BY id").fetchall()
     for sr in snipe_rows:
@@ -1258,13 +1282,6 @@ def resolve_calls(c):
             resolved_at=iso()
             c.execute("UPDATE snipe_journal SET status='RESOLVED',result=?,resolved_at=? WHERE id=?",
                       (result,resolved_at,sr["id"]))
-            vote_rows=c.execute("SELECT id,brain,vote FROM brain_vote_journal WHERE market_id=? AND asset=? AND timeframe=? AND side=? AND status='OPEN'",
-                                (str(sr["market_id"]),sr["asset"],int(sr["timeframe"]),sr["side"])).fetchall()
-            for vote_row in vote_rows:
-                scored=settled_brain_score(vote_row["vote"],winning)
-                if scored.get("scored"):
-                    c.execute("UPDATE brain_vote_journal SET status='RESOLVED',result=?,winning_side=?,resolved_at=? WHERE id=?",
-                              (scored["result"],winning,resolved_at,vote_row["id"]))
             c.commit()
         except Exception as e: print(f"Snipe resolve {sr['market_id']}: {type(e).__name__}: {e}",flush=True)
     rows=c.execute("SELECT * FROM calls WHERE status='OPEN'").fetchall()
@@ -1790,6 +1807,24 @@ def publish_board(c, embeds):
     except Exception as e:
         print(f"Multi-bot Discord board update failed: {type(e).__name__}: {e}")
 
+def record_brain_predictions(c, asset, tf, market, adjudication):
+    """Persist each directional brain/majority call once per market and side."""
+    market_id=str(market.get("id",""))
+    if not market_id: return
+    for brain in adjudication.get("brains",[]):
+        vote=str(brain.get("side") or "").upper()
+        name=str(brain.get("name") or "").upper()
+        if name and vote in ("UP","DOWN"):
+            c.execute("INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
+                      (market_id,asset,int(tf),vote,name,vote,iso()))
+    for side,key in (("UP","up"),("DOWN","down")):
+        side_result=adjudication.get(key,{})
+        if int(side_result.get("votes",0) or 0)>=2:
+            c.execute("INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
+                      (market_id,asset,int(tf),side,"MAJORITY",side,iso()))
+    c.commit()
+
+
 def record_snipe_signal(c, asset, tf, market, side, entry, features=None):
     """Journal each snipe with technical and live-flow evidence."""
     market_id=str(market.get("id",""))
@@ -1803,18 +1838,6 @@ def record_snipe_signal(c, asset, tf, market, side, entry, features=None):
     c.execute(
         "INSERT OR IGNORE INTO snipe_journal(market_id,asset,timeframe,side,entry,created_at,features) VALUES(?,?,?,?,?,?,?)",
         (market_id,asset,int(tf),side,float(entry),iso(),json.dumps(captured)))
-    # Save each independent directional vote for settlement-based learning.
-    three=captured.get("three_brain") or {}
-    for brain in three.get("brains",[]):
-        vote=str(brain.get("side") or "").upper()
-        name=str(brain.get("name") or "").upper()
-        if name and vote in ("UP","DOWN"):
-            c.execute("INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
-                      (market_id,asset,int(tf),side,name,vote,iso()))
-    side_result=three.get(side.lower(),{})
-    if int(side_result.get("votes",0) or 0)>=2:
-        c.execute("INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
-                  (market_id,asset,int(tf),side,"MAJORITY",side,iso()))
     c.commit()
 def brain_accuracy_stats(c):
     """Settlement-only accuracy for each independent brain and the 2+ vote majority."""
