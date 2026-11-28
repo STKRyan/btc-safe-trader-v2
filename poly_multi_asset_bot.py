@@ -1686,9 +1686,9 @@ def compact_discord_board(embeds):
 
         fields=list(embed.get("fields",[]) or [])
         if kind=="summary":
-            priorities=("THREE-BRAIN ACCURACY","ALL-CURRENCY SNIPE W/L","GLOBAL SNIPE STREAK","PER-CURRENCY SNIPE RECORD",
-                        "PAPER ACCOUNT","OPEN PAPER POSITIONS","PAPER WIN / LOSS","WIN STREAK",
-                        "FORECAST WINS","FORECAST FLIPS","FORECAST LOSSES","RESOLVED")
+            priorities=("THREE-BRAIN ACCURACY","STREAK-FIRST","PER-CURRENCY FORECAST RECORD",
+                        "ALL-CURRENCY SNIPE W/L","GLOBAL SNIPE STREAK","PER-CURRENCY SNIPE RECORD",
+                        "PAPER WIN / LOSS","FORECAST RECORD","OPEN PAPER POSITIONS")
             fields.sort(key=lambda f: next((i for i,p in enumerate(priorities) if p in str(f.get("name",""))),len(priorities)))
             field_limit=6
         elif kind=="live":
@@ -1710,7 +1710,7 @@ def compact_discord_board(embeds):
                 value_limit=220
             elif kind=="summary":
                 label=str(field.get("name",""))
-                value_limit=230 if any(p in label for p in ("PAPER ACCOUNT","STREAK-FIRST")) else 160 if any(p in label for p in ("PAPER WIN / LOSS","SNIPE SCORE","THREE-BRAIN ACCURACY")) else 120
+                value_limit=230 if "STREAK-FIRST" in label else 180 if any(p in label for p in ("PER-CURRENCY FORECAST RECORD","PER-CURRENCY SNIPE RECORD")) else 160 if any(p in label for p in ("PAPER WIN / LOSS","SNIPE SCORE","THREE-BRAIN ACCURACY")) else 120
             elif kind=="result":
                 value_limit=170
             else:
@@ -2099,9 +2099,10 @@ def dashboard(c, lines):
     asset_snipe_lines=[]
     for asset_name in TOP_ASSETS:
         ast=asset_paper_stats(c,asset_name,True)
-        asset_snipe_lines.append(f"{asset_name}: {ast['wins']}W/{ast['losses']}L · streak {ast['current_streak']} · best {ast['best_streak']}")
+        asset_snipe_lines.append(f"{asset_name} {ast['wins']}W/{ast['losses']}L · {ast['current_streak']}/{ast['best_streak']}")
     c.commit()
     streak_lines=[]
+    currency_forecast_lines=[]
     for asset_name in TOP_ASSETS:
         forecast_asset=asset_paper_stats(c,asset_name,False)
         trade_asset=paper_trade_stats(c,asset=asset_name)
@@ -2110,8 +2111,12 @@ def dashboard(c, lines):
         p_rate=(f"{trade_asset['win_rate']:.1f}%" if trade_asset["win_rate"] is not None else "—")
         streak_lines.append(
             f"{asset_name}: FORECAST {forecast_asset['wins']}W/{forecast_asset['flips']}F/{forecast_asset['losses']}L · "
-            f"correct {f_rate} / loss {f_loss} · PAPER {trade_asset['wins']}W/{trade_asset['losses']}L · "
-            f"{p_rate} win · streak {forecast_asset['current_streak']}/{forecast_asset['best_streak']}"
+            f"correct {f_rate} / loss {f_loss} / PAPER {trade_asset['wins']}W/{trade_asset['losses']}L · "
+            f"streak {forecast_asset['current_streak']}/{forecast_asset['best_streak']}"
+        )
+        currency_forecast_lines.append(
+            f"{asset_name} {forecast_asset['wins']}/{forecast_asset['flips']}/{forecast_asset['losses']} · "
+            f"P {trade_asset['wins']}/{trade_asset['losses']}"
         )
     brain_stats=brain_accuracy_stats(c)
     brain_lines=[]
@@ -2124,12 +2129,13 @@ def dashboard(c, lines):
         +(f"{brain_stats[name]['accuracy']:.1f}%" if brain_stats[name]["accuracy"] is not None else "warming up")
         for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"))
     brain_field={"name":"🧠 THREE-BRAIN ACCURACY · SETTLED","value":brain_summary[:160],"inline":False}
+    currency_forecast_field={"name":"📈 PER-CURRENCY FORECAST W/F/L · PAPER W/L","value":" · ".join(currency_forecast_lines)[:180],"inline":False}
     streak_field={"name":"🔥 STREAK-FIRST · CROSS-CURRENCY","value":(
         f"GLOBAL FORECAST {fw}W/{ff}F/{fl}L · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}%\n"
         f"GLOBAL PAPER {paper_all['wins']}W/{paper_all['losses']}L · {paper_all_rate} win · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
         f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L\n"
         + "\n".join(streak_lines) + "\nBRAIN ACCURACY · settled outcomes only\n" + " · ".join(brain_lines))[:1024],"inline":False}
-    summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[brain_field,streak_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
+    summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[brain_field,streak_field,currency_forecast_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
     cards=market_embeds(display_lines); positions=position_embeds(c)
     # One editable message per multi-bot channel: summary, organized crypto radar, and positions.
     # Seven concise coin cards, refreshed with the latest scan values.
