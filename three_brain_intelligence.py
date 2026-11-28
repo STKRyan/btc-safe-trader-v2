@@ -1,0 +1,174 @@
+"""Three-brain, two-sided snipe adjudication for the Multi Scanner.
+
+This module is deliberately pure: it does not fetch data, place orders, or mutate
+the paper ledger. Callers must supply independently sourced, timestamped evidence.
+Evidence strength is not a calibrated probability of winning.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, asdict
+from typing import Any, Dict, Iterable, Optional, Tuple
+
+SIDES = ("UP", "DOWN")
+STATUSES = ("CONFIRMED", "RISKY", "NONE")
+MAX_CONFIRM_FLIP_RISK = 64
+MIN_CONFIRM_CONFIDENCE = 70.0
+MIN_RISKY_CONFIDENCE = 45.0
+
+
+def _side(value: Any) -> Optional[str]:
+    value = str(value or "").strip().upper()
+    return value if value in SIDES else None
+
+
+def _number(value: Any, default: float = 0.0) -> float:
+    try:
+        result = float(value)
+        if result != result or result in (float("inf"), float("-inf")):
+            return default
+        return max(0.0, min(100.0, result))
+    except (TypeError, ValueError):
+        return default
+
+
+def _brain(name: str, report: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    report = report or {}
+    available = bool(report.get("available", True))
+    side = _side(report.get("side")) if available else None
+    confidence = _number(report.get("confidence"), 0.0) if side else 0.0
+    return {
+        "name": name,
+        "available": available,
+        "side": side,
+        "confidence": confidence,
+        "fresh": bool(report.get("fresh", available)),
+        "reasons": [str(x)[:120] for x in (report.get("reasons") or [])[:4]],
+    }
+
+
+def contract_quality(contract: Optional[Dict[str, Any]]) -> Tuple[bool, str]:
+    """Require an executable, fresh contract quote before confirming a snipe."""
+    contract = contract or {}
+    try:
+        bid = float(contract["bid"])
+        ask = float(contract["ask"])
+        depth = float(contract.get("depth_usd", 0.0))
+        age = float(contract.get("quote_age_seconds", 999999.0))
+    except (KeyError, TypeError, ValueError):
+        return False, "contract bid/ask/depth unavailable"
+    if not (0.0 < bid <= ask <= 1.0):
+        return False, "invalid or crossed contract market"
+    if age > float(contract.get("max_quote_age_seconds", 5.0)):
+        return False, "contract quote stale"
+    if depth < float(contract.get("min_depth_usd", 1000.0)):
+        return False, "contract depth below minimum"
+    spread_pct = (ask - bid) / max(ask, 1e-9) * 100.0
+    if spread_pct > float(contract.get("max_spread_pct", 2.5)):
+        return False, "contract spread too wide"
+    return True, "contract quote fresh and executable"
+
+
+def adjudicate_side(
+    side: str,
+    brains: Iterable[Dict[str, Any]],
+    *,
+    flip_risk: float,
+    contract_ok: bool,
+    contract_reason: str,
+    legacy_gate_passed: bool,
+) -> Dict[str, Any]:
+    """Adjudicate one direction without allowing majority vote to bypass safety."""
+    voters = [b for b in brains if b["available"] and b["fresh"] and b["side"] == side]
+    opposing = [b for b in brains if b["available"] and b["fresh"] and b["side"] not in (None, side)]
+    votes = len(voters)
+    confidence = sum(b["confidence"] for b in voters) / votes if votes else 0.0
+    risk = _number(flip_risk, 100.0)
+    reasons = []
+    if votes:
+        reasons.append(f"{votes}/3 independent brains support {side}")
+    if opposing:
+        reasons.append(f"{len(opposing)} brain(s) disagree")
+    if not contract_ok:
+        reasons.append(contract_reason)
+    if not legacy_gate_passed:
+        reasons.append("existing entry confirmation/safety gate not passed")
+    if risk >= 65:
+        reasons.append(f"flip risk elevated ({risk:.0f}/100)")
+    if votes >= 2 and confidence >= MIN_CONFIRM_CONFIDENCE and risk < MAX_CONFIRM_FLIP_RISK and contract_ok and legacy_gate_passed:
+        status = "CONFIRMED"
+        label = f"SNIPE CONFIRMED — {side}"
+    elif votes >= 1 and confidence >= MIN_RISKY_CONFIDENCE:
+        status = "RISKY"
+        label = f"SNIPE RISKY — {side}"
+    else:
+        status = "NONE"
+        label = "NO SNIPE"
+    return {
+        "side": side,
+        "status": status,
+        "label": label,
+        "votes": votes,
+        "confidence": round(confidence, 1),
+        "flip_risk": round(risk, 1),
+        "reasons": reasons,
+        "supporting_brains": [b["name"] for b in voters],
+        "opposing_brains": [b["name"] for b in opposing],
+    }
+
+
+def adjudicate_snipes(
+    orderflow: Optional[Dict[str, Any]],
+    chart: Optional[Dict[str, Any]],
+    contract_brain: Optional[Dict[str, Any]],
+    *,
+    up_contract: Optional[Dict[str, Any]],
+    down_contract: Optional[Dict[str, Any]],
+    up_flip_risk: float,
+    down_flip_risk: float,
+    legacy_gate_passed: bool,
+) -> Dict[str, Any]:
+    """Return independent UP and DOWN results plus a concise overall call.
+
+    Brain 1: Coinbase/CoinGlass order-flow and derivatives evidence.
+    Brain 2: Binance candles/depth and TradingView-style chart evidence.
+    Brain 3: Polymarket contract-market evidence.
+    """
+    brains = [
+        _brain("ORDERFLOW", orderflow),
+        _brain("CHART", chart),
+        _brain("CONTRACT", contract_brain),
+    ]
+    up_ok, up_reason = contract_quality(up_contract)
+    down_ok, down_reason = contract_quality(down_contract)
+    up = adjudicate_side(
+        "UP", brains, flip_risk=up_flip_risk, contract_ok=up_ok,
+        contract_reason=up_reason, legacy_gate_passed=legacy_gate_passed,
+    )
+    down = adjudicate_side(
+        "DOWN", brains, flip_risk=down_flip_risk, contract_ok=down_ok,
+        contract_reason=down_reason, legacy_gate_passed=legacy_gate_passed,
+    )
+    rank = {"CONFIRMED": 3, "RISKY": 2, "NONE": 1}
+    best = max((up, down), key=lambda item: (rank[item["status"]], item["votes"], item["confidence"], -item["flip_risk"]))
+    if up["status"] == down["status"] == "NONE":
+        overall = "NO SNIPE"
+    elif up["status"] == down["status"] == "CONFIRMED":
+        overall = "BOTH SIDES CONFIRMED — REVIEW CONTRACTS"
+    else:
+        overall = best["label"]
+    return {
+        "brains": brains,
+        "up": up,
+        "down": down,
+        "overall": overall,
+        "evidence_is_probability": False,
+    }
+
+
+def settled_brain_score(vote: Optional[str], winning_side: str) -> Dict[str, Any]:
+    """Return a transparent per-brain settled result for the learning ledger."""
+    vote = _side(vote)
+    winner = _side(winning_side)
+    if not vote or not winner:
+        return {"scored": False, "result": "UNSCORED"}
+    return {"scored": True, "result": "WIN" if vote == winner else "LOSS"}
