@@ -1076,9 +1076,10 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         contract_flow_ok=(bool(flow.get("stream_connected")) and int(flow.get("trade_count",0) or 0)>=3
                           and flow.get("trade_age") is not None and float(flow["trade_age"])<=3
                           and quote_age is not None and float(quote_age)<=5)
-        contract_buying=(float(flow.get("net_flow_pct",0) or 0)*(1 if side=="UP" else -1)>=20
+        # A rising UP contract and a rising DOWN contract each support their own outcome.
+        contract_buying=(float(flow.get("net_flow_pct",0) or 0)>=20
                          and flow.get("trade_move_pct") is not None
-                         and float(flow["trade_move_pct"])*(1 if side=="UP" else -1)>=0.20)
+                         and float(flow["trade_move_pct"])>=0.20)
         legacy_ok=bool(stats and directional_votes==5 and momentum_ok and brain.get("agrees")
             and confidence.get("ready") and float(confidence.get("rate",0) or 0)>=MIN_ENTRY_CONFIDENCE
             and side_risks[side]<65 and float(stats.get("imbalance",0) or 0)>=-0.10
