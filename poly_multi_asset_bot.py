@@ -2022,7 +2022,7 @@ def dashboard(c, lines):
                 exposure_left=max(0.0,total_cap-float(portfolio["invested"]))
                 paper_size=max(0.0,min(float(portfolio["equity"])*PAPER_POSITION_FRACTION,float(portfolio["cash"]),exposure_left))
                 open_call=c.execute(
-                    "SELECT stake,entry,remaining_qty,token_id,partial_taken,realized_pnl,side FROM calls "
+                    "SELECT stake,entry,remaining_qty,token_id,partial_taken,realized_pnl,side,features FROM calls "
                     "WHERE asset=? AND timeframe=? AND status='OPEN' "
                     "ORDER BY id DESC LIMIT 1",
                     (asset,int(tf))
@@ -2039,7 +2039,9 @@ def dashboard(c, lines):
                         live_bid=float(live_quote["bid"]); live_ask=float(live_quote["ask"])
                         live_entry=float(open_call["entry"] or 0)
                         live_roi=(live_bid/live_entry-1)*100 if live_entry>0 else 0.0
-                        position_risk=flip_risk({"score":item["score"],"move1":0,"move3":0},position_side)
+                        try: position_features=json.loads(open_call["features"] or "{}")
+                        except Exception: position_features={}
+                        position_risk=flip_risk(position_features,position_side,float(live_quote.get("imbalance",0)))
                         position_hold=max(0,min(100,100-position_risk))
                         if live_roi<=-5 or position_risk>=70:
                             buy_sell=f"🔴 SELL / EXIT {position_side}"
