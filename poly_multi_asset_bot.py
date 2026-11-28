@@ -1162,8 +1162,7 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     snipe=snipe_update(c,m.get("id"),side,stats,tech,brain,token=tid,exchange=exchange,asset=asset,tf=tf)
     trade_type="SCALP" if tf==5 and "SNIPE CONFIRMED" in str(snipe).upper() else "HOLD"
     confidence=entry_confidence(c,asset,tf,trade_type)
-    if "SNIPE CONFIRMED" in snipe:
-        record_snipe_signal(c,asset,tf,m,side,float(stats["ask"]),features=tech)
+    # The three-brain adjudicator is the only path that records a confirmed snipe.
     current_risk=int(brain.get("flip_risk",95))
     pm_quote=(f"POLYMARKET {side} · bid {stats['bid']:.3f} / ask {stats['ask']:.3f} · buy-side implied {stats['ask']*100:.1f}% {pct_bar(round(stats['ask']*100))} (contract price, not bot win probability)")
     reasons=[]
@@ -2284,17 +2283,22 @@ def cycle(c):
                     decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
                     decision_tech["adaptive_flip"]=forecast_note
                 action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True)
-                if action.startswith("QUALIFIED CANDIDATE · PRIORITY "):
-                    try: rank=float(action.split("PRIORITY ",1)[1].split(" ",1)[0])
-                    except Exception: rank=0.0
-                    candidate_pool.append({"rank":rank,"asset":asset,"tf":tf,"market":m,"tech":decision_tech})
-                    action="WAIT · qualified setup ranked across all currencies/timeframes"
                 lr=learning_adjustment(c,asset,tf)
                 wr=(f" · recent {lr['win_rate']:.0f}%/{lr['sample']} · flips {lr['flip_rate']*100:.0f}%"
                     if lr["win_rate"] is not None else
                     f" · learning sample {lr['sample']}/12 · flips {lr['flip_rate']*100:.0f}%")
                 scalp=scalp_call(c,asset,tf,m,decision_tech)
                 two_sided=evaluate_two_sided_snipes(c,asset,tf,m,decision_tech,exchange=exchange,coinbase=coinbase)
+                # A legacy-qualified setup is only eligible for paper entry when the
+                # exact selected side also passes independent three-brain adjudication.
+                selected_key=str(decision_tech.get("side","")).lower()
+                if action.startswith("QUALIFIED CANDIDATE · PRIORITY ") and selected_key in ("up","down") and two_sided[selected_key]["status"]=="CONFIRMED":
+                    try: rank=float(action.split("PRIORITY ",1)[1].split(" ",1)[0])
+                    except Exception: rank=0.0
+                    candidate_pool.append({"rank":rank,"asset":asset,"tf":tf,"market":m,"tech":decision_tech})
+                    action="WAIT · three-brain confirmed setup ranked across currencies/timeframes"
+                elif action.startswith("QUALIFIED CANDIDATE · PRIORITY "):
+                    action="WAIT · legacy setup blocked; three-brain snipe confirmation not passed"
                 # Snipe calls are shown in the single editable dashboard, not separate Discord alerts.
                 side=forecast_side
                 action_display=action.replace("WAIT ·","ENTRY NOT CONFIRMED ·",1)
