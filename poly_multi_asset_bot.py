@@ -1141,17 +1141,24 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
 
 
 def format_two_sided_snipe(result):
-    """Compact dashboard text; strength/confidence are evidence scores, never win odds."""
+    """Live per-side evidence meters; scores fluctuate with each fresh scan and are not win odds."""
     parts=[]
     for key,side in (("up","UP"),("down","DOWN")):
         item=result.get(key,{})
+        status=str(item.get("status","NONE")).upper()
+        label=("CONFIRMED" if status=="CONFIRMED" else
+               "RISKY" if status=="RISKY" else "NO SNIPE")
+        evidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
+        flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
+        bar_fill="🟩" if label=="CONFIRMED" else "🟧" if label=="RISKY" else "⬜"
+        bar=color_pct_bar(evidence,bar_fill,10)
         reasons="; ".join(item.get("reasons",[])[:2])
         supporting=",".join(item.get("supporting_brains",[])) or "none"
         opposing=",".join(item.get("opposing_brains",[])) or "none"
-        parts.append(f"{side}: {item.get('label','NO SNIPE')} · evidence {item.get('confidence',0):.0f}/100 · flip risk {item.get('flip_risk',100):.0f}/100 · {item.get('votes',0)}/3 brains"
+        parts.append(f"🎯 {side} — {label} · EVIDENCE {evidence}/100\\n{bar} · flip risk {flip_risk}/100 · {item.get('votes',0)}/3 brains"
                      +f" · agree {supporting} · dissent {opposing}"
                      +(f" · {reasons}" if reasons else ""))
-    return "🎯 TWO-SIDED SNIPE REVIEW\n"+"\n".join(parts)+"\nEvidence score is not a win probability."
+    return "🎯 TWO-SIDED SNIPE REVIEW · LIVE EVIDENCE METERS\\n"+"\\n".join(parts)+"\\nEvidence score fluctuates with fresh market data; it is not a win probability."
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     side=tech["side"]
