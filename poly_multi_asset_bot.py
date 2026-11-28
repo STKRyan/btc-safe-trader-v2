@@ -1174,15 +1174,9 @@ def manage_open_calls(c, asset, tech):
                 c.execute("UPDATE calls SET last_mark=?,peak_mark=? WHERE id=?",(bid,peak,r["id"]))
                 c.commit()
             if action!=r["last_action"]:
+                # Trade actions are displayed inside the matching asset/timeframe
+                # dashboard column. Do not emit standalone Discord messages.
                 c.execute("UPDATE calls SET last_action=? WHERE id=?",(action,r["id"])); c.commit()
-                event="FLIP" if ("SIGNAL BREAK" in action or "MARKET TURNING" in action) else ("SELL / EXIT" if exit_qty>0 else "HOLD")
-                target=min(0.99,float(entry)*(1+target_roi))
-                stop=max(0.01,float(entry)*(1+stop_roi))
-                send("",embed=trade_event_embed(
-                    r["asset"],int(r["timeframe"]),r["side"],event,trade_type,
-                    entry,bid,roi,tech,float(stats.get("imbalance",0)),
-                    f"{trade_type} {r['side']} · {action}. {'Position exited/trimmed at executable bid.' if exit_qty>0 else 'Hold only while direction remains valid.'} · elapsed {elapsed_minutes:.1f}/{max_hold_minutes}m.",
-                    target,stop,target_roi,stop_roi,max_hold_minutes))
         except Exception as e: print(f"Position manager {r['id']}: {type(e).__name__}: {e}")
 
 
@@ -1694,7 +1688,9 @@ def paper_trade_stats(c, asset=None, mode=None):
         except Exception: features={}
         trade_mode=str(features.get("trade_mode","HOLD")).upper()
         if mode and trade_mode!=str(mode).upper(): continue
-        outcomes.append("WIN" if float(row["pnl"] or 0)>0 else "LOSS")
+        value=float(row["pnl"] or 0)
+        if value>0: outcomes.append("WIN")
+        elif value<0: outcomes.append("LOSS")
     wins=outcomes.count("WIN"); losses=outcomes.count("LOSS")
     current=0; best=0
     for outcome in outcomes:
@@ -1703,6 +1699,7 @@ def paper_trade_stats(c, asset=None, mode=None):
         else: current=0
     return {"wins":wins,"losses":losses,"sample":len(outcomes),
             "win_rate":100*wins/len(outcomes) if outcomes else None,
+            "loss_rate":100*losses/len(outcomes) if outcomes else None,
             "current_streak":current,"best_streak":best}
 
 
@@ -1863,8 +1860,10 @@ def dashboard(c, lines):
     update_shared_learning(c)
     live_position_card=live_position_embed(c)
     rows=c.execute('SELECT score FROM observations ORDER BY id DESC LIMIT 24').fetchall()
-    wins_rows=c.execute('SELECT pnl FROM calls WHERE status=\'RESOLVED\' ORDER BY id DESC LIMIT 50').fetchall()
-    wins=sum(float(x['pnl'])>0 for x in wins_rows); n=len(wins_rows); pnl=sum(float(x['pnl']) for x in wins_rows)
+    wins_rows=c.execute("SELECT pnl FROM calls WHERE status='RESOLVED' AND pnl IS NOT NULL ORDER BY id DESC LIMIT 50").fetchall()
+    paper_outcomes=["WIN" if float(x["pnl"])>0 else "LOSS" for x in wins_rows if float(x["pnl"])!=0]
+    wins=paper_outcomes.count("WIN"); losses=paper_outcomes.count("LOSS"); n=len(paper_outcomes)
+    pnl=sum(float(x["pnl"]) for x in wins_rows)
     opens=c.execute('SELECT COUNT(*) n FROM calls WHERE status=\'OPEN\'').fetchone()['n']
     snipe_stats=all_snipe_stats(c)
     paper_all=paper_trade_stats(c)
@@ -1881,6 +1880,9 @@ def dashboard(c, lines):
     fw=sum(x["outcome"]=="WIN" for x in frows)
     ff=sum(x["outcome"]=="FLIP" for x in frows)
     fl=sum(x["outcome"]=="LOSS" for x in frows)
+    forecast_n=fw+ff+fl
+    forecast_correct_rate=100*(fw+ff)/forecast_n if forecast_n else None
+    forecast_loss_rate=100*fl/forecast_n if forecast_n else None
     current_streak=0; best_streak=0
     for item in frows:
         if item["outcome"] in ("WIN","FLIP"):
@@ -1906,12 +1908,20 @@ def dashboard(c, lines):
     for asset_name in TOP_ASSETS:
         forecast_asset=asset_paper_stats(c,asset_name,False)
         trade_asset=paper_trade_stats(c,asset=asset_name)
-        streak_lines.append(f"{asset_name}: forecast {forecast_asset['wins']}W/{forecast_asset['flips']}F/{forecast_asset['losses']}L · paper {trade_asset['wins']}W/{trade_asset['losses']}L · streak {trade_asset['current_streak']}/{trade_asset['best_streak']}")
+        f_rate=(f"{forecast_asset['win_rate']:.1f}%" if forecast_asset["win_rate"] is not None else "—")
+        f_loss=(f"{forecast_asset['loss_rate']:.1f}%" if forecast_asset["loss_rate"] is not None else "—")
+        p_rate=(f"{trade_asset['win_rate']:.1f}%" if trade_asset["win_rate"] is not None else "—")
+        streak_lines.append(
+            f"{asset_name}: FORECAST {forecast_asset['wins']}W/{forecast_asset['flips']}F/{forecast_asset['losses']}L · "
+            f"correct {f_rate} / loss {f_loss} · PAPER {trade_asset['wins']}W/{trade_asset['losses']}L · "
+            f"{p_rate} win · streak {forecast_asset['current_streak']}/{forecast_asset['best_streak']}"
+        )
     streak_field={"name":"🔥 STREAK-FIRST · CROSS-CURRENCY","value":(
-        f"ALL PAPER {paper_all['wins']}W/{paper_all['losses']}L · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
-        f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · streak {paper_scalp['current_streak']} / {paper_scalp['best_streak']} · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L · streak {paper_hold['current_streak']} / {paper_hold['best_streak']}\n"
+        f"GLOBAL FORECAST {fw}W/{ff}F/{fl}L · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}%\n"
+        f"GLOBAL PAPER {paper_all['wins']}W/{paper_all['losses']}L · {paper_all['win_rate']:.1f}% win · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
+        f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L\n"
         + "\n".join(streak_lines))[:1024],"inline":False}
-    summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[streak_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {n-wins} LOSSES**\nWin rate {100*wins/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} corrected · {fl} L** · streak {current_streak} · best {best_streak}','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
+    summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[streak_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
     cards=market_embeds(display_lines); positions=position_embeds(c)
     # One editable message per multi-bot channel: summary, organized crypto radar, and positions.
     # Five concise coin cards, refreshed with the latest scan values.
