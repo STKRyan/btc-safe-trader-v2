@@ -1141,6 +1141,17 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
             contract_ok=ok,contract_reason=reason,legacy_gate_passed=bool(side_brains[side].get("legacy_gate_passed")))
         result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
         result[key]["second_brain"]=side_brains[side].get("label","")
+        # Independent second-brain score: directional evidence, not calibrated odds.
+        brain_score=int(side_brains[side].get("score",0) or 0)
+        second_score=max(0,min(100,50+brain_score*8))
+        if side_brains[side].get("agrees"):
+            second_score=max(70,second_score)
+            second_label="AGREE"
+        else:
+            second_score=min(59,second_score)
+            second_label="FADING"
+        result[key]["second_brain_score"]=second_score
+        result[key]["second_brain_status"]=second_label
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"three_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
@@ -1169,7 +1180,10 @@ def format_two_sided_snipe(result):
         supporting=",".join(item.get("supporting_brains",[])) or "none"
         opposing=",".join(item.get("opposing_brains",[])) or "none"
         opposite="DOWN" if side=="UP" else "UP"
-        parts.append(f"🎯 SNIPE DIRECTION: {side} · EVIDENCE {evidence}% · {label} · FLIP RISK TO {opposite}: {flip_risk}%\n{bar} · {item.get('votes',0)}/3 snipe brains"
+        second_score=max(0,min(100,int(round(float(item.get("second_brain_score",0) or 0)))))
+        second_status=str(item.get("second_brain_status","FADING")).upper()
+        second_bar=color_pct_bar(second_score,"🟩" if second_status=="AGREE" else "🟧",8)
+        parts.append(f"🎯 SNIPE DIRECTION: {side} · 🎯 {evidence}% · {label} · FLIP RISK TO {opposite}: {flip_risk}% · SECOND BRAIN 🎯 {second_score}% {second_status}\n{bar} · {second_bar} · {item.get('votes',0)}/3 snipe brains"
                      +f" · agree {supporting} · dissent {opposing}"
                      +(f" · {reasons}" if reasons else ""))
     return "🎯 TWO-SIDED SNIPE REVIEW · LIVE EVIDENCE METERS\n"+"\n".join(parts)+"\nEvidence score fluctuates with fresh market data; it is not a win probability."
@@ -1557,7 +1571,7 @@ def market_embeds(lines):
                         next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet'))
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
         snipe_direction=snipe_direction_match.group(1).upper() if snipe_direction_match else side
-        snipe_strength_match=re.search(r'(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
+        snipe_strength_match=re.search(r'🎯\s*(\d+)%|(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
         # Parse the snipe meters robustly from the full diagnostic.
         snipe_hold_match=re.search(r'SNIPE HOLD METER (\d+)/100',body,re.I)
         snipe_hold=int(snipe_hold_match.group(1)) if snipe_hold_match else None
@@ -1565,7 +1579,7 @@ def market_embeds(lines):
         snipe_flip_risk=int(snipe_flip_match.group(1)) if snipe_flip_match else None
         snipe_status_match=re.search(r'\b(CONFIRMED|RISKY|WATCH|BLOCKED|NO SNIPE)\b',snipe_line,re.I)
         snipe_status=snipe_status_match.group(0) if snipe_status_match else 'SNIPE WATCH'
-        snipe_strength=int(snipe_strength_match.group(1)) if snipe_strength_match else 0
+        snipe_strength=int(next((g for g in snipe_strength_match.groups() if g is not None),0)) if snipe_strength_match else 0
         snipe_move_match=re.search(r'contract (?:move|trade) ([+-]?\d+\.\d+)%',snipe_line)
         snipe_move=float(snipe_move_match.group(1)) if snipe_move_match else None
         snipe_bar=color_pct_bar(snipe_strength,'🎯')
