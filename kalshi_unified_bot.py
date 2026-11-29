@@ -117,10 +117,24 @@ def refresh_market_quotes():
     now = time.time()
     if MARKET_CACHE_AT == 0.0 or now - MARKET_CACHE_AT >= UNIVERSE_REFRESH_SECONDS:
         MARKET_CACHE = discover_markets()
-        # Prioritize contracts with meaningful reported activity, without claiming liquidity guarantees.
-        MARKET_CACHE.sort(key=lambda m: float(core.decimal(m.get("volume_fp"), Decimal(0)) or 0)
-                          + float(core.decimal(m.get("open_interest_fp"), Decimal(0)) or 0), reverse=True)
-        MARKET_CACHE = MARKET_CACHE[:MAX_TRACKED_MARKETS]
+        # Reserve scan capacity for each requested asset so Gold cannot be crowded
+        # out by the much larger BTC/ETH series.
+        activity = lambda m: float(core.decimal(m.get("volume_fp"), Decimal(0)) or 0) + float(core.decimal(m.get("open_interest_fp"), Decimal(0)) or 0)
+        ranked = sorted(MARKET_CACHE, key=activity, reverse=True)
+        per_asset_quota = max(3, MAX_TRACKED_MARKETS // 6)
+        balanced, selected_tickers = [], set()
+        for asset in ("BTC", "ETH", "GOLD"):
+            for market in [m for m in ranked if m.get("_asset") == asset][:per_asset_quota]:
+                if market["ticker"] not in selected_tickers:
+                    balanced.append(market)
+                    selected_tickers.add(market["ticker"])
+        for market in ranked:
+            if len(balanced) >= MAX_TRACKED_MARKETS:
+                break
+            if market["ticker"] not in selected_tickers:
+                balanced.append(market)
+                selected_tickers.add(market["ticker"])
+        MARKET_CACHE = balanced[:MAX_TRACKED_MARKETS]
         MARKET_CACHE_AT = now
     if not MARKET_CACHE:
         return []
@@ -431,15 +445,19 @@ def main():
                 if next_setup:
                     _, best_market, best_signal = next_setup
                     core.open_paper_trade(DB_PATH, best_market["ticker"], best_market["_asset"], best_signal)
-            selected = {m["ticker"] for _,m,_ in qualified[:MAX_CARDS]}
+            # Always keep one live card per asset, including WAIT cards when
+            # that asset has no qualified entry. Add the strongest remaining
+            # setups after BTC, ETH, and Gold are represented.
+            selected, best_by_asset = set(), {}
+            for market, signal in all_signals:
+                if signal.get("quote") and market["_asset"] not in best_by_asset:
+                    best_by_asset[market["_asset"]] = market["ticker"]
+            selected.update(best_by_asset.values())
+            for _, market, _ in qualified:
+                if len(selected) >= max(MAX_CARDS, len(best_by_asset)):
+                    break
+                selected.add(market["ticker"])
             selected.update(open_tickers)
-            # If no entry qualifies, still publish a WAIT radar card per asset.
-            if not qualified:
-                wait_by_asset = {}
-                for market, signal in all_signals:
-                    if signal.get("quote") and market["_asset"] not in wait_by_asset:
-                        wait_by_asset[market["_asset"]] = market["ticker"]
-                selected.update(list(wait_by_asset.values())[:MAX_CARDS])
             overall = core.stats(DB_PATH)
             for market, signal in all_signals:
                 if market["ticker"] in selected:
