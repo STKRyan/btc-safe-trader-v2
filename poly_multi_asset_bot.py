@@ -1770,7 +1770,7 @@ def compact_discord_board(embeds):
         elif "LIVE RADAR" in title:
             kind="asset"; budget=700
         elif re.search(r"/\s*(?:5|15)M\s*/", title, re.I):
-            kind="market"; budget=900
+            kind="market"; budget=760
         else:
             kind="other"; budget=300
 
@@ -1778,13 +1778,13 @@ def compact_discord_board(embeds):
         if title:
             out["title"]=clip(title,256)
         used=len(out.get("title",""))
-        desc_limits={"summary":100,"asset":65,"result":120,"live":150,"market":90,"other":80}
+        desc_limits={"summary":100,"asset":65,"result":120,"live":150,"market":60,"other":80}
         description=clip(embed.get("description",""),desc_limits[kind])
         if description:
             out["description"]=description
             used+=len(description)
         footer=embed.get("footer")
-        footer_text=clip(footer.get("text",""),{"summary":80,"asset":45,"result":45,"live":70,"market":45,"other":40}[kind]) if isinstance(footer,dict) else ""
+        footer_text=clip(footer.get("text",""),{"summary":80,"asset":45,"result":45,"live":70,"market":30,"other":40}[kind]) if isinstance(footer,dict) else ""
         if footer_text:
             out["footer"]={"text":footer_text}
             used+=len(footer_text)
@@ -1799,9 +1799,9 @@ def compact_discord_board(embeds):
         elif kind=="live":
             field_limit=3
         elif kind=="market":
-            market_priorities=("UP SNIPE","DOWN SNIPE","SCALP / ENTRY CHECKS","SNIPE · HOLD METER","SNIPE · FLIP-RISK METER","ENTRY DECISION","INITIAL CALL · HOLD METER","INITIAL CALL · FLIP-RISK METER","MOMENTUM","RSI")
+            market_priorities=("UP SNIPE","DOWN SNIPE")
             fields.sort(key=lambda f: next((i for i,p in enumerate(market_priorities) if p in str(f.get("name",""))),len(market_priorities)))
-            field_limit=7
+            field_limit=2
         elif kind=="asset":
             asset_priorities=("⏱","SNIPE METER","PAPER W/L + STREAK","MARKET-BY-MARKET")
             fields.sort(key=lambda f: next((i for i,p in enumerate(asset_priorities) if p in str(f.get("name",""))),len(asset_priorities)))
@@ -1819,7 +1819,7 @@ def compact_discord_board(embeds):
                 value_limit=220
             elif kind=="market":
                 label=str(field.get("name",""))
-                value_limit=340 if "SNIPE" in label and ("UP" in label or "DOWN" in label) else 150
+                value_limit=270 if "SNIPE" in label and ("UP" in label or "DOWN" in label) else 100
             elif kind=="summary":
                 label=str(field.get("name",""))
                 value_limit=230 if "STREAK-FIRST" in label else 180 if any(p in label for p in ("PER-CURRENCY FORECAST RECORD","PER-CURRENCY SNIPE RECORD")) else 160 if any(p in label for p in ("PAPER WIN / LOSS","SNIPE SCORE","THREE-BRAIN ACCURACY")) else 120
