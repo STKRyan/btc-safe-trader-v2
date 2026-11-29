@@ -1196,8 +1196,7 @@ def format_two_sided_snipe(result):
     parts=[]
     for key,side in (("up","UP"),("down","DOWN")):
         item=result.get(key,{})
-        # Restore the original live confidence value directly; do not remap it
-        # into CONFIRMED/RISKY/NO ENTRY percentage bands.
+        # Use the original live confidence score directly, not status-based bands.
         evidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
         direction="🟩 **UP**" if side=="UP" else "🟥 **DOWN**"
         evidence_bar=color_pct_bar(evidence,"🎯",10)
@@ -1205,8 +1204,8 @@ def format_two_sided_snipe(result):
         sell=item.get("sell_price")
         buy_text=f"{float(buy)*100:.1f}%" if buy is not None else "—"
         sell_text=f"{float(sell)*100:.1f}%" if sell is not None else "—"
-        parts.append(f"{side}: {direction} · 🎯 **{evidence}%** {evidence_bar}\\nBUY at **{buy_text}** · SELL at **{sell_text}**")
-    return "🎯 SNIPE PERCENTAGE\\n" + "\\n\\n".join(parts)
+        parts.append(f"{side}: {direction} · 🎯 **{evidence}%** {evidence_bar}\nBUY at **{buy_text}** · SELL at **{sell_text}**")
+    return "🎯 SNIPE PERCENTAGE\n" + "\n\n".join(parts)
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     side=tech["side"]
@@ -1540,10 +1539,10 @@ def market_embeds(lines):
                        if line.startswith("DOWN:") and re.search(r"\*\*DOWN\*\*",line)),None)
         up_snipe_display=("\n".join(body_lines[up_idx:down_idx])
                           if up_idx is not None and down_idx is not None
-                          else f"🎯 🟩 **UP** · 🟥 **NO ENTRY**\nSNIPE STRENGTH 10% {color_pct_bar(10,'🎯',10)} · Evidence 10/100 · low evidence · waiting for a fresh verdict")
+                          else f"🎯 🟩 **UP** · 🎯 **0%**\nSNIPE STRENGTH 0% {color_pct_bar(10,'🎯',10)} · Evidence 10/100 · low evidence · waiting for a fresh verdict")
         down_snipe_display=("\n".join(body_lines[down_idx:down_idx+4])
                             if down_idx is not None
-                            else f"🎯 🟥 **DOWN** · 🟥 **NO ENTRY**\nSNIPE STRENGTH 10% {color_pct_bar(10,'🎯',10)} · Evidence 10/100 · low evidence · waiting for a fresh verdict")
+                            else f"🎯 🟥 **DOWN** · 🎯 **0%**\nSNIPE STRENGTH 0% {color_pct_bar(10,'🎯',10)} · Evidence 10/100 · low evidence · waiting for a fresh verdict")
         entry_decision_display=("🟨 **CONFIRMED** · entry checks passed" if "· 🟨 **CONFIRMED**" in up_snipe_display or "· 🟨 **CONFIRMED**" in down_snipe_display else "🟥 **NO ENTRY** · wait for confirmation")
         # Explain the call in everyday language, using the same measured inputs.
         momentum_words = "short moves are going up" if float(m1)>0 and float(m3)>0 else "short moves are going down" if float(m1)<0 and float(m3)<0 else "short moves disagree"
@@ -2315,19 +2314,19 @@ def dashboard(c, lines):
             down_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("DOWN: ")),None)
             # Separate full-width rows preserve the familiar snipe board on mobile.
             def verdict_field(section, side, marker):
-                block="\\n".join(section)
-                evidence_match=(re.search(r"SNIPE PERCENT\\s+\\*\\*(\\d+)%\\*\\*",block,re.I)
-                                or re.search(r"Evidence\\s+(\\d+)/100",block,re.I)
-                                or re.search(r"SNIPE STRENGTH\\s+(\\d+)%",block,re.I)
-                                or re.search(r"🎯\\s+\\*\\*(\\d+)%\\*\\*",block,re.I))
-                buy_match=re.search(r"BUY at \\*\\*([0-9.]+%)\\*\\*",block,re.I)
-                sell_match=re.search(r"SELL at \\*\\*([0-9.]+%)\\*\\*",block,re.I)
+                block="\n".join(section)
+                evidence_match=(re.search(r"SNIPE PERCENT\s+\*\*(\d+)%\*\*",block,re.I)
+                                or re.search(r"Evidence\s+(\d+)/100",block,re.I)
+                                or re.search(r"SNIPE STRENGTH\s+(\d+)%",block,re.I)
+                                or re.search(r"🎯\s+\*\*(\d+)%\*\*",block,re.I))
+                buy_match=re.search(r"BUY at \*\*([0-9.]+%)\*\*",block,re.I)
+                sell_match=re.search(r"SELL at \*\*([0-9.]+%)\*\*",block,re.I)
                 evidence=int(evidence_match.group(1)) if evidence_match else 0
                 evidence_bar=color_pct_bar(evidence,"🎯",10)
                 prices=f"BUY {buy_match.group(1)} · SELL {sell_match.group(1)}" if buy_match and sell_match else "BUY — · SELL —"
                 return {
                     "name":f"{marker} {side} SNIPE",
-                    "value":f"{marker} **{side}** · 🎯 **{evidence}%** {evidence_bar}\\n{prices}",
+                    "value":f"{marker} **{side}** · 🎯 **{evidence}%** {evidence_bar}\n{prices}",
                     "inline":False
                 }
             if up_idx is not None and down_idx is not None:
@@ -2337,8 +2336,8 @@ def dashboard(c, lines):
                 ]
             else:
                 snipe_rows=[
-                    {"name":"🟩 UP SNIPE","value":f"🟩 **UP** · 🟥 **NO ENTRY**\n🎯 **SNIPE PERCENT 10%** {color_pct_bar(10,'🎯',10)} · NO DEVELOPING SETUP\nBUY — · SELL — · waiting for verified quotes","inline":False},
-                    {"name":"🟥 DOWN SNIPE","value":f"🟥 **DOWN** · 🟥 **NO ENTRY**\n🎯 **SNIPE PERCENT 10%** {color_pct_bar(10,'🎯',10)} · NO DEVELOPING SETUP\nBUY — · SELL — · waiting for verified quotes","inline":False}
+                    {"name":"🟩 UP SNIPE","value":f"🟩 **UP** · 🎯 **0%**\n🎯 **SNIPE PERCENT 0%** {color_pct_bar(10,'🎯',10)} · NO DEVELOPING SETUP\nBUY — · SELL — · waiting for verified quotes","inline":False},
+                    {"name":"🟥 DOWN SNIPE","value":f"🟥 **DOWN** · 🎯 **0%**\n🎯 **SNIPE PERCENT 0%** {color_pct_bar(10,'🎯',10)} · NO DEVELOPING SETUP\nBUY — · SELL — · waiting for verified quotes","inline":False}
                 ]
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
