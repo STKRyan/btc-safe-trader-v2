@@ -85,7 +85,7 @@ def adjudicate_side(
     risk = _number(flip_risk, 100.0)
     reasons = []
     if votes:
-        reasons.append(f"{votes}/3 independent brains support {side}")
+        reasons.append(f"{votes}/4 independent brains support {side}")
     if opposing:
         reasons.append(f"{len(opposing)} brain(s) disagree")
     if not contract_ok:
@@ -94,7 +94,7 @@ def adjudicate_side(
         reasons.append("existing entry confirmation/safety gate not passed")
     if risk >= 65:
         reasons.append(f"flip risk elevated ({risk:.0f}/100)")
-    if votes >= 2 and confidence >= MIN_CONFIRM_CONFIDENCE and risk < MAX_CONFIRM_FLIP_RISK and contract_ok and legacy_gate_passed:
+    if votes >= 3 and confidence >= MIN_CONFIRM_CONFIDENCE and risk < MAX_CONFIRM_FLIP_RISK and contract_ok and legacy_gate_passed:
         status = "CONFIRMED"
         label = f"SNIPE CONFIRMED — {side}"
     elif votes >= 1 and confidence >= MIN_RISKY_CONFIDENCE:
@@ -120,6 +120,7 @@ def adjudicate_snipes(
     orderflow: Optional[Dict[str, Any]],
     chart: Optional[Dict[str, Any]],
     contract_brain: Optional[Dict[str, Any]],
+    okx_brain: Optional[Dict[str, Any]] = None,
     *,
     up_contract: Optional[Dict[str, Any]],
     down_contract: Optional[Dict[str, Any]],
@@ -132,11 +133,14 @@ def adjudicate_snipes(
     Brain 1: Coinbase/CoinGlass order-flow and derivatives evidence.
     Brain 2: Binance candles/depth and TradingView-style chart evidence.
     Brain 3: Polymarket contract-market evidence.
+    Brain 4: OKX public spot book, aggressor trades and candle evidence.
+    Confirmation requires 3/4 fresh independent brains plus every safety gate.
     """
     brains = [
         _brain("ORDERFLOW", orderflow),
         _brain("CHART", chart),
         _brain("CONTRACT", contract_brain),
+        _brain("OKX", okx_brain),
     ]
     up_ok, up_reason = contract_quality(up_contract)
     down_ok, down_reason = contract_quality(down_contract)
