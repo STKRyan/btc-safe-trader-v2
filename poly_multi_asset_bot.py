@@ -2174,7 +2174,6 @@ def dashboard(c, lines):
     asset_embeds=[]
     for asset in TOP_ASSETS:
         windows=by_asset.get(asset,{})
-        if not windows: continue
         primary=windows.get('5',windows.get('15',{}))
         side=primary.get('side','WAIT'); risk=primary.get('flip') or 0
         if primary.get('missing'): color,emoji=0x8794a8,'⚪'
@@ -2186,7 +2185,9 @@ def dashboard(c, lines):
         for tf in ('5','15'):
             item=windows.get(tf)
             if not item:
-                desc.append(f'{tf}M ⏳'); continue
+                desc.append(f'{tf}M ⚪ WAIT')
+                card_fields.append({'name':f'⏱ {tf}M','value':'⚪ NO VERIFIED MARKET · WAIT\n🎯 **SNIPE WAIT · 10%**\n'+color_pct_bar(10, '🎯', 10)+'\nNo entry until a market is verified','inline':True})
+                continue
             sig='🟠' if (item.get('flip') or 0)>=70 else '🟢' if item['side']=='UP' else '🔴' if item['side']=='DOWN' else '⚪'
             desc.append(f'{tf}M {sig} **{item["side"]}**')
             if item['missing']:
@@ -2207,7 +2208,7 @@ def dashboard(c, lines):
                 snipe_side=item.get('side') if item.get('side') in ('UP','DOWN') else 'WAIT'
             snipe_percentage=max(10,min(100,int(snipe_match.group(2)))) if snipe_match else 10
             snipe_icon='🟩' if snipe_side=='UP' else '🟥' if snipe_side=='DOWN' else '⚪'
-            snipe_label=f"{snipe_icon} 🎯 **SNIPE {snipe_side} · {snipe_percentage}%** {color_pct_bar(snipe_percentage, '🎯', 10)}"
+            snipe_label=f"{snipe_icon} 🎯 **SNIPE {snipe_side} · {snipe_percentage}%**\n{color_pct_bar(snipe_percentage, '🎯', 10)}"
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
@@ -2261,8 +2262,9 @@ def dashboard(c, lines):
                 # Keep each timeframe column scannable: forecast, call, meters,
                 # paper sizing and a concise contract-based risk plan.
                 value=(f'📍 **FORECAST: {item["side"]}** · {oddsline}\n'
+                       f'{snipe_label}\n'
                        f'{item.get("reason","")}\n{holdline}\n{flipline}\n{rateline}\n'
-                       f'{snipe_label}\n{item.get("scalp","")}\n{snipe_record}\n{position_line}\n{amount_line}\n'
+                       f'{item.get("scalp","")}\n{snipe_record}\n{position_line}\n{amount_line}\n'
                        f'PLAN +4% / +10% / -5% · +${partial_usd:,.0f} / +${target_usd:,.0f} / -${risk_usd:,.0f}\n'
                        f'{tf}m · exit at target, stop or reversal')
             else:
