@@ -1239,7 +1239,7 @@ def format_two_sided_snipe(result):
     supporters=", ".join(item.get("supporting_brains",[]) or []) or "no confirmed brain"
     reasons="; ".join((item.get("reasons") or [])[:2])
     return (f"{direction_fill} {side} SNIPE · ACTIVE · {label} · EVIDENCE {evidence}% · "
-            f"FLIP RISK {flip_color} {flip_risk}%\n"
+            f"FLIP RISK {flip_color} {flip_risk}% · evidence score, not win probability\n"
             f"CONFIRMED BY: {supporters}\nWHY: {reasons[:220]}")
 
 
@@ -2662,7 +2662,8 @@ def cycle(c):
                         correction="FAST CORRECTION" if flip_immediate else "CORRECTED FORECAST"
                         vote_line += f" · {correction}: {forecast_side}"
                 elif forecast_side in ("UP","DOWN"):
-                    call_label="FAST ADAPTIVE CALL" if flip_immediate else "EARLY TECHNICAL CALL"
+                    call_label=("EARLY TAPE LEAD" if "EARLY TAPE LEAD" in str(adaptive_reason) else
+                                "FAST ADAPTIVE CALL" if flip_immediate else "EARLY TECHNICAL CALL")
                     vote_line=f"{call_label}: {forecast_side} · {chart_votes}/5 chart votes · provisional directional evidence · {brain_detail}"
                 else:
                     vote_line=f"INITIAL CALL: WAIT / STAY OUT · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
