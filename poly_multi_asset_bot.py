@@ -2169,8 +2169,7 @@ def dashboard(c, lines):
             'hold':int(float(hm.group(1))) if hm else None,
             'flip':int(float(fm.group(1))) if fm else None,
             'flip_rate':int(float(frm.group(1))) if frm else None,
-            'snipe':snipe_text,'reason':call_reason,'scalp':scalp_outlook,'score':0
-            'score':int(sm.group(1)) if sm else 0
+            'snipe':snipe_text,'reason':call_reason,'scalp':scalp_outlook
         }
     asset_embeds=[]
     for asset in TOP_ASSETS:
@@ -2253,7 +2252,6 @@ def dashboard(c, lines):
                     plan_base=paper_size
                     amount_line=(f"🧾 SIZE IDEA ${paper_size:,.0f} · not entered\n"
                                  f"🛡️ CAP ${total_cap:,.0f} · open ${float(portfolio['invested']):,.0f} · left ${exposure_left:,.0f}")
-                evidence=max(0,min(100,50+item['score']*10))
                 risk_usd=plan_base*0.05
                 target_usd=plan_base*0.10
                 partial_usd=plan_base*0.04
