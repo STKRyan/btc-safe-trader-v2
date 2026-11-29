@@ -33,43 +33,82 @@ def utc_iso(ts=None):
 
 
 def get_json(path, params=None):
-    response = HTTP.get(API + path, params=params, timeout=12)
-    if response.status_code == 429:
-        time.sleep(min(20, int(response.headers.get("Retry-After", "3"))))
-        response = HTTP.get(API + path, params=params, timeout=12)
-    response.raise_for_status()
-    return response.json()
+    """Public market-data request with bounded backoff for exchange rate limits."""
+    last_error = None
+    for attempt in range(4):
+        try:
+            response = HTTP.get(API + path, params=params, timeout=12)
+            if response.status_code == 429:
+                retry_after = response.headers.get("Retry-After")
+                try:
+                    pause = float(retry_after) if retry_after else min(12.0, 2.0 ** attempt)
+                except (TypeError, ValueError):
+                    pause = min(12.0, 2.0 ** attempt)
+                if attempt < 3:
+                    time.sleep(max(1.0, min(15.0, pause)))
+                    continue
+            response.raise_for_status()
+            return response.json()
+        except requests.RequestException as exc:
+            last_error = exc
+            if attempt < 3:
+                time.sleep(min(8.0, 1.5 * (2 ** attempt)))
+    if last_error:
+        raise last_error
+    raise RuntimeError("Kalshi market-data request failed after bounded retries")
+
+
+# Narrow discovery to known BTC, ETH, and Gold series instead of paging through
+# thousands of unrelated markets. These are market-data series, not order APIs.
+DISCOVERY_SERIES = ("KXBTC", "KXBTCD", "KXETH", "KXETHD",
+                    "KXGOLDD", "KXGOLDW", "KXGOLDMON")
+DISCOVERY_PAGE_SIZE = 200
+DISCOVERY_PAGES_PER_SERIES = 2
 
 
 def discover_markets():
-    """Page through public market metadata; reject any ambiguous settlement contract."""
-    cursor, candidates = None, []
-    for _ in range(4):
-        params = {"status": "open", "limit": 1000}
-        if cursor:
-            params["cursor"] = cursor
-        data = get_json("/markets", params)
-        for m in data.get("markets", []):
-            eligible, reason = core.contract_is_eligible(m)
-            if not eligible:
-                continue
-            asset = core.classify_asset(m)
-            m["_asset"] = asset
-            m["_display"] = " ".join(str(m.get(k) or "") for k in
-                ("title", "subtitle", "yes_sub_title", "no_sub_title")).strip()[:240]
-            m["_eligibility_reason"] = reason
-            candidates.append(m)
-        cursor = data.get("cursor")
-        if not cursor:
-            break
+    """Discover only the requested BTC/ETH/Gold series; reject ambiguous settlement contracts."""
+    candidates, seen = [], set()
+    for series in DISCOVERY_SERIES:
+        cursor = None
+        for _ in range(DISCOVERY_PAGES_PER_SERIES):
+            params = {"status": "open", "series_ticker": series, "limit": DISCOVERY_PAGE_SIZE,
+                      "min_close_ts": int(time.time())}
+            if cursor:
+                params["cursor"] = cursor
+            try:
+                data = get_json("/markets", params)
+            except Exception as exc:
+                print(f"Series discovery {series} failed: {type(exc).__name__}: {exc}")
+                break
+            for m in data.get("markets", []):
+                ticker = str(m.get("ticker") or "")
+                if not ticker or ticker in seen:
+                    continue
+                eligible, reason = core.contract_is_eligible(m)
+                if not eligible:
+                    continue
+                asset = core.classify_asset(m)
+                if asset not in ("BTC", "ETH", "GOLD"):
+                    continue
+                m["_asset"] = asset
+                m["_display"] = " ".join(str(m.get(k) or "") for k in
+                    ("title", "subtitle", "yes_sub_title", "no_sub_title")).strip()[:240]
+                m["_eligibility_reason"] = reason
+                candidates.append(m)
+                seen.add(ticker)
+            cursor = data.get("cursor")
+            if not cursor:
+                break
+    print(f"Market discovery · {len(candidates)} verified BTC/ETH/Gold contracts from {len(DISCOVERY_SERIES)} targeted series")
     return candidates
 
 
 def refresh_market_quotes():
-    """Refresh live quotes in one bounded request; discover the universe less often."""
+    """Refresh live quotes in one bounded request; cache even an empty discovery result."""
     global MARKET_CACHE, MARKET_CACHE_AT
     now = time.time()
-    if not MARKET_CACHE or now - MARKET_CACHE_AT >= UNIVERSE_REFRESH_SECONDS:
+    if MARKET_CACHE_AT == 0.0 or now - MARKET_CACHE_AT >= UNIVERSE_REFRESH_SECONDS:
         MARKET_CACHE = discover_markets()
         # Prioritize contracts with meaningful reported activity, without claiming liquidity guarantees.
         MARKET_CACHE.sort(key=lambda m: float(core.decimal(m.get("volume_fp"), Decimal(0)) or 0)
