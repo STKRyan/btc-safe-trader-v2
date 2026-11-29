@@ -1170,9 +1170,9 @@ def format_two_sided_snipe(result):
         item=result.get(key,{})
         status=str(item.get("status","NONE")).upper()
         label="CONFIRMED" if status=="CONFIRMED" else "RISKY" if status=="RISKY" else "NO SNIPE"
-        evidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
+        evidence=max(10,min(100,int(round(float(item.get("confidence",0) or 0)))))
         flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
-        second_score=max(0,min(100,int(round(float(item.get("second_brain_score",0) or 0)))))
+        second_score=max(10,min(100,int(round(float(item.get("second_brain_score",0) or 0)))))
         second_status=str(item.get("second_brain_status","FADING")).upper()
         direction_fill="🟩" if side=="UP" else "🟥"
         second_fill=direction_fill if second_status=="AGREE" else "🟧"
@@ -1608,7 +1608,7 @@ def market_embeds(lines):
         snipe_line=next(((line[2:] if line.startswith('🎯 ') else line).strip() for line in body.splitlines() if 'SNIPE DIRECTION:' in line),
                         next(((line[2:] if line.startswith('🎯 ') else line).strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet'))
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)|(?:🟩|🟥)\s*(UP|DOWN)\s+SNIPE',snipe_line,re.I)
-        snipe_direction=snipe_direction_match.group(1).upper() if snipe_direction_match else side
+        snipe_direction=next((g.upper() for g in snipe_direction_match.groups() if g),side) if snipe_direction_match else side
         snipe_strength_match=re.search(r'🎯\s*(\d+)%|(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
         # Parse the snipe meters robustly from the full diagnostic.
         snipe_hold_match=re.search(r'SNIPE HOLD METER (\d+)/100',body,re.I)
@@ -1641,7 +1641,7 @@ def market_embeds(lines):
         majority_line=f'**ACTIVE-BRAIN MAJORITY: UP · {up_count}/4 FRESH BRAINS**' if up_count>=2 and up_count>down_count else f'**ACTIVE-BRAIN MAJORITY: DOWN · {down_count}/4 FRESH BRAINS**' if down_count>=2 and down_count>up_count else '**NO CLEAR ACTIVE-BRAIN MAJORITY · WAIT**'
         plain_reason=majority_line + " · " + plain_reason
         scalp_active='SCALP CALL' in scalp_line
-        snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
+        snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)|(?:🟩|🟥)\s*(UP|DOWN)\s+SNIPE',snipe_line,re.I)
         scalp_direction_match=re.search(r'SCALP CALL (UP|DOWN)',scalp_line)
         scalp_direction=scalp_direction_match.group(1) if scalp_direction_match else 'NONE · WAIT'
         if risk>=70: level='HIGH · reversal warning'
@@ -1654,11 +1654,11 @@ def market_embeds(lines):
             scalp_direction=snipe_direction_match.group(1).upper()
             status_match=re.search(r'\\b(CONFIRMED|RISKY|NO SNIPE|WATCH|BLOCKED)\\b',snipe_line,re.I)
             snipe_status=status_match.group(1).upper() if status_match else 'BIAS'
-            scalp_value=f'🎯 **TWO-SIDED SNIPE METERS**\\n{two_sided_display}'
+            scalp_value=f'🎯 **TWO-SIDED SNIPE METERS**\n{two_sided_display}'
         else:
             scalp_direction=scalp_direction_match.group(1) if scalp_direction_match else 'NO VERIFIED SIDE'
-            scalp_value=f'🎯 **TWO-SIDED SNIPE METERS**\\n{two_sided_display}\\n{scalp_line[:180]}'
-        scalp_value += '\\nDirectional evidence scores are not win probabilities.'
+            scalp_value=f'🎯 **TWO-SIDED SNIPE METERS**\n{two_sided_display}\n{scalp_line[:180]}'
+        scalp_value += '\nDirectional evidence scores are not win probabilities.'
         result.append({'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}','description':f'╭━━━━━━━━━━━━━━━━━━━━╮\n  **{asset}  ·  {tf} MIN MARKET**\n  **{("🟢 UP BIAS" if side=="UP" else "🔴 DOWN BIAS" if side=="DOWN" else "⚪ WAIT / MIXED")}**\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n{body[:780]}','color':color,'fields':[{'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},{'name':'🎯  SNIPE METER · BOTH SIDES / ENTRY','value':scalp_value[:1024],'inline':False},{'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\n{hold_plan} · evidence meter, not odds','inline':False},{'name':'💎  SNIPE · HOLD METER','value':f'{snipe_hold_bar} **{snipe_hold}%**\\nIndependent fast-snipe hold evidence · not odds' if snipe_hold is not None else 'Awaiting snipe evidence','inline':False},{'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},{'name':'🟥  SNIPE · FLIP-RISK METER','value':f'{snipe_flip_bar} **{snipe_flip_risk}%**\\nIndependent fast-snipe reversal risk · not odds' if snipe_flip_risk is not None else 'Awaiting snipe flip-risk evidence','inline':False},{'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},{'name':'🚀  LIVE SNIPE · CONTRACT MOVE','value':snipe_display[:900],'inline':False},{'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low**','inline':True},{'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}],'footer':{'text':'✦ SIGNALFORGE  /  forecast ≠ certainty  /  heuristic meters  /  PAPER TRADING ONLY'}})
     return result
 
