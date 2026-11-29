@@ -1496,36 +1496,50 @@ _GOLD_SPOT_CACHE = {"at": 0.0, "data": None}
 
 
 def _gold_spot_snapshot() -> dict:
-    """Cached XAU/USD spot context for the BTC dashboards; never authorizes a trade."""
+    """Cached XAU/USD spot and recorded intraday context; never authorizes a BTC trade."""
     now = time.time()
     cached = _GOLD_SPOT_CACHE.get("data")
-    if cached is not None and now - float(_GOLD_SPOT_CACHE.get("at", 0.0)) < 30:
+    if cached is not None and now - float(_GOLD_SPOT_CACHE.get("at", 0.0)) < 60:
         return cached
-    result = {"side": "WAIT", "price": None, "move1": None, "move5": None,
-              "move15": None, "status": "GOLD SPOT FEED UNAVAILABLE"}
+    result = {"side": "WAIT", "price": None, "move2": None, "move10": None,
+              "move30": None, "status": "GOLD SPOT FEED UNAVAILABLE"}
     try:
         response = SESSION.get(
-            "https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X",
-            params={"range": "1d", "interval": "1m"},
-            timeout=8,
+            "https://xaus.com/api/v1/intraday",
+            params={"symbol": "xau", "hours": 24},
+            timeout=6,
         )
         response.raise_for_status()
         payload = response.json()
-        chart = payload.get("chart", {}).get("result") or []
-        if chart:
-            quote = (chart[0].get("indicators", {}).get("quote") or [{}])[0]
-            closes = [float(value) for value in (quote.get("close") or []) if value is not None]
-            if len(closes) >= 16 and closes[-1] > 0 and closes[-2] > 0 and closes[-6] > 0 and closes[-16] > 0:
-                price = closes[-1]
-                move1 = (price / closes[-2] - 1.0) * 100.0
-                move5 = (price / closes[-6] - 1.0) * 100.0
-                move15 = (price / closes[-16] - 1.0) * 100.0
-                side = ("UP" if move1 > 0.01 and move5 > 0.025 and move15 >= 0 else
-                        "DOWN" if move1 < -0.01 and move5 < -0.025 and move15 <= 0 else "WAIT")
-                result = {"side": side, "price": price, "move1": move1, "move5": move5,
-                          "move15": move15, "status": f"GOLD SPOT BIAS {side} · INDICATOR ONLY"}
+        points = payload.get("points") or []
+        state = payload.get("data_state") or {}
+        clean = []
+        for point in points:
+            try:
+                clean.append((int(point["t"]), float(point["p"])))
+            except (KeyError, TypeError, ValueError):
+                continue
+        clean.sort(key=lambda item: item[0])
+        price = float(payload.get("spot_usd_oz") or (payload.get("xau") or {}).get("price") or (clean[-1][1] if clean else 0))
+        if len(clean) >= 16 and price > 0:
+            latest_ts, latest_price = clean[-1]
+            def prior_price(seconds_back):
+                eligible = [value for stamp, value in clean if stamp <= latest_ts - seconds_back]
+                return eligible[-1] if eligible else None
+            p2, p10, p30 = prior_price(120), prior_price(600), prior_price(1800)
+            if p2 and p10 and p30:
+                move2 = (latest_price / p2 - 1.0) * 100.0
+                move10 = (latest_price / p10 - 1.0) * 100.0
+                move30 = (latest_price / p30 - 1.0) * 100.0
+                age = state.get("age_seconds")
+                fresh = state.get("status") == "fresh" and (age is None or float(age) <= 300)
+                side = ("UP" if fresh and move2 > 0.01 and move10 > 0.025 and move30 >= 0 else
+                        "DOWN" if fresh and move2 < -0.01 and move10 < -0.025 and move30 <= 0 else "WAIT")
+                freshness = "FRESH" if fresh else "STALE"
+                result = {"side": side, "price": price, "move2": move2, "move10": move10,
+                          "move30": move30, "status": f"GOLD SPOT BIAS {side} · {freshness} · INDICATOR ONLY"}
     except Exception as exc:
-        print(f"Gold spot context refresh failed: {type(exc).__name__}: {exc}")
+        print(f"Gold spot context refresh failed: {type(exc).__name__}: {exc}", flush=True)
     _GOLD_SPOT_CACHE["at"] = now
     _GOLD_SPOT_CACHE["data"] = result
     return result
@@ -1535,10 +1549,11 @@ def _gold_spot_card_text(snapshot: dict) -> str:
     price = snapshot.get("price")
     if price is None:
         return "XAU/USD spot feed unavailable · no Gold entry signal"
-    return (f"**{snapshot['status']}** · **${float(price):,.2f}/oz**\n"
-            f"1m {float(snapshot['move1']):+.3f}% · 5m {float(snapshot['move5']):+.3f}% · "
-            f"15m {float(snapshot['move15']):+.3f}%\n"
+    return (f"**{snapshot['status']}** · **${float(price):,.2f}/troy oz**\n"
+            f"2m {float(snapshot['move2']):+.3f}% · 10m {float(snapshot['move10']):+.3f}% · "
+            f"30m {float(snapshot['move30']):+.3f}%\n"
             "Spot-price context only · not a Kalshi contract quote or trade authorization")
+
 
 
 def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
