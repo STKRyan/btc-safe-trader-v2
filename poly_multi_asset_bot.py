@@ -1514,17 +1514,17 @@ def market_embeds(lines):
         else: color=0x8794A8
         result.append({
             'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}',
-            'description':f'**{asset} · {tf} MIN MARKET**\\n{body[:780]}',
+            'description':f'**{asset} · {tf} MIN MARKET**\n{body[:780]}',
             'color':color,
             'fields':[
                 {'name':'💡 THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},
                 {'name':'🎯 SNIPE METER · LIVE','value':two_sided_display[:200],'inline':False},
                 {'name':'⚡ SCALP OUTLOOK','value':scalp_line[:300],'inline':False},
-                {'name':'💎 INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nInitial directional hold outlook · heuristic, not odds','inline':False},
-                {'name':'⚠️ INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\nInitial call only','inline':False},
+                {'name':'💎 INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\nInitial directional hold outlook · heuristic, not odds','inline':False},
+                {'name':'⚠️ INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\nInitial call only','inline':False},
                 {'name':'🔄 FLIP HISTORY','value':f'**{flip_rate}%** · {flip_sample} resolved' if flip_rate is not None else 'No resolved flip history yet','inline':True},
                 {'name':'🟣 POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},
-                {'name':'📈 MOMENTUM','value':f'1m **{float(m1):+.3f}%**\\n3m **{float(m3):+.3f}%**\\n20m range **{float(range_position):.0f}% from low','inline':True},
+                {'name':'📈 MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low','inline':True},
                 {'name':'🧭 RSI','value':f'**{rsi}** / 100','inline':True}
             ],
             'footer':{'text':'SIGNALFORGE · 🎯 live snipe evidence · PAPER ONLY'}
@@ -2198,10 +2198,9 @@ def dashboard(c, lines):
                 flipline=f'{flip_icon} **FLIP RISK {f}%** {color_pct_bar(f,flip_icon)}' if f is not None else '🟠 **FLIP RISK —**'
                 fr=item.get('flip_rate')
                 rateline=f'↩️ **FLIP HISTORY {fr}%** {color_pct_bar(fr,"↩️")} · settled calls' if fr is not None else '↩️ **FLIP HISTORY —** · awaiting settled sample'
-                sigp=0
                 value=f'{sig} **{item["side"]}** · MKT {oddsline}\n{holdline}\n{flipline}\n{rateline}\n'
             snipe_text=str(item.get('snipe') or '')
-            snipe_match=re.search(r'SNIPE:\\s*(UP|DOWN|WAIT)\\s*·\\s*(\\d+)%',snipe_text,re.I)
+            snipe_match=re.search(r'SNIPE:\s*(UP|DOWN|WAIT)\s*·\s*(\d+)%',snipe_text,re.I)
             snipe_side=(snipe_match.group(1).upper() if snipe_match else item.get('side','WAIT'))
             if snipe_side not in ('UP','DOWN'):
                 snipe_side=item.get('side') if item.get('side') in ('UP','DOWN') else 'WAIT'
@@ -2268,7 +2267,7 @@ def dashboard(c, lines):
                 # Keep each timeframe column scannable: forecast, call, meters,
                 # paper sizing and a concise contract-based risk plan.
                 value=(f'📍 **FORECAST: {item["side"]}** · {oddsline}\n'
-                       f'{holdline}\n{flipline}\n{rateline}\n**SIGNAL POWER {sigp}/100** {color_pct_bar(sigp,"🟦")}\n'
+                       f'{holdline}\n{flipline}\n{rateline}\n'
                        f'{snipe_label}\n{snipe_record}\n{position_line}\n{amount_line}\n'
                        f'PLAN +4% / +10% / -5% · +${partial_usd:,.0f} / +${target_usd:,.0f} / -${risk_usd:,.0f}\n'
                        f'{tf}m · exit at target, stop or reversal')
