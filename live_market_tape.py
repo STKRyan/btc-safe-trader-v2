@@ -80,10 +80,16 @@ def _handle(raw):
                 asks=sorted([(float(x["price"]),float(x["size"])) for x in (event.get("asks") or [])],key=lambda x:x[0])
                 if not token or not bids or not asks: continue
                 bd=sum(p*z for p,z in bids[:10]); ad=sum(p*z for p,z in asks[:10])
+                top3_bd=sum(p*z for p,z in bids[:3]); top3_ad=sum(p*z for p,z in asks[:3])
+                imb=(bd-ad)/max(1.0,bd+ad)
+                top3_imb=(top3_bd-top3_ad)/max(1.0,top3_bd+top3_ad)
+                bid_wall=max(bids[:5],key=lambda x:x[0]*x[1]); ask_wall=max(asks[:5],key=lambda x:x[0]*x[1])
                 with _LOCK:
                     st=_state(token)
                     st.update({"bids":bids,"asks":asks,"bid":bids[0][0],"ask":asks[0][0],
-                               "imbalance":(bd-ad)/max(1.0,bd+ad),"book_ts":receipt,"quote_ts":receipt})
+                               "imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
+                    st["book_history"].append((receipt,imb,top3_imb,bid_wall[0],bid_wall[0]*bid_wall[1],
+                                               ask_wall[0],ask_wall[0]*ask_wall[1]))
             except (TypeError,ValueError,KeyError):
                 continue
         elif kind in ("price_change","best_bid_ask"):
@@ -147,18 +153,45 @@ def flow_snapshot(token, seconds=10):
 
 
 def streamed_book_stats(token):
+    now=time.time()
     flow=flow_snapshot(token,seconds=0)
     if flow.get("book_age") is None or flow["book_age"]>30: return None
     if flow.get("quote_age") is None or flow["quote_age"]>5: return None
     with _LOCK:
-        st=_STATE.get(str(token),{}); bids=list(st.get("bids",[])); asks=list(st.get("asks",[]))
+        st=_STATE.get(str(token),{})
+        bids=list(st.get("bids",[])); asks=list(st.get("asks",[]))
+        history=[row for row in st.get("book_history",[]) if now-row[0]<=8 and len(row)>=7]
     if not bids or not asks: return None
     bid=float(flow["bid"] if flow["bid"] is not None else bids[0][0])
     ask=float(flow["ask"] if flow["ask"] is not None else asks[0][0])
     bd=sum(p*z for p,z in bids[:10]); ad=sum(p*z for p,z in asks[:10])
+    top3_bd=sum(p*z for p,z in bids[:3]); top3_ad=sum(p*z for p,z in asks[:3])
+    top3_imb=(top3_bd-top3_ad)/max(1.0,top3_bd+top3_ad)
+    book_imb=(bd-ad)/max(1.0,bd+ad)
+    side="UP" if top3_imb>=0.04 else "DOWN" if top3_imb<=-0.04 else None
+    matching=sum(1 for row in history
+                 if (side=="UP" and row[2]>=0.04) or (side=="DOWN" and row[2]<=-0.04))
+    persistence=100.0*matching/max(1,len(history))
+    persistent_side=side if len(history)>=3 and persistence>=60 else None
+    bid_wall=max(bids[:5],key=lambda x:x[0]*x[1])
+    ask_wall=max(asks[:5],key=lambda x:x[0]*x[1])
+    def wall_persistence(price,notional,pidx,nidx):
+        if len(history)<3 or notional<25000: return 0.0
+        matches=sum(1 for row in history if row[pidx]>0 and abs(row[pidx]-price)/price<=0.0015
+                    and row[nidx]>=max(15000.0,notional*0.55))
+        return 100.0*matches/len(history)
+    bid_wall_usd=bid_wall[0]*bid_wall[1]; ask_wall_usd=ask_wall[0]*ask_wall[1]
+    bid_wall_pct=wall_persistence(bid_wall[0],bid_wall_usd,3,4)
+    ask_wall_pct=wall_persistence(ask_wall[0],ask_wall_usd,5,6)
+    persistent_wall_side=("UP" if bid_wall_pct>=60 and bid_wall_usd>=25000 and bid_wall_usd>=1.3*ask_wall_usd else
+                          "DOWN" if ask_wall_pct>=60 and ask_wall_usd>=25000 and ask_wall_usd>=1.3*bid_wall_usd else "NONE")
     return {"bid":bid,"ask":ask,"spread":ask-bid,"depth":min(bd,ad),
-            "imbalance":(bd-ad)/max(1.0,bd+ad),"source":"live websocket"}
-
+            "imbalance":book_imb,"persistent_imbalance":book_imb if persistent_side else 0.0,
+            "top3_imbalance":top3_imb,"book_persistence_pct":persistence,
+            "persistent_book_side":persistent_side,"book_observations":len(history),
+            "bid_wall_persistence_pct":bid_wall_pct,"ask_wall_persistence_pct":ask_wall_pct,
+            "wall_persistence_pct":max(bid_wall_pct,ask_wall_pct),
+            "persistent_wall_side":persistent_wall_side,"source":"live websocket"}
 
 def _loop():
     global _CONNECTED
