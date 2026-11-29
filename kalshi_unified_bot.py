@@ -71,6 +71,8 @@ def discover_markets():
     candidates, seen = [], set()
     for series in DISCOVERY_SERIES:
         cursor = None
+        raw_count, rejected = 0, {}
+        sample = None
         for _ in range(DISCOVERY_PAGES_PER_SERIES):
             params = {"status": "open", "series_ticker": series, "limit": DISCOVERY_PAGE_SIZE,
                       "min_close_ts": int(time.time())}
@@ -82,11 +84,15 @@ def discover_markets():
                 print(f"Series discovery {series} failed: {type(exc).__name__}: {exc}")
                 break
             for m in data.get("markets", []):
+                raw_count += 1
+                if sample is None:
+                    sample = {key: m.get(key) for key in ("ticker", "title", "subtitle", "yes_sub_title", "status", "close_time", "expected_expiration_time", "rules_primary")}
                 ticker = str(m.get("ticker") or "")
                 if not ticker or ticker in seen:
                     continue
                 eligible, reason = core.contract_is_eligible(m)
                 if not eligible:
+                    rejected[reason] = rejected.get(reason, 0) + 1
                     continue
                 asset = core.classify_asset(m)
                 if asset not in ("BTC", "ETH", "GOLD"):
@@ -100,6 +106,7 @@ def discover_markets():
             cursor = data.get("cursor")
             if not cursor:
                 break
+        print(f"Series {series}: {raw_count} raw · {len(rejected)} rejected by {rejected} · sample {sample}")
     print(f"Market discovery · {len(candidates)} verified BTC/ETH/Gold contracts from {len(DISCOVERY_SERIES)} targeted series")
     return candidates
 
