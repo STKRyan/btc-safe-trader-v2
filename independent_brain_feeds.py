@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 import urllib.parse
 import urllib.request
@@ -27,7 +28,7 @@ _STATE = {}
 _ASSETS = set()
 _STARTED = False
 _CONNECTED = False
-_POLL_SECONDS = 4.0
+_POLL_SECONDS = 2.0
 _MAX_AGE = 9.0
 
 
@@ -124,21 +125,25 @@ def register_coinbase_assets(assets):
 
 
 def _poll_loop():
+    """Refresh Coinbase assets concurrently so one slow product cannot delay the rest."""
     global _CONNECTED
-    while True:
-        with _LOCK:
-            assets = sorted(_ASSETS)
-        successes = 0
-        for asset in assets:
-            product = _PRODUCTS[asset]
-            try:
-                _poll_product(asset, product)
-                successes += 1
-            except Exception as exc:
-                with _LOCK:
-                    _state(product)["last_error"] = type(exc).__name__
-        _CONNECTED = successes > 0
-        time.sleep(_POLL_SECONDS)
+    with ThreadPoolExecutor(max_workers=7, thread_name_prefix="coinbase-book") as pool:
+        while True:
+            with _LOCK:
+                assets = sorted(_ASSETS)
+            futures = {pool.submit(_poll_product, asset, _PRODUCTS[asset]): _PRODUCTS[asset]
+                       for asset in assets}
+            successes = 0
+            for future in as_completed(futures):
+                product = futures[future]
+                try:
+                    future.result()
+                    successes += 1
+                except Exception as exc:
+                    with _LOCK:
+                        _state(product)["last_error"] = type(exc).__name__
+            _CONNECTED = successes > 0
+            time.sleep(_POLL_SECONDS)
 
 
 def coinbase_snapshot(asset, seconds=10):
@@ -177,6 +182,11 @@ def coinbase_snapshot(asset, seconds=10):
     ask = asks[0][0] if asks else None
     bid_depth = sum(price * size for price, size in bids[:10])
     ask_depth = sum(price * size for price, size in asks[:10])
+    top3_bid_depth = sum(price * size for price, size in bids[:3])
+    top3_ask_depth = sum(price * size for price, size in asks[:3])
+    top3_depth = min(top3_bid_depth, top3_ask_depth) if bids and asks else None
+    top3_imbalance = ((top3_bid_depth - top3_ask_depth) / max(1.0, top3_bid_depth + top3_ask_depth)
+                      if bids and asks else None)
     depth = min(bid_depth, ask_depth) if bids and asks else None
     imbalance = ((bid_depth - ask_depth) / max(1.0, bid_depth + ask_depth)
                  if bids and asks else None)
@@ -192,6 +202,7 @@ def coinbase_snapshot(asset, seconds=10):
         "net_flow_pct": 100.0 * (buy - sell) / total if total else None,
         "bid": bid, "ask": ask, "spread_pct": spread,
         "imbalance": imbalance, "depth_usd": depth,
+        "top3_imbalance": top3_imbalance, "top3_depth_usd": top3_depth,
         "book_age": book_age, "trade_age": trade_age,
         "last_price": last_price,
         "reason": ("fresh Coinbase book and trades" if fresh and recent
