@@ -417,6 +417,7 @@ def exchange_snapshot(asset, seconds=10):
     trade_age=now-trades[-1][0] if trades else None
     bd=sum(p*q for p,q in bids[:10]); ad=sum(p*q for p,q in asks[:10])
     top3_bd=sum(p*q for p,q in bids[:3]); top3_ad=sum(p*q for p,q in asks[:3])
+    top3_imbalance=(top3_bd-top3_ad)/max(1.0,top3_bd+top3_ad) if bids and asks else 0.0
     top5_bids=bids[:5]; top5_asks=asks[:5]
     top5_bd=sum(p*q for p,q in top5_bids); top5_ad=sum(p*q for p,q in top5_asks)
     top5_bid_levels=[{"price":p,"size":q,"notional":p*q} for p,q in top5_bids]
