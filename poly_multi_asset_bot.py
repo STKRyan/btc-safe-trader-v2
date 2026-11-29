@@ -34,6 +34,7 @@ DAILY_LOSS_LIMIT = max(1.0, float(os.getenv("DAILY_LOSS_LIMIT_USD", str(PAPER_ST
 MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
 # Empirical entry gate: observed settled outcomes, not a fabricated probability.
 MIN_ENTRY_CONFIDENCE = 70.0
+SNIPE_ACCURACY_TARGET = 80.0
 MIN_CONFIDENCE_SAMPLE = 12
 STOP_ROI = -0.05
 PARTIAL_PROFIT_ROI = 0.04
@@ -526,7 +527,8 @@ def snipe_learning_state(c, asset, tf):
     return {"sample":sample,"wins":wins,"losses":losses,"win_rate":rate,
             "loss_streak":loss_streak,
             "caution":loss_streak>=2 or (sample>=8 and rate is not None and rate<70.0),
-            "pause":loss_streak>=3 or (sample>=12 and rate is not None and rate<55.0)}
+            "strict":loss_streak>=3 or (sample>=12 and rate is not None and rate<60.0),
+            "pause":False}
 
 
 def adaptive_forecast_side(c, market_id, tf, tech, exchange, coinbase=None):
@@ -1203,14 +1205,11 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
             contract_ok=ok,contract_reason=reason,legacy_gate_passed=bool(side_brains[side].get("legacy_gate_passed")))
         result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
         result[key]["loss_streak_guard"]=bool(snipe_learning.get("caution"))
-        if snipe_learning.get("caution") and (result[key].get("votes",0)<3 or result[key].get("confidence",0)<85):
+        required_loss_guard_evidence=92 if snipe_learning.get("strict") else 85
+        if snipe_learning.get("caution") and (result[key].get("votes",0)<3 or result[key].get("confidence",0)<required_loss_guard_evidence):
             result[key]["status"]="NONE"
             result[key]["label"]="SNIPE BLOCKED · LOSS-STREAK QUALITY GUARD"
-            result[key]["reasons"].append(f"recent snipe loss streak {snipe_learning.get('loss_streak',0)}; require 3/3 brains and 85+ evidence")
-        if snipe_learning.get("pause"):
-            result[key]["status"]="NONE"
-            result[key]["label"]="SNIPE PAUSED · RECENT SETTLED PERFORMANCE WEAK"
-            result[key]["reasons"].append(f"recent snipe record {snipe_learning.get('wins',0)}W/{snipe_learning.get('losses',0)}L; protect the streak")
+            result[key]["reasons"].append(f"recent snipe loss streak {snipe_learning.get('loss_streak',0)}; require 3/3 brains and {required_loss_guard_evidence}+ evidence")
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"three_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
@@ -1300,7 +1299,9 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     portfolio=portfolio_metrics(c)
     exposure_cap=portfolio["starting"]*PAPER_TOTAL_EXPOSURE_FRACTION
     exposure_remaining=max(0.0,exposure_cap-portfolio["invested"])
-    stake=min(portfolio["equity"]*PAPER_POSITION_FRACTION,portfolio["cash"],exposure_remaining)
+    snipe_state=snipe_learning_state(c,asset,tf) if trade_type=="SCALP" else {"caution":False}
+    risk_multiplier=0.5 if snipe_state.get("caution") else 1.0
+    stake=min(portfolio["equity"]*PAPER_POSITION_FRACTION*risk_multiplier,portfolio["cash"],exposure_remaining)
     if stake<10.0:
         return (f"WAIT · 5% total paper exposure cap reached or too little room · "
                 f"cap ${exposure_cap:,.2f} · currently invested ${portfolio['invested']:,.2f} · "
@@ -2506,7 +2507,7 @@ def dashboard(c, lines):
                 rateline=(f"📈 FORECAST {forecast_stats['wins']}W/{forecast_stats['flips']}F/{forecast_stats['losses']}L · {forecast_rate}")
                 sn=asset_paper_stats(c,asset,True)
                 sn_rate=f"{sn['win_rate']:.1f}%" if sn['win_rate'] is not None else '—'
-                snipe_record=(f"📊 SNIPE {sn['wins']}W/{sn['losses']}L · {sn_rate} · streak {sn['current_streak']} (best {sn['best_streak']})")
+                snipe_record=(f"📊 SNIPE {sn['wins']}W/{sn['losses']}L · {sn_rate} · TARGET {SNIPE_ACCURACY_TARGET:.0f}% · streak {sn['current_streak']} (best {sn['best_streak']})")
                 # Keep each timeframe column scannable: forecast, call, meters,
                 # paper sizing and a concise contract-based risk plan.
                 value=(f'📍 **FORECAST: {item["side"]}** · {oddsline}\n'
