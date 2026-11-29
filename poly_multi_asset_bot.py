@@ -2398,7 +2398,6 @@ def cycle(c):
                 m=discover(asset,tf)
                 if not m:
                     lines.append(f"**{asset} {tf}m** · MARKET NOT FOUND · no call"); continue
-                    lines.append(f"**{asset} {tf}m** · MARKET NOT FOUND · no call"); continue
                 register_live_tokens(list(tokens(m).values()))
                 save_observation(c,asset,tf,m,tech)
                 exchange=exchange_snapshot(asset,seconds=5)
