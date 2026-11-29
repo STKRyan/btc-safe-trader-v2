@@ -21,8 +21,8 @@ CLOB = "https://clob.polymarket.com"
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart"
 DB_PATH = os.getenv("POLY_BOT_DB", "poly_multi_asset.sqlite3")
 WEBHOOK = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
-# Target a 5–10 second four-market refresh; external venue/API latency can extend a full cycle.
-SCAN_SECONDS = max(1.0, float(os.getenv("SCAN_INTERVAL_SECONDS", "1")))
+# Publish a fresh directional read on a 5-second cadence; a slow upstream API can still overrun a cycle.
+SCAN_SECONDS = 5.0
 SIGNAL_REPEAT_SECONDS = int(os.getenv("SIGNAL_REPEAT_SECONDS", "30"))
 # Realistic paper portfolio only. These settings never place real orders.
 PAPER_STARTING_BANKROLL = max(1000.0, float(os.getenv("PAPER_STARTING_BANKROLL_USD", "100000")))
@@ -620,22 +620,13 @@ def record_forecast(c, market, asset, tf, side, features, flip_reason="", immedi
     pending=str(row["pending_side"] or ""); pending_count=int(row["pending_count"] or 0)
     note="STABLE"
     if side!=current:
-        if immediate:
-            pending=""; pending_count=0
-            history.append({"side":side,"at":iso(),"reason":flip_reason or "strong reversal","confirmed":"immediate"})
-            flips+=1
-            note=f"FAST FLIP {current} → {side} · {flip_reason}"
-            current=side
-        else:
-            pending_count=pending_count+1 if pending==side else 1
-            pending=side
-            if pending_count>=2:
-                history.append({"side":side,"at":iso(),"reason":flip_reason or "confirmed reversal","confirmed":"2 consecutive scans"})
-                flips+=1
-                note=f"FAST CORRECTION {current} → {side} · {flip_reason}"
-                current=side; pending=""; pending_count=0
-            else:
-                note=f"FLIP WATCH {pending_count}/2 · {flip_reason}"
+        # A new directional verdict replaces the old call on this scan.
+        # Entry approval remains a separate risk gate; do not keep publishing a
+        # stale direction merely to debounce the forecast.
+        pending=""; pending_count=0
+        history.append({"side":side,"at":iso(),"reason":flip_reason or "direction changed","confirmed":"same-scan directional update"})
+        flips+=1
+        note=f"FAST FLIP {current} → {side} · {flip_reason}"
     else:
         pending=""; pending_count=0
         if flip_reason and "holding prior" in flip_reason:
@@ -2559,10 +2550,10 @@ def cycle(c):
                     opposite_votes=int(tech.get("down_votes",0) or 0) if tech_side=="UP" else int(tech.get("up_votes",0) or 0)
                     # Publish an early directional forecast on a modest but clear
                     # chart plurality; entry checks still decide whether to stay out.
-                    if side_votes>=2 and side_votes>opposite_votes:
+                    if side_votes>=1 and side_votes>opposite_votes:
                         candidate_side=tech_side
                         provisional_chart_call=True
-                        flip_reason=f"EARLY TECHNICAL CALL {tech_side} · {side_votes}/5 votes · provisional directional evidence"
+                        flip_reason=f"INSTANT DIRECTIONAL CALL {tech_side} · {side_votes}/5 votes · provisional evidence"
                 # A fresh, multi-source adaptive reversal takes priority over the
                 # initial snapshot so the forecast can correct itself immediately.
                 if adaptive_immediate and adaptive_side in ("UP","DOWN") and adaptive_side!=candidate_side:
@@ -2694,12 +2685,16 @@ def main():
     start=time.time()
     try:
         while True:
+            cycle_started=time.monotonic()
             try:cycle(c)
             except Exception as e:
                 print(f"Cycle error: {type(e).__name__}: {e}")
                 print(f"Cycle error (dashboard will show next successful scan): {type(e).__name__}: {str(e)[:180]}",flush=True)
             if args.duration and time.time()-start>=args.duration:break
-            time.sleep(max(1.0,SCAN_SECONDS))
+            elapsed=time.monotonic()-cycle_started
+            if elapsed>SCAN_SECONDS:
+                print(f"5s scan target overrun · cycle took {elapsed:.2f}s · upstream/API work is slower than target",flush=True)
+            time.sleep(max(0.1,SCAN_SECONDS-elapsed))
     finally:c.close()
     return 0
 
