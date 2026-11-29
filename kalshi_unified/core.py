@@ -176,6 +176,11 @@ def init_ledger(db_path: str | Path) -> None:
         CREATE TABLE IF NOT EXISTS card_state(
           ticker TEXT PRIMARY KEY, message_id TEXT, payload_hash TEXT,
           updated_at REAL NOT NULL, last_action TEXT);
+        CREATE TABLE IF NOT EXISTS snipe_observations(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, asset TEXT NOT NULL,
+          side TEXT NOT NULL, momentum_pct REAL, price TEXT, primary_side TEXT,
+          agrees INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_snipe_asset_ts ON snipe_observations(asset,ts);
         """)
         # Upgrade prior isolated versions without deleting paper history.
         existing = {row[1] for row in db.execute("PRAGMA table_info(paper_positions)")}
@@ -217,6 +222,47 @@ def record_sample(db_path: str | Path, ticker: str, yes_mid: Decimal,
         return None, 0.0
     age = now - row[1]
     return float((yes_mid-decimal(row[0]))/decimal(row[0])*100), age
+
+
+def snipe_read(db_path: str | Path, ticker: str, asset: str,
+               quote: dict[str, Decimal], primary_side: str | None,
+               now: float | None = None, lookback_seconds: int = 5,
+               threshold_pct: float = 0.10) -> dict[str, Any]:
+    """Secondary fast YES/NO read; logged for review and never used as an entry gate."""
+    now = now or time.time()
+    with sqlite3.connect(db_path) as db:
+        row = db.execute(
+            "SELECT yes_mid,ts FROM price_samples WHERE ticker=? AND ts<=? ORDER BY ts DESC LIMIT 1",
+            (ticker, now-lookback_seconds),
+        ).fetchone()
+    if not row or now-row[1] > 25:
+        result = {"side": "WAIT", "strength": 0.0, "momentum_pct": None,
+                  "agrees": False, "status": "BUILDING SHORT-TERM HISTORY"}
+    else:
+        previous = decimal(row[0])
+        current = quote.get("yes_mid")
+        momentum = float((current-previous)/previous*100) if previous and previous > 0 and current is not None else 0.0
+        side = "YES" if momentum >= threshold_pct else ("NO" if momentum <= -threshold_pct else "WAIT")
+        spread = quote.get("yes_spread", Decimal("1"))
+        strength = min(90.0, round(50.0 + abs(momentum)*18.0 - float(spread)*100.0, 1))
+        agrees = bool(side in ("YES", "NO") and primary_side == side)
+        status = "AGREES WITH PRIMARY" if agrees else ("DISAGREES · SECONDARY ONLY" if side in ("YES","NO") else "NO FAST EDGE")
+        result = {"side": side, "strength": strength, "momentum_pct": momentum,
+                  "agrees": agrees, "status": status}
+    with sqlite3.connect(db_path) as db:
+        last = db.execute(
+            "SELECT side,ts FROM snipe_observations WHERE ticker=? ORDER BY ts DESC LIMIT 1",
+            (ticker,),
+        ).fetchone()
+        if not last or last[0] != result["side"] or now-last[1] >= 15:
+            db.execute(
+                "INSERT INTO snipe_observations(ticker,asset,side,momentum_pct,price,primary_side,agrees,ts) VALUES(?,?,?,?,?,?,?,?)",
+                (ticker, asset, result["side"], result["momentum_pct"],
+                 str(quote.get("yes_mid")) if quote.get("yes_mid") is not None else None,
+                 primary_side, int(result["agrees"]), now),
+            )
+            db.commit()
+    return result
 
 
 def open_paper_trade(db_path: str | Path, ticker: str, asset: str,
@@ -305,6 +351,7 @@ def stats(db_path: str | Path) -> dict[str, Any]:
         calls = db.execute("SELECT asset,settlement_result,created_at,ticker FROM initial_calls WHERE settlement_result IN ('WIN','LOSS') ORDER BY created_at,ticker").fetchall()
         trades = db.execute("SELECT asset,pnl_pct,closed_at,ticker,strategy FROM paper_positions WHERE status='CLOSED' AND pnl_pct IS NOT NULL ORDER BY closed_at,id").fetchall()
         flips = db.execute("SELECT COUNT(*) FROM paper_events WHERE event_type='FLIP'").fetchone()[0]
+        snipe_rows = db.execute("SELECT asset,ticker,side,ts FROM snipe_observations WHERE side IN ('YES','NO') ORDER BY ts,id").fetchall()
     call_results = [r[1] for r in calls]
     wins = call_results.count("WIN")
     losses = call_results.count("LOSS")
@@ -332,6 +379,15 @@ def stats(db_path: str | Path) -> dict[str, Any]:
         asset_calls = [r[1] for r in calls if r[0] == asset]
         asset_trades = [r[1] for r in trades if r[0] == asset]
         asset_current, asset_best = _streaks(asset_calls)
+        asset_snipe = [r for r in snipe_rows if r[0] == asset]
+        snipe_yes = sum(1 for r in asset_snipe if r[2] == "YES")
+        snipe_no = sum(1 for r in asset_snipe if r[2] == "NO")
+        snipe_flips = 0
+        prior_by_ticker = {}
+        for _, ticker, side, _ in asset_snipe:
+            if ticker in prior_by_ticker and prior_by_ticker[ticker] != side:
+                snipe_flips += 1
+            prior_by_ticker[ticker] = side
         by_asset[asset] = {
             "settled_calls": len(asset_calls), "wins": asset_calls.count("WIN"),
             "losses": asset_calls.count("LOSS"),
@@ -339,6 +395,8 @@ def stats(db_path: str | Path) -> dict[str, Any]:
             "current_initial_streak": asset_current, "best_initial_win_streak": asset_best,
             "managed_closed_trades": len(asset_trades),
             "managed_avg_pnl_pct": round(sum(asset_trades)/len(asset_trades),2) if asset_trades else None,
+            "snipe_yes_reads": snipe_yes, "snipe_no_reads": snipe_no,
+            "snipe_flips": snipe_flips,
         }
     return {
         "settled_calls": len(calls), "wins": wins, "losses": losses,
