@@ -2314,9 +2314,10 @@ def dashboard(c, lines):
                 evidence=evidence_match.group(1) if evidence_match else "—"
                 flip=flip_match.group(1) if flip_match else "—"
                 votes=votes_match.group(1) if votes_match else "0"
+                evidence_bar=color_pct_bar(int(evidence) if evidence.isdigit() else 0,"🎯",8)
                 return {
                     "name":f"{marker} {side} SNIPE",
-                    "value":f"{marker} **{side}**  ·  {status_icon} **{verdict}**\nE {evidence}/100  ·  Flip {flip}/100  ·  Brains {votes}/4",
+                    "value":f"{marker} **{side}**  ·  {status_icon} **{verdict}**\n🎯 **SNIPE {evidence}/100** {evidence_bar}\nFlip {flip}/100  ·  Brains {votes}/4",
                     "inline":False
                 }
             if up_idx is not None and down_idx is not None:
