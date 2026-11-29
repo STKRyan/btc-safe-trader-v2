@@ -1571,7 +1571,7 @@ def market_embeds(lines):
                         next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet'))
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
         snipe_direction=snipe_direction_match.group(1).upper() if snipe_direction_match else side
-        snipe_strength_match=re.search(r'(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
+        snipe_strength_match=re.search(r'🎯\s*(\d+)%|(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
         # Parse the snipe meters robustly from the full diagnostic.
         snipe_hold_match=re.search(r'SNIPE HOLD METER (\d+)/100',body,re.I)
         snipe_hold=int(snipe_hold_match.group(1)) if snipe_hold_match else None
@@ -1579,7 +1579,7 @@ def market_embeds(lines):
         snipe_flip_risk=int(snipe_flip_match.group(1)) if snipe_flip_match else None
         snipe_status_match=re.search(r'\b(CONFIRMED|RISKY|WATCH|BLOCKED|NO SNIPE)\b',snipe_line,re.I)
         snipe_status=snipe_status_match.group(0) if snipe_status_match else 'SNIPE WATCH'
-        snipe_strength=int(snipe_strength_match.group(1)) if snipe_strength_match else 0
+        snipe_strength=int(next((g for g in snipe_strength_match.groups() if g is not None),0)) if snipe_strength_match else 0
         snipe_move_match=re.search(r'contract (?:move|trade) ([+-]?\d+\.\d+)%',snipe_line)
         snipe_move=float(snipe_move_match.group(1)) if snipe_move_match else None
         snipe_bar=color_pct_bar(snipe_strength,'🎯')
