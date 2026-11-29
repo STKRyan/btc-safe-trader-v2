@@ -55,8 +55,8 @@ def yes_outcome_direction(market: dict[str, Any]) -> str | None:
 
 def contract_is_eligible(market: dict[str, Any]) -> tuple[bool, str]:
     """Fail closed: title must identify one asset and an explicit threshold direction."""
-    if market.get("status") != "open":
-        return False, "market is not open"
+    if str(market.get("status") or "").lower() not in ("open", "active"):
+        return False, "market is not active/open"
     asset = classify_asset(market)
     if asset is None:
         return False, "asset is ambiguous or absent"
