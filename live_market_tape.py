@@ -23,6 +23,23 @@ _BX_SYMBOLS = set()
 _BX_STARTED = False
 _BX_CONNECTED = False
 _BX_REST_MODE = False
+
+# Optional non-blocking event tap used by the standalone live dashboard.
+_EVENT_SINK = None
+_EVENT_SINK_LOCK = threading.Lock()
+
+def set_live_event_sink(callback):
+    global _EVENT_SINK
+    with _EVENT_SINK_LOCK:
+        _EVENT_SINK = callback
+
+def _emit_live_event(event):
+    with _EVENT_SINK_LOCK:
+        sink = _EVENT_SINK
+    if sink:
+        try: sink(event)
+        except Exception: pass
+
 _ASSET_SYMBOLS = {
     "BTC":"btcusdt", "ETH":"ethusdt", "SOL":"solusdt",
     "XRP":"xrpusdt", "DOGE":"dogeusdt", "BNB":"bnbusdt", "HYPE":"hypeusdt"
@@ -73,6 +90,7 @@ def _handle(raw):
             if token and price>0 and size>0 and side in ("BUY","SELL"):
                 with _LOCK:
                     _state(token)["trades"].append((receipt,side,price,size))
+                _emit_live_event({"type":"contract_trade","token_id":token,"side":side,"price":price,"size":size,"received_ts":receipt})
         elif kind=="book":
             token=str(event.get("asset_id",""))
             try:
@@ -84,6 +102,7 @@ def _handle(raw):
                     st=_state(token)
                     st.update({"bids":bids,"asks":asks,"bid":bids[0][0],"ask":asks[0][0],
                                "imbalance":(bd-ad)/max(1.0,bd+ad),"book_ts":receipt,"quote_ts":receipt})
+                _emit_live_event({"type":"contract_book","token_id":token,"bid":bids[0][0],"ask":asks[0][0],"imbalance":(bd-ad)/max(1.0,bd+ad),"received_ts":receipt})
             except (TypeError,ValueError,KeyError):
                 continue
         elif kind in ("price_change","best_bid_ask"):
@@ -99,6 +118,7 @@ def _handle(raw):
                         if st["bid"] is not None and st["ask"] is not None: st["quote_ts"]=receipt
                     except (TypeError,ValueError):
                         continue
+                    _emit_live_event({"type":"contract_quote","token_id":token,"bid":st.get("bid"),"ask":st.get("ask"),"received_ts":receipt})
 
 
 def large_print_summary(trades, seconds=10, minimum_notional=5000.0):
@@ -241,6 +261,7 @@ def _bx_handle(raw):
                 side="SELL" if bool(data.get("m",False)) else "BUY"
                 if price>0 and qty>0:
                     st["trades"].append((receipt,side,price,qty)); st["last_price"]=price; st["last_price_ts"]=receipt
+                    _emit_live_event({"type":"spot_trade","symbol":symbol.upper(),"side":side,"price":price,"quantity":qty,"received_ts":receipt})
             except (TypeError,ValueError): pass
         elif event in ("depthupdate",""):
             bids=data.get("b") or data.get("bids") or []
@@ -254,6 +275,7 @@ def _bx_handle(raw):
                     st.update({"bids":parsed_b[:10],"asks":parsed_a[:10],"bid":parsed_b[0][0],
                                "ask":parsed_a[0][0],"imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
                     st["book_history"].append((receipt,imb,depth))
+                    _emit_live_event({"type":"spot_book","symbol":symbol.upper(),"bid":parsed_b[0][0],"ask":parsed_a[0][0],"imbalance":imb,"depth":depth,"received_ts":receipt})
             except (TypeError,ValueError,IndexError): pass
         elif event=="kline":
             k=data.get("k",{})
@@ -266,6 +288,7 @@ def _bx_handle(raw):
                     rows=st["candles"]
                     if rows and rows[-1]["open_time"]==candle["open_time"]: rows[-1]=candle
                     else: rows.append(candle)
+                    _emit_live_event({"type":"spot_candle","symbol":symbol.upper(),"candle":candle,"received_ts":receipt})
             except (TypeError,ValueError): pass
 
 
