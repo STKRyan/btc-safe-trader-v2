@@ -35,24 +35,24 @@ def utc_iso(ts=None):
 def get_json(path, params=None):
     """Public market-data request with bounded backoff for exchange rate limits."""
     last_error = None
-    for attempt in range(4):
+    for attempt in range(3):
         try:
-            response = HTTP.get(API + path, params=params, timeout=12)
+            response = HTTP.get(API + path, params=params, timeout=6)
             if response.status_code == 429:
                 retry_after = response.headers.get("Retry-After")
                 try:
-                    pause = float(retry_after) if retry_after else min(12.0, 2.0 ** attempt)
+                    pause = float(retry_after) if retry_after else min(4.0, 1.0 + attempt)
                 except (TypeError, ValueError):
-                    pause = min(12.0, 2.0 ** attempt)
-                if attempt < 3:
-                    time.sleep(max(1.0, min(15.0, pause)))
+                    pause = min(4.0, 1.0 + attempt)
+                if attempt < 2:
+                    time.sleep(max(0.5, min(4.0, pause)))
                     continue
             response.raise_for_status()
             return response.json()
         except requests.RequestException as exc:
             last_error = exc
-            if attempt < 3:
-                time.sleep(min(8.0, 1.5 * (2 ** attempt)))
+            if attempt < 2:
+                time.sleep(min(3.0, 1.0 + attempt))
     if last_error:
         raise last_error
     raise RuntimeError("Kalshi market-data request failed after bounded retries")
@@ -139,8 +139,14 @@ def refresh_market_quotes():
     if not MARKET_CACHE:
         return []
     tickers = ",".join(m["ticker"] for m in MARKET_CACHE)
-    data = get_json("/markets", {"tickers": tickers, "limit": MAX_TRACKED_MARKETS})
+    print(f"Refreshing live Kalshi quotes for {len(MARKET_CACHE)} BTC/ETH/Gold contracts", flush=True)
+    try:
+        data = get_json("/markets", {"tickers": tickers, "limit": MAX_TRACKED_MARKETS})
+    except Exception as exc:
+        print(f"Live quote refresh failed: {type(exc).__name__}: {exc}", flush=True)
+        return []
     latest = {m.get("ticker"): m for m in data.get("markets", [])}
+    print(f"Live quote refresh returned {len(latest)} contracts", flush=True)
     refreshed = []
     for old in MARKET_CACHE:
         current = latest.get(old["ticker"])
