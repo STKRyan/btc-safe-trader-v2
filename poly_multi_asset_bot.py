@@ -1862,7 +1862,7 @@ def record_snipe_signal(c, asset, tf, market, side, entry, features=None):
         (market_id,asset,int(tf),side,float(entry),iso(),json.dumps(captured)))
     c.commit()
 def brain_accuracy_stats(c):
-    """Settlement-only accuracy for each independent brain and the 2+ vote majority."""
+    """Settlement-only accuracy for each independent brain and the 3-of-4 majority."""
     rows=c.execute("SELECT brain,result FROM brain_vote_journal WHERE status='RESOLVED' AND result IN ('WIN','LOSS')").fetchall()
     grouped={}
     for row in rows:
@@ -2282,13 +2282,12 @@ def dashboard(c, lines):
                 bias=(direction_match.group(1).upper() if direction_match else item.get("side","WAIT"))
                 snipe_label=f'👀 **SNIPE WATCH · {bias} BIAS** · **EVIDENCE {strength}/100** {color_pct_bar(strength,"🎯")} · WAIT FOR CONFIRMATION'
             two_sided_lines=snipe_text.splitlines()
-            up_review=next((line for line in two_sided_lines if line.startswith("UP: ")),None)
-            down_review=next((line for line in two_sided_lines if line.startswith("DOWN: ")),None)
-            if up_review or down_review:
-                compact_reviews=[]
-                if up_review: compact_reviews.append(up_review.split(" · agree ",1)[0])
-                if down_review: compact_reviews.append(down_review.split(" · agree ",1)[0])
-                snipe_label="🎯 TWO-SIDED SNIPE REVIEW\n"+"\n".join(compact_reviews)
+            up_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("UP: ")),None)
+            down_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("DOWN: ")),None)
+            if up_idx is not None and down_idx is not None:
+                up_review="\n".join(two_sided_lines[up_idx:down_idx])
+                down_review="\n".join(two_sided_lines[down_idx:])
+                snipe_label="🎯 TWO-SIDED SNIPE REVIEW\n"+up_review+"\n"+down_review
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
