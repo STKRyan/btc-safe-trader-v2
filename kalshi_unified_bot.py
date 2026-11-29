@@ -219,6 +219,11 @@ def evaluate(m):
         min_momentum, max_spread = 0.75, Decimal("0.025")
     signal = core.signal_gate(quote=q, momentum_pct=momentum, sample_age=age,
                               minimum_momentum=min_momentum, max_spread=max_spread)
+    if signal.get("flip_risk") is None:
+        spread_proxy = min(q["yes_spread"], q["no_spread"])
+        estimated_risk = (52.0 - abs(momentum)*9.0 + float(spread_proxy)*500.0) if momentum is not None else 75.0
+        signal["flip_risk"] = round(min(95.0, max(5.0, estimated_risk)), 1)
+        signal["hold_strength"] = round(100.0-signal["flip_risk"], 1)
     signal["quote"] = q
     signal["asset"] = m["_asset"]
     signal["ticker"] = m["ticker"]
@@ -345,9 +350,18 @@ def render_card(m, s, stats):
             "WHERE asset=? AND status='OPEN' ORDER BY opened_at DESC LIMIT 1",
             (asset,),
         ).fetchone()
+        closed = db.execute(
+            "SELECT side,entry,exit_price,closed_at,pnl_pct,exit_reason FROM paper_positions "
+            "WHERE asset=? AND status='CLOSED' ORDER BY closed_at DESC LIMIT 1",
+            (asset,),
+        ).fetchone()
     position_text = "NO OPEN PAPER POSITION"
     exit_meter = "No active position · watching live bid/ask"
     decision = f"BUY {side}" if side else "WAIT"
+    if not pos and closed and time.time()-float(closed[3] or 0) <= 60:
+        decision = f"SELL {closed[0]} · CLOSED"
+        exit_meter = f"SELL EXECUTED · {closed[5] or 'position closed'} · {float(closed[4] or 0):+.2f}% paper P&L"
+        position_text = f"{closed[0]} · entry {closed[1]} · exit {closed[2]}"
     if pos and pos[3] == "OPEN":
         held_side, entry_text, opened = pos[:3]
         entry_value = core.decimal(entry_text, Decimal("0"))
@@ -356,29 +370,29 @@ def render_card(m, s, stats):
         stop_value = float(pos[5] or 2.5)
         pnl_now = float((current_bid-entry_value)/entry_value*100) if entry_value and entry_value > 0 and current_bid is not None else None
         opposite = bool(side and side != held_side)
-        position_text = f"{held_side} · entry \${float(entry_value):.2f} · {int(time.time()-opened)}s held"
+        position_text = f"{held_side} · entry ${float(entry_value):.2f} · {int(time.time()-opened)}s held"
         if pnl_now is not None:
             exit_meter = f"{pnl_now:+.2f}% P&L · target +{target_value:.1f}% · stop -{stop_value:.1f}% · sell at live bid"
             if pnl_now >= target_value or pnl_now <= -stop_value or opposite:
                 decision = f"SELL {held_side}"
                 trigger = "target reached" if pnl_now >= target_value else ("stop reached" if pnl_now <= -stop_value else "primary signal flipped")
-                exit_meter = f"SELL REVIEW · {trigger} · {pnl_now:+.2f}% · executable bid \${float(current_bid):.2f}"
+                exit_meter = f"SELL REVIEW · {trigger} · {pnl_now:+.2f}% · executable bid ${float(current_bid):.2f}"
             else:
                 decision = f"HOLD {held_side}"
         else:
             decision = f"HOLD {held_side} · BID UNAVAILABLE"
     spot = asset_spot_snapshot(asset)
-    spot_text = (f"\${spot['price']:,.2f} USD · {spot['status']}"
+    spot_text = (f"${spot['price']:,.2f} USD · {spot['status']}"
                  if spot.get("price") is not None else spot["status"])
     snipe = s.get("snipe") or {"side":"WAIT","strength":0,"momentum_pct":None,"status":"NO READ"}
     momentum_text = (f"{snipe['momentum_pct']:+.3f}%" if snipe.get("momentum_pct") is not None else "building")
     asset_record = stats["by_asset"][asset]
     fields = [
         {"name": "UNDERLYING SPOT", "value": spot_text, "inline": False},
-        {"name": "YES bid / ask", "value": f"\${float(q['yes_bid']):.2f} / \${float(q['yes_ask']):.2f}" if q.get("yes_bid") is not None and q.get("yes_ask") is not None else "— / —", "inline": True},
-        {"name": "NO bid / ask", "value": f"\${float(q['no_bid']):.2f} / \${float(q['no_ask']):.2f}" if q.get("no_bid") is not None and q.get("no_ask") is not None else "— / —", "inline": True},
+        {"name": "YES bid / ask", "value": f"${float(q['yes_bid']):.2f} / ${float(q['yes_ask']):.2f}" if q.get("yes_bid") is not None and q.get("yes_ask") is not None else "— / —", "inline": True},
+        {"name": "NO bid / ask", "value": f"${float(q['no_bid']):.2f} / ${float(q['no_ask']):.2f}" if q.get("no_bid") is not None and q.get("no_ask") is not None else "— / —", "inline": True},
         {"name": "PRIMARY DECISION", "value": decision, "inline": True},
-        {"name": "Entry / Flip risk", "value": f"\${float(s['entry']):.2f} / {s.get('flip_risk','—')}%" if s.get("entry") is not None else f"WAIT / {s.get('flip_risk','—')}%", "inline": True},
+        {"name": "Entry / Flip risk (heuristic)", "value": f"${float(s['entry']):.2f} / {s.get('flip_risk','—')}%" if s.get("entry") is not None else f"WAIT / {s.get('flip_risk','—')}%", "inline": True},
         {"name": "Signal / Hold strength", "value": f"{s.get('signal_strength','—')} / {s.get('hold_strength','—')}% · not win probability", "inline": True},
         {"name": "POSITION", "value": position_text, "inline": False},
         {"name": "SELL / EXIT MONITOR", "value": exit_meter, "inline": False},
@@ -575,7 +589,7 @@ def main():
                             -pair[1].get("flip_risk", 100),
                         ),
                     )
-            overall = core.stats(DB_PATH)
+            overall = core.stats(DB_PATH, include_snipe=True)
             for asset in ("BTC", "ETH", "GOLD"):
                 if asset in chosen:
                     send_or_edit(chosen[asset][0], chosen[asset][1], overall)
