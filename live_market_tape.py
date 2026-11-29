@@ -421,6 +421,12 @@ def exchange_snapshot(asset, seconds=10):
     top5_bd=sum(p*q for p,q in top5_bids); top5_ad=sum(p*q for p,q in top5_asks)
     top5_bid_levels=[{"price":p,"size":q,"notional":p*q} for p,q in top5_bids]
     top5_ask_levels=[{"price":p,"size":q,"notional":p*q} for p,q in top5_asks]
+    small_bid_usd=sum(x["notional"] for x in top5_bid_levels if x["notional"]<5000)
+    large_bid_usd=sum(x["notional"] for x in top5_bid_levels if 5000<=x["notional"]<25000)
+    whale_bid_usd=sum(x["notional"] for x in top5_bid_levels if x["notional"]>=25000)
+    small_ask_usd=sum(x["notional"] for x in top5_ask_levels if x["notional"]<5000)
+    large_ask_usd=sum(x["notional"] for x in top5_ask_levels if 5000<=x["notional"]<25000)
+    whale_ask_usd=sum(x["notional"] for x in top5_ask_levels if x["notional"]>=25000)
     top5_imbalance=(top5_bd-top5_ad)/max(1.0,top5_bd+top5_ad) if bids and asks else 0.0
     max_bid_wall=max((p*q for p,q in top5_bids),default=0.0)
     max_ask_wall=max((p*q for p,q in top5_asks),default=0.0)
@@ -451,6 +457,8 @@ def exchange_snapshot(asset, seconds=10):
             "top3_imbalance":top3_imbalance,"top3_bid_depth_usd":top3_bd,"top3_ask_depth_usd":top3_ad,
             "top5_bid_depth_usd":top5_bd,"top5_ask_depth_usd":top5_ad,"top5_imbalance":top5_imbalance,
             "top5_bid_levels":top5_bid_levels,"top5_ask_levels":top5_ask_levels,
+            "top5_small_bid_usd":small_bid_usd,"top5_large_bid_usd":large_bid_usd,"top5_whale_bid_usd":whale_bid_usd,
+            "top5_small_ask_usd":small_ask_usd,"top5_large_ask_usd":large_ask_usd,"top5_whale_ask_usd":whale_ask_usd,
             "whale_book_side":whale_side,"whale_bid_wall_usd":max_bid_wall,"whale_ask_wall_usd":max_ask_wall,
             "top5_liquidity_side":liquidity_side,
             "book_age":now-book_ts if book_ts else None,"quote_age":now-quote_ts if quote_ts else None,
