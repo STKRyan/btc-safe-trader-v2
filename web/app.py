@@ -1,86 +1,124 @@
 from __future__ import annotations
+import asyncio
+import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
-import psycopg
-from psycopg.rows import dict_row
-from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 ROOT = Path(__file__).resolve().parent
-DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
-MAX_BODY_BYTES = 2_000_000
-app = FastAPI(title="Obsidian Market Intelligence API", docs_url=None, redoc_url=None)
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None)
+viewers: set[WebSocket] = set()
+latest_signals: dict[str, dict] = {}
+latest_spot: dict[str, dict] = {}
+last_event_at: str | None = None
 
-def connect():
-    if not DATABASE_URL:
-        raise RuntimeError("DATABASE_URL is not configured")
-    return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=5)
+async def broadcast(event: dict):
+    stale = []
+    for client in tuple(viewers):
+        try:
+            await client.send_json(event)
+        except Exception:
+            stale.append(client)
+    for client in stale:
+        viewers.discard(client)
 
-def ensure_schema(conn):
-    conn.execute("""
-      CREATE TABLE IF NOT EXISTS website_snapshots (
-        id BIGSERIAL PRIMARY KEY,
-        source TEXT NOT NULL,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        payload JSONB NOT NULL
-      )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS website_snapshots_created_idx ON website_snapshots (created_at DESC)")
-    conn.commit()
+async def persist_signal(event: dict):
+    # Optional durable journal. Live delivery never waits for Postgres.
+    if not DATABASE_URL or event.get("type") != "signal_update":
+        return
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+        def write():
+            with psycopg.connect(DATABASE_URL, connect_timeout=2) as conn:
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS website_signal_events (
+                      id BIGSERIAL PRIMARY KEY,
+                      received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                      asset TEXT NOT NULL,
+                      timeframe INTEGER NOT NULL,
+                      payload JSONB NOT NULL
+                    )
+                """)
+                conn.execute(
+                    "INSERT INTO website_signal_events(asset,timeframe,payload) VALUES(%s,%s,%s)",
+                    (str(event.get("asset",""))[:16], int(event.get("timeframe",0)), Jsonb(event))
+                )
+                conn.commit()
+        await asyncio.to_thread(write)
+    except Exception:
+        # The live stream remains available if durable history is temporarily down.
+        pass
 
 @app.get("/api/v1/health")
 def health():
-    if not DATABASE_URL:
-        return {"ok": False, "database": "not_configured", "feed": "waiting"}
-    try:
-        with connect() as conn:
-            ensure_schema(conn)
-            conn.execute("SELECT 1")
-        return {"ok": True, "database": "connected", "feed": "waiting_for_bot"}
-    except Exception as exc:
-        return JSONResponse(status_code=503, content={"ok": False, "database": "unavailable", "error": type(exc).__name__})
+    return {
+        "ok": True,
+        "mode": "event_stream",
+        "viewers": len(viewers),
+        "latest_signals": len(latest_signals),
+        "last_event_at": last_event_at,
+        "database_configured": bool(DATABASE_URL),
+        "publisher_configured": bool(FEED_TOKEN)
+    }
 
-@app.post("/api/v1/publish")
-async def publish(request: Request, x_feed_token: str | None = Header(default=None)):
-    if not FEED_TOKEN or x_feed_token != FEED_TOKEN:
-        raise HTTPException(status_code=401, detail="Unauthorized feed publisher")
-    length = int(request.headers.get("content-length", "0") or 0)
-    if length > MAX_BODY_BYTES:
-        raise HTTPException(status_code=413, detail="Snapshot too large")
+@app.websocket("/api/v1/ingest")
+async def ingest(websocket: WebSocket):
+    if not FEED_TOKEN or websocket.headers.get("x-feed-token") != FEED_TOKEN:
+        await websocket.close(code=4401)
+        return
+    await websocket.accept()
     try:
-        payload: dict[str, Any] = await request.json()
+        while True:
+            event = await websocket.receive_json()
+            if not isinstance(event, dict) or not event.get("type"):
+                continue
+            global last_event_at
+            last_event_at = datetime.now(timezone.utc).isoformat()
+            event["server_received_at"] = last_event_at
+            kind = event.get("type")
+            if kind == "signal_update":
+                key = f'{event.get("asset","")}:{event.get("timeframe","")}'
+                latest_signals[key] = event
+                asyncio.create_task(persist_signal(event))
+            elif kind in ("spot_trade", "spot_book", "spot_candle"):
+                latest_spot[str(event.get("symbol",""))] = event
+            await broadcast(event)
+    except WebSocketDisconnect:
+        pass
     except Exception:
-        raise HTTPException(status_code=400, detail="Invalid JSON snapshot")
-    if not isinstance(payload, dict) or not payload.get("updated_at"):
-        raise HTTPException(status_code=422, detail="Snapshot must include updated_at")
-    payload["received_at"] = datetime.now(timezone.utc).isoformat()
-    source = str(payload.get("source", "multi_currency_bot"))[:80]
-    try:
-        with connect() as conn:
-            ensure_schema(conn)
-            conn.execute("INSERT INTO website_snapshots(source,payload) VALUES(%s,%s)", (source, psycopg.types.json.Jsonb(payload)))
-            conn.commit()
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Snapshot persistence unavailable: {type(exc).__name__}")
-    return {"accepted": True, "source": source, "received_at": payload["received_at"]}
+        try: await websocket.close(code=1011)
+        except Exception: pass
 
-@app.get("/api/v1/snapshot")
-def snapshot():
+@app.websocket("/api/v1/stream")
+async def stream(websocket: WebSocket):
+    await websocket.accept()
+    viewers.add(websocket)
     try:
-        with connect() as conn:
-            ensure_schema(conn)
-            row = conn.execute("SELECT payload FROM website_snapshots ORDER BY created_at DESC,id DESC LIMIT 1").fetchone()
-            if not row:
-                raise HTTPException(status_code=503, detail="Waiting for the primary multi-currency bot to publish its first snapshot")
-            return row["payload"]
-    except HTTPException:
-        raise
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail=f"Snapshot store unavailable: {type(exc).__name__}")
+        await websocket.send_json({
+            "type": "connected",
+            "mode": "live_event_stream",
+            "connected_at": datetime.now(timezone.utc).isoformat()
+        })
+        # Bootstrap current in-memory state only; subsequent updates are pushed as events.
+        for event in latest_signals.values():
+            await websocket.send_json(event)
+        for event in latest_spot.values():
+            await websocket.send_json(event)
+        while True:
+            # Keep the browser connection open; all market data arrives via broadcast.
+            await websocket.receive_text()
+    except WebSocketDisconnect:
+        pass
+    except Exception:
+        pass
+    finally:
+        viewers.discard(websocket)
 
 @app.get("/")
 def dashboard():
