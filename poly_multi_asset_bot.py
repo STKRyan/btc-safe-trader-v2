@@ -2325,16 +2325,9 @@ def dashboard(c, lines):
                     plan_base=paper_size
                     amount_line=(f"🧾 SIZE IDEA ${paper_size:,.0f} · not entered\n"
                                  f"🛡️ CAP ${total_cap:,.0f} · open ${float(portfolio['invested']):,.0f} · left ${exposure_left:,.0f}")
-                evidence=max(0,min(100,50+item['score']*10))
                 risk_usd=plan_base*0.05
                 target_usd=plan_base*0.10
                 partial_usd=plan_base*0.04
-                plan_text=(
-                    f"{amount_line}\n"
-                    f"🧠 EVIDENCE {evidence}/100 · not win odds\n"
-                    f"🛡️ PLAN +4% review (+${partial_usd:,.0f}) · +10% target (+${target_usd:,.0f}) · -5% stop (-${risk_usd:,.0f})\n"
-                    f"⏳ {tf}m window · exit at target/stop or reversal"
-                )
                 sn=asset_paper_stats(c,asset,True)
                 sn_rate=f"{sn['win_rate']:.1f}%" if sn['win_rate'] is not None else '—'
                 snipe_record=(f"📊 SNIPE {sn['wins']}W/{sn['losses']}L · {sn_rate} · streak {sn['current_streak']} (best {sn['best_streak']})")
