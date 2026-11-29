@@ -310,6 +310,10 @@ def _bx_rest_poll_symbol(symbol):
             st.update({"bids":bids[:10],"asks":asks[:10],"bid":bids[0][0],"ask":asks[0][0],
                        "imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
             st["book_history"].append((receipt,imb,depth))
+            top3_bd=sum(p*q for p,q in bids[:3]); top3_ad=sum(p*q for p,q in asks[:3])
+            top3_imb=(top3_bd-top3_ad)/max(1.0,top3_bd+top3_ad)
+            bid_wall=max(bids[:5],key=lambda x:x[0]*x[1]); ask_wall=max(asks[:5],key=lambda x:x[0]*x[1])
+            st["wall_history"].append((receipt,bid_wall[0],bid_wall[0]*bid_wall[1],ask_wall[0],ask_wall[0]*ask_wall[1],top3_imb))
         rows=st["candles"]
         for k in klines:
             try:
