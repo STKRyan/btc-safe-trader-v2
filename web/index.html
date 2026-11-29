@@ -215,7 +215,7 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 @media(max-width:650px){.contract-depth-grid{gap:6px}.contract-depth-row{font-size:8px;padding:5px 4px}}
 
 /* Four-asset signal console: visual meters, no diagnostics on the home screen */
-#stats,.side-stack,.layout>.panel-title,.section-head{display:none!important}
+#stats,.stats,.side-stack,.layout>.panel-title,.section-head{display:none!important}
 #markets{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .asset{padding:14px;min-height:100%;border-radius:15px}
 .asset-top{align-items:center}
@@ -272,7 +272,8 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <script>
 const el=id=>document.getElementById(id);
 let lastEventAt=0,liveSocket=null,retryDelay=1000;
-const liveMarkets={},liveSpot={},liveContracts={},priceHistory={},contractQuotes={};\nlet candleSeconds=60;
+const liveMarkets={},liveSpot={},liveContracts={},priceHistory={},contractQuotes={};
+let candleSeconds=60;
 const n=(v,d='—')=>v===null||v===undefined?d:v;
 const pct=v=>v===null||v===undefined?'—':Number(v).toFixed(1)+'%';
 function setFeed(ok,msg){el('feedStatus').textContent=msg;el('liveDot').className='dot'+(ok?' live':'')}
@@ -364,7 +365,8 @@ document.querySelectorAll('.nav-item').forEach(btn=>btn.addEventListener('click'
  closeMenu();if(btn.dataset.view==='charts')renderChart();if(btn.dataset.view==='book')renderBook();
 }));
 function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
-function selectedSpot(){return el('chartAsset').value}\nel('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));renderChart()});
+function selectedSpot(){return el('chartAsset').value}
+el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));renderChart()});
 function renderChart(){
  const symbol=selectedSpot(),rows=priceHistory[symbol]||[],canvas=el('priceChart');if(!canvas)return;
  el('chartSymbol').textContent=symbol;const latest=rows.length?rows[rows.length-1].p:liveSpot[symbol]?.price;
