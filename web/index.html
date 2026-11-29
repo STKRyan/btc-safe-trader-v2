@@ -487,7 +487,21 @@ document.querySelectorAll('.nav-item').forEach(btn=>btn.addEventListener('click'
 // Sports Parlay Builder. Never fabricate probability: without a connected projection+odds feed, it stays in research mode.
 let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[];
 const PRACTICE_KEY='obsidian_sports_practice_v1';
-function buildRealSlip(){const stake=Number(el('realStake').value);if(!(stake>0)){el('realSlip').textContent='Enter a valid stake.';return}const pool=practiceCandidates.filter(p=>p.market_price_gap_pct>0).sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct),legs=[],seen=new Set();for(const p of pool){if(seen.has(p.eventId))continue;legs.push(p);seen.add(p.eventId);if(legs.length===4)break}if(legs.length<2){el('realSlip').textContent='No slip built: fewer than two distinct positive cross-book comparisons. No picks forced.';return}const dec=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));const total=legs.reduce((v,p)=>v*dec(p),1),ret=stake*total;el('realSlip').innerHTML=legs.map((p,i)=>'<p><b>'+(i+1)+'. '+escapeHtml(p.selection)+'</b> · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+escapeHtml(p.best_odds)+'</p>').join('')+'<b>Combined odds: '+total.toFixed(2)+'x · Stake: 
+function buildRealSlip(){
+ const stake=Number(el('realStake').value);
+ const output=el('realSlip');
+ if(!Number.isFinite(stake)||stake<=0){output.textContent='Enter a valid stake greater than zero.';return}
+ const pool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>0&&Number(p.best_odds)!==0).sort((a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
+ const legs=[],seen=new Set();
+ for(const p of pool){if(seen.has(p.eventId))continue;legs.push(p);seen.add(p.eventId);if(legs.length===4)break}
+ if(legs.length<2){output.textContent='No slip built: at least two distinct games need positive cross-book comparisons. No picks are forced.';return}
+ const decimal=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));
+ const combined=legs.reduce((v,p)=>v*decimal(p),1),estimatedReturn=stake*combined;
+ const slip={id:'r'+Date.now(),createdAt:new Date().toISOString(),sport:activeSport,stake,legs,combined,estimatedReturn,status:'BUILT_NOT_PLACED'};
+ try{const history=JSON.parse(localStorage.getItem('obsidian_sports_real_slips_v1')||'[]');history.unshift(slip);localStorage.setItem('obsidian_sports_real_slips_v1',JSON.stringify(history.slice(0,50)))}catch(_){}
+ const rows=legs.map((p,i)=>'<p><b>'+(i+1)+'. '+escapeHtml(p.selection)+'</b> · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+escapeHtml(p.best_odds)+'</p>').join('');
+ output.innerHTML=rows+'<b>Combined odds: '+combined.toFixed(2)+'x · Stake: $'+stake.toFixed(2)+' · Est. return: $'+estimatedReturn.toFixed(2)+' · Est. profit: $'+(estimatedReturn-stake).toFixed(2)+'</b><p>Market-derived comparison only—not a validated prediction or guarantee. Verify current odds, availability and leg correlation with the sportsbook. BUILT ONLY · NOT PLACED.</p>';
+}
 const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
 function readPracticeHistory(){try{return JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]')}catch(_){return []}}
 let practiceHistory=readPracticeHistory();
