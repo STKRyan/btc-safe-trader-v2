@@ -179,7 +179,7 @@ def init_ledger(db_path: str | Path) -> None:
         CREATE TABLE IF NOT EXISTS snipe_observations(
           id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, asset TEXT NOT NULL,
           side TEXT NOT NULL, momentum_pct REAL, price TEXT, primary_side TEXT,
-          agrees INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL);
+          agrees INTEGER NOT NULL DEFAULT 0, is_flip INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_snipe_asset_ts ON snipe_observations(asset,ts);
         """)
         # Upgrade prior isolated versions without deleting paper history.
@@ -254,12 +254,13 @@ def snipe_read(db_path: str | Path, ticker: str, asset: str,
             "SELECT side,ts FROM snipe_observations WHERE ticker=? ORDER BY ts DESC LIMIT 1",
             (ticker,),
         ).fetchone()
-        if not last or last[0] != result["side"] or now-last[1] >= 15:
+        is_flip = bool(last and last[0] in ("YES", "NO") and result["side"] in ("YES", "NO") and last[0] != result["side"])
+        if not last or last[0] != result["side"] or now-last[1] >= 300:
             db.execute(
-                "INSERT INTO snipe_observations(ticker,asset,side,momentum_pct,price,primary_side,agrees,ts) VALUES(?,?,?,?,?,?,?,?)",
+                "INSERT INTO snipe_observations(ticker,asset,side,momentum_pct,price,primary_side,agrees,is_flip,ts) VALUES(?,?,?,?,?,?,?,?,?)",
                 (ticker, asset, result["side"], result["momentum_pct"],
                  str(quote.get("yes_mid")) if quote.get("yes_mid") is not None else None,
-                 primary_side, int(result["agrees"]), now),
+                 primary_side, int(result["agrees"]), int(is_flip), now),
             )
             db.commit()
     return result
@@ -346,12 +347,19 @@ def _streaks(results: list[str]) -> tuple[int, int]:
     return current, best
 
 
-def stats(db_path: str | Path) -> dict[str, Any]:
+def stats(db_path: str | Path, include_snipe: bool = False) -> dict[str, Any]:
     with sqlite3.connect(db_path) as db:
         calls = db.execute("SELECT asset,settlement_result,created_at,ticker FROM initial_calls WHERE settlement_result IN ('WIN','LOSS') ORDER BY created_at,ticker").fetchall()
         trades = db.execute("SELECT asset,pnl_pct,closed_at,ticker,strategy FROM paper_positions WHERE status='CLOSED' AND pnl_pct IS NOT NULL ORDER BY closed_at,id").fetchall()
         flips = db.execute("SELECT COUNT(*) FROM paper_events WHERE event_type='FLIP'").fetchone()[0]
-        snipe_rows = db.execute("SELECT asset,ticker,side,ts FROM snipe_observations WHERE side IN ('YES','NO') ORDER BY ts,id").fetchall()
+        snipe_summary = {}
+        if include_snipe:
+            for asset_name, yes_count, no_count, flip_count in db.execute(
+                "SELECT asset, SUM(CASE WHEN side='YES' THEN 1 ELSE 0 END), "
+                "SUM(CASE WHEN side='NO' THEN 1 ELSE 0 END), SUM(is_flip) "
+                "FROM snipe_observations GROUP BY asset"
+            ).fetchall():
+                snipe_summary[asset_name] = (int(yes_count or 0), int(no_count or 0), int(flip_count or 0))
     call_results = [r[1] for r in calls]
     wins = call_results.count("WIN")
     losses = call_results.count("LOSS")
@@ -379,15 +387,7 @@ def stats(db_path: str | Path) -> dict[str, Any]:
         asset_calls = [r[1] for r in calls if r[0] == asset]
         asset_trades = [r[1] for r in trades if r[0] == asset]
         asset_current, asset_best = _streaks(asset_calls)
-        asset_snipe = [r for r in snipe_rows if r[0] == asset]
-        snipe_yes = sum(1 for r in asset_snipe if r[2] == "YES")
-        snipe_no = sum(1 for r in asset_snipe if r[2] == "NO")
-        snipe_flips = 0
-        prior_by_ticker = {}
-        for _, ticker, side, _ in asset_snipe:
-            if ticker in prior_by_ticker and prior_by_ticker[ticker] != side:
-                snipe_flips += 1
-            prior_by_ticker[ticker] = side
+        snipe_yes, snipe_no, snipe_flips = snipe_summary.get(asset, (0, 0, 0))
         by_asset[asset] = {
             "settled_calls": len(asset_calls), "wins": asset_calls.count("WIN"),
             "losses": asset_calls.count("LOSS"),
