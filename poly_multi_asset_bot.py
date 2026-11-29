@@ -1882,7 +1882,7 @@ def brain_accuracy_stats(c):
         item=grouped.setdefault(row["brain"],{"wins":0,"losses":0})
         item["wins" if row["result"]=="WIN" else "losses"]+=1
     result={}
-    for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"):
+    for name in ("ORDERFLOW","CHART","CONTRACT","OKX","MAJORITY"):
         item=grouped.get(name,{"wins":0,"losses":0})
         n=item["wins"]+item["losses"]
         result[name]={**item,"sample":n,"accuracy":100*item["wins"]/n if n else None}
@@ -2182,14 +2182,14 @@ def dashboard(c, lines):
         )
     brain_stats=brain_accuracy_stats(c)
     brain_lines=[]
-    for brain_name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"):
+    for brain_name in ("ORDERFLOW","CHART","CONTRACT","OKX","MAJORITY"):
         item=brain_stats[brain_name]
         accuracy=f"{item['accuracy']:.1f}%" if item["accuracy"] is not None else "warming up"
         brain_lines.append(f"{brain_name} {item['wins']}W/{item['losses']}L · {accuracy} · n={item['sample']}")
     brain_summary=" · ".join(
         f"{name} {brain_stats[name]['wins']}W/{brain_stats[name]['losses']}L "
         +(f"{brain_stats[name]['accuracy']:.1f}%" if brain_stats[name]["accuracy"] is not None else "warming up")
-        for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"))
+        for name in ("ORDERFLOW","CHART","CONTRACT","OKX","MAJORITY"))
     brain_field={"name":"🧠 FOUR-BRAIN ACCURACY · SETTLED","value":brain_summary[:160],"inline":False}
     currency_forecast_field={"name":"📈 PER-CURRENCY FORECAST W/F/L · PAPER W/L","value":"\n".join(currency_forecast_lines)[:1024],"inline":False}
     forecast_correct_text=f"{forecast_correct_rate:.1f}%" if forecast_correct_rate is not None else "—"
