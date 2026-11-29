@@ -328,9 +328,9 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <div id="todayPicks" class="sports-picks"><div class="empty">Waiting for verified player/team projections and sportsbook prices. No sample picks are shown.</div></div>
 <div class="sports-section-head"><div><h3>FREE MARKET BRAIN · PRICE WATCHLIST</h3><p>CROSS-BOOK CONSENSUS · NOT PREDICTIVE PICKS</p></div></div>
 <div id="marketInsights" class="sports-picks"><div class="empty">Waiting for market comparisons.</div></div>
-<div class="panel practice-banner"><b>● PRACTICE MODE · ALWAYS ON</b><span>Practice spins use live sportsbook prices and cross-book consensus only. No real bets or orders are placed. Practice results are tracked separately.</span><div class="practice-stats" id="practiceStats">0 SETTLED · 0 WINS · 0 LOSSES</div></div><div class="panel real-builder"><b>REAL MODE · MANUAL SLIP BUILDER</b><p>Build a slip to review and enter yourself at the sportsbook. OBSIDIAN does not place wagers.</p><label>STAKE ($) <input id="realStake" type="number" min="1" value="10"></label><button id="realBuild" disabled>BUILD REAL SLIP</button><div id="realSlip" class="empty">Waiting for qualified cross-book comparisons.</div></div>
+<div class="panel practice-banner"><b>● PRACTICE MODE · ALWAYS ON</b><span>Every spin generates a fresh combination from current cross-book prices. Practice slips never place wagers; results stay separate from real slips.</span><div class="practice-stats" id="practiceStats">0 SPINS · 0 SETTLED · 0 WINS · 0 LOSSES</div></div>
 <div class="parlay-grid">
-<article class="panel parlay-card"><div class="parlay-head"><div><span class="eyebrow">LOWER VARIANCE</span><h3>SAFE SPIN</h3><p>Builds up to 4 qualified legs</p></div><span class="parlay-chip">4 LEGS MAX</span></div><div class="wheel-stage" id="safeWheel"><div class="wheel-center">✦<small>READY</small></div></div><div class="parlay-picks" id="safePicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="safeSpin" disabled>↻ SPIN SAFE PARLAY</button></div><small class="parlay-note" id="safeNote">The wheel only uses picks that pass the data and price checks.</small></article>
+<article class="panel parlay-card"><div class="parlay-head"><div><span class="eyebrow">LOWER VARIANCE</span><h3>SAFE SPIN</h3><p>Builds up to 4 qualified legs</p></div><span class="parlay-chip">4 LEGS MAX</span></div><div class="wheel-stage" id="safeWheel"><div class="wheel-center">✦<small>READY</small></div></div><div class="parlay-picks" id="safePicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="safeSpin" disabled>↻ 4-MAN PRACTICE</button><button id="realBuild" disabled>4-MAN REAL PARLAY</button></div><label class="real-stake-label">REAL SLIP STAKE ($) <input id="realStake" type="number" min="1" step="0.01" value="10"></label><div id="realSlip" class="empty">Real slip preview will appear here. No wager is placed.</div><small class="parlay-note" id="safeNote">Practice and real are separate: practice records results; real only builds a review slip.</small></article>
 <article class="panel parlay-card risky"><div class="parlay-head"><div><span class="eyebrow">HIGHER VARIANCE</span><h3>RISKY SPIN</h3><p>Explore combinations of up to 6 legs</p></div><span class="parlay-chip">6 LEGS MAX</span></div><div class="wheel-stage risky-wheel" id="riskyWheel"><div class="wheel-center">⚡<small>READY</small></div></div><div class="parlay-picks" id="riskyPicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="riskySpin" disabled>⚡ SPIN RISKY PARLAY</button></div><small class="parlay-note" id="riskyNote">Riskier does not mean stronger; every leg still needs evidence.</small></article>
 </div>
 <div class="panel practice-history"><div class="sports-section-head"><div><h3>PRACTICE SPIN HISTORY</h3><p>MARK EACH COMPLETED SLIP WIN OR LOSS TO TRACK THE RECORD</p></div></div><div id="practiceHistory"><div class="empty">Your practice spins will appear here.</div></div></div>
@@ -574,8 +574,9 @@ async function loadSports(){
   renderParlay('safe',null);renderParlay('risky',null);
   el('safeSpin').disabled=practiceCandidates.length<2;
   el('riskySpin').disabled=practiceCandidates.length<2;
+  el('realBuild').disabled=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>0&&Number(p.best_odds)!==0).length<2;
   el('realBuild').disabled=practiceCandidates.filter(p=>p.market_price_gap_pct>0).length<2;
-  el('safeSpin').textContent=practiceCandidates.length>=2?'↻ SPIN SAFE PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
+  el('safeSpin').textContent=practiceCandidates.length>=2?'↻ 4-MAN PRACTICE':'WAITING FOR 2+ MARKETS';
   el('riskySpin').textContent=practiceCandidates.length>=2?'⚡ SPIN RISKY PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
  }catch(err){
   el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
@@ -611,28 +612,37 @@ function renderParlay(kind,legs){
 }
 function spinParlay(kind){
  const count=kind==='safe'?4:6;
- if(practiceCandidates.length<2)return;
- const wheel=el(kind+'Wheel');wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
- const pool=[...practiceCandidates],legs=[],usedEvents=new Set();
- while(pool.length&&legs.length<count){
-  let eligible=pool.filter(p=>!usedEvents.has(p.eventId));
-  if(!eligible.length)break;
-  let pick;
-  if(kind==='safe')pick=eligible.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct)[0];
-  else {const weights=eligible.map(p=>Math.max(.05,p.market_price_gap_pct+1));const total=weights.reduce((a,b)=>a+b,0);let r=Math.random()*total;pick=eligible[0];for(let i=0;i<eligible.length;i++){r-=weights[i];if(r<=0){pick=eligible[i];break}}}
-  legs.push(pick);usedEvents.add(pick.eventId);
-  const idx=pool.findIndex(p=>p.eventId===pick.eventId&&p.selection===pick.selection);if(idx>=0)pool.splice(idx,1);
+ if(practiceCandidates.length<2||window.obsidianSpinBusy)return;
+ const wheel=el(kind+'Wheel'),button=el(kind==='safe'?'safeSpin':'riskySpin');
+ window.obsidianSpinBusy=true;button.disabled=true;
+ wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
+ const signature=legs=>legs.map(p=>p.eventId+'|'+p.selection).sort().join('~');
+ const recent=practiceHistory.filter(x=>x.kind===kind&&x.sport===activeSport).slice(0,12).map(x=>x.signature||signature(x.legs));
+ function makeSet(){
+  const pool=[...practiceCandidates],legs=[],usedEvents=new Set();
+  while(pool.length&&legs.length<count){
+   const eligible=pool.filter(p=>!usedEvents.has(p.eventId));if(!eligible.length)break;
+   const weights=eligible.map(p=>{const edge=Number(p.market_price_gap_pct)||0,odds=Number(p.best_odds),decimal=odds>0?1+odds/100:1+100/Math.max(1,Math.abs(odds)),quality=Math.max(.05,edge+2);return kind==='risky'?quality*Math.max(1,decimal):quality/Math.max(1,decimal)});
+   const total=weights.reduce((a,b)=>a+b,0);let r=Math.random()*total,pick=eligible[0];
+   for(let i=0;i<eligible.length;i++){r-=weights[i];if(r<=0){pick=eligible[i];break}}
+   legs.push(pick);usedEvents.add(pick.eventId);const idx=pool.findIndex(p=>p.eventId===pick.eventId&&p.selection===pick.selection);if(idx>=0)pool.splice(idx,1);
+  }
+  return legs;
  }
+ let legs=makeSet();for(let attempt=0;attempt<15&&legs.length>0&&recent.includes(signature(legs));attempt++)legs=makeSet();
+ const spinSignature=signature(legs);
  setTimeout(()=>{
   renderParlay(kind,legs);wheel.classList.remove('spinning');
-  if(legs.length){practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs});savePracticeHistory()}
+  if(legs.length>=2){practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs,signature:spinSignature});savePracticeHistory()}
+  else el(kind+'Note').textContent='Not enough distinct games for this slip. No picks were forced.';
+  window.obsidianSpinBusy=false;button.disabled=practiceCandidates.length<2;
  },1100);
 }
 el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
 el('refreshSports').addEventListener('click',loadSports);
 el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
-el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
 el('realBuild').addEventListener('click',buildRealSlip);
+el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
 el('practiceHistory').addEventListener('click',e=>{const b=e.target.closest('button[data-practice-result]');if(!b)return;const item=practiceHistory.find(x=>x.id===b.dataset.practiceId);if(!item||item.result!=='PENDING')return;item.result=b.dataset.practiceResult;item.settledAt=new Date().toISOString();savePracticeHistory()});
 renderPracticeHistory();
 function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
@@ -668,7 +678,7 @@ function renderBook(){
 el('chartAsset').addEventListener('change',renderChart);el('bookAsset').addEventListener('change',renderBook);
 window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
 setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1000);
-</script><style>.real-builder{margin:14px 0;padding:14px;border:1px solid #8a612d;background:#17140f;border-radius:12px}.real-builder>b{color:#ffcb70;letter-spacing:.1em}.real-builder p{color:#aebbd0;font-size:10px}.real-builder label{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:9px}.real-builder input{width:90px;padding:8px;background:#080e16;color:white;border:1px solid #536070;border-radius:7px}.real-builder button{padding:9px 13px;background:#82521b;color:white;border:1px solid #bd873c;border-radius:8px;font-weight:800}.real-builder button:disabled{opacity:.4}.real-builder #realSlip{margin-top:12px}.real-builder #realSlip p{border-bottom:1px solid #ffffff18;padding:6px 0}</style></body></html>
+</script><style>.real-builder{margin:14px 0;padding:14px;border:1px solid #8a612d;background:#17140f;border-radius:12px}.real-builder>b{color:#ffcb70;letter-spacing:.1em}.real-builder p{color:#aebbd0;font-size:10px}.real-builder label{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:9px}.real-builder input{width:90px;padding:8px;background:#080e16;color:white;border:1px solid #536070;border-radius:7px}.real-builder button{padding:9px 13px;background:#82521b;color:white;border:1px solid #bd873c;border-radius:8px;font-weight:800}.real-builder button:disabled{opacity:.4}.real-builder #realSlip{margin-top:12px}.real-builder #realSlip p{border-bottom:1px solid #ffffff18;padding:6px 0}</style><style>.real-stake-label{display:flex;align-items:center;gap:9px;margin:10px 0;color:#91a4b9;font-size:9px;font-weight:800;letter-spacing:.1em}.real-stake-label input{width:110px;min-width:0;padding:8px;border:1px solid #35536b;border-radius:7px;background:#08111a;color:#f1f5fb}.parlay-actions{display:flex;gap:8px;flex-wrap:wrap}.parlay-actions button{flex:1;min-width:130px}.parlay-card #realSlip{margin-top:9px;text-align:left;font-size:10px;line-height:1.5}.parlay-card #realSlip p{margin:6px 0}.parlay-card #realSlip b{color:#e9f3ff}</style></body></html>
 <style>
 .trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
 .trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
