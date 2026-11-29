@@ -1143,28 +1143,27 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     record_brain_predictions(c,asset,tf,market,result)
     rank={"CONFIRMED":3,"RISKY":2,"NONE":1}
     best=max((result["up"],result["down"]),key=lambda x:(rank[x["status"]],x["votes"],x["confidence"],-x["flip_risk"]))
-    result["overall"]="BOTH SIDES CONFIRMED — REVIEW CONTRACTS" if result["up"]["status"]==result["down"]["status"]=="CONFIRMED" else best["label"]
+    selected_side="UP" if best is result["up"] else "DOWN"
+    result["selected_side"]=selected_side if best["status"] in ("CONFIRMED","RISKY") else None
+    result["overall"]=best["label"] if best["status"] in ("CONFIRMED","RISKY") else "NO ACTIVE SNIPE · WAIT"
     result["evidence_is_probability"]=False
     return result
 
 
 def format_two_sided_snipe(result):
-    """Compact, colorful directional meters for both independent snipe sides."""
-    parts=[]
-    for key,side in (("up","UP"),("down","DOWN")):
-        item=result.get(key,{})
-        status=str(item.get("status","NONE")).upper()
-        label="CONFIRMED" if status=="CONFIRMED" else "RISKY" if status=="RISKY" else "NO SNIPE"
-        evidence=max(10,min(100,int(round(float(item.get("confidence",0) or 0)))))
-        flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
-        direction_fill="🟩" if side=="UP" else "🟥"
-        opposite="DOWN" if side=="UP" else "UP"
-        flip_color="🔴" if opposite=="DOWN" else "🟢"
-        parts.append(
-            f"{direction_fill} {side} SNIPE · 🎯 {evidence}% · {label} · "
-            f"FLIP RISK TO {opposite} {flip_color} {flip_risk}%"
-        )
-    return "🎯 TWO-SIDED SNIPE METERS · LIVE\n"+"\n".join(parts)
+    """Show one selected Snipe direction and its own flip-risk meter only."""
+    side=result.get("selected_side")
+    if side not in ("UP","DOWN"):
+        return "🎯 NO ACTIVE SNIPE · waiting for one qualified direction"
+    item=result.get(side.lower(),{})
+    status=str(item.get("status","NONE")).upper()
+    label="CONFIRMED" if status=="CONFIRMED" else "RISKY" if status=="RISKY" else "NO SNIPE"
+    evidence=max(10,min(100,int(round(float(item.get("confidence",0) or 0)))))
+    flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
+    direction_fill="🟩" if side=="UP" else "🟥"
+    flip_color="🔴" if flip_risk>=60 else "🟡" if flip_risk>=35 else "🟢"
+    return (f"🎯 ACTIVE {side} SNIPE · {direction_fill} {label} · EVIDENCE {evidence}% · "
+            f"{side} SNIPE FLIP RISK {flip_color} {flip_risk}%")
 
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
@@ -1605,7 +1604,7 @@ def market_embeds(lines):
                            f'**SNIPE FLIP-RISK METER: {snipe_flip_risk}%** {snipe_flip_bar}'
                            if snipe_hold is not None and snipe_flip_risk is not None else
                            f'**SNIPE HOLD METER:** {snipe_hold if snipe_hold is not None else "warming up"} · '
-                           f'**SNIPE FLIP-RISK METER:** {snipe_flip_risk if snipe_flip_risk is not None else "warming up"}')
+                           f'**{snipe_direction} SNIPE FLIP-RISK METER:** {snipe_flip_risk if snipe_flip_risk is not None else "warming up"}')
         exchange_match=re.search(r'EXCHANGE: (.*?)(?: · CHART | · evidence )',snipe_line)
         exchange_display=exchange_match.group(1)[:850] if exchange_match else 'Binance spot trades/order book/candles warming up'
         chart_url=snipe_line.split('CHART ',1)[1].split(' ',1)[0] if 'CHART ' in snipe_line else ''
