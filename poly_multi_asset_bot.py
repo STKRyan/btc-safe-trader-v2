@@ -998,7 +998,7 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     elif confirmed and streak_protect:
         status="SNIPE CONFIRMED · protecting active winning streak"
     elif confirmed:
-        status=f"SNIPE CONFIRMED · {evidence_count} evidence checks · {required_strength}+ strength"
+        status=f"SNIPE CONFIRMED · {evidence_count} evidence checks · {required_strength}+ evidence threshold"
     else:
         status=f"SNIPE WATCH · evidence below {required_strength} streak-aware threshold"
     ask_text="—" if ask_move is None else f"{ask_move:+.2f}%"
@@ -1025,7 +1025,7 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     reason_text=" · REASONS: "+"; ".join(reason_bits)
     snipe_hold=max(0,min(100,round(0.55*strength+0.45*(100-flip_risk_value))))
     return (f"🎯 SNIPE DIRECTION: {side} · {status} · {review_level} · ask {ask_text} · contract trade {tape_text} · {band} · "
-            f"{flow_text} · {ex_summary} · CHART {chart} · strength {strength}/100 evidence (not win probability) · "
+            f"{flow_text} · {ex_summary} · CHART {chart} · evidence {strength}/100 (not win probability) · "
             f"SNIPE HOLD METER {snipe_hold}/100 (separate evidence blend, not odds) · flip risk {flip_risk_value}/100{streak_note}{reason_text}")
 def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbase=None):
     """Independently adjudicate UP and DOWN; never let the vote bypass legacy safety."""
@@ -1487,7 +1487,6 @@ def market_embeds(lines):
         risk=flip_risk(tech,side)
         # Directional strength is a display score from indicator agreement,
         # not a calibrated chance of winning.
-        signal_strength_pct=max(0,min(100,50+abs(int(score))*10))
         # A directional hold-strength heuristic, not a calibrated probability.
         hold=max(5,min(95,50+abs(int(score))*8+(6 if float(m1)*int(score)>0 else -8)))
         if risk>=70: hold=max(5,hold-10)
@@ -1524,7 +1523,7 @@ def market_embeds(lines):
         else:
             pm_value='Live Polymarket bid/ask unavailable this scan'
         snipe_line=next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet')
-        snipe_strength_match=re.search(r'strength (\d+)/100',snipe_line)
+        snipe_strength_match=re.search(r'(?:strength|evidence) (\d+)/100',snipe_line)
         # Parse the snipe meters robustly from the full diagnostic.
         snipe_hold_match=re.search(r'SNIPE HOLD METER (\d+)/100',body,re.I)
         snipe_hold=int(snipe_hold_match.group(1)) if snipe_hold_match else None
@@ -1543,11 +1542,11 @@ def market_embeds(lines):
                            if snipe_hold is not None and snipe_flip_risk is not None else
                            f'**SNIPE HOLD METER:** {snipe_hold if snipe_hold is not None else "warming up"} · '
                            f'**SNIPE FLIP-RISK METER:** {snipe_flip_risk if snipe_flip_risk is not None else "warming up"}')
-        exchange_match=re.search(r'EXCHANGE: (.*?)(?: · CHART | · strength )',snipe_line)
+        exchange_match=re.search(r'EXCHANGE: (.*?)(?: · CHART | · evidence )',snipe_line)
         exchange_display=exchange_match.group(1)[:850] if exchange_match else 'Binance spot trades/order book/candles warming up'
         chart_url=snipe_line.split('CHART ',1)[1].split(' ',1)[0] if 'CHART ' in snipe_line else ''
         chart_display=f'\n[OPEN LIVE CANDLE CHART]({chart_url})' if chart_url.startswith('https://') else ''
-        snipe_display=(f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE STRENGTH {snipe_strength}%** {snipe_bar}\\n'
+        snipe_display=(f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\\n'
                        f'**CONTRACT MOVE {snipe_move:+.2f}%**\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
                        f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE STRENGTH {snipe_strength}%** {snipe_bar}\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\\nBuilding live price baseline')
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
@@ -1555,8 +1554,6 @@ def market_embeds(lines):
         down_count=int(re.search(r'MAJORITY VOTE: DOWN (\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: DOWN (\d)/5',raw) else 0
         majority_line=f'**MAJORITY CALL: UP · {up_count}/5 indicators**' if up_count>=3 else f'**MAJORITY CALL: DOWN · {down_count}/5 indicators**' if down_count>=3 else '**NO MAJORITY · WAIT**'
         scalp_active='SCALP CALL' in scalp_line
-        # Scalp score is an indicator-strength score, not a chance of winning.
-        scalp_score=max(5,min(95,50+abs(int(score))*8-risk//4)) if scalp_active else 0
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
         scalp_direction_match=re.search(r'SCALP CALL (UP|DOWN)',scalp_line)
         scalp_direction=scalp_direction_match.group(1) if scalp_direction_match else 'NONE · WAIT'
@@ -1577,8 +1574,6 @@ def market_embeds(lines):
         else:
             scalp_direction=scalp_direction_match.group(1) if scalp_direction_match else 'NO VERIFIED SIDE'
             scalp_value=(f'🎯 **SNIPE SIDE: {scalp_direction}**\n**STATUS: WATCH**\n{scalp_line[:700]}\nWait for a verified side and confirmed setup.')
-        if scalp_active:
-            scalp_value += f'\nSCALP INDICATOR STRENGTH: {pct_bar(scalp_score)} **{scalp_score}/100** · not win odds'
         scalp_value += f'\n\n{two_sided_display}\nEvidence score is not a win probability.'
         result.append({'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}','description':f'╭━━━━━━━━━━━━━━━━━━━━╮\n  **{asset}  ·  {tf} MIN MARKET**\n  **{("🟢 UP BIAS" if side=="UP" else "🔴 DOWN BIAS" if side=="DOWN" else "⚪ WAIT / MIXED")}**\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n{body[:780]}','color':color,'fields':[{'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},{'name':'🎯  SNIPE METER · BOTH SIDES / ENTRY','value':scalp_value[:1024],'inline':False},{'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nInitial directional hold outlook · heuristic, not odds','inline':False},{'name':'💎  SNIPE · HOLD METER','value':f'{snipe_hold_bar} **{snipe_hold}%**\\nIndependent fast-snipe hold evidence · not odds' if snipe_hold is not None else 'Awaiting snipe evidence','inline':False},{'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},{'name':'🟥  SNIPE · FLIP-RISK METER','value':f'{snipe_flip_bar} **{snipe_flip_risk}%**\\nIndependent fast-snipe reversal risk · not odds' if snipe_flip_risk is not None else 'Awaiting snipe flip-risk evidence','inline':False},{'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},{'name':'🚀  LIVE SNIPE · CONTRACT MOVE','value':snipe_display[:900],'inline':False},{'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low**','inline':True},{'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}],'footer':{'text':'✦ SIGNALFORGE  /  forecast ≠ certainty  /  heuristic meters  /  PAPER TRADING ONLY'}})
     return result
@@ -2013,7 +2008,7 @@ def per_asset_tracker_field(c, asset):
 
 
 def asset_snipe_meter(windows):
-    """Show an unmistakable WATCH or actual approved UP/DOWN snipe, with its strength."""
+    """Show an unmistakable WATCH or actual approved UP/DOWN snipe with its evidence meter."""
     lines=[]
     for tf in ("5","15"):
         item=windows.get(tf)
@@ -2022,7 +2017,7 @@ def asset_snipe_meter(windows):
             continue
         raw=str(item.get("snipe") or "")
         call_match=re.search(r"\bSCALP CALL\s+(UP|DOWN)\b",raw,re.I)
-        strength_match=re.search(r"(?:SCALP|SNIPE )?STRENGTH\s*(\d+)(?:/100|%)|\bstrength\s*(\d+)/100",raw,re.I)
+        strength_match=re.search(r"(?:SCALP|SNIPE )?(?:STRENGTH|EVIDENCE)\s*(\d+)(?:/100|%)|\b(?:strength|evidence)\s*(\d+)/100",raw,re.I)
         move_match=re.search(r"CONTRACT MOVE\s*([+-]?\d+(?:\.\d+)?)%",raw,re.I)
         strength=max(0,min(100,int(strength_match.group(1) or strength_match.group(2)))) if strength_match else 0
         bar=color_pct_bar(strength,"🎯")
@@ -2031,7 +2026,7 @@ def asset_snipe_meter(windows):
             status=f"🎯 **SNIPE CALL: {call_match.group(1).upper()}**"
         else:
             status="👀 **SNIPE WATCH** · no entry approved"
-        lines.append(f"{tf}m {status} · strength **{strength}%** {bar}{move}")
+        lines.append(f"{tf}m {status} · evidence **{strength}%** {bar}{move}")
     return "\n".join(lines)[:1024]
 
 def per_asset_market_results(c, asset, limit=5):
@@ -2257,7 +2252,7 @@ def dashboard(c, lines):
             snipe_text=str(item.get('snipe') or '')
             call_match=re.search(r'\bSCALP CALL\s+(UP|DOWN)\b',snipe_text,re.I)
             direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_text,re.I)
-            strength_match=re.search(r'(?:SCALP|SNIPE )?STRENGTH\s*(\d+)(?:/100|%)|\bstrength\s*(\d+)/100',snipe_text,re.I)
+            strength_match=re.search(r'(?:SCALP|SNIPE )?(?:STRENGTH|EVIDENCE)\s*(\d+)(?:/100|%)|\b(?:strength|evidence)\s*(\d+)/100',snipe_text,re.I)
             strength=int(strength_match.group(1) or strength_match.group(2)) if strength_match else 0
             move_match=re.search(r'CONTRACT MOVE\s*([+-]?\d+(?:\.\d+)?)%',snipe_text,re.I)
             move_text=f' · contract {float(move_match.group(1)):+.2f}%' if move_match else ''
