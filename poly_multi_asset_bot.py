@@ -2420,6 +2420,9 @@ def dashboard(c, lines):
                 risk_usd=plan_base*0.05
                 target_usd=plan_base*0.10
                 partial_usd=plan_base*0.04
+                forecast_stats=asset_paper_stats(c,asset,False)
+                forecast_rate=f"{forecast_stats['win_rate']:.1f}%" if forecast_stats['win_rate'] is not None else '—'
+                rateline=(f"📈 FORECAST {forecast_stats['wins']}W/{forecast_stats['flips']}F/{forecast_stats['losses']}L · {forecast_rate}")
                 sn=asset_paper_stats(c,asset,True)
                 sn_rate=f"{sn['win_rate']:.1f}%" if sn['win_rate'] is not None else '—'
                 snipe_record=(f"📊 SNIPE {sn['wins']}W/{sn['losses']}L · {sn_rate} · streak {sn['current_streak']} (best {sn['best_streak']})")
