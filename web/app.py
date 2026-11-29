@@ -67,6 +67,16 @@ def health():
         "publisher_configured": bool(FEED_TOKEN)
     }
 
+@app.get("/api/v1/snapshot")
+def snapshot():
+    # Small live-state fallback for browsers that miss a WebSocket event.
+    return {
+        "ok": True,
+        "last_event_at": last_event_at,
+        "signals": list(latest_signals.values()),
+        "spot": list(latest_spot.values())
+    }
+
 @app.websocket("/api/v1/ingest")
 async def ingest(websocket: WebSocket):
     if not FEED_TOKEN or websocket.headers.get("x-feed-token") != FEED_TOKEN:
