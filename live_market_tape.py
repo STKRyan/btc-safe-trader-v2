@@ -1,6 +1,7 @@
 """Realtime public Polymarket contract tape plus Binance spot trade/book/candle feeds."""
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 import urllib.request
 import urllib.parse
@@ -319,20 +320,24 @@ def _bx_rest_poll_symbol(symbol):
 
 
 def _bx_rest_poll_cycle():
+    """Poll all assets concurrently when Binance WebSockets are region-blocked."""
     global _BX_CONNECTED
     with _BX_LOCK: symbols=sorted(_BX_SYMBOLS)
     successes=0
-    for symbol in symbols:
-        try:
-            _bx_rest_poll_symbol(symbol); successes+=1
-        except Exception as exc:
-            if time.time()-getattr(_bx_rest_poll_cycle,"last_error_log",0)>30:
-                print(f"Binance REST fallback temporarily unavailable ({symbol}): {type(exc).__name__}: {str(exc)[:120]}",flush=True)
-                _bx_rest_poll_cycle.last_error_log=time.time()
+    with ThreadPoolExecutor(max_workers=max(1,min(7,len(symbols))),thread_name_prefix="binance-rest") as pool:
+        futures={pool.submit(_bx_rest_poll_symbol,symbol):symbol for symbol in symbols}
+        for future in as_completed(futures):
+            symbol=futures[future]
+            try:
+                future.result(); successes+=1
+            except Exception as exc:
+                if time.time()-getattr(_bx_rest_poll_cycle,"last_error_log",0)>30:
+                    print(f"Binance REST fallback temporarily unavailable ({symbol}): {type(exc).__name__}: {str(exc)[:120]}",flush=True)
+                    _bx_rest_poll_cycle.last_error_log=time.time()
     _BX_CONNECTED=successes>0
-    if successes: 
+    if successes:
         if not getattr(_bx_rest_poll_cycle,"announced",False):
-            print(f"Binance REST market-data fallback active: {successes}/{len(symbols)} assets; trades + depth + 1m candles",flush=True)
+            print(f"Binance REST market-data fallback active: {successes}/{len(symbols)} assets; concurrent trades + depth + 1m candles",flush=True)
             _bx_rest_poll_cycle.announced=True
     return successes
 
