@@ -1175,6 +1175,10 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
             contract_ok=ok,contract_reason=reason,legacy_gate_passed=bool(side_brains[side].get("legacy_gate_passed")))
         result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
         result[key]["second_brain"]=side_brains[side].get("label","")
+        # Keep the selected outcome contract's live book quote with its own
+        # verdict so the UI can show actionable buy/sell reference prices.
+        result[key]["buy_price"]=side_stats[side].get("ask")
+        result[key]["sell_price"]=side_stats[side].get("bid")
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"four_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
@@ -1203,7 +1207,14 @@ def format_two_sided_snipe(result):
         supporters=",".join(item.get("supporting_brains",[])) or "none"
         dissent=",".join(item.get("opposing_brains",[])) or "none"
         why="; ".join(item.get("reasons",[])[:1])
-        parts.append(f"🎯 {direction} · {fill} **{label}**\nEvidence {evidence}/100 {color_pct_bar(evidence,fill,8)} · flip risk {flip}/100\nVotes {item.get('votes',0)}/4 · agree {supporters} · against {dissent}" + (f"\n{why}" if why else ""))
+        # Use a live dartboard bar as the visual evidence meter; omit the
+        # numeric score so the column reads like the other fluctuating meters.
+        evidence_bar=color_pct_bar(evidence,"🎯",10)
+        buy=item.get("buy_price")
+        sell=item.get("sell_price")
+        buy_text=f"${float(buy):.3f}" if buy is not None else "unavailable"
+        sell_text=f"${float(sell):.3f}" if sell is not None else "unavailable"
+        parts.append(f"🎯 {direction} · {fill} **{label}**\nEvidence {evidence_bar} · flip risk {flip}/100\nBUY at ask: **{buy_text}** · SELL at bid: **{sell_text}**\nVotes {item.get('votes',0)}/4 · agree {supporters} · against {dissent}" + (f"\n{why}" if why else ""))
     return "🎯 TWO-SIDED SNIPE REVIEW\n" + "\n\n".join(parts)
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
