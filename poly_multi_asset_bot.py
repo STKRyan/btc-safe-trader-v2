@@ -1141,6 +1141,17 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
             contract_ok=ok,contract_reason=reason,legacy_gate_passed=bool(side_brains[side].get("legacy_gate_passed")))
         result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
         result[key]["second_brain"]=side_brains[side].get("label","")
+        # Independent second-brain score: directional evidence, not calibrated odds.
+        brain_score=int(side_brains[side].get("score",0) or 0)
+        second_score=max(0,min(100,50+brain_score*8))
+        if side_brains[side].get("agrees"):
+            second_score=max(70,second_score)
+            second_label="AGREE"
+        else:
+            second_score=min(59,second_score)
+            second_label="FADING"
+        result[key]["second_brain_score"]=second_score
+        result[key]["second_brain_status"]=second_label
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"three_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
@@ -1169,7 +1180,10 @@ def format_two_sided_snipe(result):
         supporting=",".join(item.get("supporting_brains",[])) or "none"
         opposing=",".join(item.get("opposing_brains",[])) or "none"
         opposite="DOWN" if side=="UP" else "UP"
-        parts.append(f"🎯 SNIPE DIRECTION: {side} · EVIDENCE {evidence}% · {label} · FLIP RISK TO {opposite}: {flip_risk}%\n{bar} · {item.get('votes',0)}/3 snipe brains"
+        second_score=max(0,min(100,int(round(float(item.get("second_brain_score",0) or 0)))))
+        second_status=str(item.get("second_brain_status","FADING")).upper()
+        second_bar=color_pct_bar(second_score,"🟩" if second_status=="AGREE" else "🟧",8)
+        parts.append(f"🎯 SNIPE DIRECTION: {side} · 🎯 {evidence}% · {label} · FLIP RISK TO {opposite}: {flip_risk}% · SECOND BRAIN 🎯 {second_score}% {second_status}\n{bar} · {second_bar} · {item.get('votes',0)}/3 snipe brains"
                      +f" · agree {supporting} · dissent {opposing}"
                      +(f" · {reasons}" if reasons else ""))
     return "🎯 TWO-SIDED SNIPE REVIEW · LIVE EVIDENCE METERS\n"+"\n".join(parts)+"\nEvidence score fluctuates with fresh market data; it is not a win probability."
