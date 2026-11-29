@@ -2475,6 +2475,16 @@ def cycle(c):
                 record_initial_brain_predictions(c,asset,tf,m,initial_call)
                 candidate_side=initial_call.get("side") or "WAIT"
                 flip_reason=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
+                # Do not leave the radar blank when the full multi-source majority
+                # has not formed: a clear 3-of-5 chart read can publish a provisional
+                # directional call (60% evidence strength, not a win probability).
+                provisional_chart_call=False
+                tech_side=str(tech.get("side","WAIT")).upper()
+                chart_votes=int(tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0) or 0)
+                if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN") and chart_votes>=3:
+                    candidate_side=tech_side
+                    provisional_chart_call=True
+                    flip_reason=f"EARLY TECHNICAL CALL {tech_side} · {chart_votes}/5 indicator votes (60%+ directional evidence)"
                 if adaptive_reason:
                     flip_reason += " · adaptive context: " + str(adaptive_reason)
                 flip_immediate=bool(adaptive_immediate and adaptive_side==candidate_side)
@@ -2534,6 +2544,8 @@ def cycle(c):
                     vote_line=f"FOUR-BRAIN INITIAL CALL: {initial_side} {initial_call['votes']}/4 · {brain_detail}"
                     if forecast_side in ("UP","DOWN") and forecast_side!=initial_side:
                         vote_line += f" · FORECAST HOLDING {forecast_side} pending flip confirmation"
+                elif provisional_chart_call:
+                    vote_line=f"EARLY TECHNICAL CALL: {candidate_side} · {chart_votes}/5 ({chart_votes*20}% directional evidence, not win odds) · provisional · {brain_detail}"
                 else:
                     vote_line=f"FOUR-BRAIN INITIAL CALL: NO MAJORITY · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
