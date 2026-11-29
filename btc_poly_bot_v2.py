@@ -1523,7 +1523,7 @@ def _gold_spot_card_text(snapshot: dict) -> str:
     price = snapshot.get("price")
     if price is None:
         return "XAU/USD spot feed unavailable · no Gold entry signal"
-    return (f"**{snapshot['status']}** · **\${float(price):,.2f}/oz**\n"
+    return (f"**{snapshot['status']}** · **${float(price):,.2f}/oz**\n"
             f"1m {float(snapshot['move1']):+.3f}% · 5m {float(snapshot['move5']):+.3f}% · "
             f"15m {float(snapshot['move15']):+.3f}%\n"
             "Spot-price context only · not a Kalshi contract quote or trade authorization")
