@@ -1548,7 +1548,7 @@ def market_embeds(lines):
         # not the old exact "🎯 UP ·" prefix, or the dashboard falls back to
         # NO ENTRY and hides the real evidence percentage/bar.
         up_idx=next((i for i,line in enumerate(body_lines)
-                     if line.startswith("🎯 ") and re.search(r"\*\*UP\*\*",line)),None)
+                     if line.startswith("UP:") and re.search(r"\*\*UP\*\*",line)),None)
         down_idx=next((i for i,line in enumerate(body_lines)
                        if line.startswith("🎯 ") and re.search(r"\*\*DOWN\*\*",line)),None)
         up_snipe_display=("\n".join(body_lines[up_idx:down_idx])
