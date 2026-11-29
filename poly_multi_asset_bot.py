@@ -389,7 +389,7 @@ def tokens(m):
 def reference_candles(asset):
     if asset in SYMBOLS:
         cached=_CANDLE_CACHE.get(asset)
-        if cached and time.time()-cached[0]<8: return cached[1]
+        if cached and time.time()-cached[0]<3: return cached[1]
         rows=get("https://data-api.binance.vision/api/v3/klines", {"symbol":SYMBOLS[asset],"interval":"1m","limit":100})
         candles=[(float(r[4]),float(r[5]),float(r[2]),float(r[3])) for r in rows[:-1]]
         _CANDLE_CACHE[asset]=(time.time(),candles)
@@ -443,8 +443,12 @@ def book_stats(token):
     bid=float(bids[0]["price"]); ask=float(asks[0]["price"])
     bd=sum(float(x["price"])*float(x["size"]) for x in bids[:10])
     ad=sum(float(x["price"])*float(x["size"]) for x in asks[:10])
+    top3_bd=sum(float(x["price"])*float(x["size"]) for x in bids[:3])
+    top3_ad=sum(float(x["price"])*float(x["size"]) for x in asks[:3])
     return {"bid":bid,"ask":ask,"spread":ask-bid,"depth":min(bd,ad),
-            "imbalance":(bd-ad)/max(1,bd+ad),"source":"REST snapshot"}
+            "imbalance":(bd-ad)/max(1,bd+ad),
+            "top3_imbalance":(top3_bd-top3_ad)/max(1,top3_bd+top3_ad),
+            "top3_bid_depth":top3_bd,"top3_ask_depth":top3_ad,"source":"REST snapshot"}
 def shared_learning_data():
     try: return json.loads(Path("data/shared_learning.json").read_text(encoding="utf-8"))
     except Exception: return {}
@@ -677,7 +681,7 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     m1=float(tech.get("move1",0)); m3=float(tech.get("move3",0)); m10=float(tech.get("move10",0))
     rsi=float(tech.get("rsi",50)); vr=float(tech.get("volume_ratio",0))
     # Book stats belong to the selected outcome token; do not invert DOWN.
-    imbalance=float(stats.get("imbalance",0))
+    imbalance=float(stats.get("top3_imbalance",stats.get("imbalance",0)))
     pos=tech.get("range_position"); support=[]; objections=[]
     if m1*sign>0 and m3*sign>0: support.append("1m/3m momentum aligned")
     else: objections.append("short momentum conflicts")
@@ -1041,7 +1045,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     # Brain 1: independent Coinbase spot aggressor flow and book pressure.
     cb_side=None; cb_conf=0.0
     cb_net=coinbase.get("net_flow_pct") if coinbase else None
-    cb_imb=coinbase.get("imbalance") if coinbase else None
+    cb_imb=coinbase.get("top3_imbalance",coinbase.get("imbalance")) if coinbase else None
     cb_fresh=bool(coinbase and coinbase.get("available") and coinbase.get("fresh")
                   and int(coinbase.get("trade_count",0) or 0)>=3)
     if cb_fresh and cb_net is not None and cb_imb is not None:
@@ -1054,9 +1058,18 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     up_votes=int(tech.get("up_votes",0) or 0); down_votes=int(tech.get("down_votes",0) or 0)
     chart_side="UP" if up_votes>down_votes and up_votes>=3 else "DOWN" if down_votes>up_votes and down_votes>=3 else None
     chart_votes=max(up_votes,down_votes) if chart_side else 0
+    ex_top3=float((exchange or {}).get("top3_imbalance",0) or 0)
+    book_side="UP" if ex_top3>=0.06 else "DOWN" if ex_top3<=-0.06 else None
+    chart_reasons=[f"Binance chart votes UP {up_votes}/5 · DOWN {down_votes}/5",
+                   f"Binance top-3 book {ex_top3:+.2f} ({book_side or 'balanced'})"]
+    if chart_side and book_side and chart_side!=book_side:
+        chart_reasons.append("chart and top-3 order book disagree; CHART brain abstains")
+        chart_side=None
+    elif chart_side and book_side==chart_side:
+        chart_reasons.append("top-3 order-book pressure confirms chart direction")
     chart={"available":chart_side is not None,"fresh":chart_side is not None,"side":chart_side,
-           "confidence":min(95.0,55.0+chart_votes*8.0) if chart_side else 0.0,
-           "reasons":[f"Binance technical votes UP {up_votes}/5 · DOWN {down_votes}/5"]}
+           "confidence":min(95.0,55.0+chart_votes*8.0+(8.0 if book_side==chart_side and chart_side else 0.0)) if chart_side else 0.0,
+           "reasons":chart_reasons}
     contracts={}; token_flows={}; side_stats={}; side_brains={}; side_risks={}
     for side in ("UP","DOWN"):
         token=mapping[side]
@@ -1064,7 +1077,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         flow=live_flow_snapshot(token,seconds=5)
         side_stats[side]=stats or {}
         token_flows[side]=flow or {}
-        imbalance=float((stats or {}).get("imbalance",0) or 0)
+        imbalance=float((stats or {}).get("top3_imbalance",(stats or {}).get("imbalance",0)) or 0)
         side_risks[side]=flip_risk(tech,side,imbalance)
         quote_age=flow.get("quote_age")
         contracts[side.lower()]={"bid":(stats or {}).get("bid"),"ask":(stats or {}).get("ask"),
@@ -1088,7 +1101,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
                          and float(flow["trade_move_pct"])>=0.20)
         legacy_ok=bool(stats and directional_votes==5 and momentum_ok and brain.get("agrees")
             and confidence.get("ready") and float(confidence.get("rate",0) or 0)>=MIN_ENTRY_CONFIDENCE
-            and side_risks[side]<65 and float(stats.get("imbalance",0) or 0)>=-0.10
+            and side_risks[side]<65 and float(stats.get("top3_imbalance",stats.get("imbalance",0)) or 0)>=-0.10
             and float(stats.get("spread",1))<=MAX_SPREAD and float(stats.get("depth",0))>=MIN_DEPTH
             and MIN_ASK<=float(stats.get("ask",0) or 0)<=MAX_ASK and not learning.get("pause")
             and capacity_ok and contract_flow_ok and contract_buying)
