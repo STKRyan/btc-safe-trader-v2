@@ -1533,13 +1533,13 @@ def market_embeds(lines):
         # not the old exact "🎯 UP ·" prefix, or the dashboard falls back to
         # NO ENTRY and hides the real evidence percentage/bar.
         up_idx=next((i for i,line in enumerate(body_lines)
-                     if line.startswith("🎯 ") and re.search(r"\\*\\*UP\\*\\*",line)),None)
+                     if line.startswith("🎯 ") and re.search(r"\*\*UP\*\*",line)),None)
         down_idx=next((i for i,line in enumerate(body_lines)
-                       if line.startswith("🎯 ") and re.search(r"\\*\\*DOWN\\*\\*",line)),None)
-        up_snipe_display=("\\n".join(body_lines[up_idx:down_idx])
+                       if line.startswith("🎯 ") and re.search(r"\*\*DOWN\*\*",line)),None)
+        up_snipe_display=("\n".join(body_lines[up_idx:down_idx])
                           if up_idx is not None and down_idx is not None
                           else "🎯 🟩 **UP** · 🟥 **NO ENTRY**\\nEvidence —/100 · waiting for a fresh verdict")
-        down_snipe_display=("\\n".join(body_lines[down_idx:down_idx+4])
+        down_snipe_display=("\n".join(body_lines[down_idx:down_idx+4])
                             if down_idx is not None
                             else "🎯 🟥 **DOWN** · 🟥 **NO ENTRY**\\nEvidence —/100 · waiting for a fresh verdict")
         entry_decision_display=("🟨 **CONFIRMED** · entry checks passed" if "· 🟨 **CONFIRMED**" in up_snipe_display or "· 🟨 **CONFIRMED**" in down_snipe_display else "🟥 **NO ENTRY** · wait for confirmation")
