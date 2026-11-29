@@ -2605,7 +2605,7 @@ def cycle(c):
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
                     "bid":m.get("bestBid"),"ask":m.get("bestAsk"),"initial_call":initial_call.get("side"),
                     "initial_votes":initial_call.get("votes"),"snipe_up":snipe_up.get("status","NO SNIPE"),
-                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"received_ts":time.time()
+                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":float(initial_call.get("confidence",0) or 0),"received_ts":time.time()
                 })
                 lr=learning_adjustment(c,asset,tf)
                 wr=(f" · recent {lr['win_rate']:.0f}%/{lr['sample']} · flips {lr['flip_rate']*100:.0f}%"
