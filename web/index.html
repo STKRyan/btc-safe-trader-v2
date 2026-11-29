@@ -270,7 +270,39 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 .snipe-chip{align-self:flex-start;margin-top:3px;padding:7px 10px;border-radius:8px;background:#17112a;border:1px solid #7650a855;font-size:10px!important;letter-spacing:.07em}
 @media(min-width:1250px){#markets{grid-template-columns:repeat(2,minmax(0,1fr))!important}.asset{padding:24px!important}.radar-row{grid-template-columns:116px minmax(0,1fr)}.radar{width:116px!important;height:116px!important;flex-basis:116px!important}}
 @media(max-width:700px){#markets{grid-template-columns:1fr!important;gap:14px!important}.asset{padding:17px!important}.radar-row{grid-template-columns:88px minmax(0,1fr);gap:15px!important}.radar{width:88px!important;height:88px!important;flex-basis:88px!important}.asset-meters{gap:12px 14px!important}.metric-head{font-size:9px!important}.metric-head b{font-size:12px!important}}
-.asset-record{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:11px;padding-top:11px;border-top:1px solid #26374a}.record-cell{min-width:0;display:flex;flex-direction:column;gap:3px}.record-cell span{font-size:9px;letter-spacing:.1em;color:#8395a9;font-weight:800}.record-cell b{font-size:13px;font-weight:900;color:#e8f1fb;font-variant-numeric:tabular-nums;white-space:nowrap}.record-cell b.good{color:#27efaa}</style></head><body><main class="shell">
+.asset-record{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:11px;padding-top:11px;border-top:1px solid #26374a}.record-cell{min-width:0;display:flex;flex-direction:column;gap:3px}.record-cell span{font-size:9px;letter-spacing:.1em;color:#8395a9;font-weight:800}.record-cell b{font-size:13px;font-weight:900;color:#e8f1fb;font-variant-numeric:tabular-nums;white-space:nowrap}.record-cell b.good{color:#27efaa}
+/* Dedicated side-by-side 5m / 15m radar lanes */
+#markets{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important;align-items:start}
+.timeframe-column{min-width:0;padding:12px;border:1px solid #24384a;border-radius:15px;background:linear-gradient(155deg,#0c1520,#080d14)}
+.timeframe-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 2px 11px;margin-bottom:10px;border-bottom:1px solid #26394d}
+.timeframe-heading b{font-size:15px;letter-spacing:.16em;color:#35ff9a}
+.timeframe-heading span{font-size:8px;letter-spacing:.08em;color:#8294aa;text-align:right}
+.timeframe-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.timeframe-grid .asset{padding:11px!important}
+.timeframe-grid .asset-name{font-size:16px}
+.timeframe-grid .radar-row{grid-template-columns:76px minmax(0,1fr)!important;gap:9px!important}
+.timeframe-grid .radar{width:76px!important;height:76px!important;flex-basis:76px!important}
+.timeframe-grid .radar-core b{font-size:19px}
+.timeframe-grid .signal{font-size:21px}
+.timeframe-grid .asset-meters{gap:9px 10px!important}
+.timeframe-grid .metric-head{font-size:8px!important}
+.timeframe-grid .metric-head b{font-size:10px!important}
+.timeframe-grid .asset-record{grid-template-columns:1fr;gap:5px}
+.timeframe-grid .record-cell{flex-direction:row;justify-content:space-between;align-items:center}
+.timeframe-grid .record-cell span{font-size:7px}
+.timeframe-grid .record-cell b{font-size:10px}
+@media(max-width:700px){
+ #markets{grid-template-columns:1fr!important;gap:12px!important}
+ .timeframe-column{padding:10px}
+ .timeframe-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .timeframe-grid .asset{padding:9px!important}
+ .timeframe-grid .radar-row{grid-template-columns:64px minmax(0,1fr)!important;gap:7px!important}
+ .timeframe-grid .radar{width:64px!important;height:64px!important;flex-basis:64px!important}
+ .timeframe-grid .radar-core b{font-size:16px}
+ .timeframe-grid .signal{font-size:18px}
+ .timeframe-grid .metric-head{font-size:7px!important}
+ .timeframe-grid .metric-head b{font-size:9px!important}
+}</style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" aria-label="Open navigation">☰</button><div class="mark">◈</div><div><h1>OBSIDIAN</h1><p>LIVE SIGNAL ENGINE</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div></div></header>
 <div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><div class="drawer-foot">LIVE MARKET DATA · PAPER MODE</div></nav>
 <div id="view-radar"><section class="hero"><div><div class="eyebrow">LIVE MARKET RADAR</div><h2>MARKET RADAR</h2><p></p></div><div class="hero-right">ENGINE REFRESH TARGET<strong>LIVE SIGNAL ENGINE</strong><span id="updatedAt">WAITING FOR LIVE EVENTS</span></div></section>
@@ -299,10 +331,10 @@ function setFeed(ok,msg){el('feedStatus').textContent=msg;el('liveDot').classNam
 function renderMarket(m){
  const side=String(m.side||'WAIT').toUpperCase();
  const rawAction=String(m.action||'WAIT').toUpperCase();
- const action=rawAction.includes('QUALIFIED CANDIDATE')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
+ const action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('QUALIFIED CANDIDATE')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
  const score=Math.max(0,Math.min(100,Number(m.strength??(Math.abs(Number(m.score||0))*20))));
  const risk=Math.max(0,Math.min(100,Number(m.flip_risk??m.flipRisk??50)));
- const actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
+ const actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')||action.includes('NO MARKET')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
  const spot=liveSpot[String(m.asset||'').toUpperCase()+'USDT'],contract=liveContracts[String(m.contract_id||'')];
  const spotText=spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—';
  const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid),ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
@@ -319,13 +351,16 @@ function renderMarket(m){
 }
 function renderMarkets(){
  const priority=['BTC','ETH','SOL','XRP'];
- const all=Object.values(liveMarkets).filter(x=>priority.includes(String(x.asset||'').toUpperCase()));
- const rows=priority.map(asset=>{
-   const group=all.filter(x=>String(x.asset).toUpperCase()===asset);
-   return group.find(x=>Number(x.timeframe)===5)||group.sort((a,b)=>Number(b.received_ts||0)-Number(a.received_ts||0))[0];
- }).filter(Boolean);
- el('markets').innerHTML=rows.length?rows.map(renderMarket).join(''):'<div class="empty">Waiting for live market calls.</div>';
- el('marketCount').textContent=rows.length+'/4 CURRENCIES';
+ const timeframes=[5,15];
+ const sections=timeframes.map(tf=>{
+   const cards=priority.map(asset=>{
+     const market=liveMarkets[asset+':'+tf];
+     return market?renderMarket(market):renderMarket({asset,timeframe:tf,side:'WAIT',action:'NO MARKET',strength:0,flip_risk:100,market_status:'NO MARKET'});
+   }).join('');
+   return '<section class="timeframe-column"><div class="timeframe-heading"><b>'+tf+' MIN</b><span>LIVE SIGNALS · 4 CURRENCIES</span></div><div class="timeframe-grid">'+cards+'</div></section>';
+ });
+ el('markets').innerHTML=sections.join('');
+ el('marketCount').textContent='4 CURRENCIES · 5M + 15M';
 }
 function onEvent(event){
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
