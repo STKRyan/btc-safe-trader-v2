@@ -62,8 +62,8 @@ function onEvent(event){
    renderMarkets();
  }
  el('updatedAt').textContent='LIVE EVENT '+new Date(event.server_received_at||event.received_ts*1000||Date.now()).toLocaleTimeString();
- const lag=event.received_ts?Math.max(0,(Date.now()-event.received_ts*1000)):0;
- el('latency').textContent=event.received_ts?'EVENT TRANSPORT '+Math.round(lag)+'ms':'LIVE EVENT RECEIVED';
+ const lag=event.received_ts&&event.server_received_at?Math.max(0,Date.parse(event.server_received_at)-event.received_ts*1000):null;
+ el('latency').textContent=lag!==null?'FEED-TO-SERVER '+Math.round(lag)+'ms':'LIVE EVENT RECEIVED';
  if(event.type==='signal_update'){
    const risk=Number(event.risk||0);
    el('snipeCall').textContent='SNIPE REVIEW · '+(event.snipe_up||'NO SNIPE')+' / '+(event.snipe_down||'NO SNIPE');
@@ -80,6 +80,7 @@ function connectStream(){
  liveSocket.onclose=()=>{setFeed(false,'RECONNECTING');setTimeout(connectStream,retryDelay);retryDelay=Math.min(15000,retryDelay*2)};
 }
 connectStream();
+setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){try{liveSocket.send('ping')}catch(e){}}},20000);
 setInterval(()=>{
  if(lastEventAt){
    const age=Math.round((Date.now()-lastEventAt)/1000);
