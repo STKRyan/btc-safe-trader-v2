@@ -324,8 +324,10 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <div class="sports-tabs" id="sportsTabs"><button class="active" data-sport="nba">NBA</button><button data-sport="nfl">NFL</button><button data-sport="ncaaf">COLLEGE FOOTBALL</button></div>
 <div class="sports-status panel"><span class="sports-live-dot"></span><div><b id="sportsFeedTitle">CONNECTING SPORTS DATA</b><small id="sportsFeedDetail">Loading today's games and available market lines.</small></div><span id="sportsUpdated">—</span></div>
 <div class="sports-summary"><div class="panel"><small>TODAY'S GAMES</small><b id="sportsGameCount">—</b></div><div class="panel"><small>QUALIFIED PICKS</small><b id="qualifiedCount">0</b></div><div class="panel"><small>MODEL TARGET</small><b>70%–80%+</b></div></div>
-<div class="sports-section-head"><div><h3>TODAY'S SLATE</h3><p>LIVE SCHEDULE · UPCOMING MATCHUPS</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>ONLY VERIFIED EDGES · NO FORCED PICKS</p></div></div>
+<div class="sports-section-head"><div><h3>TODAY'S SLATE</h3><p>LIVE SCHEDULE · UPCOMING MATCHUPS</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>MODEL PICKS · DISABLED UNTIL VALIDATED</p></div></div>
 <div id="todayPicks" class="sports-picks"><div class="empty">Waiting for verified player/team projections and sportsbook prices. No sample picks are shown.</div></div>
+<div class="sports-section-head"><div><h3>FREE MARKET BRAIN · PRICE WATCHLIST</h3><p>CROSS-BOOK CONSENSUS · NOT PREDICTIVE PICKS</p></div></div>
+<div id="marketInsights" class="sports-picks"><div class="empty">Waiting for market comparisons.</div></div>
 <div class="parlay-grid">
 <article class="panel parlay-card"><div class="parlay-head"><div><span class="eyebrow">LOWER VARIANCE</span><h3>SAFE SPIN</h3><p>Builds up to 4 qualified legs</p></div><span class="parlay-chip">4 LEGS MAX</span></div><div class="wheel-stage" id="safeWheel"><div class="wheel-center">✦<small>READY</small></div></div><div class="parlay-picks" id="safePicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="safeSpin" disabled>↻ SPIN SAFE PARLAY</button></div><small class="parlay-note" id="safeNote">The wheel only uses picks that pass the data and price checks.</small></article>
 <article class="panel parlay-card risky"><div class="parlay-head"><div><span class="eyebrow">HIGHER VARIANCE</span><h3>RISKY SPIN</h3><p>Explore combinations of up to 6 legs</p></div><span class="parlay-chip">6 LEGS MAX</span></div><div class="wheel-stage risky-wheel" id="riskyWheel"><div class="wheel-center">⚡<small>READY</small></div></div><div class="parlay-picks" id="riskyPicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="riskySpin" disabled>⚡ SPIN RISKY PARLAY</button></div><small class="parlay-note" id="riskyNote">Riskier does not mean stronger; every leg still needs evidence.</small></article>
@@ -496,6 +498,7 @@ async function loadSports(){
   el('sportsFeedTitle').textContent=d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED');
   el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'');
   renderTodayGames(d);
+  renderMarketInsights(d.market_insights||[],d.market_brains||{});
   const games=d.games||[], odds=d.odds_events||[];
   function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
   function oddsForGame(g){
@@ -522,6 +525,15 @@ async function loadSports(){
   el('sportsFeedDetail').textContent=String(err.message||err);
   el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
  }
+}
+function renderMarketInsights(rows,brains){
+ const node=el('marketInsights');
+ if(!node)return;
+ if(!rows.length){
+  node.innerHTML='<div class="empty">No qualifying cross-book price gaps right now. This is normal; the engine will not force a signal.</div>';
+  return;
+ }
+ node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
 }
 function renderTodayGames(d){
  const picks=qualifiedPicks;
