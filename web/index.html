@@ -324,7 +324,7 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <div class="sports-tabs" id="sportsTabs"><button class="active" data-sport="nba">NBA</button><button data-sport="nfl">NFL</button><button data-sport="ncaaf">COLLEGE FOOTBALL</button></div>
 <div class="sports-status panel"><span class="sports-live-dot"></span><div><b id="sportsFeedTitle">CONNECTING SPORTS DATA</b><small id="sportsFeedDetail">Loading today's games and available market lines.</small></div><span id="sportsUpdated">—</span></div>
 <div class="sports-summary"><div class="panel"><small>TODAY'S GAMES</small><b id="sportsGameCount">—</b></div><div class="panel"><small>QUALIFIED PICKS</small><b id="qualifiedCount">0</b></div><div class="panel"><small>MODEL TARGET</small><b>70%–80%+</b></div></div>
-<div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>ONLY VERIFIED EDGES · NO FORCED PICKS</p></div></div>
+<div class="sports-section-head"><div><h3>TODAY'S SLATE</h3><p>LIVE SCHEDULE · UPCOMING MATCHUPS</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>ONLY VERIFIED EDGES · NO FORCED PICKS</p></div></div>
 <div id="todayPicks" class="sports-picks"><div class="empty">Waiting for verified player/team projections and sportsbook prices. No sample picks are shown.</div></div>
 <div class="parlay-grid">
 <article class="panel parlay-card"><div class="parlay-head"><div><span class="eyebrow">LOWER VARIANCE</span><h3>SAFE SPIN</h3><p>Builds up to 4 qualified legs</p></div><span class="parlay-chip">4 LEGS MAX</span></div><div class="wheel-stage" id="safeWheel"><div class="wheel-center">✦<small>READY</small></div></div><div class="parlay-picks" id="safePicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="safeSpin" disabled>↻ SPIN SAFE PARLAY</button></div><small class="parlay-note" id="safeNote">The wheel only uses picks that pass the data and price checks.</small></article>
@@ -496,6 +496,8 @@ async function loadSports(){
   el('sportsFeedTitle').textContent=d.odds_connected?'SPORTS + ODDS FEED CONNECTED':'SCHEDULE FEED · ODDS NOT CONNECTED';
   el('sportsFeedDetail').textContent=d.odds_connected?'Market prices loaded. Picks still require an independently validated projection.':(d.message||'Game schedule is available; connect an odds/projection source before issuing percentage picks.');
   renderTodayGames(d);
+  const games=d.games||[];
+  el('sportsSlate').innerHTML=games.length?games.map(g=>'<article class="sports-pick"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><small>'+escapeHtml(g.status||'Scheduled')+' · '+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small></article>').join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
   renderParlay('safe',null);renderParlay('risky',null);
   el('safeSpin').disabled=qualifiedPicks.length<2;
   el('riskySpin').disabled=qualifiedPicks.length<2;
@@ -511,7 +513,7 @@ function renderTodayGames(d){
   el('todayPicks').innerHTML=picks.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection||p.name||'Qualified pick')+'</b><small>'+escapeHtml(p.event||'')+' · '+escapeHtml(p.market||'')+'</small><div class="pick-prob">'+Number(p.model_probability*100).toFixed(1)+'%</div><div class="pick-reason">'+escapeHtml(p.reason||'Projection and price checks passed')+'</div></article>').join('');
  }else{
   const games=d.games||[];
-  el('todayPicks').innerHTML='<div class="empty">'+(games.length?games.length+' games found for '+sportNames[activeSport]+'. No pick has passed the model probability, price-edge and Second Brain checks yet.':'No games found for this sport today.')+'</div>';
+  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No pick has passed the model probability, price-edge and Second Brain checks yet.':'No games found for this sport today.')+'</div>';
  }
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
