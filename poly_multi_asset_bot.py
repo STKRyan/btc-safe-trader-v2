@@ -1605,8 +1605,9 @@ def market_embeds(lines):
                 pm_value=f'{pm_value} {color_pct_bar(odds,"🟩")} **{odds}%**'
         else:
             pm_value='Live Polymarket bid/ask unavailable this scan'
-        snipe_line=next(((line[2:] if line.startswith('🎯 ') else line).strip() for line in body.splitlines() if 'SNIPE DIRECTION:' in line),
-                        next(((line[2:] if line.startswith('🎯 ') else line).strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet'))
+        snipe_line=next((line.strip() for line in body.splitlines()
+                         if 'SNIPE DIRECTION:' in line or re.search(r'(?:🟩|🟥)\\s*(?:UP|DOWN)\\s+SNIPE',line)),
+                        'SNIPE WATCH · no confirmed contract move yet')
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)|(?:🟩|🟥)\s*(UP|DOWN)\s+SNIPE',snipe_line,re.I)
         snipe_direction=next((g.upper() for g in snipe_direction_match.groups() if g),side) if snipe_direction_match else side
         snipe_strength_match=re.search(r'🎯\s*(\d+)%|(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
@@ -1651,7 +1652,7 @@ def market_embeds(lines):
         elif side=='DOWN': color=0xEF4444
         else: color=0x8794A8
         if snipe_direction_match:
-            scalp_direction=snipe_direction_match.group(1).upper()
+            scalp_direction=next((g.upper() for g in snipe_direction_match.groups() if g),side)
             status_match=re.search(r'\\b(CONFIRMED|RISKY|NO SNIPE|WATCH|BLOCKED)\\b',snipe_line,re.I)
             snipe_status=status_match.group(1).upper() if status_match else 'BIAS'
             scalp_value=f'🎯 **TWO-SIDED SNIPE METERS**\n{two_sided_display}'
