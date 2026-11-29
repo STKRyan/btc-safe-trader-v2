@@ -2176,7 +2176,7 @@ def dashboard(c, lines):
     brain_summary=" · ".join(
         f"{name} {brain_stats[name]['wins']}W/{brain_stats[name]['losses']}L "
         +(f"{brain_stats[name]['accuracy']:.1f}%" if brain_stats[name]["accuracy"] is not None else "warming up")
-        for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"))
+        for name in ("ORDERFLOW","CHART","CONTRACT","OKX","MAJORITY"))
     brain_field={"name":"🧠 FOUR-BRAIN ACCURACY · SETTLED","value":brain_summary[:160],"inline":False}
     currency_forecast_field={"name":"📈 PER-CURRENCY FORECAST W/F/L · PAPER W/L","value":"\n".join(currency_forecast_lines)[:1024],"inline":False}
     forecast_correct_text=f"{forecast_correct_rate:.1f}%" if forecast_correct_rate is not None else "—"
