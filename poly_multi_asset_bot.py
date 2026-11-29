@@ -1757,7 +1757,7 @@ def compact_discord_board(embeds):
 
         fields=list(embed.get("fields",[]) or [])
         if kind=="summary":
-            priorities=("FOUR-BRAIN INITIAL ACCURACY","STREAK-FIRST","PER-CURRENCY FORECAST RECORD",
+            priorities=("DAILY PAPER GOAL","FOUR-BRAIN INITIAL ACCURACY","STREAK-FIRST","PER-CURRENCY FORECAST RECORD",
                         "ALL-CURRENCY SNIPE W/L","GLOBAL SNIPE STREAK","PER-CURRENCY SNIPE RECORD",
                         "PAPER WIN / LOSS","FORECAST RECORD","OPEN PAPER POSITIONS")
             fields.sort(key=lambda f: next((i for i,p in enumerate(priorities) if p in str(f.get("name",""))),len(priorities)))
@@ -1781,7 +1781,7 @@ def compact_discord_board(embeds):
                 value_limit=220
             elif kind=="summary":
                 label=str(field.get("name",""))
-                value_limit=230 if "STREAK-FIRST" in label else 180 if any(p in label for p in ("PER-CURRENCY FORECAST RECORD","PER-CURRENCY SNIPE RECORD")) else 160 if any(p in label for p in ("PAPER WIN / LOSS","SNIPE SCORE","THREE-BRAIN ACCURACY")) else 120
+                value_limit=230 if "STREAK-FIRST" in label else 180 if "DAILY PAPER GOAL" in label else 180 if any(p in label for p in ("PER-CURRENCY FORECAST RECORD","PER-CURRENCY SNIPE RECORD")) else 160 if any(p in label for p in ("PAPER WIN / LOSS","SNIPE SCORE","THREE-BRAIN ACCURACY","FOUR-BRAIN INITIAL ACCURACY")) else 120
             elif kind=="result":
                 value_limit=170
             else:
@@ -1884,14 +1884,22 @@ def record_initial_brain_predictions(c, asset, tf, market, adjudication):
         name = "INITIAL_" + str(brain.get("name") or "").upper()
         vote = str(brain.get("side") or "").upper()
         if vote in ("UP", "DOWN"):
-            c.execute(
-                "INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
-                (market_id, asset, int(tf), vote, name, vote, iso()))
+            seen = c.execute(
+                "SELECT 1 FROM brain_vote_journal WHERE market_id=? AND asset=? AND timeframe=? AND brain=? LIMIT 1",
+                (market_id, asset, int(tf), name)).fetchone()
+            if not seen:
+                c.execute(
+                    "INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
+                    (market_id, asset, int(tf), vote, name, vote, iso()))
     majority = str(adjudication.get("side") or "").upper()
     if majority in ("UP", "DOWN"):
-        c.execute(
-            "INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
-            (market_id, asset, int(tf), majority, "INITIAL_MAJORITY", majority, iso()))
+        seen = c.execute(
+            "SELECT 1 FROM brain_vote_journal WHERE market_id=? AND asset=? AND timeframe=? AND brain='INITIAL_MAJORITY' LIMIT 1",
+            (market_id, asset, int(tf))).fetchone()
+        if not seen:
+            c.execute(
+                "INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
+                (market_id, asset, int(tf), majority, "INITIAL_MAJORITY", majority, iso()))
     c.commit()
 
 
@@ -2190,6 +2198,13 @@ def dashboard(c, lines):
     c.execute("INSERT INTO bot_state(key,value) VALUES('forecast_win_streak_record',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(best_streak),))
     c.commit()
     portfolio=portfolio_metrics(c)
+    daily_target=200.0
+    daily_pnl=daily_paper_pnl(c)
+    daily_progress=max(0.0,min(100.0,daily_pnl/daily_target*100))
+    daily_status=("TARGET HIT" if daily_pnl>=daily_target else f"${daily_target-daily_pnl:,.2f} to target")
+    daily_target_field={'name':'🎯 DAILY PAPER GOAL · $200','value':(
+        f"Today P/L **{daily_pnl:+,.2f} USD** · {daily_progress:.0f}% {color_pct_bar(daily_progress,'🟩')}\n"
+        f"{daily_status} · performance target only; never forces trades")[:1024],'inline':False}
     portfolio_field={'name':'💵 PAPER ACCOUNT · $100K → $1M GOAL','value':f"Start ${portfolio['starting']:,.0f} · Goal ${portfolio['goal']:,.0f}\nCash ${portfolio['cash']:,.2f} · Invested ${portfolio['invested']:,.2f}\nEquity ${portfolio['equity']:,.2f} · Total P/L {portfolio['total_pnl']:+,.2f}\nRealized {portfolio['realized_pnl']:+,.2f} · Unrealized {portfolio['unrealized_pnl']:+,.2f}\nGoal progress {portfolio['goal_progress']:.2f}%",'inline':False}
     recent_rows=c.execute("SELECT event,asset,side,amount,realized_pnl FROM paper_ledger ORDER BY id DESC LIMIT 5").fetchall()
     recent_text="\n".join(f"{x['event']} · {x['asset']} {x['side']} · cash {x['amount']:+,.2f} · P/L {x['realized_pnl']:+,.2f}" for x in recent_rows) or "No paper transactions recorded yet."
@@ -2235,7 +2250,7 @@ def dashboard(c, lines):
         f"GLOBAL FORECAST {fw}W/{ff}F/{fl}L · correct {forecast_correct_text} · loss {forecast_loss_text}\n"
         f"GLOBAL PAPER {paper_all['wins']}W/{paper_all['losses']}L · {paper_all_rate} win · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
         f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L")[:1024],"inline":False}
-    summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[brain_field,streak_field,currency_forecast_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
+    summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[brain_field,daily_target_field,streak_field,currency_forecast_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
     cards=market_embeds(display_lines); positions=position_embeds(c)
     # One editable message per multi-bot channel: summary, organized crypto radar, and positions.
     # Seven concise coin cards, refreshed with the latest scan values.
