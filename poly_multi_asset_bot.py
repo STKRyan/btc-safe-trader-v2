@@ -2480,7 +2480,7 @@ def cycle(c):
                 # directional call (60% evidence strength, not a win probability).
                 provisional_chart_call=False
                 tech_side=str(tech.get("side","WAIT")).upper()
-                chart_votes=int(tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0) or 0)
+                chart_votes=int((tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0)) or 0)
                 if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN") and chart_votes>=3:
                     candidate_side=tech_side
                     provisional_chart_call=True
