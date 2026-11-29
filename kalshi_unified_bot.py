@@ -531,81 +531,33 @@ def settle_pending_calls():
 
 def main():
     core.init_ledger(DB_PATH)
-    print("Kalshi BTC/ETH/Gold paper bot started. Real order endpoints are not present.")
-    # No startup webhook post: keep the channel to three persistent asset cards.
+    print("Kalshi legacy market radar is in read-only mode. Automatic paper entries and position management are disabled.", flush=True)
+    # Keep the legacy contract monitor read-only; it must never open or manage trades.
     while True:
         started = time.time()
         try:
             settle_pending_calls()
             markets = refresh_market_quotes()
-            qualified, all_signals = [], []
-            with sqlite3.connect(DB_PATH) as db:
-                open_tickers = {row[0] for row in db.execute("SELECT ticker FROM paper_positions WHERE status='OPEN'")}
+            all_signals = []
             for market in markets:
                 signal = evaluate(market)
-                if market["ticker"] in open_tickers:
-                    manage_position(market, signal)
                 all_signals.append((market, signal))
-                if signal.get("side"):
-                    rank = (signal.get("hold_strength",0), signal.get("signal_strength",0),
-                            -signal.get("flip_risk",100))
-                    qualified.append((rank, market, signal))
-            qualified.sort(key=lambda item: item[0], reverse=True)
-            # Manage one independent paper position per asset; no asset can consume
-            # another asset's position slot.
-            cooldown_tickers = set()
-            with sqlite3.connect(DB_PATH) as db:
-                cooldown_tickers = {row[0] for row in db.execute(
-                    "SELECT ticker FROM paper_positions WHERE status='CLOSED' AND closed_at>?",
-                    (time.time()-60,))}
-                active_assets = {row[0] for row in db.execute(
-                    "SELECT DISTINCT asset FROM paper_positions WHERE status='OPEN'")}
-            for asset in ("BTC", "ETH", "GOLD"):
-                if asset in active_assets:
-                    continue
-                candidate = next(
-                    (item for item in qualified
-                     if item[1]["_asset"] == asset and item[1]["ticker"] not in cooldown_tickers),
-                    None,
-                )
-                if candidate:
-                    _, best_market, best_signal = candidate
-                    if core.open_paper_trade(DB_PATH, best_market["ticker"], asset, best_signal):
-                        active_assets.add(asset)
-            # Exactly three record cards: prefer the contract with the open
-            # position, otherwise the strongest current contract for that asset.
             chosen = {}
             for asset in ("BTC", "ETH", "GOLD"):
                 asset_rows = [(m, sig) for m, sig in all_signals if m["_asset"] == asset and sig.get("quote")]
-                if not asset_rows:
-                    continue
-                with sqlite3.connect(DB_PATH) as db:
-                    active = db.execute(
-                        "SELECT ticker FROM paper_positions WHERE asset=? AND status='OPEN' ORDER BY opened_at DESC LIMIT 1",
-                        (asset,),
-                    ).fetchone()
-                open_row = next((pair for pair in asset_rows if active and pair[0]["ticker"] == active[0]), None)
-                if open_row:
-                    chosen[asset] = open_row
-                else:
-                    chosen[asset] = max(
-                        asset_rows,
-                        key=lambda pair: (
-                            1 if pair[1].get("side") else 0,
-                            pair[1].get("hold_strength", 0),
-                            pair[1].get("signal_strength", 0),
-                            -pair[1].get("flip_risk", 100),
-                        ),
-                    )
+                if asset_rows:
+                    chosen[asset] = max(asset_rows, key=lambda pair: (
+                        1 if pair[1].get("side") else 0,
+                        pair[1].get("hold_strength", 0),
+                        pair[1].get("signal_strength", 0),
+                        -pair[1].get("flip_risk", 100)))
             overall = core.stats(DB_PATH, include_snipe=True)
             for asset in ("BTC", "ETH", "GOLD"):
                 if asset in chosen:
                     send_or_edit(chosen[asset][0], chosen[asset][1], overall)
-            print(f"Discord live cards refreshed in place · assets={','.join(sorted(chosen))} · cards={len(chosen)} · qualified={len(qualified)} · one paper position max per asset", flush=True)
-            if not qualified:
-                print(f"{utc_iso()} · no qualified contract · {len(markets)} verified contracts scanned")
+            print(f"READ-ONLY monitor · no positions opened/managed · markets={len(markets)}", flush=True)
         except Exception as exc:
-            print(f"Scan failure: {type(exc).__name__}: {exc}")
+            print(f"Read-only scan failure: {type(exc).__name__}: {exc}", flush=True)
         time.sleep(max(0.25, SCAN_SECONDS-(time.time()-started)))
 
 
