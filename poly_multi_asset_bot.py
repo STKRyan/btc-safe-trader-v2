@@ -2329,14 +2329,14 @@ def dashboard(c, lines):
             # Separate full-width rows preserve the familiar snipe board on mobile.
             def verdict_field(section, side, marker):
                 block="\n".join(section)
-                match=re.search(r"\\*\\*(CONFIRMED|RISKY|NO ENTRY)\\*\\*",block,re.I)
+                match=re.search(r"\*\*(CONFIRMED|RISKY|NO ENTRY)\*\*",block,re.I)
                 verdict=match.group(1).upper() if match else "NO ENTRY"
                 status_icon="🟨" if verdict=="CONFIRMED" else "🟧" if verdict=="RISKY" else "🟥"
-                evidence_match=re.search(r"Evidence\\s+(\\d+)/100",block,re.I)
-                flip_match=re.search(r"flip risk\\s+(\\d+)/100",block,re.I)
-                votes_match=re.search(r"Votes\\s+(\\d+)/4",block,re.I)
-                buy_match=re.search(r"BUY at \\*\\*([0-9.]+%)\\*\\*",block,re.I)
-                sell_match=re.search(r"SELL at \\*\\*([0-9.]+%)\\*\\*",block,re.I)
+                evidence_match=re.search(r"Evidence\s+(\d+)/100",block,re.I)
+                flip_match=re.search(r"flip risk\s+(\d+)/100",block,re.I)
+                votes_match=re.search(r"Votes\s+(\d+)/4",block,re.I)
+                buy_match=re.search(r"BUY at \*\*([0-9.]+%)\*\*",block,re.I)
+                sell_match=re.search(r"SELL at \*\*([0-9.]+%)\*\*",block,re.I)
                 evidence=int(evidence_match.group(1)) if evidence_match else 0
                 flip=flip_match.group(1) if flip_match else "—"
                 votes=votes_match.group(1) if votes_match else "0"
