@@ -1785,9 +1785,11 @@ def compact_discord_board(embeds):
             fields.sort(key=lambda f: next((i for i,p in enumerate(market_priorities) if p in str(f.get("name",""))),len(market_priorities)))
             field_limit=2
         elif kind=="asset":
-            asset_priorities=("⏱","SNIPE METER","PAPER W/L + STREAK","MARKET-BY-MARKET")
+            # Put all four timeframe-specific snipe rows first; the old 3-field
+            # cap silently dropped the 5m rows and the DOWN rows on mobile.
+            asset_priorities=("5M UP SNIPE","5M DOWN SNIPE","15M UP SNIPE","15M DOWN SNIPE")
             fields.sort(key=lambda f: next((i for i,p in enumerate(asset_priorities) if p in str(f.get("name",""))),len(asset_priorities)))
-            field_limit=3
+            field_limit=4
         else:
             field_limit=1 if kind=="result" else 2
 
@@ -2325,7 +2327,7 @@ def dashboard(c, lines):
                 evidence_bar=color_pct_bar(evidence,"🎯",10)
                 prices=f"BUY {buy_match.group(1)} · SELL {sell_match.group(1)}" if buy_match and sell_match else "BUY — · SELL —"
                 return {
-                    "name":f"{marker} {side} SNIPE",
+                    "name":f"{tf}M {side} SNIPE",
                     "value":f"{marker} **{side}** · 🎯 **{evidence}%** {evidence_bar}\n{prices}",
                     "inline":False
                 }
@@ -2336,8 +2338,8 @@ def dashboard(c, lines):
                 ]
             else:
                 snipe_rows=[
-                    {"name":"🟩 UP SNIPE","value":f"🟩 **UP** · 🎯 **0%**\n🎯 **SNIPE PERCENT 0%** {color_pct_bar(10,'🎯',10)} · NO DEVELOPING SETUP\nBUY — · SELL — · waiting for verified quotes","inline":False},
-                    {"name":"🟥 DOWN SNIPE","value":f"🟥 **DOWN** · 🎯 **0%**\n🎯 **SNIPE PERCENT 0%** {color_pct_bar(10,'🎯',10)} · NO DEVELOPING SETUP\nBUY — · SELL — · waiting for verified quotes","inline":False}
+                    {"name":f"{tf}M UP SNIPE","value":f"🟩 **UP** · 🎯 **0%** {color_pct_bar(10,'🎯',10)} · BUY — · SELL —","inline":False},
+                    {"name":f"{tf}M DOWN SNIPE","value":f"🟥 **DOWN** · 🎯 **0%** {color_pct_bar(10,'🎯',10)} · BUY — · SELL —","inline":False}
                 ]
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
