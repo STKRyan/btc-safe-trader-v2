@@ -2186,7 +2186,7 @@ def dashboard(c, lines):
             item=windows.get(tf)
             if not item:
                 desc.append(f'{tf}M ⚪ WAIT')
-                card_fields.append({'name':f'⏱ {tf}M · MARKET CALL + SNIPE','value':'⚪ **MARKET CALL: WAIT** · NO VERIFIED MARKET\\n🎯 **SNIPE WAIT · 10%**\\n'+color_pct_bar(10, '🎯', 10)+'\\nNo paper entry until a market is verified','inline':False})
+                card_fields.append({'name':f'⏱ {tf}M · MARKET CALL + SNIPE','value':'⚪ **MARKET CALL: WAIT** · NO VERIFIED MARKET\n🎯 **SNIPE WAIT · 10%**\n'+color_pct_bar(10, '🎯', 10)+'\nNo paper entry until a market is verified','inline':False})
                 continue
             sig='🟠' if (item.get('flip') or 0)>=70 else '🟢' if item['side']=='UP' else '🔴' if item['side']=='DOWN' else '⚪'
             desc.append(f'{tf}M {sig} **{item["side"]}**')
