@@ -1421,11 +1421,11 @@ def live_hold_outlook(tech, side, three_brain):
     if votes<2: score-=12
     score=max(5,min(95,int(round(score))))
     if risk>=70 or score<45:
-        plan="WEAK HOLD · protect / wait for fresh agreement"
+        plan="WEAK HOLD · protect / wait for fresh agreement; do not hold blindly to close"
     elif score>=75 and risk<45:
-        plan="HOLD while three-brain evidence stays aligned"
+        plan="HOLD while three-brain evidence stays aligned; reassess each scan, max until market close"
     else:
-        plan="CAUTIOUS HOLD · reassess on the next fresh scan"
+        plan="CAUTIOUS HOLD · reassess next scan, max until market close"
     return score, plan
 
 
@@ -2447,14 +2447,7 @@ def cycle(c):
                 # The persistent, editable board below contains the latest call and avoids channel clutter.
                 vote_line=(f"MAJORITY VOTE: UP {decision_tech['up_votes']}/5" if decision_tech['up_votes']>=3 else f"MAJORITY VOTE: DOWN {decision_tech['down_votes']}/5" if decision_tech['down_votes']>=3 else f"DIRECTIONAL BIAS: {side} · UP {decision_tech['up_votes']}/5 vs DOWN {decision_tech['down_votes']}/5")
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
-                hold_score,hold_plan=live_hold_outlook(tech,side,two_sided)
-                market_slug=str(m.get("slug","")); market_tail=market_slug.rsplit("-",1)[-1]
-                market_start=int(market_tail) if market_tail.isdigit() else int(time.time())
-                market_close=market_start+int(tf)*60
-                seconds_left=max(0,market_close-int(time.time()))
-                hold_window=f"market close in {seconds_left//60}m {seconds_left%60}s"
-                hold_text=f"HOLD OUTLOOK: {hold_score}/100 · {hold_plan} · {hold_window}"
-                lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\n{hold_text}\n{format_two_sided_snipe(two_sided)}")
+                lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\n{hold_text}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
             except Exception as e:
                 msg=f"**{asset} {tf}m** · SCAN ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg)
     if candidate_pool:
