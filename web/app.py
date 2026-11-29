@@ -185,6 +185,79 @@ def _normalize_odds(events: list):
         })
     return normalized
 
+
+def _american_to_decimal(price):
+    try:
+        p = float(price)
+        if p == 0: return None
+        return 1.0 + (p / 100.0 if p > 0 else 100.0 / abs(p))
+    except (TypeError, ValueError):
+        return None
+
+def _american_implied(price):
+    dec = _american_to_decimal(price)
+    return (1.0 / dec) if dec and dec > 1 else None
+
+def _market_brain_analysis(events: list):
+    """Free, market-only analysis. It is not a team/player prediction model."""
+    insights = []
+    markets_seen = 0
+    for event in events:
+        h2h_books = []
+        for book in event.get("bookmakers", []) or []:
+            market = next((m for m in (book.get("markets") or []) if m.get("key") == "h2h"), None)
+            outcomes = (market or {}).get("outcomes") or []
+            if len(outcomes) != 2:
+                continue
+            probs = [_american_implied(o.get("price")) for o in outcomes]
+            if any(p is None for p in probs) or sum(probs) <= 0:
+                continue
+            total = sum(probs)
+            h2h_books.append({
+                "book": book.get("title") or book.get("key") or "Book",
+                "key": book.get("key"),
+                "outcomes": outcomes,
+                "fair": [p / total for p in probs],
+            })
+        if len(h2h_books) < 3:
+            continue
+        markets_seen += 1
+        for outcome_index in (0, 1):
+            side_name = h2h_books[0]["outcomes"][outcome_index].get("name")
+            best = None
+            for book in h2h_books:
+                dec = _american_to_decimal(book["outcomes"][outcome_index].get("price"))
+                if dec and (best is None or dec > best["decimal"]):
+                    best = {"book": book["book"], "key": book["key"],
+                            "price": book["outcomes"][outcome_index].get("price"), "decimal": dec}
+            if best is None:
+                continue
+            others = [b for b in h2h_books if b["key"] != best["key"]]
+            if len(others) < 2:
+                others = [b for b in h2h_books if b["book"] != best["book"]]
+            if len(others) < 2:
+                continue
+            fair_probability = sum(b["fair"][outcome_index] for b in others) / len(others)
+            ev_pct = (fair_probability * best["decimal"] - 1.0) * 100.0
+            if ev_pct >= 1.5:
+                insights.append({
+                    "event": f'{event.get("away_team","")} at {event.get("home_team","")}',
+                    "selection": side_name, "market": "Moneyline",
+                    "best_book": best["book"], "best_odds": best["price"],
+                    "market_fair_probability": round(fair_probability, 4),
+                    "market_price_gap_pct": round(ev_pct, 2),
+                    "books_compared": len(h2h_books), "consensus_books": len(others),
+                    "status": "WATCH_ONLY",
+                })
+    insights.sort(key=lambda x: x["market_price_gap_pct"], reverse=True)
+    return insights[:20], {
+        "main_brain": "MARKET CONSENSUS",
+        "second_brain": "CROSS-BOOK CHECK",
+        "snipe_brain": "BEST AVAILABLE PRICE",
+        "markets_checked": markets_seen,
+        "status": "MARKET_ONLY_NO_PREDICTIVE_MODEL",
+    }
+
 @app.get("/api/v1/parlays/games")
 async def parlay_games(sport: str = "nba"):
     sport = sport.lower().strip()
@@ -239,6 +312,8 @@ async def parlay_games(sport: str = "nba"):
         "statyx_error": statyx_error,
         "model_connected": False,
         "qualified_picks": [],
+        "market_insights": _market_brain_analysis(odds_events)[0],
+        "market_brains": _market_brain_analysis(odds_events)[1],
         "message": (
             "Live schedule and sportsbook market prices are connected. The model is still in validation mode; "
             "no picks or win probabilities are published until independent projections and market prices pass checks."
