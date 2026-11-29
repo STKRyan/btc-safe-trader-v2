@@ -2314,20 +2314,20 @@ def dashboard(c, lines):
                 # Lead with the verdict, not a long evidence paragraph. Discord's
                 # narrow mobile layout must show both decisions without truncation.
                 def verdict_line(section, side, marker):
-                    block="\\n".join(section)
-                    match=re.search(r"\\*\\*(CONFIRMED|RISKY|NO ENTRY)\\*\\*",block,re.I)
+                    block="\n".join(section)
+                    match=re.search(r"\*\*(CONFIRMED|RISKY|NO ENTRY)\*\*",block,re.I)
                     verdict=match.group(1).upper() if match else "NO ENTRY"
                     status_icon="🟨" if verdict=="CONFIRMED" else "🟧" if verdict=="RISKY" else "🟥"
-                    evidence_match=re.search(r"Evidence\\s+(\\d+)/100",block,re.I)
-                    flip_match=re.search(r"flip risk\\s+(\\d+)/100",block,re.I)
-                    votes_match=re.search(r"Votes\\s+(\\d+)/4",block,re.I)
+                    evidence_match=re.search(r"Evidence\s+(\d+)/100",block,re.I)
+                    flip_match=re.search(r"flip risk\s+(\d+)/100",block,re.I)
+                    votes_match=re.search(r"Votes\s+(\d+)/4",block,re.I)
                     evidence=evidence_match.group(1) if evidence_match else "—"
                     flip=flip_match.group(1) if flip_match else "—"
                     votes=votes_match.group(1) if votes_match else "0"
                     return f"{marker} **{side}: {status_icon} {verdict}** · Evidence {evidence}/100 · Flip {flip}/100 · {votes}/4"
                 up_section=two_sided_lines[up_idx:down_idx]
                 down_section=two_sided_lines[down_idx:]
-                snipe_label=(verdict_line(up_section,"UP","🟩")+"\\n"+
+                snipe_label=(verdict_line(up_section,"UP","🟩")+"\n"+
                              verdict_line(down_section,"DOWN","🟥"))
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
