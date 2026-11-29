@@ -1163,7 +1163,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     contract_brain={"available":contract_side is not None,"fresh":contract_side is not None,
         "side":contract_side,"confidence":max(up_conf,down_conf) if contract_side else 0.0,
         "reasons":[f"UP contract flow {float(upf.get('net_flow_pct',0) or 0):+.0f}% · DOWN contract flow {float(dnf.get('net_flow_pct',0) or 0):+.0f}%"]}
-    result=adjudicate_snipes(orderflow,chart,contract_brain,okx_brain=okx_brain,up_contract=contracts["up"],
+    result=adjudicate_snipes(orderflow,chart,contract_brain,up_contract=contracts["up"],
         down_contract=contracts["down"],up_flip_risk=side_risks["UP"],down_flip_risk=side_risks["DOWN"],
         legacy_gate_passed=False)
     # The legacy gate is side-specific; re-adjudicate each side so one side cannot
@@ -1205,7 +1205,7 @@ def format_two_sided_snipe(result):
         # responds to opposing votes and flip risk; it is not win probability.
         if evidence<=0:
             opposing_n=len(item.get("opposing_brains",[]) or [])
-            evidence=max(3,min(25,3+opposing_n*5+max(0,(65-flip)//10)))
+            evidence=max(10,min(59,10+opposing_n*10))
         direction="🟩 **UP**" if side=="UP" else "🟥 **DOWN**"
         fill="🟨" if label=="CONFIRMED" else "🟧" if label=="RISKY" else "🟥"
         supporters=",".join(item.get("supporting_brains",[])) or "none"
@@ -1218,7 +1218,7 @@ def format_two_sided_snipe(result):
         sell=item.get("sell_price")
         buy_text=f"{float(buy)*100:.1f}%" if buy is not None else "—"
         sell_text=f"{float(sell)*100:.1f}%" if sell is not None else "—"
-        parts.append(f"{side}: 🎯 {direction} · {fill} **{label}**\nEvidence {evidence}/100 {evidence_bar} · flip risk {flip}/100\nBUY at **{buy_text}** · SELL at **{sell_text}**\nVotes {item.get('votes',0)}/4 · agree {supporters} · against {dissent}" + (f"\n{why}" if why else ""))
+        parts.append(f"{side}: 🎯 {direction} · {fill} **{label}**\nSNIPE STRENGTH {evidence}% · Evidence {evidence}/100 {evidence_bar} · flip risk {flip}/100\nBUY at **{buy_text}** · SELL at **{sell_text}**\nVotes {item.get('votes',0)}/3 · agree {supporters} · against {dissent}" + (f"\n{why}" if why else ""))
     return "🎯 TWO-SIDED SNIPE REVIEW\n" + "\n\n".join(parts)
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
@@ -1548,15 +1548,15 @@ def market_embeds(lines):
         # not the old exact "🎯 UP ·" prefix, or the dashboard falls back to
         # NO ENTRY and hides the real evidence percentage/bar.
         up_idx=next((i for i,line in enumerate(body_lines)
-                     if line.startswith("🎯 ") and re.search(r"\*\*UP\*\*",line)),None)
+                     if line.startswith("UP:") and re.search(r"\*\*UP\*\*",line)),None)
         down_idx=next((i for i,line in enumerate(body_lines)
-                       if line.startswith("🎯 ") and re.search(r"\*\*DOWN\*\*",line)),None)
+                       if line.startswith("DOWN:") and re.search(r"\*\*DOWN\*\*",line)),None)
         up_snipe_display=("\n".join(body_lines[up_idx:down_idx])
                           if up_idx is not None and down_idx is not None
-                          else f"🎯 🟩 **UP** · 🟥 **NO ENTRY**\nEvidence 3/100 {color_pct_bar(3,'🎯',10)} · low evidence · waiting for a fresh verdict")
+                          else f"🎯 🟩 **UP** · 🟥 **NO ENTRY**\nSNIPE STRENGTH 10% {color_pct_bar(10,'🎯',10)} · Evidence 10/100 · low evidence · waiting for a fresh verdict")
         down_snipe_display=("\n".join(body_lines[down_idx:down_idx+4])
                             if down_idx is not None
-                            else f"🎯 🟥 **DOWN** · 🟥 **NO ENTRY**\nEvidence 3/100 {color_pct_bar(3,'🎯',10)} · low evidence · waiting for a fresh verdict")
+                            else f"🎯 🟥 **DOWN** · 🟥 **NO ENTRY**\nSNIPE STRENGTH 10% {color_pct_bar(10,'🎯',10)} · Evidence 10/100 · low evidence · waiting for a fresh verdict")
         entry_decision_display=("🟨 **CONFIRMED** · entry checks passed" if "· 🟨 **CONFIRMED**" in up_snipe_display or "· 🟨 **CONFIRMED**" in down_snipe_display else "🟥 **NO ENTRY** · wait for confirmation")
         # Explain the call in everyday language, using the same measured inputs.
         momentum_words = "short moves are going up" if float(m1)>0 and float(m3)>0 else "short moves are going down" if float(m1)<0 and float(m3)<0 else "short moves disagree"
@@ -2337,14 +2337,14 @@ def dashboard(c, lines):
                 votes_match=re.search(r"Votes\s+(\d+)/4",block,re.I)
                 buy_match=re.search(r"BUY at \*\*([0-9.]+%)\*\*",block,re.I)
                 sell_match=re.search(r"SELL at \*\*([0-9.]+%)\*\*",block,re.I)
-                evidence=int(evidence_match.group(1)) if evidence_match else 3
+                evidence=int(evidence_match.group(1)) if evidence_match else 10
                 flip=flip_match.group(1) if flip_match else "—"
                 votes=votes_match.group(1) if votes_match else "0"
                 evidence_bar=color_pct_bar(evidence,"🎯",10)
                 prices=f"BUY {buy_match.group(1)} · SELL {sell_match.group(1)}" if buy_match and sell_match else "BUY — · SELL —"
                 return {
                     "name":f"{marker} {side} SNIPE",
-                    "value":f"{marker} **{side}** · {status_icon} **{verdict}**\n🎯 **EVIDENCE {evidence}/100** {evidence_bar}\n{prices} · Flip {flip}/100 · Brains {votes}/4",
+                    "value":f"{marker} **{side}** · {status_icon} **{verdict}**\n🎯 **SNIPE STRENGTH {evidence}%** {evidence_bar}\n{prices} · Flip {flip}/100 · Brains {votes}/3",
                     "inline":False
                 }
             if up_idx is not None and down_idx is not None:
