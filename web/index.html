@@ -366,6 +366,24 @@ function connectStream(){
  liveSocket.onclose=()=>{setFeed(false,'RECONNECTING');setTimeout(connectStream,retryDelay);retryDelay=Math.min(15000,retryDelay*2)};
 }
 connectStream();
+async function refreshSnapshot(){
+ try{
+   const response=await fetch('/api/v1/snapshot',{cache:'no-store'});
+   if(!response.ok)return;
+   const snapshot=await response.json();
+   for(const event of (snapshot.signals||[])){
+     const key=String(event.asset)+':'+String(event.timeframe);
+     const old=liveMarkets[key];
+     if(!old||Number(event.received_ts||0)>=Number(old.received_ts||0))liveMarkets[key]=event;
+   }
+   for(const event of (snapshot.spot||[]))liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
+   renderMarkets();
+   if(Object.keys(liveMarkets).length)setFeed(true,'LIVE MARKETS');
+ }catch(e){}
+}
+refreshSnapshot();
+setInterval(refreshSnapshot,5000);
+
 setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){try{liveSocket.send('ping')}catch(e){}}},20000);
 setInterval(()=>{
  if(lastEventAt){
