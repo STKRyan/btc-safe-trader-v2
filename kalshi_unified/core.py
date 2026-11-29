@@ -183,6 +183,9 @@ def init_ledger(db_path: str | Path) -> None:
         CREATE INDEX IF NOT EXISTS idx_snipe_asset_ts ON snipe_observations(asset,ts);
         """)
         # Upgrade prior isolated versions without deleting paper history.
+        snipe_columns = {row[1] for row in db.execute("PRAGMA table_info(snipe_observations)")}
+        if "is_flip" not in snipe_columns:
+            db.execute("ALTER TABLE snipe_observations ADD COLUMN is_flip INTEGER NOT NULL DEFAULT 0")
         existing = {row[1] for row in db.execute("PRAGMA table_info(paper_positions)")}
         if "id" not in existing:
             db.execute("ALTER TABLE paper_positions RENAME TO paper_positions_legacy")
