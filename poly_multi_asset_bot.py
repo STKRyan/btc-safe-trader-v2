@@ -1487,10 +1487,10 @@ def write_site_data(c, lines):
 def market_embeds(lines):
     import re
     result=[]
-    pattern=re.compile(r'\\*\\*([A-Z0-9]{2,12}) (5|15)m\\*\\* · \\*\\*(UP|DOWN|WAIT)\\*\\* \\(([+-]?\\d+)/5(?: net)?\\) · .*?RSI (\\d+) · 1m ([+-]?\\d+\\.\\d+)% · 3m ([+-]?\\d+\\.\\d+)% · RANGE 20m (\\d+)%')
-    missing=re.compile(r'\\*\\*([A-Z0-9]{2,12}) (5|15)m\\*\\* · MARKET NOT FOUND')
+    pattern=re.compile(r'\*\*([A-Z0-9]{2,12}) (5|15)m\*\* · \*\*(UP|DOWN|WAIT)\*\* \(([+-]?\d+)/5(?: net)?\) · .*?RSI (\d+) · 1m ([+-]?\d+\.\d+)% · 3m ([+-]?\d+\.\d+)% · RANGE 20m (\d+)%')
+    missing=re.compile(r'\*\*([A-Z0-9]{2,12}) (5|15)m\*\* · MARKET NOT FOUND')
     for raw in lines:
-        first=raw.split('\\n',1)[0]
+        first=raw.split('\n',1)[0]
         no_market=missing.search(first)
         if no_market:
             asset,tf=no_market.groups()
@@ -1512,7 +1512,7 @@ def market_embeds(lines):
         hold=max(5,min(95,50+abs(score)*8+(6 if m1*score>0 else -8)))
         if risk>=70:
             hold=max(5,hold-10)
-        body=raw.split('\\n',1)[1] if '\\n' in raw else ''
+        body=raw.split('\n',1)[1] if '\n' in raw else ''
         body_lines=body.splitlines()
         snipe_call_line=next((line for line in body_lines if line.startswith("🎯 SNIPE:")),None)
         if snipe_call_line is None:
@@ -1551,14 +1551,14 @@ def market_embeds(lines):
         scalp_score=max(5,min(95,50+abs(score)*8-risk//4)) if scalp_active else 0
         scalp_value=scalp_line[:700]
         if scalp_active:
-            scalp_value+=f'\\nSCALP INDICATOR STRENGTH: {pct_bar(scalp_score)} **{scalp_score}/100** · indicator strength, not win odds'
+            scalp_value+=f'\nSCALP INDICATOR STRENGTH: {pct_bar(scalp_score)} **{scalp_score}/100** · indicator strength, not win odds'
 
-        up_count=int(re.search(r'MAJORITY VOTE: UP (\\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: UP (\\d)/5',raw) else 0
-        down_count=int(re.search(r'MAJORITY VOTE: DOWN (\\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: DOWN (\\d)/5',raw) else 0
+        up_count=int(re.search(r'MAJORITY VOTE: UP (\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: UP (\d)/5',raw) else 0
+        down_count=int(re.search(r'MAJORITY VOTE: DOWN (\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: DOWN (\d)/5',raw) else 0
         majority_line=(f'UP · {up_count}/5 indicators' if up_count>=3 else
                        f'DOWN · {down_count}/5 indicators' if down_count>=3 else 'No majority · mixed indicators')
-        flip_rate_match=re.search(r'\\bflips\\s+(\\d+)%',body)
-        flip_sample_match=re.search(r'(?:recent \\d+%/|learning sample )(\\d+)',body)
+        flip_rate_match=re.search(r'\bflips\s+(\d+)%',body)
+        flip_sample_match=re.search(r'(?:recent \d+%/|learning sample )(\d+)',body)
         flip_rate=int(flip_rate_match.group(1)) if flip_rate_match else None
         flip_sample=int(flip_sample_match.group(1)) if flip_sample_match else 0
         if risk>=70:
@@ -1576,13 +1576,13 @@ def market_embeds(lines):
             'fields':[
                 {'name':'💡  INITIAL MARKET CALL','value':plain_reason[:1024],'inline':False},
                 {'name':'⚡  SCALP / ENTRY OUTLOOK','value':scalp_value[:700],'inline':False},
-                {'name':'🎯  SNIPE · LIVE DIRECTION + PERCENTAGE','value':snipe_call_line[:500]+'\\nEvidence meter only · not a guaranteed entry or win probability','inline':False},
-                {'name':'🧭  INDICATOR AGREEMENT · 5 CHECKS','value':f'{majority_line} · net {score:+d}/5\\n{score_bar(score)}','inline':False},
-                {'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nDirectional hold-strength estimate · not odds','inline':False},
-                {'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},
+                {'name':'🎯  SNIPE · LIVE DIRECTION + PERCENTAGE','value':snipe_call_line[:500]+'\nEvidence meter only · not a guaranteed entry or win probability','inline':False},
+                {'name':'🧭  INDICATOR AGREEMENT · 5 CHECKS','value':f'{majority_line} · net {score:+d}/5\n{score_bar(score)}','inline':False},
+                {'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\nDirectional hold-strength estimate · not odds','inline':False},
+                {'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\n{level} · initial call only','inline':False},
                 {'name':'↩️  FLIP HISTORY','value':f'**{flip_rate}%** · {flip_sample} resolved calls' if flip_rate is not None else 'Awaiting resolved flip history','inline':True},
                 {'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},
-                {'name':'📈  MOMENTUM','value':f'1m **{m1:+.3f}%**\\n3m **{m3:+.3f}%**\\n20m range **{range_position:.0f}% from low**','inline':True},
+                {'name':'📈  MOMENTUM','value':f'1m **{m1:+.3f}%**\n3m **{m3:+.3f}%**\n20m range **{range_position:.0f}% from low**','inline':True},
                 {'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}
             ],
             'footer':{'text':'✦ SIGNALFORGE  /  original market call + hold + flip risk + snipe evidence  /  PAPER TRADING ONLY'}
@@ -1884,7 +1884,7 @@ def brain_accuracy_stats(c):
         item=grouped.setdefault(row["brain"],{"wins":0,"losses":0})
         item["wins" if row["result"]=="WIN" else "losses"]+=1
     result={}
-    for name in ("ORDERFLOW","CHART","CONTRACT","OKX","MAJORITY"):
+    for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"):
         item=grouped.get(name,{"wins":0,"losses":0})
         n=item["wins"]+item["losses"]
         result[name]={**item,"sample":n,"accuracy":100*item["wins"]/n if n else None}
@@ -2184,14 +2184,14 @@ def dashboard(c, lines):
         )
     brain_stats=brain_accuracy_stats(c)
     brain_lines=[]
-    for brain_name in ("ORDERFLOW","CHART","CONTRACT","OKX","MAJORITY"):
+    for brain_name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"):
         item=brain_stats[brain_name]
         accuracy=f"{item['accuracy']:.1f}%" if item["accuracy"] is not None else "warming up"
         brain_lines.append(f"{brain_name} {item['wins']}W/{item['losses']}L · {accuracy} · n={item['sample']}")
     brain_summary=" · ".join(
         f"{name} {brain_stats[name]['wins']}W/{brain_stats[name]['losses']}L "
         +(f"{brain_stats[name]['accuracy']:.1f}%" if brain_stats[name]["accuracy"] is not None else "warming up")
-        for name in ("ORDERFLOW","CHART","CONTRACT","OKX","MAJORITY"))
+        for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"))
     brain_field={"name":"🧠 FOUR-BRAIN ACCURACY · SETTLED","value":brain_summary[:160],"inline":False}
     currency_forecast_field={"name":"📈 PER-CURRENCY FORECAST W/F/L · PAPER W/L","value":"\n".join(currency_forecast_lines)[:1024],"inline":False}
     forecast_correct_text=f"{forecast_correct_rate:.1f}%" if forecast_correct_rate is not None else "—"
