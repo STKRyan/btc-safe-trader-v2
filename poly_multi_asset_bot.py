@@ -1402,6 +1402,33 @@ def flip_risk(tech, side, imbalance=0.0):
     if range_pos is not None and ((side=="UP" and float(range_pos)>=90) or (side=="DOWN" and float(range_pos)<=10)): risk+=8
     return max(5,min(95,int(round(risk))))
 
+def live_hold_outlook(tech, side, three_brain):
+    """Live hold-support meter from three-brain evidence and current chart alignment; never odds."""
+    if side not in ("UP","DOWN"):
+        return 0, "No directional hold · WAIT for agreement"
+    review=(three_brain or {}).get(side.lower(),{})
+    confidence=float(review.get("confidence",0) or 0)
+    risk=float(review.get("flip_risk",100) or 100)
+    votes=int(review.get("votes",0) or 0)
+    score=0.65*confidence+0.35*(100-risk)
+    sign=1 if side=="UP" else -1
+    m1=float(tech.get("move1",0) or 0)*sign
+    m3=float(tech.get("move3",0) or 0)*sign
+    m10=float(tech.get("move10",0) or 0)*sign
+    if m1>0 and m3>0 and m10>0: score+=6
+    elif m1<=0 and m3<=0: score-=12
+    elif m1<=0 or m3<=0: score-=6
+    if votes<2: score-=12
+    score=max(5,min(95,int(round(score))))
+    if risk>=70 or score<45:
+        plan="WEAK HOLD · protect / wait for fresh agreement"
+    elif score>=75 and risk<45:
+        plan="HOLD while three-brain evidence stays aligned"
+    else:
+        plan="CAUTIOUS HOLD · reassess on the next fresh scan"
+    return score, plan
+
+
 def pct_bar(value, width=12):
     value=max(0,min(100,int(value))); filled=round(value*width/100)
     return '█'*filled+'░'*(width-filled)
@@ -1487,10 +1514,13 @@ def market_embeds(lines):
         risk=flip_risk(tech,side)
         # Directional strength is a display score from indicator agreement,
         # not a calibrated chance of winning.
-        # A directional hold-strength heuristic, not a calibrated probability.
+        # The live three-brain hold outlook supersedes this fallback when present.
         hold=max(5,min(95,50+abs(int(score))*8+(6 if float(m1)*int(score)>0 else -8)))
         if risk>=70: hold=max(5,hold-10)
         body=raw.split('\n',1)[1] if '\n' in raw else 'No action detail'
+        hold_match=re.search(r'HOLD OUTLOOK:\s*(\d+)/100\s*·\s*([^\n]+)',body)
+        hold_plan=hold_match.group(2).strip() if hold_match else "Reassess with each fresh scan; exit on invalidation or market close"
+        if hold_match: hold=int(hold_match.group(1))
         body_lines=body.splitlines()
         two_sided_idx=next((i for i,line in enumerate(body_lines) if "TWO-SIDED SNIPE REVIEW" in line),None)
         two_sided_display="\n".join(body_lines[two_sided_idx:two_sided_idx+4]) if two_sided_idx is not None else "Two-sided snipe review warming up"
@@ -1575,7 +1605,7 @@ def market_embeds(lines):
             scalp_direction=scalp_direction_match.group(1) if scalp_direction_match else 'NO VERIFIED SIDE'
             scalp_value=(f'🎯 **SNIPE SIDE: {scalp_direction}**\n**STATUS: WATCH**\n{scalp_line[:700]}\nWait for a verified side and confirmed setup.')
         scalp_value += f'\n\n{two_sided_display}\nEvidence score is not a win probability.'
-        result.append({'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}','description':f'╭━━━━━━━━━━━━━━━━━━━━╮\n  **{asset}  ·  {tf} MIN MARKET**\n  **{("🟢 UP BIAS" if side=="UP" else "🔴 DOWN BIAS" if side=="DOWN" else "⚪ WAIT / MIXED")}**\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n{body[:780]}','color':color,'fields':[{'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},{'name':'🎯  SNIPE METER · BOTH SIDES / ENTRY','value':scalp_value[:1024],'inline':False},{'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nInitial directional hold outlook · heuristic, not odds','inline':False},{'name':'💎  SNIPE · HOLD METER','value':f'{snipe_hold_bar} **{snipe_hold}%**\\nIndependent fast-snipe hold evidence · not odds' if snipe_hold is not None else 'Awaiting snipe evidence','inline':False},{'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},{'name':'🟥  SNIPE · FLIP-RISK METER','value':f'{snipe_flip_bar} **{snipe_flip_risk}%**\\nIndependent fast-snipe reversal risk · not odds' if snipe_flip_risk is not None else 'Awaiting snipe flip-risk evidence','inline':False},{'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},{'name':'🚀  LIVE SNIPE · CONTRACT MOVE','value':snipe_display[:900],'inline':False},{'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low**','inline':True},{'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}],'footer':{'text':'✦ SIGNALFORGE  /  forecast ≠ certainty  /  heuristic meters  /  PAPER TRADING ONLY'}})
+        result.append({'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}','description':f'╭━━━━━━━━━━━━━━━━━━━━╮\n  **{asset}  ·  {tf} MIN MARKET**\n  **{("🟢 UP BIAS" if side=="UP" else "🔴 DOWN BIAS" if side=="DOWN" else "⚪ WAIT / MIXED")}**\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n{body[:780]}','color':color,'fields':[{'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},{'name':'🎯  SNIPE METER · BOTH SIDES / ENTRY','value':scalp_value[:1024],'inline':False},{'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\n{hold_plan} · evidence meter, not odds','inline':False},{'name':'💎  SNIPE · HOLD METER','value':f'{snipe_hold_bar} **{snipe_hold}%**\\nIndependent fast-snipe hold evidence · not odds' if snipe_hold is not None else 'Awaiting snipe evidence','inline':False},{'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},{'name':'🟥  SNIPE · FLIP-RISK METER','value':f'{snipe_flip_bar} **{snipe_flip_risk}%**\\nIndependent fast-snipe reversal risk · not odds' if snipe_flip_risk is not None else 'Awaiting snipe flip-risk evidence','inline':False},{'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},{'name':'🚀  LIVE SNIPE · CONTRACT MOVE','value':snipe_display[:900],'inline':False},{'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low**','inline':True},{'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}],'footer':{'text':'✦ SIGNALFORGE  /  forecast ≠ certainty  /  heuristic meters  /  PAPER TRADING ONLY'}})
     return result
 
 def position_embeds(c):
@@ -2367,6 +2397,13 @@ def cycle(c):
             try:
                 m=discover(asset,tf)
                 if not m:
+                 hold_score,hold_plan=live_hold_outlook(tech,side,two_sided)
+                 market_slug=str(m.get("slug","")); market_tail=market_slug.rsplit("-",1)[-1]
+                 market_start=int(market_tail) if market_tail.isdigit() else int(time.time())
+                 market_close=market_start+int(tf)*60
+                 seconds_left=max(0,market_close-int(time.time()))
+                 hold_window=f"market close in {seconds_left//60}m {seconds_left%60}s"
+                 hold_text=f"HOLD OUTLOOK: {hold_score}/100 · {hold_plan} · {hold_window}"
                     lines.append(f"**{asset} {tf}m** · MARKET NOT FOUND · no call"); continue
                 register_live_tokens(list(tokens(m).values()))
                 save_observation(c,asset,tf,m,tech)
