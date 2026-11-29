@@ -417,7 +417,17 @@ def exchange_snapshot(asset, seconds=10):
     trade_age=now-trades[-1][0] if trades else None
     bd=sum(p*q for p,q in bids[:10]); ad=sum(p*q for p,q in asks[:10])
     top3_bd=sum(p*q for p,q in bids[:3]); top3_ad=sum(p*q for p,q in asks[:3])
-    top3_imbalance=(top3_bd-top3_ad)/max(1.0,top3_bd+top3_ad) if bids and asks else 0.0
+    top5_bids=bids[:5]; top5_asks=asks[:5]
+    top5_bd=sum(p*q for p,q in top5_bids); top5_ad=sum(p*q for p,q in top5_asks)
+    top5_bid_levels=[{"price":p,"size":q,"notional":p*q} for p,q in top5_bids]
+    top5_ask_levels=[{"price":p,"size":q,"notional":p*q} for p,q in top5_asks]
+    top5_imbalance=(top5_bd-top5_ad)/max(1.0,top5_bd+top5_ad) if bids and asks else 0.0
+    max_bid_wall=max((p*q for p,q in top5_bids),default=0.0)
+    max_ask_wall=max((p*q for p,q in top5_asks),default=0.0)
+    # A wall is whale-sized resting liquidity, not proof of a buyer identity.
+    whale_side=("UP" if max_bid_wall>=25000 and max_bid_wall>=max(1.8*max_ask_wall,50000) else
+                "DOWN" if max_ask_wall>=25000 and max_ask_wall>=max(1.8*max_bid_wall,50000) else "NONE")
+    liquidity_side="UP" if top5_imbalance>=0.08 else "DOWN" if top5_imbalance<=-0.08 else "BALANCED"
     imbalance=(bd-ad)/max(1.0,bd+ad) if bids and asks else 0.0
     depth=min(bd,ad) if bids and asks else 0.0
     stack_side="UP" if imbalance>=0.04 else "DOWN" if imbalance<=-0.04 else "NEUTRAL"
@@ -439,6 +449,10 @@ def exchange_snapshot(asset, seconds=10):
             "trade_move_pct":move,"trade_age":trade_age,"bid":bid,"ask":ask,
             "spread_pct":spread_pct,"imbalance":imbalance,"depth_usd":depth,
             "top3_imbalance":top3_imbalance,"top3_bid_depth_usd":top3_bd,"top3_ask_depth_usd":top3_ad,
+            "top5_bid_depth_usd":top5_bd,"top5_ask_depth_usd":top5_ad,"top5_imbalance":top5_imbalance,
+            "top5_bid_levels":top5_bid_levels,"top5_ask_levels":top5_ask_levels,
+            "whale_book_side":whale_side,"whale_bid_wall_usd":max_bid_wall,"whale_ask_wall_usd":max_ask_wall,
+            "top5_liquidity_side":liquidity_side,
             "book_age":now-book_ts if book_ts else None,"quote_age":now-quote_ts if quote_ts else None,
             "last_price":last_price,"price_age":now-last_price_ts if last_price_ts else None,
             "candle_1m_pct":c1,"candle_5m_pct":c5,"candle_bias":bias,
