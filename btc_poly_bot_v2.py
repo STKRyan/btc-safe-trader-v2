@@ -2262,7 +2262,6 @@ def main() -> int:
     try:
         while True:
             try:
-                resolve_btc_forecasts(conn)
                 candles = get_candles()
                 tech = technical_signal(candles)
                 manage_open_trades(conn, tech)
@@ -2284,11 +2283,14 @@ def main() -> int:
                 update_btc_15m_live_channel(conn, tech, dashboard_opinion_15)
                 # Restore the rolling BTC chart alongside the live dashboard.
                 update_btc_chart_channel(conn, candles, tech)
+                # Resolve a small, bounded settlement batch only after fresh calls
+                # and Discord dashboards have been delivered for this cycle.
+                resolve_btc_forecasts(conn)
                 update_shared_learning(conn)
                 print_summary(conn)
             except Exception as exc:
-                print(f"Scan cycle error: {type(exc).__name__}: {exc}")
-                print("Scan error logged; scanner will retry signal delivery on the next cycle.")
+                print(f"Scan cycle error: {type(exc).__name__}: {exc}", flush=True)
+                print("Scan error logged; scanner will retry signal delivery on the next cycle.", flush=True)
             # Render worker mode: duration 0 means keep running continuously.
             # GitHub Actions can still pass --duration 180 for a bounded scan job.
             if args.duration > 0 and time.time() - started >= args.duration:
