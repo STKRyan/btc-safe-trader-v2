@@ -14,7 +14,7 @@ from urllib.parse import quote
 import requests
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
-from three_brain_intelligence import adjudicate_snipes, settled_brain_score
+from three_brain_intelligence import adjudicate_snipes, adjudicate_initial_call, settled_brain_score
 
 GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
@@ -1154,7 +1154,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
 
 
 def format_two_sided_snipe(result):
-    """Live per-side evidence meters; scores fluctuate with each fresh scan and are not win odds."""
+    """Show the direction, evidence score and opposite-side flip risk together."""
     parts=[]
     for key,side in (("up","UP"),("down","DOWN")):
         item=result.get(key,{})
@@ -1168,10 +1168,11 @@ def format_two_sided_snipe(result):
         reasons="; ".join(item.get("reasons",[])[:2])
         supporting=",".join(item.get("supporting_brains",[])) or "none"
         opposing=",".join(item.get("opposing_brains",[])) or "none"
-        parts.append(f"🎯 {side} — {label} · EVIDENCE {evidence}/100\\n{bar} · flip risk {flip_risk}/100 · {item.get('votes',0)}/3 brains"
+        opposite="DOWN" if side=="UP" else "UP"
+        parts.append(f"🎯 SNIPE DIRECTION: {side} · EVIDENCE {evidence}% · {label} · FLIP RISK TO {opposite}: {flip_risk}%\n{bar} · {item.get('votes',0)}/3 snipe brains"
                      +f" · agree {supporting} · dissent {opposing}"
                      +(f" · {reasons}" if reasons else ""))
-    return "🎯 TWO-SIDED SNIPE REVIEW · LIVE EVIDENCE METERS\\n"+"\\n".join(parts)+"\\nEvidence score fluctuates with fresh market data; it is not a win probability."
+    return "🎯 TWO-SIDED SNIPE REVIEW · LIVE EVIDENCE METERS\n"+"\n".join(parts)+"\nEvidence score fluctuates with fresh market data; it is not a win probability."
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     side=tech["side"]
@@ -1552,14 +1553,17 @@ def market_embeds(lines):
                 pm_value=f'{pm_value} {color_pct_bar(odds,"🟩")} **{odds}%**'
         else:
             pm_value='Live Polymarket bid/ask unavailable this scan'
-        snipe_line=next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet')
-        snipe_strength_match=re.search(r'(?:strength|evidence) (\d+)/100',snipe_line)
+        snipe_line=next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE DIRECTION:' in line),
+                        next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet'))
+        snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
+        snipe_direction=snipe_direction_match.group(1).upper() if snipe_direction_match else side
+        snipe_strength_match=re.search(r'(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
         # Parse the snipe meters robustly from the full diagnostic.
         snipe_hold_match=re.search(r'SNIPE HOLD METER (\d+)/100',body,re.I)
         snipe_hold=int(snipe_hold_match.group(1)) if snipe_hold_match else None
-        snipe_flip_match=re.search(r'flip risk (\d+)/100',snipe_line,re.I)
+        snipe_flip_match=re.search(r'FLIP RISK(?: TO (?:UP|DOWN))?:\s*(\d+)%',snipe_line,re.I)
         snipe_flip_risk=int(snipe_flip_match.group(1)) if snipe_flip_match else None
-        snipe_status_match=re.search(r'SNIPE (CONFIRMED|WATCH|BLOCKED|FLIP RISK)',snipe_line)
+        snipe_status_match=re.search(r'\b(CONFIRMED|RISKY|WATCH|BLOCKED|NO SNIPE)\b',snipe_line,re.I)
         snipe_status=snipe_status_match.group(0) if snipe_status_match else 'SNIPE WATCH'
         snipe_strength=int(snipe_strength_match.group(1)) if snipe_strength_match else 0
         snipe_move_match=re.search(r'contract (?:move|trade) ([+-]?\d+\.\d+)%',snipe_line)
@@ -1567,7 +1571,7 @@ def market_embeds(lines):
         snipe_bar=color_pct_bar(snipe_strength,'🎯')
         snipe_hold_bar=color_pct_bar(snipe_hold,'🟪') if snipe_hold is not None else '—'
         snipe_flip_bar=color_pct_bar(snipe_flip_risk,'🟥') if snipe_flip_risk is not None else '—'
-        snipe_meter_lines=(f'**SNIPE HOLD METER: {snipe_hold}%** {snipe_hold_bar}\\n'
+        snipe_meter_lines=(f'**SNIPE HOLD METER: {snipe_hold}%** {snipe_hold_bar}\n'
                            f'**SNIPE FLIP-RISK METER: {snipe_flip_risk}%** {snipe_flip_bar}'
                            if snipe_hold is not None and snipe_flip_risk is not None else
                            f'**SNIPE HOLD METER:** {snipe_hold if snipe_hold is not None else "warming up"} · '
@@ -1576,13 +1580,14 @@ def market_embeds(lines):
         exchange_display=exchange_match.group(1)[:850] if exchange_match else 'Binance spot trades/order book/candles warming up'
         chart_url=snipe_line.split('CHART ',1)[1].split(' ',1)[0] if 'CHART ' in snipe_line else ''
         chart_display=f'\n[OPEN LIVE CANDLE CHART]({chart_url})' if chart_url.startswith('https://') else ''
-        snipe_display=(f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\\n'
-                       f'**CONTRACT MOVE {snipe_move:+.2f}%**\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
-                       f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\\nBuilding live price baseline')
+        snipe_display=(f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\n'
+                       f'**CONTRACT MOVE {snipe_move:+.2f}%**\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
+                       f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\nBuilding live price baseline')
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
-        up_count=int(re.search(r'MAJORITY VOTE: UP (\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: UP (\d)/5',raw) else 0
-        down_count=int(re.search(r'MAJORITY VOTE: DOWN (\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: DOWN (\d)/5',raw) else 0
-        majority_line=f'**MAJORITY CALL: UP · {up_count}/5 indicators**' if up_count>=3 else f'**MAJORITY CALL: DOWN · {down_count}/5 indicators**' if down_count>=3 else '**NO MAJORITY · WAIT**'
+        up_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw) else 0
+        down_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw) else 0
+        majority_line=f'**FOUR-BRAIN INITIAL CALL: UP · {up_count}/4 BRAINS**' if up_count>=3 else f'**FOUR-BRAIN INITIAL CALL: DOWN · {down_count}/4 BRAINS**' if down_count>=3 else '**FOUR-BRAIN INITIAL CALL: NO MAJORITY · WAIT**'
+        plain_reason=majority_line + " · " + plain_reason
         scalp_active='SCALP CALL' in scalp_line
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
         scalp_direction_match=re.search(r'SCALP CALL (UP|DOWN)',scalp_line)
@@ -1596,7 +1601,7 @@ def market_embeds(lines):
         else: color=0x8794A8
         if snipe_direction_match:
             scalp_direction=snipe_direction_match.group(1).upper()
-            status_match=re.search(r'\b(CONFIRMED|WATCH|BLOCKED|FLIP RISK)\b',snipe_line,re.I)
+            status_match=re.search(r'\b(CONFIRMED|RISKY|NO SNIPE|WATCH|BLOCKED)\b',snipe_line,re.I)
             snipe_status=status_match.group(1).upper() if status_match else 'BIAS'
             ask_match=re.search(r'\bask\s+([0-9]+(?:\.[0-9]+)?)',snipe_line,re.I)
             entry_hint=(f'ENTRY PRICE: {float(ask_match.group(1)):.3f} · buy the {scalp_direction} contract' if ask_match and snipe_status=='CONFIRMED' else 'ENTRY: wait for status CONFIRMED before entering')
@@ -1752,7 +1757,7 @@ def compact_discord_board(embeds):
 
         fields=list(embed.get("fields",[]) or [])
         if kind=="summary":
-            priorities=("THREE-BRAIN ACCURACY","STREAK-FIRST","PER-CURRENCY FORECAST RECORD",
+            priorities=("DAILY PAPER GOAL","FOUR-BRAIN INITIAL ACCURACY","STREAK-FIRST","PER-CURRENCY FORECAST RECORD",
                         "ALL-CURRENCY SNIPE W/L","GLOBAL SNIPE STREAK","PER-CURRENCY SNIPE RECORD",
                         "PAPER WIN / LOSS","FORECAST RECORD","OPEN PAPER POSITIONS")
             fields.sort(key=lambda f: next((i for i,p in enumerate(priorities) if p in str(f.get("name",""))),len(priorities)))
@@ -1776,7 +1781,7 @@ def compact_discord_board(embeds):
                 value_limit=220
             elif kind=="summary":
                 label=str(field.get("name",""))
-                value_limit=230 if "STREAK-FIRST" in label else 180 if any(p in label for p in ("PER-CURRENCY FORECAST RECORD","PER-CURRENCY SNIPE RECORD")) else 160 if any(p in label for p in ("PAPER WIN / LOSS","SNIPE SCORE","THREE-BRAIN ACCURACY")) else 120
+                value_limit=230 if "STREAK-FIRST" in label else 180 if "DAILY PAPER GOAL" in label else 180 if any(p in label for p in ("PER-CURRENCY FORECAST RECORD","PER-CURRENCY SNIPE RECORD")) else 160 if any(p in label for p in ("PAPER WIN / LOSS","SNIPE SCORE","THREE-BRAIN ACCURACY","FOUR-BRAIN INITIAL ACCURACY")) else 120
             elif kind=="result":
                 value_limit=170
             else:
@@ -1870,6 +1875,34 @@ def record_brain_predictions(c, asset, tf, market, adjudication):
     c.commit()
 
 
+def record_initial_brain_predictions(c, asset, tf, market, adjudication):
+    """Journal the four independent initial-call brains and their 3-of-4 majority."""
+    market_id = str(market.get("id", ""))
+    if not market_id:
+        return
+    for brain in adjudication.get("brains", []):
+        name = "INITIAL_" + str(brain.get("name") or "").upper()
+        vote = str(brain.get("side") or "").upper()
+        if vote in ("UP", "DOWN"):
+            seen = c.execute(
+                "SELECT 1 FROM brain_vote_journal WHERE market_id=? AND asset=? AND timeframe=? AND brain=? LIMIT 1",
+                (market_id, asset, int(tf), name)).fetchone()
+            if not seen:
+                c.execute(
+                    "INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
+                    (market_id, asset, int(tf), vote, name, vote, iso()))
+    majority = str(adjudication.get("side") or "").upper()
+    if majority in ("UP", "DOWN"):
+        seen = c.execute(
+            "SELECT 1 FROM brain_vote_journal WHERE market_id=? AND asset=? AND timeframe=? AND brain='INITIAL_MAJORITY' LIMIT 1",
+            (market_id, asset, int(tf))).fetchone()
+        if not seen:
+            c.execute(
+                "INSERT OR IGNORE INTO brain_vote_journal(market_id,asset,timeframe,side,brain,vote,created_at) VALUES(?,?,?,?,?,?,?)",
+                (market_id, asset, int(tf), majority, "INITIAL_MAJORITY", majority, iso()))
+    c.commit()
+
+
 def record_snipe_signal(c, asset, tf, market, side, entry, features=None):
     """Journal each snipe with technical and live-flow evidence."""
     market_id=str(market.get("id",""))
@@ -1892,7 +1925,8 @@ def brain_accuracy_stats(c):
         item=grouped.setdefault(row["brain"],{"wins":0,"losses":0})
         item["wins" if row["result"]=="WIN" else "losses"]+=1
     result={}
-    for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"):
+    for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY",
+                 "INITIAL_CHART","INITIAL_BINANCE","INITIAL_COINBASE","INITIAL_POLYMARKET","INITIAL_MAJORITY"):
         item=grouped.get(name,{"wins":0,"losses":0})
         n=item["wins"]+item["losses"]
         result[name]={**item,"sample":n,"accuracy":100*item["wins"]/n if n else None}
@@ -2164,6 +2198,13 @@ def dashboard(c, lines):
     c.execute("INSERT INTO bot_state(key,value) VALUES('forecast_win_streak_record',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(best_streak),))
     c.commit()
     portfolio=portfolio_metrics(c)
+    daily_target=200.0
+    daily_pnl=daily_paper_pnl(c)
+    daily_progress=max(0.0,min(100.0,daily_pnl/daily_target*100))
+    daily_status=("TARGET HIT" if daily_pnl>=daily_target else f"${daily_target-daily_pnl:,.2f} to target")
+    daily_target_field={'name':'🎯 DAILY PAPER GOAL · $200','value':(
+        f"Today P/L **{daily_pnl:+,.2f} USD** · {daily_progress:.0f}% {color_pct_bar(daily_progress,'🟩')}\n"
+        f"{daily_status} · performance target only; never forces trades")[:1024],'inline':False}
     portfolio_field={'name':'💵 PAPER ACCOUNT · $100K → $1M GOAL','value':f"Start ${portfolio['starting']:,.0f} · Goal ${portfolio['goal']:,.0f}\nCash ${portfolio['cash']:,.2f} · Invested ${portfolio['invested']:,.2f}\nEquity ${portfolio['equity']:,.2f} · Total P/L {portfolio['total_pnl']:+,.2f}\nRealized {portfolio['realized_pnl']:+,.2f} · Unrealized {portfolio['unrealized_pnl']:+,.2f}\nGoal progress {portfolio['goal_progress']:.2f}%",'inline':False}
     recent_rows=c.execute("SELECT event,asset,side,amount,realized_pnl FROM paper_ledger ORDER BY id DESC LIMIT 5").fetchall()
     recent_text="\n".join(f"{x['event']} · {x['asset']} {x['side']} · cash {x['amount']:+,.2f} · P/L {x['realized_pnl']:+,.2f}" for x in recent_rows) or "No paper transactions recorded yet."
@@ -2192,15 +2233,16 @@ def dashboard(c, lines):
         )
     brain_stats=brain_accuracy_stats(c)
     brain_lines=[]
-    for brain_name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"):
+    for brain_name in ("INITIAL_CHART","INITIAL_BINANCE","INITIAL_COINBASE","INITIAL_POLYMARKET","INITIAL_MAJORITY",
+                       "ORDERFLOW","CHART","CONTRACT","MAJORITY"):
         item=brain_stats[brain_name]
         accuracy=f"{item['accuracy']:.1f}%" if item["accuracy"] is not None else "warming up"
         brain_lines.append(f"{brain_name} {item['wins']}W/{item['losses']}L · {accuracy} · n={item['sample']}")
     brain_summary=" · ".join(
-        f"{name} {brain_stats[name]['wins']}W/{brain_stats[name]['losses']}L "
+        f"{name.removeprefix('INITIAL_')} {brain_stats[name]['wins']}W/{brain_stats[name]['losses']}L "
         +(f"{brain_stats[name]['accuracy']:.1f}%" if brain_stats[name]["accuracy"] is not None else "warming up")
-        for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"))
-    brain_field={"name":"🧠 THREE-BRAIN ACCURACY · SETTLED","value":brain_summary[:160],"inline":False}
+        for name in ("INITIAL_CHART","INITIAL_BINANCE","INITIAL_COINBASE","INITIAL_POLYMARKET","INITIAL_MAJORITY"))
+    brain_field={"name":"🧠 FOUR-BRAIN INITIAL ACCURACY · SETTLED","value":brain_summary[:220],"inline":False}
     currency_forecast_field={"name":"📈 PER-CURRENCY FORECAST W/F/L · PAPER W/L","value":" · ".join(currency_forecast_lines)[:180],"inline":False}
     forecast_correct_text=f"{forecast_correct_rate:.1f}%" if forecast_correct_rate is not None else "—"
     forecast_loss_text=f"{forecast_loss_rate:.1f}%" if forecast_loss_rate is not None else "—"
@@ -2208,7 +2250,7 @@ def dashboard(c, lines):
         f"GLOBAL FORECAST {fw}W/{ff}F/{fl}L · correct {forecast_correct_text} · loss {forecast_loss_text}\n"
         f"GLOBAL PAPER {paper_all['wins']}W/{paper_all['losses']}L · {paper_all_rate} win · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
         f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L")[:1024],"inline":False}
-    summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[brain_field,streak_field,currency_forecast_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
+    summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[brain_field,daily_target_field,streak_field,currency_forecast_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
     cards=market_embeds(display_lines); positions=position_embeds(c)
     # One editable message per multi-bot channel: summary, organized crypto radar, and positions.
     # Seven concise coin cards, refreshed with the latest scan values.
@@ -2286,21 +2328,21 @@ def dashboard(c, lines):
             strength=int(strength_match.group(1) or strength_match.group(2)) if strength_match else 0
             move_match=re.search(r'CONTRACT MOVE\s*([+-]?\d+(?:\.\d+)?)%',snipe_text,re.I)
             move_text=f' · contract {float(move_match.group(1)):+.2f}%' if move_match else ''
-            status_match=re.search(r'SNIPE (CONFIRMED|WATCH|BLOCKED)|FLIP RISK',snipe_text,re.I)
-            snipe_status=status_match.group(0).upper() if status_match else "WATCH"
+            status_match=re.search(r'\b(CONFIRMED|RISKY|NO SNIPE|WATCH|BLOCKED)\b',snipe_text,re.I)
+            snipe_status=status_match.group(1).upper() if status_match else "WATCH"
             entry_match=re.search(r'\bask\s+([0-9]+(?:\.[0-9]+)?)',snipe_text,re.I)
             if call_match or (direction_match and "CONFIRMED" in snipe_status):
                 snipe_side=(call_match.group(1).upper() if call_match else direction_match.group(1).upper())
                 entry_text=f' · ask {float(entry_match.group(1)):.3f}' if entry_match else ''
-                call_kind="SCALP" if call_match else "HOLD"
+                call_kind="SCALP" if call_match else "SNIPE"
                 snipe_bar=color_pct_bar(strength,'🎯')
                 snipe_label=f'🎯 **{call_kind} {snipe_side}** · **{snipe_status}**{entry_text} · **EVIDENCE {strength}/100** {snipe_bar}'
             else:
                 bias=(direction_match.group(1).upper() if direction_match else item.get("side","WAIT"))
                 snipe_label=f'👀 **SNIPE WATCH · {bias} BIAS** · **EVIDENCE {strength}/100** {color_pct_bar(strength,"🎯")} · WAIT FOR CONFIRMATION'
             two_sided_lines=snipe_text.splitlines()
-            up_review=next((line for line in two_sided_lines if line.startswith("UP: ")),None)
-            down_review=next((line for line in two_sided_lines if line.startswith("DOWN: ")),None)
+            up_review=next((line for line in two_sided_lines if "SNIPE DIRECTION: UP" in line),None)
+            down_review=next((line for line in two_sided_lines if "SNIPE DIRECTION: DOWN" in line),None)
             if up_review or down_review:
                 compact_reviews=[]
                 if up_review: compact_reviews.append(up_review.split(" · agree ",1)[0])
@@ -2402,17 +2444,30 @@ def cycle(c):
                 save_observation(c,asset,tf,m,tech)
                 exchange=exchange_snapshot(asset,seconds=5)
                 coinbase=coinbase_snapshot(asset,seconds=10)
-                candidate_side,flip_reason,flip_immediate=adaptive_forecast_side(c,m.get("id"),tf,tech,exchange)
+                adaptive_side,adaptive_reason,adaptive_immediate=adaptive_forecast_side(c,m.get("id"),tf,tech,exchange)
+                two_sided=evaluate_two_sided_snipes(c,asset,tf,m,tech,exchange=exchange,coinbase=coinbase)
+                initial_call=adjudicate_initial_call(tech,exchange,two_sided)
+                record_initial_brain_predictions(c,asset,tf,m,initial_call)
+                candidate_side=initial_call.get("side") or "WAIT"
+                flip_reason=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
+                if adaptive_reason:
+                    flip_reason += " · adaptive context: " + str(adaptive_reason)
+                flip_immediate=bool(adaptive_immediate and adaptive_side==candidate_side)
                 forecast_features=dict(tech)
                 forecast_features["exchange_flow"]=exchange
                 forecast_features["coinbase_orderflow"]=coinbase
                 forecast_features["chart_source"]="Binance 1m candles · locally computed EMA9/21/50, RSI, MACD, momentum, volume ratio and range position"
-                forecast_features["adaptive_forecast"]={"candidate":candidate_side,"reason":flip_reason}
+                forecast_features["four_brain_initial_call"]=initial_call
+                forecast_features["adaptive_forecast"]={"candidate":adaptive_side,"reason":adaptive_reason}
                 forecast_side,forecast_note=record_forecast(
                     c,m,asset,tf,candidate_side,forecast_features,
                     flip_reason=flip_reason,immediate=flip_immediate)
                 decision_tech=dict(tech)
-                if forecast_side in ("UP","DOWN") and tech.get("side") in ("UP","DOWN") and forecast_side!=tech["side"]:
+                if forecast_side not in ("UP","DOWN"):
+                    decision_tech["side"]="WAIT"
+                    decision_tech["score"]=0
+                    decision_tech["initial_call_wait"]=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
+                elif tech.get("side") in ("UP","DOWN") and forecast_side!=tech["side"]:
                     decision_tech["side"]=forecast_side
                     decision_tech["score"]=-int(tech.get("score",0))
                     decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
@@ -2425,7 +2480,6 @@ def cycle(c):
                 scalp=scalp_call(c,asset,tf,m,decision_tech)
                 if scalp.startswith("SCALP CALL "):
                     scalp=scalp.replace("SCALP CALL ","SCALP CANDIDATE · ",1)
-                two_sided=evaluate_two_sided_snipes(c,asset,tf,m,tech,exchange=exchange,coinbase=coinbase)
                 # A legacy-qualified setup is only eligible for paper entry when the
                 # exact selected side also passes independent three-brain adjudication.
                 selected_key=str(decision_tech.get("side","")).lower()
@@ -2445,7 +2499,18 @@ def cycle(c):
                                    + scalp.replace("SCALP: ","",1))
                 # Individual per-market Discord alerts are intentionally suppressed.
                 # The persistent, editable board below contains the latest call and avoids channel clutter.
-                vote_line=(f"MAJORITY VOTE: UP {decision_tech['up_votes']}/5" if decision_tech['up_votes']>=3 else f"MAJORITY VOTE: DOWN {decision_tech['down_votes']}/5" if decision_tech['down_votes']>=3 else f"DIRECTIONAL BIAS: {side} · UP {decision_tech['up_votes']}/5 vs DOWN {decision_tech['down_votes']}/5")
+                brain_short={"CHART":"CH","BINANCE":"BN","COINBASE":"CB","POLYMARKET":"PM"}
+                brain_detail=" · ".join(
+                    brain_short.get(str(brain.get("name","")),str(brain.get("name",""))) + ":" +
+                    (str(brain.get("side")) if brain.get("side") in ("UP","DOWN") else "WAIT")
+                    for brain in initial_call.get("brains",[]))
+                initial_side=initial_call.get("side")
+                if initial_side in ("UP","DOWN"):
+                    vote_line=f"FOUR-BRAIN INITIAL CALL: {initial_side} {initial_call['votes']}/4 · {brain_detail}"
+                    if forecast_side in ("UP","DOWN") and forecast_side!=initial_side:
+                        vote_line += f" · FORECAST HOLDING {forecast_side} pending flip confirmation"
+                else:
+                    vote_line=f"FOUR-BRAIN INITIAL CALL: NO MAJORITY · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
                 lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
             except Exception as e:
