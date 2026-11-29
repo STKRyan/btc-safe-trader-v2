@@ -189,6 +189,10 @@ def init_ledger(db_path: str | Path) -> None:
         snipe_columns = {row[1] for row in db.execute("PRAGMA table_info(snipe_observations)")}
         if "is_flip" not in snipe_columns:
             db.execute("ALTER TABLE snipe_observations ADD COLUMN is_flip INTEGER NOT NULL DEFAULT 0")
+        if "outcome" not in snipe_columns:
+            db.execute("ALTER TABLE snipe_observations ADD COLUMN outcome TEXT")
+        if "resolved_at" not in snipe_columns:
+            db.execute("ALTER TABLE snipe_observations ADD COLUMN resolved_at REAL")
         db.execute(
             "INSERT OR IGNORE INTO snipe_asset_stats(asset,yes_reads,no_reads,flips) "
             "SELECT asset, SUM(CASE WHEN side='YES' THEN 1 ELSE 0 END), "
@@ -262,12 +266,30 @@ def snipe_read(db_path: str | Path, ticker: str, asset: str,
         result = {"side": side, "strength": strength, "momentum_pct": momentum,
                   "agrees": agrees, "status": status}
     with sqlite3.connect(db_path) as db:
+        # Score directional Snipe reads against the first available Kalshi quote
+        # at least 30 seconds later. WAIT reads are observations, not predictions.
+        pending = db.execute(
+            "SELECT id,side,price,(SELECT yes_mid FROM price_samples p "
+            " WHERE p.ticker=s.ticker AND p.ts>=s.ts+30 ORDER BY p.ts ASC LIMIT 1) "
+            "FROM snipe_observations s WHERE s.ticker=? AND s.outcome IS NULL "
+            "AND s.side IN ('YES','NO') AND s.ts<=?",
+            (ticker, now-30),
+        ).fetchall()
+        for obs_id, predicted_side, start_price, future_price in pending:
+            start_value, future_value = decimal(start_price), decimal(future_price)
+            if start_value is None or future_value is None:
+                continue
+            outcome = "WIN" if ((predicted_side == "YES" and future_value > start_value) or
+                                (predicted_side == "NO" and future_value < start_value)) else (
+                      "LOSS" if future_value != start_value else "BE")
+            db.execute("UPDATE snipe_observations SET outcome=?,resolved_at=? WHERE id=? AND outcome IS NULL",
+                       (outcome, now, obs_id))
         last = db.execute(
             "SELECT side,ts FROM snipe_observations WHERE ticker=? ORDER BY ts DESC LIMIT 1",
             (ticker,),
         ).fetchone()
         is_flip = bool(last and last[0] in ("YES", "NO") and result["side"] in ("YES", "NO") and last[0] != result["side"])
-        if not last or last[0] != result["side"] or now-last[1] >= 300:
+        if result["side"] in ("YES","NO") and (not last or last[0] != result["side"] or now-last[1] >= 30):
             db.execute(
                 "INSERT INTO snipe_observations(ticker,asset,side,momentum_pct,price,primary_side,agrees,is_flip,ts) VALUES(?,?,?,?,?,?,?,?,?)",
                 (ticker, asset, result["side"], result["momentum_pct"],
@@ -280,7 +302,7 @@ def snipe_read(db_path: str | Path, ticker: str, asset: str,
                 "no_reads=no_reads+excluded.no_reads, flips=flips+excluded.flips",
                 (asset, int(result["side"] == "YES"), int(result["side"] == "NO"), int(is_flip)),
             )
-            db.commit()
+        db.commit()
     return result
 
 
@@ -371,17 +393,25 @@ def stats(db_path: str | Path, include_snipe: bool = False) -> dict[str, Any]:
         trades = db.execute("SELECT asset,pnl_pct,closed_at,ticker,strategy FROM paper_positions WHERE status='CLOSED' AND pnl_pct IS NOT NULL ORDER BY closed_at,id").fetchall()
         flips = db.execute("SELECT COUNT(*) FROM paper_events WHERE event_type='FLIP'").fetchone()[0]
         snipe_summary = {}
+        snipe_results = []
         if include_snipe:
             for asset_name, yes_count, no_count, flip_count in db.execute(
                 "SELECT asset,yes_reads,no_reads,flips FROM snipe_asset_stats"
             ).fetchall():
                 snipe_summary[asset_name] = (int(yes_count or 0), int(no_count or 0), int(flip_count or 0))
+            snipe_results = db.execute(
+                "SELECT asset,outcome,ts,ticker FROM snipe_observations "
+                "WHERE outcome IN ('WIN','LOSS') ORDER BY ts,ticker,id"
+            ).fetchall()
     call_results = [r[1] for r in calls]
     wins = call_results.count("WIN")
     losses = call_results.count("LOSS")
     current, best = _streaks(call_results)
     managed_results = ["WIN" if r[1] > 0 else ("LOSS" if r[1] < 0 else "BE") for r in trades]
     managed_current, managed_best = _streaks(managed_results)
+    snipe_outcomes = [r[1] for r in snipe_results]
+    snipe_current, snipe_best = _streaks(snipe_outcomes)
+    snipe_wins, snipe_losses = snipe_outcomes.count("WIN"), snipe_outcomes.count("LOSS")
     pnl = [r[1] for r in trades]
     by_contract = {}
     for ticker in sorted({r[3] for r in calls}):
@@ -404,15 +434,28 @@ def stats(db_path: str | Path, include_snipe: bool = False) -> dict[str, Any]:
         asset_trades = [r[1] for r in trades if r[0] == asset]
         asset_current, asset_best = _streaks(asset_calls)
         snipe_yes, snipe_no, snipe_flips = snipe_summary.get(asset, (0, 0, 0))
+        asset_managed_results = ["WIN" if r[1] > 0 else ("LOSS" if r[1] < 0 else "BE")
+                                 for r in trades if r[0] == asset]
+        asset_managed_wins = asset_managed_results.count("WIN")
+        asset_managed_losses = asset_managed_results.count("LOSS")
+        asset_managed_current, asset_managed_best = _streaks(asset_managed_results)
+        asset_snipe_results = [r[1] for r in snipe_results if r[0] == asset]
+        asset_snipe_current, asset_snipe_best = _streaks(asset_snipe_results)
         by_asset[asset] = {
             "settled_calls": len(asset_calls), "wins": asset_calls.count("WIN"),
             "losses": asset_calls.count("LOSS"),
             "win_rate_pct": round(100*asset_calls.count("WIN")/len(asset_calls),1) if asset_calls else None,
             "current_initial_streak": asset_current, "best_initial_win_streak": asset_best,
             "managed_closed_trades": len(asset_trades),
+            "managed_wins": asset_managed_wins, "managed_losses": asset_managed_losses,
+            "managed_win_rate_pct": round(100*asset_managed_wins/(asset_managed_wins+asset_managed_losses),1) if asset_managed_wins+asset_managed_losses else None,
+            "managed_current_streak": asset_managed_current, "managed_best_win_streak": asset_managed_best,
             "managed_avg_pnl_pct": round(sum(asset_trades)/len(asset_trades),2) if asset_trades else None,
             "snipe_yes_reads": snipe_yes, "snipe_no_reads": snipe_no,
             "snipe_flips": snipe_flips,
+            "snipe_wins": asset_snipe_results.count("WIN"), "snipe_losses": asset_snipe_results.count("LOSS"),
+            "snipe_win_rate_pct": round(100*asset_snipe_results.count("WIN")/len(asset_snipe_results),1) if asset_snipe_results else None,
+            "snipe_current_streak": asset_snipe_current, "snipe_best_win_streak": asset_snipe_best,
         }
     return {
         "settled_calls": len(calls), "wins": wins, "losses": losses,
@@ -425,7 +468,10 @@ def stats(db_path: str | Path, include_snipe: bool = False) -> dict[str, Any]:
         "managed_break_even": sum(1 for value in pnl if value == 0),
         "managed_win_rate_pct": round(100*sum(1 for value in pnl if value > 0)/sum(1 for value in pnl if value != 0),1) if any(value != 0 for value in pnl) else None,
         "current_managed_streak": managed_current, "best_managed_win_streak": managed_best,
-        "flip_events": flips, "by_asset": by_asset, "by_contract": by_contract, "by_strategy": by_strategy,
+        "snipe_scored": len(snipe_outcomes), "snipe_wins": snipe_wins, "snipe_losses": snipe_losses,
+        "snipe_win_rate_pct": round(100*snipe_wins/len(snipe_outcomes),1) if snipe_outcomes else None,
+        "current_snipe_streak": snipe_current, "best_snipe_win_streak": snipe_best,
+        "win_rate_goal_pct": 70, "flip_events": flips, "by_asset": by_asset, "by_contract": by_contract, "by_strategy": by_strategy,
     }
 
 
