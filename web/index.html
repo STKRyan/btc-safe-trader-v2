@@ -213,6 +213,44 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 .contract-depth-head{font-size:7px;color:#71839a;letter-spacing:.1em}
 .contract-depth-row span:first-child{color:#9fdcc6}.contract-depth-row b{text-align:right;color:#e0eaf4}
 @media(max-width:650px){.contract-depth-grid{gap:6px}.contract-depth-row{font-size:8px;padding:5px 4px}}
+
+/* Four-asset signal console: visual meters, no diagnostics on the home screen */
+#stats,.side-stack,.layout>.panel-title,.section-head{display:none!important}
+#markets{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.asset{padding:14px;min-height:100%;border-radius:15px}
+.asset-top{align-items:center}
+.asset-name{font-size:20px}
+.radar-row{gap:12px;margin:12px 0}
+.radar{width:94px;height:94px;flex-basis:94px}
+.radar-core b{font-size:23px}
+.signal{font-size:28px}
+.signal-copy .score{font-size:9px}
+.asset-meters{display:grid;grid-template-columns:1fr 1fr;gap:9px 12px;margin-top:13px}
+.metric{min-width:0}
+.metric-head{display:flex;justify-content:space-between;gap:5px;font-size:8px;letter-spacing:.09em;color:#9aabc0;margin-bottom:5px}
+.metric-head b{font-size:10px;color:#f0f5fc}
+.metric-track{height:7px;background:#202b39;border:1px solid #35465a;border-radius:30px;overflow:hidden}
+.metric-track i{display:block;height:100%;border-radius:30px;transition:width .25s ease}
+.metric-track .buy-fill{background:linear-gradient(90deg,#08a85f,#35ff9a);box-shadow:0 0 12px #35ff9a77}
+.metric-track .sell-fill{background:linear-gradient(90deg,#c51f48,#ff3f62);box-shadow:0 0 12px #ff3f6277}
+.metric-track .hold-fill{background:linear-gradient(90deg,#bd7012,#ffad32);box-shadow:0 0 12px #ffad3277}
+.metric-track .snipe-fill{background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 12px #b68aff77}
+.metric-track .risk-fill{background:linear-gradient(90deg,#bd7012,#ffad32)}
+.asset-mini,.contract-line{margin-top:10px}
+.snipe-chip{font-size:9px}
+#view-radar .hero{padding:14px 0 12px}
+#view-radar .hero h2{font-size:clamp(25px,3vw,38px)}
+#view-radar .layout{display:block}
+#view-radar .layout>.panel{padding:0;background:transparent;border:0;box-shadow:none}
+#view-radar .layout .asset-grid{display:grid}
+#view-radar .layout .empty{grid-column:1/-1}
+#view-radar .section-head{display:none!important}
+.chart-controls{display:flex;gap:7px;flex-wrap:wrap;margin:0 0 12px}
+.chart-controls button{border:1px solid #2c4055;background:#0b1420;color:#9fb0c5;border-radius:8px;padding:8px 13px;font-size:10px;font-weight:850;letter-spacing:.08em}
+.chart-controls button.active{color:#35ff9a;border-color:#35ff9a88;box-shadow:0 0 15px #35ff9a20;background:#0b261d}
+#priceChart{height:340px}
+@media(max-width:1050px){#markets{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:620px){#markets{grid-template-columns:1fr;gap:9px}.asset{padding:12px}.radar{width:84px;height:84px;flex-basis:84px}.signal{font-size:25px}.asset-meters{gap:8px 10px}.metric-head{font-size:8px}#priceChart{height:280px}}
 </style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" aria-label="Open navigation">☰</button><div class="mark">◈</div><div><h1>OBSIDIAN</h1><p>LIVE SIGNAL ENGINE</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div></div></header>
 <div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><div class="drawer-foot">LIVE MARKET DATA · PAPER MODE</div></nav>
@@ -226,7 +264,7 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <div class="section-head"><div><h3>LIVE PAPER POSITIONS</h3><p>LIVE POSITION TRACKER</p></div><div class="section-meta" id="positionCount">0 OPEN</div></div><section class="panel table-wrap"><table><thead><tr><th>ASSET / VENUE</th><th>CONTRACT</th><th>CALL</th><th>ENTRY</th><th>MARK / BID</th><th>PAPER P&L</th><th>STATE</th></tr></thead><tbody id="positions"><tr><td colspan="7"><div class="empty">No live feed yet.</div></td></tr></tbody></table></section>
 <div class="section-head"><div><h3>PERFORMANCE & LEARNING</h3><p>VERIFIED RESULTS · LEARNING</p></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>TRACKER</th><th>SETTLED</th><th>WINS</th><th>LOSSES</th><th>WIN RATE</th><th>STATUS</th></tr></thead><tbody id="performance"><tr><td colspan="6"><div class="empty">Waiting for settled forecast and brain journals from the primary engine.</div></td></tr></tbody></table></div></section>
 </div>
-<section class="extra-view" id="view-charts"><div class="view-heading"><div><div class="eyebrow">LIVE PRICE ACTION</div><h2>MARKET CHARTS</h2></div><select id="chartAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="panel chart-panel"><div class="chart-top"><b id="chartSymbol">BTCUSDT</b><strong id="chartPrice">—</strong><span id="chartFresh">WAITING FOR LIVE TRADES</span></div><canvas id="priceChart"></canvas><div class="chart-legend"><span>● LIVE TRADE PRICE</span><span>Updates on each received trade</span></div></div></section>
+<section class="extra-view" id="view-charts"><div class="view-heading"><div><div class="eyebrow">LIVE PRICE ACTION</div><h2>MARKET CHARTS</h2></div><select id="chartAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="chart-controls" id="candleControls"><button data-interval="15">15S</button><button data-interval="60" class="active">1M</button><button data-interval="300">5M</button><button data-interval="900">15M</button></div><div class="panel chart-panel"><div class="chart-top"><b id="chartSymbol">BTCUSDT</b><strong id="chartPrice">—</strong><span id="chartFresh">WAITING FOR LIVE TRADES</span></div><canvas id="priceChart"></canvas><div class="chart-legend"><span>● LIVE TRADE PRICE</span><span>Updates on each received trade</span></div></div></section>
 <section class="extra-view" id="view-book"><div class="view-heading"><div><div class="eyebrow">REAL-TIME LIQUIDITY</div><h2>ORDER BOOK</h2></div><select id="bookAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="book-summary panel"><div><span>BEST BID</span><b class="up" id="bookBid">—</b></div><div><span>SPREAD</span><b id="bookSpread">—</b></div><div><span>BEST ASK</span><b class="down" id="bookAsk">—</b></div><div><span>FEED AGE</span><b id="bookAge">—</b></div></div><div class="book-columns"><div class="panel book-side asks"><h3>ASKS <small>SELL ORDERS</small></h3><div id="asksList" class="depth-list"><div class="empty">Waiting for live depth.</div></div></div><div class="panel book-side bids"><h3>BIDS <small>BUY ORDERS</small></h3><div id="bidsList" class="depth-list"><div class="empty">Waiting for live depth.</div></div></div></div><p class="data-note">Exchange spot depth · public market feed · top 10 levels. This is not the prediction-contract order book.</p><div class="panel contract-book"><h3>PREDICTION CONTRACT QUOTE</h3><div id="contractQuote">No fresh contract quote received yet.</div></div></section>
 <section class="extra-view" id="view-performance"><div class="view-heading"><div><div class="eyebrow">VERIFIED OUTCOMES</div><h2>PERFORMANCE</h2></div></div><div class="panel table-wrap"><table><thead><tr><th>TRACKER</th><th>SETTLED</th><th>WINS</th><th>LOSSES</th><th>WIN RATE</th><th>STATUS</th></tr></thead><tbody id="performanceExtra"><tr><td colspan="6">Waiting for settled results.</td></tr></tbody></table></div></section>
 <section class="extra-view" id="view-intelligence"><div class="view-heading"><div><div class="eyebrow">WHY THE ENGINE CALLS</div><h2>INTELLIGENCE</h2></div></div><div class="intel-grid"><div class="panel"><h3>ORDER FLOW & WHALES</h3><p>Executed trades, aggressive buying/selling, and liquidity changes.</p></div><div class="panel"><h3>CHART & MOMENTUM</h3><p>Price action, trend, momentum and volume evidence.</p></div><div class="panel"><h3>CONTRACT & LIQUIDITY</h3><p>Prediction-contract quote quality, spread and available depth.</p></div><div class="panel"><h3>SECOND BRAIN</h3><p>Independent confirmation or disagreement before a qualified entry.</p></div></div></section>
@@ -234,26 +272,32 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <script>
 const el=id=>document.getElementById(id);
 let lastEventAt=0,liveSocket=null,retryDelay=1000;
-const liveMarkets={},liveSpot={},liveContracts={},priceHistory={},contractQuotes={};
+const liveMarkets={},liveSpot={},liveContracts={},priceHistory={},contractQuotes={};\nlet candleSeconds=60;
 const n=(v,d='—')=>v===null||v===undefined?d:v;
 const pct=v=>v===null||v===undefined?'—':Number(v).toFixed(1)+'%';
 function setFeed(ok,msg){el('feedStatus').textContent=msg;el('liveDot').className='dot'+(ok?' live':'')}
 function renderMarket(m){
- const side=String(m.side||'WAIT').toUpperCase(),action=String(m.action||'HOLD').toUpperCase(),snipe=side==='UP'?m.snipe_up:side==='DOWN'?m.snipe_down:'NO SNIPE',score=Math.max(0,Math.min(100,Math.abs(Number(m.score||0))*20)),risk=m.risk;
+ const side=String(m.side||'WAIT').toUpperCase(),action=String(m.action||'HOLD').toUpperCase(),risk=Math.max(0,Math.min(100,Number(m.risk??50)));
+ const score=Math.max(0,Math.min(100,Math.abs(Number(m.score||0))*20));
  const actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
- const spot=liveSpot[String(m.asset||'').toUpperCase()+'USDT'];
- const contract=liveContracts[String(m.contract_id||'')];
+ const spot=liveSpot[String(m.asset||'').toUpperCase()+'USDT'],contract=liveContracts[String(m.contract_id||'')];
  const spotText=spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—';
- const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid);
- const ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
- return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div><div class="asset-meta">'+(m.venue||'POLYMARKET')+'</div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+actionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>STRENGTH</span></div></div><div class="signal-copy"><div class="signal '+actionClass+'">'+(side==='UP'?'▲':side==='DOWN'?'▼':'◆')+' '+(side==='UP'?'UP':side==='DOWN'?'DOWN':'WAIT')+'</div><div class="score">'+score.toFixed(0)+'% SIGNAL STRENGTH</div><div class="meter"><i class="'+actionClass+'" style="width:'+score+'%"></i></div><div class="asset-mini"><span>SPOT <b>'+spotText+'</b></span><span>FLIP <b>'+pct(risk)+'</b></span></div></div></div><div class="contract-line">CONTRACT <b>'+bid+' / '+ask+'</b><span>'+(m.status||'LIVE')+'</span></div><div class="snipe-chip">🎯 SNIPE <b>'+String(snipe||'NO SNIPE').replaceAll('_',' ')+'</b></div></article>';
+ const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid),ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
+ const hold=100-risk,buy=side==='UP'?score:side==='DOWN'?100-score:50,sell=100-buy;
+ const snipeStatus=side==='UP'?String(m.snipe_up||'NO SNIPE'):side==='DOWN'?String(m.snipe_down||'NO SNIPE'):'NO SNIPE';
+ const snipeValue=Math.max(0,Math.min(100,Number(side==='UP'?m.snipe_up_confidence:side==='DOWN'?m.snipe_down_confidence:0)||0));
+ const meter=(label,value,kind)=>'<div class="metric"><div class="metric-head"><span>'+label+'</span><b>'+Math.round(value)+'%</b></div><div class="metric-track"><i class="'+kind+'" style="width:'+value+'%"></i></div></div>';
+ return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+actionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+actionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+actionClass+'" style="width:'+score+'%"></i></div></div></div><div class="asset-meters">'+meter('BUY',buy,'buy-fill')+meter('SELL',sell,'sell-fill')+meter('HOLD',hold,'hold-fill')+meter('FLIP RISK',risk,'risk-fill')+meter('SNIPE',snipeValue,'snipe-fill')+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span></div><div class="snipe-chip">🎯 '+snipeStatus.replaceAll('_',' ')+'</div></article>';
 }
 function renderMarkets(){
- const rows=Object.values(liveMarkets).sort((a,b)=>String(a.asset).localeCompare(String(b.asset))||Number(a.timeframe)-Number(b.timeframe));
- el('markets').innerHTML=rows.length?rows.map(renderMarket).join(''):'<div class="empty">Waiting for the primary bot and live market feeds. No simulated signals are shown.</div>';
- el('marketCount').textContent=rows.length+' LIVE MARKET SIGNALS';
- const btc=rows.find(x=>x.asset==='BTC')||rows[0];
- if(btc){const a=String(btc.action||'HOLD').toUpperCase();const c=a.includes('BUY')?'buy':a.includes('SELL')?'sell':a.includes('HOLD')?'hold':'no-entry';el('primaryCall').textContent=a+' · '+btc.asset;el('primaryCall').parentElement.className='big-call '+c;el('primaryDetail').textContent='';}
+ const priority=['BTC','ETH','SOL','XRP'];
+ const all=Object.values(liveMarkets).filter(x=>priority.includes(String(x.asset||'').toUpperCase()));
+ const rows=priority.map(asset=>{
+   const group=all.filter(x=>String(x.asset).toUpperCase()===asset);
+   return group.find(x=>Number(x.timeframe)===5)||group.sort((a,b)=>Number(b.received_ts||0)-Number(a.received_ts||0))[0];
+ }).filter(Boolean);
+ el('markets').innerHTML=rows.length?rows.map(renderMarket).join(''):'<div class="empty">Waiting for live market calls.</div>';
+ el('marketCount').textContent=rows.length+'/4 CURRENCIES';
 }
 function onEvent(event){
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
@@ -320,7 +364,7 @@ document.querySelectorAll('.nav-item').forEach(btn=>btn.addEventListener('click'
  closeMenu();if(btn.dataset.view==='charts')renderChart();if(btn.dataset.view==='book')renderBook();
 }));
 function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
-function selectedSpot(){return el('chartAsset').value}
+function selectedSpot(){return el('chartAsset').value}\nel('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));renderChart()});
 function renderChart(){
  const symbol=selectedSpot(),rows=priceHistory[symbol]||[],canvas=el('priceChart');if(!canvas)return;
  el('chartSymbol').textContent=symbol;const latest=rows.length?rows[rows.length-1].p:liveSpot[symbol]?.price;
@@ -328,12 +372,13 @@ function renderChart(){
  const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(300,rect.width),h=Math.max(220,rect.height);
  canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
  ctx.strokeStyle='#26364a';ctx.lineWidth=1;for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
- if(rows.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Live price trace appears when trades arrive',18,h/2);return}
- const data=rows.slice(-360),vals=data.map(x=>x.p),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(1,max*.0001),pad=16;
- const x=i=>pad+i/(data.length-1)*(w-2*pad),y=v=>h-pad-(v-min)/range*(h-2*pad);
- ctx.beginPath();data.forEach((pt,i)=>i?ctx.lineTo(x(i),y(pt.p)):ctx.moveTo(x(i),y(pt.p)));
- ctx.strokeStyle='#35ff9a';ctx.lineWidth=2;ctx.shadowColor='#35ff9a';ctx.shadowBlur=10;ctx.stroke();ctx.shadowBlur=0;
- ctx.lineTo(x(data.length-1),h-pad);ctx.lineTo(pad,h-pad);ctx.closePath();const grad=ctx.createLinearGradient(0,0,0,h);grad.addColorStop(0,'#35ff9a35');grad.addColorStop(1,'#35ff9a00');ctx.fillStyle=grad;ctx.fill();
+ const now=Date.now()/1000,cutoff=now-Math.max(3600,candleSeconds*120);
+ const ticks=rows.filter(x=>x.t>=cutoff&&Number.isFinite(x.p));
+ if(ticks.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Waiting for live trades to form candles',18,h/2);return}
+ const buckets=new Map();for(const t of ticks){const k=Math.floor(t.t/candleSeconds)*candleSeconds;const c=buckets.get(k);if(!c)buckets.set(k,{t:k,o:t.p,h:t.p,l:t.p,c:t.p});else{c.h=Math.max(c.h,t.p);c.l=Math.min(c.l,t.p);c.c=t.p}}
+ const data=[...buckets.values()].sort((a,b)=>a.t-b.t).slice(-90),vals=data.flatMap(c=>[c.h,c.l]),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(1,max*.0001),pad=18;
+ const y=v=>h-pad-(v-min)/range*(h-2*pad),slot=(w-2*pad)/data.length,cw=Math.max(2,Math.min(12,slot*.62));
+ data.forEach((c,i)=>{const x=pad+(i+.5)*slot,up=c.c>=c.o;ctx.strokeStyle=up?'#35ff9a':'#ff3f62';ctx.fillStyle=up?'#35ff9a':'#ff3f62';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();const top=y(Math.max(c.o,c.c)),bottom=y(Math.min(c.o,c.c));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top))});
  ctx.fillStyle='#9aacc0';ctx.font='10px system-ui';ctx.fillText(fmtPrice(max),pad,12);ctx.fillText(fmtPrice(min),pad,h-4);
 }
 function renderBook(){
