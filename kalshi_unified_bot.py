@@ -468,6 +468,7 @@ def main():
             for market, signal in all_signals:
                 if market["ticker"] in selected:
                     send_or_edit(market, signal, overall)
+            print(f"Discord BTC/ETH/Gold radar refreshed · assets={','.join(sorted(best_by_asset))} · cards={len(selected)} · qualified={len(qualified)} · paper only", flush=True)
             if not qualified:
                 print(f"{utc_iso()} · no qualified contract · {len(markets)} verified contracts scanned")
         except Exception as exc:
