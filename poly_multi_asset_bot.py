@@ -1462,23 +1462,7 @@ def market_embeds(lines):
         no_market=missing.search(first)
         if no_market:
             asset,tf=no_market.groups()
-        result.append({
-            'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}',
-            'description':f'**{asset} · {tf} MIN MARKET**\\n{body[:780]}',
-            'color':color,
-            'fields':[
-                {'name':'💡 THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},
-                {'name':'🎯 SNIPE METER · LIVE','value':two_sided_display[:200],'inline':False},
-                {'name':'⚡ SCALP OUTLOOK','value':scalp_line[:300],'inline':False},
-                {'name':'💎 INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nInitial directional hold outlook · heuristic, not odds','inline':False},
-                {'name':'⚠️ INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\nInitial call only','inline':False},
-                {'name':'🔄 FLIP HISTORY','value':f'**{flip_rate}%** · {flip_sample} resolved' if flip_rate is not None else 'No resolved flip history yet','inline':True},
-                {'name':'🟣 POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},
-                {'name':'📈 MOMENTUM','value':f'1m **{float(m1):+.3f}%**\\n3m **{float(m3):+.3f}%**\\n20m range **{float(range_position):.0f}% from low','inline':True},
-                {'name':'🧭 RSI','value':f'**{rsi}** / 100','inline':True}
-            ],
-            'footer':{'text':'SIGNALFORGE · 🎯 live snipe evidence · PAPER ONLY'}
-        })
+            result.append({'title':f'{asset} · {tf} MIN · NO VERIFIED MARKET','description':'**NO TRADE**\nThe scanner could not verify an active market for this timeframe. It will check again next scan.','color':0x8794a8,'fields':[{'name':'STATUS','value':'Market unavailable','inline':True},{'name':'FLIP RISK','value':'— · no market data','inline':True}],'footer':{'text':'No signal issued · paper only'}})
             continue
         match=pattern.search(first)
         if not match: continue
@@ -1528,7 +1512,23 @@ def market_embeds(lines):
         elif side=='UP': color=0x19C37D
         elif side=='DOWN': color=0xEF4444
         else: color=0x8794A8
-        result.append({'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}','description':f'╭━━━━━━━━━━━━━━━━━━━━╮\n  **{asset}  ·  {tf} MIN MARKET**\n  **{("🟢 UP BIAS" if side=="UP" else "🔴 DOWN BIAS" if side=="DOWN" else "⚪ WAIT / MIXED")}**\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n{body[:780]}','color':color,'fields':[{'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},{'name':'🎯  SNIPE METER · BOTH SIDES / ENTRY','value':scalp_value[:1024],'inline':False},{'name':'⚡  SIGNAL POWER · 5 INDICATORS','value':f'**{signal_strength_pct}%** · {majority_line}\n{score_bar(int(score))}\nNet score {int(score):+d} · 5 indicators\n*Strength score, not win probability*','inline':False},{'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nInitial directional hold outlook · heuristic, not odds','inline':False},{'name':'💎  SNIPE · HOLD METER','value':f'{snipe_hold_bar} **{snipe_hold}%**\\nIndependent fast-snipe hold evidence · not odds' if snipe_hold is not None else 'Awaiting snipe evidence','inline':False},{'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},{'name':'🟥  SNIPE · FLIP-RISK METER','value':f'{snipe_flip_bar} **{snipe_flip_risk}%**\\nIndependent fast-snipe reversal risk · not odds' if snipe_flip_risk is not None else 'Awaiting snipe flip-risk evidence','inline':False},{'name':'🔄  FLIP HISTORY','value':f'**{flip_rate}%** · {flip_sample} resolved' if flip_rate is not None else 'No resolved flip history yet','inline':True},{'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},{'name':'🚀  LIVE SNIPE · CONTRACT MOVE','value':snipe_display[:900],'inline':False},{'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low**','inline':True},{'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}],'footer':{'text':'✦ SIGNALFORGE  /  forecast ≠ certainty  /  heuristic meters  /  PAPER TRADING ONLY'}})
+        result.append({
+            'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}',
+            'description':f'**{asset} · {tf} MIN MARKET**\\n{body[:780]}',
+            'color':color,
+            'fields':[
+                {'name':'💡 THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},
+                {'name':'🎯 SNIPE METER · LIVE','value':two_sided_display[:200],'inline':False},
+                {'name':'⚡ SCALP OUTLOOK','value':scalp_line[:300],'inline':False},
+                {'name':'💎 INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nInitial directional hold outlook · heuristic, not odds','inline':False},
+                {'name':'⚠️ INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\nInitial call only','inline':False},
+                {'name':'🔄 FLIP HISTORY','value':f'**{flip_rate}%** · {flip_sample} resolved' if flip_rate is not None else 'No resolved flip history yet','inline':True},
+                {'name':'🟣 POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},
+                {'name':'📈 MOMENTUM','value':f'1m **{float(m1):+.3f}%**\\n3m **{float(m3):+.3f}%**\\n20m range **{float(range_position):.0f}% from low','inline':True},
+                {'name':'🧭 RSI','value':f'**{rsi}** / 100','inline':True}
+            ],
+            'footer':{'text':'SIGNALFORGE · 🎯 live snipe evidence · PAPER ONLY'}
+        })
     return result
 
 def position_embeds(c):
