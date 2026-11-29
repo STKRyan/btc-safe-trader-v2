@@ -1497,8 +1497,8 @@ def market_embeds(lines):
         two_sided_display="\n".join(body_lines[two_sided_idx:two_sided_idx+4]) if two_sided_idx is not None else "Two-sided snipe review warming up"
         up_idx=next((i for i,line in enumerate(body_lines) if line.startswith("🎯 UP ·")),None)
         down_idx=next((i for i,line in enumerate(body_lines) if line.startswith("🎯 DOWN ·")),None)
-        up_snipe_display="\\n".join(body_lines[up_idx:down_idx]) if up_idx is not None and down_idx is not None else "🎯 UP · NO ENTRY"
-        down_snipe_display="\\n".join(body_lines[down_idx:down_idx+4]) if down_idx is not None else "🎯 DOWN · NO ENTRY"
+        up_snipe_display="\n".join(body_lines[up_idx:down_idx]) if up_idx is not None and down_idx is not None else "🎯 UP · NO ENTRY"
+        down_snipe_display="\n".join(body_lines[down_idx:down_idx+4]) if down_idx is not None else "🎯 DOWN · NO ENTRY"
         entry_decision_display=("CONFIRMED · entry checks passed" if "· CONFIRMED" in up_snipe_display or "· CONFIRMED" in down_snipe_display else "NO ENTRY · wait for confirmation")
         # Explain the call in everyday language, using the same measured inputs.
         momentum_words = "short moves are going up" if float(m1)>0 and float(m3)>0 else "short moves are going down" if float(m1)<0 and float(m3)<0 else "short moves disagree"
