@@ -1172,13 +1172,11 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
 
 def format_two_sided_snipe(result):
     """One live directional snipe evidence reading; not an entry verdict or win probability."""
-    rank={"CONFIRMED":3,"RISKY":2,"NONE":1}
     up=result.get("up",{}) or {}
     down=result.get("down",{}) or {}
     best=max((up,down),key=lambda item:(
-        rank.get(str(item.get("status","NONE")).upper(),0),
-        int(item.get("votes",0) or 0),
         float(item.get("confidence",0) or 0),
+        int(item.get("votes",0) or 0),
         -float(item.get("flip_risk",100) or 100)
     ))
     confidence=float(best.get("confidence",0) or 0)
