@@ -1573,10 +1573,6 @@ def market_embeds(lines):
             plain_reason += " Near the recent low: a DOWN entry may be late."
         plain_reason += " The second brain and market checks can still block the entry."
         plain_reason += f" Flip-risk meter: {risk} out of 100. If the short moves turn against this direction, or the second brain changes its view, the bot may switch to WAIT or the other side."
-        flip_rate_match=re.search(r'\bflips\s+(\d+)%',body)
-        flip_sample_match=re.search(r'(?:recent \d+%/|learning sample )(\d+)',body)
-        flip_rate=int(flip_rate_match.group(1)) if flip_rate_match else None
-        flip_sample=int(flip_sample_match.group(1)) if flip_sample_match else 0
         pm_match=re.search(r'(POLYMARKET (?:UP|DOWN) · bid [^·]+ · buy-side implied [^·]+)',body)
         if pm_match:
             pm_value=pm_match.group(1)
@@ -2280,10 +2276,8 @@ def dashboard(c, lines):
         odds=int(round(float(odds_match.group(1)))) if odds_match else None
         hold_source=get_field('HOLD METER')
         flip_source=get_field('FLIP-RISK METER')
-        rate_source=get_field('FLIP HISTORY')
         hm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',hold_source)
         fm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',flip_source)
-        frm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',rate_source)
         signal_source=get_field('INDICATOR AGREEMENT')
         sm=re.search(r'Net score\s*([+-]?\d+)',signal_source,re.I) or re.search(r'([+-]?\d+)/5',signal_source)
         up_setup=get_field('🎯 UP SNIPE · DECISION')
@@ -2297,7 +2291,6 @@ def dashboard(c, lines):
             'side':side,'missing':missing,'odds':odds,
             'hold':int(float(hm.group(1))) if hm else None,
             'flip':int(float(fm.group(1))) if fm else None,
-            'flip_rate':int(float(frm.group(1))) if frm else None,
             'snipe':snipe_text,
             'score':int(sm.group(1)) if sm else 0
         }
@@ -2327,10 +2320,8 @@ def dashboard(c, lines):
                 holdline=f'🩵 **HOLD METER {h}%** {color_pct_bar(h,"🩵")}' if h is not None else '🩵 **HOLD METER —**'
                 flip_icon='🔴' if f is not None and f>=70 else '🟠' if f is not None and f>=45 else '🟢'
                 flipline=f'{flip_icon} **FLIP RISK {f}%** {color_pct_bar(f,flip_icon)}' if f is not None else '🟠 **FLIP RISK —**'
-                fr=item.get('flip_rate')
-                rateline=f'↩️ **FLIP HISTORY {fr}%** {color_pct_bar(fr,"↩️")} · settled calls' if fr is not None else '↩️ **FLIP HISTORY —** · awaiting settled sample'
                 sigp=max(0,min(100,50+item['score']*10))
-                value=f'{sig} **{item["side"]}** · MKT {oddsline}\n{holdline}\n{flipline}\n{rateline}\nSIG **{sigp}%** {color_pct_bar(sigp,"🟦")}'
+                value=f'{sig} **{item["side"]}** · MKT {oddsline}\n{holdline}\n{flipline}\nSIG **{sigp}%** {color_pct_bar(sigp,"🟦")}'
             snipe_text=str(item.get('snipe') or '')
             two_sided_lines=snipe_text.splitlines()
             up_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("UP: ")),None)
@@ -2346,14 +2337,14 @@ def dashboard(c, lines):
                 votes_match=re.search(r"Votes\s+(\d+)/4",block,re.I)
                 buy_match=re.search(r"BUY at \*\*([0-9.]+%)\*\*",block,re.I)
                 sell_match=re.search(r"SELL at \*\*([0-9.]+%)\*\*",block,re.I)
-                evidence=int(evidence_match.group(1)) if evidence_match else 0
+                evidence=int(evidence_match.group(1)) if evidence_match else 3
                 flip=flip_match.group(1) if flip_match else "—"
                 votes=votes_match.group(1) if votes_match else "0"
                 evidence_bar=color_pct_bar(evidence,"🎯",10)
                 prices=f"BUY {buy_match.group(1)} · SELL {sell_match.group(1)}" if buy_match and sell_match else "BUY — · SELL —"
                 return {
                     "name":f"{marker} {side} SNIPE",
-                    "value":f"{marker} **{side}** · {status_icon} **{verdict}**\n🎯 {evidence_bar}\n{prices} · Flip {flip}/100 · Brains {votes}/4",
+                    "value":f"{marker} **{side}** · {status_icon} **{verdict}**\n🎯 **EVIDENCE {evidence}/100** {evidence_bar}\n{prices} · Flip {flip}/100 · Brains {votes}/4",
                     "inline":False
                 }
             if up_idx is not None and down_idx is not None:
@@ -2363,8 +2354,8 @@ def dashboard(c, lines):
                 ]
             else:
                 snipe_rows=[
-                    {"name":"🟩 UP SNIPE","value":f"🟩 **UP** · 🟥 **NO ENTRY**\n🎯 {color_pct_bar(3,'🎯',10)} · low evidence\nBUY — · SELL — · waiting for verified quotes","inline":False},
-                    {"name":"🟥 DOWN SNIPE","value":f"🟥 **DOWN** · 🟥 **NO ENTRY**\n🎯 {color_pct_bar(3,'🎯',10)} · low evidence\nBUY — · SELL — · waiting for verified quotes","inline":False}
+                    {"name":"🟩 UP SNIPE","value":f"🟩 **UP** · 🟥 **NO ENTRY**\n🎯 **EVIDENCE 3/100** {color_pct_bar(3,'🎯',10)} · low evidence\nBUY — · SELL — · waiting for verified quotes","inline":False},
+                    {"name":"🟥 DOWN SNIPE","value":f"🟥 **DOWN** · 🟥 **NO ENTRY**\n🎯 **EVIDENCE 3/100** {color_pct_bar(3,'🎯',10)} · low evidence\nBUY — · SELL — · waiting for verified quotes","inline":False}
                 ]
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
