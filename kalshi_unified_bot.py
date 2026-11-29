@@ -18,14 +18,56 @@ API = os.getenv("KALSHI_API_BASE", "https://external-api.kalshi.com/trade-api/v2
 DB_PATH = os.getenv("KALSHI_UNIFIED_DB", "kalshi_unified.sqlite3")
 WEBHOOK = os.getenv("KALSHI_UNIFIED_DISCORD_WEBHOOK_URL", "").strip()
 SCAN_SECONDS = max(3, float(os.getenv("KALSHI_SCAN_SECONDS", "5")))
-CARD_SECONDS = max(15, int(os.getenv("KALSHI_CARD_UPDATE_SECONDS", "30")))
+CARD_SECONDS = max(15, int(os.getenv("KALSHI_CARD_UPDATE_SECONDS", "15")))
 MAX_CARDS = max(1, min(8, int(os.getenv("KALSHI_MAX_CARDS", "4"))))
 UNIVERSE_REFRESH_SECONDS = max(60, int(os.getenv("KALSHI_UNIVERSE_REFRESH_SECONDS", "120")))
 MAX_TRACKED_MARKETS = max(10, min(100, int(os.getenv("KALSHI_MAX_TRACKED_MARKETS", "80"))))
 MARKET_CACHE = []
 MARKET_CACHE_AT = 0.0
 HTTP = requests.Session()
+
 HTTP.headers.update({"User-Agent": "STK-Kalshi-Paper/1.0", "Accept": "application/json"})
+
+SPOT_CACHE = {}
+
+
+def asset_spot_snapshot(asset):
+    """Live underlying reference price; never used to authorize a Kalshi entry."""
+    now = time.time()
+    cached = SPOT_CACHE.get(asset)
+    if cached and now-cached["at"] < 15:
+        return cached["data"]
+    result = {"price": None, "status": "SPOT FEED UNAVAILABLE", "change": None}
+    try:
+        if asset in ("BTC", "ETH"):
+            response = HTTP.get(
+                f"https://api.coinbase.com/v2/prices/{asset}-USD/spot", timeout=4
+            )
+            response.raise_for_status()
+            price = float(response.json()["data"]["amount"])
+            result = {"price": price, "status": "LIVE SPOT · COINBASE", "change": None}
+        elif asset == "GOLD":
+            response = HTTP.get(
+                "https://xaus.com/api/v1/intraday",
+                params={"symbol": "xau", "hours": 24}, timeout=5,
+            )
+            response.raise_for_status()
+            payload = response.json()
+            points = payload.get("points") or []
+            state = payload.get("data_state") or {}
+            price = payload.get("spot_usd_oz") or (payload.get("xau") or {}).get("price")
+            if not price and points:
+                price = points[-1].get("p")
+            if price:
+                age = state.get("age_seconds")
+                fresh = state.get("status") == "fresh" and (age is None or float(age) <= 300)
+                result = {"price": float(price),
+                          "status": "LIVE SPOT · XAU/USD" if fresh else "SPOT PRICE · CHECK FRESHNESS",
+                          "change": None}
+    except Exception as exc:
+        print(f"{asset} spot feed unavailable: {type(exc).__name__}: {exc}", flush=True)
+    SPOT_CACHE[asset] = {"at": now, "data": result}
+    return result
 
 
 def utc_iso(ts=None):
@@ -180,6 +222,10 @@ def evaluate(m):
     signal["quote"] = q
     signal["asset"] = m["_asset"]
     signal["ticker"] = m["ticker"]
+    # Secondary Snipe is tracked independently; it never changes the primary gate.
+    signal["snipe"] = core.snipe_read(
+        DB_PATH, m["ticker"], m["_asset"], q, signal.get("side")
+    )
     return signal
 
 
@@ -291,72 +337,114 @@ def manage_position(m, signal):
 
 def render_card(m, s, stats):
     q = s.get("quote") or {}
-    action = s.get("action", "WAIT")
-    color = 0x22C55E if s.get("side") == "YES" else (0xEF4444 if s.get("side") == "NO" else 0x64748B)
     side = s.get("side")
-    entry = s.get("entry")
+    asset = m["_asset"]
     with sqlite3.connect(DB_PATH) as db:
-        pos = db.execute("SELECT side,entry,opened_at,status,target_pct,stop_pct FROM paper_positions WHERE ticker=? AND status='OPEN' ORDER BY opened_at DESC LIMIT 1",
-                         (m["ticker"],)).fetchone()
+        pos = db.execute(
+            "SELECT side,entry,opened_at,status,target_pct,stop_pct FROM paper_positions "
+            "WHERE asset=? AND status='OPEN' ORDER BY opened_at DESC LIMIT 1",
+            (asset,),
+        ).fetchone()
     position_text = "NO OPEN PAPER POSITION"
-    exit_meter = "No active position"
+    exit_meter = "No active position · watching live bid/ask"
+    decision = f"BUY {side}" if side else "WAIT"
     if pos and pos[3] == "OPEN":
-        position_text = f"{pos[0]} · entry {pos[1]} · {int(time.time()-pos[2])}s held"
-        entry_value = core.decimal(pos[1], Decimal("0"))
-        current_bid = q.get("yes_bid") if pos[0] == "YES" else q.get("no_bid")
-        target_value = Decimal(str(pos[4] or 3.0))
-        if entry_value and entry_value > 0 and current_bid is not None:
-            pnl_now = float((current_bid-entry_value)/entry_value*100)
-            progress = pnl_now/float(target_value)*100 if target_value else 0
-            exit_meter = f"{pnl_now:+.2f}% P&L · {progress:.0f}% of +{target_value:.1f}% target · sell at bid"
-            if pnl_now <= -float(pos[5] or 2.5):
-                exit_meter = f"STOP trigger · {pnl_now:+.2f}% · exit at bid"
-            elif pnl_now >= float(target_value):
-                exit_meter = f"TARGET trigger · {pnl_now:+.2f}% · exit at bid"
+        held_side, entry_text, opened = pos[:3]
+        entry_value = core.decimal(entry_text, Decimal("0"))
+        current_bid = q.get("yes_bid") if held_side == "YES" else q.get("no_bid")
+        target_value = float(pos[4] or 3.0)
+        stop_value = float(pos[5] or 2.5)
+        pnl_now = float((current_bid-entry_value)/entry_value*100) if entry_value and entry_value > 0 and current_bid is not None else None
+        opposite = bool(side and side != held_side)
+        position_text = f"{held_side} · entry \${float(entry_value):.2f} · {int(time.time()-opened)}s held"
+        if pnl_now is not None:
+            exit_meter = f"{pnl_now:+.2f}% P&L · target +{target_value:.1f}% · stop -{stop_value:.1f}% · sell at live bid"
+            if pnl_now >= target_value or pnl_now <= -stop_value or opposite:
+                decision = f"SELL {held_side}"
+                trigger = "target reached" if pnl_now >= target_value else ("stop reached" if pnl_now <= -stop_value else "primary signal flipped")
+                exit_meter = f"SELL REVIEW · {trigger} · {pnl_now:+.2f}% · executable bid \${float(current_bid):.2f}"
+            else:
+                decision = f"HOLD {held_side}"
+        else:
+            decision = f"HOLD {held_side} · BID UNAVAILABLE"
+    spot = asset_spot_snapshot(asset)
+    spot_text = (f"\${spot['price']:,.2f} USD · {spot['status']}"
+                 if spot.get("price") is not None else spot["status"])
+    snipe = s.get("snipe") or {"side":"WAIT","strength":0,"momentum_pct":None,"status":"NO READ"}
+    momentum_text = (f"{snipe['momentum_pct']:+.3f}%" if snipe.get("momentum_pct") is not None else "building")
+    asset_record = stats["by_asset"][asset]
     fields = [
-        {"name": "YES bid / ask", "value": f"{q.get('yes_bid','—')} / {q.get('yes_ask','—')}", "inline": True},
-        {"name": "NO bid / ask", "value": f"{q.get('no_bid','—')} / {q.get('no_ask','—')}", "inline": True},
-        {"name": "Paper entry", "value": str(entry) if entry is not None else "WAIT", "inline": True},
-        {"name": "Signal / Hold", "value": f"{s.get('signal_strength','—')} / {s.get('hold_strength','—')}%", "inline": True},
-        {"name": "Flip risk", "value": f"{s.get('flip_risk','—')}%", "inline": True},
-        {"name": "Contract momentum", "value": f"{s.get('momentum_pct',0):+.2f}%" if s.get("momentum_pct") is not None else "Building history", "inline": True},
-        {"name": "Paper position", "value": position_text, "inline": False},
-        {"name": "Sell / Exit meter", "value": exit_meter, "inline": False},
-        {"name": "Plan", "value": f"Target +{s.get('target_pct',0)*100:.1f}% · Stop -{s.get('stop_pct',0)*100:.1f}% · max {s.get('max_hold_seconds',0)}s" if side else "No entry until all gates pass", "inline": False},
-        {"name": "Initial call · overall", "value": f"{stats['wins']}W / {stats['losses']}L · {stats['win_rate_pct'] if stats['win_rate_pct'] is not None else '—'}% · streak {stats['current_initial_streak']} · best {stats['best_initial_win_streak']}", "inline": False},
-        {"name": f"{m['_asset']} record", "value": f"{stats['by_asset'][m['_asset']]['wins']}W / {stats['by_asset'][m['_asset']]['losses']}L · streak {stats['by_asset'][m['_asset']]['current_initial_streak']} · best {stats['by_asset'][m['_asset']]['best_initial_win_streak']}", "inline": True},
-        {"name": "Managed paper", "value": f"{stats['managed_wins']}W / {stats['managed_losses']}L · avg {stats['managed_avg_pnl_pct'] if stats['managed_avg_pnl_pct'] is not None else '—'}% · streak {stats['current_managed_streak']} · flips {stats['flip_events']}", "inline": False},
+        {"name": "UNDERLYING SPOT", "value": spot_text, "inline": False},
+        {"name": "YES bid / ask", "value": f"\${float(q['yes_bid']):.2f} / \${float(q['yes_ask']):.2f}" if q.get("yes_bid") is not None and q.get("yes_ask") is not None else "— / —", "inline": True},
+        {"name": "NO bid / ask", "value": f"\${float(q['no_bid']):.2f} / \${float(q['no_ask']):.2f}" if q.get("no_bid") is not None and q.get("no_ask") is not None else "— / —", "inline": True},
+        {"name": "PRIMARY DECISION", "value": decision, "inline": True},
+        {"name": "Entry / Flip risk", "value": f"\${float(s['entry']):.2f} / {s.get('flip_risk','—')}%" if s.get("entry") is not None else f"WAIT / {s.get('flip_risk','—')}%", "inline": True},
+        {"name": "Signal / Hold strength", "value": f"{s.get('signal_strength','—')} / {s.get('hold_strength','—')}% · not win probability", "inline": True},
+        {"name": "POSITION", "value": position_text, "inline": False},
+        {"name": "SELL / EXIT MONITOR", "value": exit_meter, "inline": False},
+        {"name": "SNIPE · SECONDARY ONLY", "value": f"{snipe.get('side','WAIT')} · {snipe.get('strength',0):.1f} strength · {momentum_text} · {snipe.get('status','')}", "inline": False},
+        {"name": "SNIPE YES / NO / FLIPS", "value": f"{asset_record.get('snipe_yes_reads',0)} / {asset_record.get('snipe_no_reads',0)} / {asset_record.get('snipe_flips',0)} · observations, not wins", "inline": True},
+        {"name": f"{asset} INITIAL CALL RECORD", "value": f"{asset_record['wins']}W / {asset_record['losses']}L · {asset_record['win_rate_pct'] if asset_record['win_rate_pct'] is not None else '—'}% · streak {asset_record['current_initial_streak']} · best {asset_record['best_initial_win_streak']}", "inline": True},
+        {"name": "MANAGED PAPER RECORD", "value": f"{stats['managed_wins']}W / {stats['managed_losses']}L · avg {stats['managed_avg_pnl_pct'] if stats['managed_avg_pnl_pct'] is not None else '—'}% · flip events {stats['flip_events']}", "inline": True},
     ]
-    rules = str(m.get("rules_primary") or "Settlement rules unavailable")[:650]
+    rules = str(m.get("rules_primary") or "Settlement rules unavailable")[:500]
     embed = {
-        "title": f"{m['_asset']} · KALSHI PAPER · {action}",
-        "description": f"**{m['_display']}**\n{m.get('ticker')}\n\n{s.get('reason','')}\n\n**Primary settlement rules (excerpt):** {rules}",
-        "color": color, "fields": fields,
-        "footer": {"text": "PAPER ONLY · contract-price momentum, not spot-price forecast · strength ≠ win probability"},
-        "timestamp": utc_iso(),
+        "title": f"{asset} · LIVE MARKET CARD · {decision}",
+        "description": f"**{m['_display']}**\nTicker: {m.get('ticker')}\n\n{s.get('reason','')}\n\n**Settlement rules (excerpt):** {rules}",
+        "color": 0x22C55E if side == "YES" else (0xEF4444 if side == "NO" else 0x64748B),
+        "fields": fields,
+        "footer": {"text": "LIVE MARKET DATA · PAPER EXECUTION ONLY · SNIPE IS SECONDARY · strength ≠ win probability"},
+        "timestamp": utc_iso(int(time.time()/CARD_SECONDS)*CARD_SECONDS),
     }
     close = m.get("close_time") or m.get("expected_expiration_time")
     if close:
-        embed["fields"].append({"name": "Market close", "value": str(close), "inline": True})
+        embed["fields"].append({"name": "Contract close", "value": str(close), "inline": True})
     return {"embeds": [embed], "allowed_mentions": {"parse": []}}
 
 
 def send_or_edit(m, s, stats):
+    """Maintain exactly one editable Discord record card per asset."""
     payload = render_card(m, s, stats)
     packed = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     digest = hashlib.sha256(packed.encode()).hexdigest()
-    ticker = m["ticker"]
+    asset = m["_asset"]
+    card_key = f"ASSET:{asset}"
+    action = payload["embeds"][0]["title"].split(" · LIVE MARKET CARD · ",1)[-1]
+    prefixes = {"BTC": "KXBTC%", "ETH": "KXETH%", "GOLD": "KXGOLD%"}
     with sqlite3.connect(DB_PATH) as db:
-        row = db.execute("SELECT message_id,payload_hash,updated_at,last_action FROM card_state WHERE ticker=?",
-                         (ticker,)).fetchone()
-    now = time.time()
+        row = db.execute(
+            "SELECT message_id,payload_hash,updated_at,last_action FROM card_state WHERE ticker=?",
+            (card_key,),
+        ).fetchone()
+        stale_ids = []
+        if not row:
+            old_rows = db.execute(
+                "SELECT ticker,message_id,updated_at FROM card_state WHERE ticker LIKE ? AND message_id IS NOT NULL ORDER BY updated_at DESC",
+                (prefixes[asset],),
+            ).fetchall()
+            message_id = old_rows[0][1] if old_rows else None
+            stale_ids = [r[1] for r in old_rows[1:] if r[1] and r[1] != message_id]
+            db.execute("DELETE FROM card_state WHERE ticker LIKE ?", (prefixes[asset],))
+            db.execute(
+                "INSERT INTO card_state(ticker,message_id,payload_hash,updated_at,last_action) VALUES(?,?,?,?,?)",
+                (card_key, message_id, None, 0.0, ""),
+            )
+            db.commit()
+            row = (message_id, None, 0.0, "")
+    if WEBHOOK:
+        for old_id in stale_ids:
+            try:
+                discord_request("DELETE", webhook_message_url(old_id), timeout=8)
+            except Exception as exc:
+                print(f"Old {asset} card cleanup failed: {type(exc).__name__}: {exc}", flush=True)
     if row and row[1] == digest:
         return
-    if row and now-row[2] < CARD_SECONDS and row[3] == s.get("action"):
+    now = time.time()
+    if row and now-row[2] < CARD_SECONDS and row[3] == action:
         return
     message_id = row[0] if row else None
     if not WEBHOOK:
-        print(json.dumps({"market": ticker, "signal": s}, default=str))
+        print(json.dumps({"asset": asset, "market": m["ticker"], "signal": s}, default=str))
         return
     try:
         if message_id:
@@ -374,11 +462,14 @@ def send_or_edit(m, s, stats):
             response.raise_for_status()
             message_id = str(response.json()["id"])
         with sqlite3.connect(DB_PATH) as db:
-            db.execute("INSERT INTO card_state VALUES(?,?,?,?,?) ON CONFLICT(ticker) DO UPDATE SET message_id=excluded.message_id,payload_hash=excluded.payload_hash,updated_at=excluded.updated_at,last_action=excluded.last_action",
-                       (ticker, message_id, digest, now, s.get("action","WAIT")))
+            db.execute(
+                "INSERT INTO card_state(ticker,message_id,payload_hash,updated_at,last_action) VALUES(?,?,?,?,?) "
+                "ON CONFLICT(ticker) DO UPDATE SET message_id=excluded.message_id,payload_hash=excluded.payload_hash,updated_at=excluded.updated_at,last_action=excluded.last_action",
+                (card_key, message_id, digest, now, action),
+            )
             db.commit()
     except Exception as exc:
-        print(f"Discord card error {ticker}: {type(exc).__name__}: {exc}")
+        print(f"Discord {asset} card error: {type(exc).__name__}: {exc}", flush=True)
 
 
 LAST_SETTLEMENT_CHECK = 0.0
@@ -419,7 +510,7 @@ def settle_pending_calls():
 def main():
     core.init_ledger(DB_PATH)
     print("Kalshi BTC/ETH/Gold paper bot started. Real order endpoints are not present.")
-    send_startup_notice()
+    # No startup webhook post: keep the channel to three persistent asset cards.
     while True:
         started = time.time()
         try:
@@ -438,37 +529,57 @@ def main():
                             -signal.get("flip_risk",100))
                     qualified.append((rank, market, signal))
             qualified.sort(key=lambda item: item[0], reverse=True)
-            # One active paper trade at a time: select the strongest qualified setup across all assets.
+            # Manage one independent paper position per asset; no asset can consume
+            # another asset's position slot.
+            cooldown_tickers = set()
             with sqlite3.connect(DB_PATH) as db:
-                active_count = db.execute("SELECT COUNT(*) FROM paper_positions WHERE status='OPEN'").fetchone()[0]
-            if active_count == 0 and qualified:
-                cooldown_tickers = set()
+                cooldown_tickers = {row[0] for row in db.execute(
+                    "SELECT ticker FROM paper_positions WHERE status='CLOSED' AND closed_at>?",
+                    (time.time()-60,))}
+                active_assets = {row[0] for row in db.execute(
+                    "SELECT DISTINCT asset FROM paper_positions WHERE status='OPEN'")}
+            for asset in ("BTC", "ETH", "GOLD"):
+                if asset in active_assets:
+                    continue
+                candidate = next(
+                    (item for item in qualified
+                     if item[1]["_asset"] == asset and item[1]["ticker"] not in cooldown_tickers),
+                    None,
+                )
+                if candidate:
+                    _, best_market, best_signal = candidate
+                    if core.open_paper_trade(DB_PATH, best_market["ticker"], asset, best_signal):
+                        active_assets.add(asset)
+            # Exactly three record cards: prefer the contract with the open
+            # position, otherwise the strongest current contract for that asset.
+            chosen = {}
+            for asset in ("BTC", "ETH", "GOLD"):
+                asset_rows = [(m, sig) for m, sig in all_signals if m["_asset"] == asset and sig.get("quote")]
+                if not asset_rows:
+                    continue
                 with sqlite3.connect(DB_PATH) as db:
-                    cooldown_tickers = {row[0] for row in db.execute(
-                        "SELECT ticker FROM paper_positions WHERE status='CLOSED' AND closed_at>?",
-                        (time.time()-60,))}
-                next_setup = next((item for item in qualified if item[1]["ticker"] not in cooldown_tickers), None)
-                if next_setup:
-                    _, best_market, best_signal = next_setup
-                    core.open_paper_trade(DB_PATH, best_market["ticker"], best_market["_asset"], best_signal)
-            # Always keep one live card per asset, including WAIT cards when
-            # that asset has no qualified entry. Add the strongest remaining
-            # setups after BTC, ETH, and Gold are represented.
-            selected, best_by_asset = set(), {}
-            for market, signal in all_signals:
-                if signal.get("quote") and market["_asset"] not in best_by_asset:
-                    best_by_asset[market["_asset"]] = market["ticker"]
-            selected.update(best_by_asset.values())
-            for _, market, _ in qualified:
-                if len(selected) >= max(MAX_CARDS, len(best_by_asset)):
-                    break
-                selected.add(market["ticker"])
-            selected.update(open_tickers)
+                    active = db.execute(
+                        "SELECT ticker FROM paper_positions WHERE asset=? AND status='OPEN' ORDER BY opened_at DESC LIMIT 1",
+                        (asset,),
+                    ).fetchone()
+                open_row = next((pair for pair in asset_rows if active and pair[0]["ticker"] == active[0]), None)
+                if open_row:
+                    chosen[asset] = open_row
+                else:
+                    chosen[asset] = max(
+                        asset_rows,
+                        key=lambda pair: (
+                            1 if pair[1].get("side") else 0,
+                            pair[1].get("hold_strength", 0),
+                            pair[1].get("signal_strength", 0),
+                            -pair[1].get("flip_risk", 100),
+                        ),
+                    )
             overall = core.stats(DB_PATH)
-            for market, signal in all_signals:
-                if market["ticker"] in selected:
-                    send_or_edit(market, signal, overall)
-            print(f"Discord BTC/ETH/Gold radar refreshed · assets={','.join(sorted(best_by_asset))} · cards={len(selected)} · qualified={len(qualified)} · paper only", flush=True)
+            for asset in ("BTC", "ETH", "GOLD"):
+                if asset in chosen:
+                    send_or_edit(chosen[asset][0], chosen[asset][1], overall)
+            print(f"Discord live cards refreshed in place · assets={','.join(sorted(chosen))} · cards={len(chosen)} · qualified={len(qualified)} · one paper position max per asset", flush=True)
             if not qualified:
                 print(f"{utc_iso()} · no qualified contract · {len(markets)} verified contracts scanned")
         except Exception as exc:
