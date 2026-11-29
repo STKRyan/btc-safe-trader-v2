@@ -1538,10 +1538,10 @@ def market_embeds(lines):
                        if line.startswith("🎯 ") and re.search(r"\*\*DOWN\*\*",line)),None)
         up_snipe_display=("\n".join(body_lines[up_idx:down_idx])
                           if up_idx is not None and down_idx is not None
-                          else "🎯 🟩 **UP** · 🟥 **NO ENTRY**\\nEvidence —/100 · waiting for a fresh verdict")
+                          else "🎯 🟩 **UP** · 🟥 **NO ENTRY**\nEvidence —/100 · waiting for a fresh verdict")
         down_snipe_display=("\n".join(body_lines[down_idx:down_idx+4])
                             if down_idx is not None
-                            else "🎯 🟥 **DOWN** · 🟥 **NO ENTRY**\\nEvidence —/100 · waiting for a fresh verdict")
+                            else "🎯 🟥 **DOWN** · 🟥 **NO ENTRY**\nEvidence —/100 · waiting for a fresh verdict")
         entry_decision_display=("🟨 **CONFIRMED** · entry checks passed" if "· 🟨 **CONFIRMED**" in up_snipe_display or "· 🟨 **CONFIRMED**" in down_snipe_display else "🟥 **NO ENTRY** · wait for confirmation")
         # Explain the call in everyday language, using the same measured inputs.
         momentum_words = "short moves are going up" if float(m1)>0 and float(m3)>0 else "short moves are going down" if float(m1)<0 and float(m3)<0 else "short moves disagree"
