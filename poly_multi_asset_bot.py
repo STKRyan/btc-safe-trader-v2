@@ -582,8 +582,8 @@ def record_forecast(c, market, asset, tf, side, features, flip_reason="", immedi
         else:
             pending_count=pending_count+1 if pending==side else 1
             pending=side
-            if pending_count>=1:
-                history.append({"side":side,"at":iso(),"reason":flip_reason or "confirmed reversal","confirmed":"2 scans"})
+            if pending_count>=2:
+                history.append({"side":side,"at":iso(),"reason":flip_reason or "confirmed reversal","confirmed":"2 consecutive scans"})
                 flips+=1
                 note=f"FAST CORRECTION {current} → {side} · {flip_reason}"
                 current=side; pending=""; pending_count=0
