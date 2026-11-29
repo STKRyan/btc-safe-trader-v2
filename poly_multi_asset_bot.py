@@ -33,7 +33,7 @@ PAPER_TOTAL_EXPOSURE_FRACTION = 0.05
 DAILY_LOSS_LIMIT = max(1.0, float(os.getenv("DAILY_LOSS_LIMIT_USD", str(PAPER_STARTING_BANKROLL * 0.01))))
 MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
 # Empirical entry gate: observed settled outcomes, not a fabricated probability.
-MIN_ENTRY_CONFIDENCE = 60.0
+MIN_ENTRY_CONFIDENCE = 70.0
 MIN_CONFIDENCE_SAMPLE = 12
 STOP_ROI = -0.05
 PARTIAL_PROFIT_ROI = 0.04
@@ -509,50 +509,87 @@ def learning_adjustment(c, asset, tf):
             "pause":pause,"caution":caution,"win_rate":old_wr,"flips":flips,
             "flip_rate":flip_rate,"peer":peer}
 
-def adaptive_forecast_side(c, market_id, tf, tech, exchange):
-    """Use fresh exchange flow/book/chart evidence to recognize a real reversal, not a single noisy tick."""
-    base=str(tech.get("side","WAIT"))
-    if base not in ("UP","DOWN"):
-        return base,"technical vote is mixed",False
+def snipe_learning_state(c, asset, tf):
+    """Measure settled snipe outcomes and detect loss streaks without revenge sizing."""
+    rows=c.execute(
+        "SELECT result FROM snipe_journal WHERE asset=? AND timeframe=? "
+        "AND status='RESOLVED' AND result IN ('WIN','LOSS') "
+        "ORDER BY resolved_at DESC,id DESC LIMIT 20",(asset,int(tf))
+    ).fetchall()
+    outcomes=[str(r["result"]).upper() for r in rows]
+    wins=outcomes.count("WIN"); losses=outcomes.count("LOSS"); sample=len(outcomes)
+    loss_streak=0
+    for result in outcomes:
+        if result=="LOSS": loss_streak+=1
+        else: break
+    rate=100.0*wins/sample if sample else None
+    return {"sample":sample,"wins":wins,"losses":losses,"win_rate":rate,
+            "loss_streak":loss_streak,
+            "caution":loss_streak>=2 or (sample>=8 and rate is not None and rate<70.0),
+            "pause":loss_streak>=3 or (sample>=12 and rate is not None and rate<55.0)}
+
+
+def adaptive_forecast_side(c, market_id, tf, tech, exchange, coinbase=None):
+    """Catch verified cross-exchange tape leads while rejecting one-sided spoof walls."""
+    base=str(tech.get("side","WAIT")).upper()
+    ex=exchange or {}; cb=coinbase or {}
     row=c.execute("SELECT current_side FROM forecast_journal WHERE market_id=? AND timeframe=?",
                    (str(market_id),int(tf))).fetchone()
     current=row["current_side"] if row else None
-    ex=exchange or {}
+
     n=int(ex.get("trade_count",0) or 0)
     net=float(ex.get("net_flow_pct",0) or 0)
-    imbalance=float(ex.get("imbalance",0) or 0)
+    move=ex.get("trade_move_pct")
     age=ex.get("trade_age"); book_age=ex.get("book_age"); quote_age=ex.get("quote_age")
-    fresh=bool(ex.get("stream_connected")) and n>=4 and age is not None and float(age)<=2.5 and book_age is not None and float(book_age)<=2.5 and quote_age is not None and float(quote_age)<=2.5
-    move=ex.get("trade_move_pct"); c1=ex.get("candle_1m_pct"); c5=ex.get("candle_5m_pct")
+    ex_fresh=bool(ex.get("stream_connected")) and n>=6 and age is not None and float(age)<=2.5 and book_age is not None and float(book_age)<=2.5 and quote_age is not None and float(quote_age)<=2.5
+    cb_fresh=bool(cb.get("available") and cb.get("fresh")) and int(cb.get("trade_count",0) or 0)>=4
+    cb_net=cb.get("net_flow_pct"); cb_move=cb.get("trade_move_pct")
+    bx_side=("UP" if ex_fresh and net>=20 and move is not None and float(move)>=0.025 else
+             "DOWN" if ex_fresh and net<=-20 and move is not None and float(move)<=-0.025 else None)
+    cb_side=("UP" if cb_fresh and cb_net is not None and float(cb_net)>=15 and cb_move is not None and float(cb_move)>=0.01 else
+             "DOWN" if cb_fresh and cb_net is not None and float(cb_net)<=-15 and cb_move is not None and float(cb_move)<=-0.01 else None)
+    persistent_book=str(ex.get("stack_side","NEUTRAL")).upper()
+    persistent_book_ok=float(ex.get("stack_persistence_pct",0) or 0)>=60
+    persistent_wall=str(ex.get("persistent_whale_side","NONE")).upper()
+    wall_ok=float(ex.get("wall_persistence_pct",0) or 0)>=60
+    early_side=bx_side if bx_side and bx_side==cb_side else None
+    if early_side:
+        opposite="DOWN" if early_side=="UP" else "UP"
+        persistent_opposition=(persistent_book_ok and persistent_book==opposite) or (wall_ok and persistent_wall==opposite)
+        # A durable opposing wall is a warning, but a single displayed wall is ignored.
+        if not persistent_opposition:
+            return early_side,(
+                f"EARLY TAPE LEAD · Binance + Coinbase executed flow agree {early_side} "
+                f"(Binance {net:+.0f}% / Coinbase {float(cb_net):+.0f}%) before chart confirmation"
+            ),True
+
+    if base not in ("UP","DOWN"):
+        return (current,"holding prior direction; waiting for independent chart/tape agreement",False) if current in ("UP","DOWN") else (base,"technical and cross-exchange evidence mixed",False)
     sign=1 if base=="UP" else -1
-    aligned_flow=fresh and net*sign>=15
-    aligned_book=fresh and imbalance*sign>=0.08
-    aligned_chart=c1 is not None and c5 is not None and float(c1)*sign>=0.04 and float(c5)*sign>=0.06
-    aligned_move=move is not None and float(move)*sign>=0.03
+    aligned_flow=ex_fresh and net*sign>=15
+    aligned_book=persistent_book_ok and persistent_book==base
+    aligned_chart=(ex.get("candle_1m_pct") is not None and ex.get("candle_5m_pct") is not None
+                   and float(ex["candle_1m_pct"])*sign>=0.04 and float(ex["candle_5m_pct"])*sign>=0.06)
+    aligned_move=move is not None and float(move)*sign>=0.025
     tech_aligned=(float(tech.get("score",0))*sign>=3 and
                   float(tech.get("move1",0))*sign>0 and float(tech.get("move3",0))*sign>0)
 
-    # If the existing forecast is opposite the indicator vote, don't bounce back
-    # on a lone indicator change. Require fresh spot flow plus at least one
-    # other exchange/price confirmation before accepting the new direction.
     if current in ("UP","DOWN") and current!=base:
         supports=sum((aligned_flow,aligned_book,aligned_chart,aligned_move))
-        if fresh and aligned_flow and supports>=2 and tech_aligned:
+        if ex_fresh and aligned_flow and supports>=2 and tech_aligned:
             return base,"FAST REVERSAL CONFIRMED by fresh flow plus independent market evidence",True
         return current,"holding prior direction; waiting for reversal confirmation",False
 
-    # Current direction is under pressure. Moderate reversals need two consecutive
-    # scans; extreme, multi-source reversals can be acted on immediately.
-    against_flow=fresh and net*sign<=-18
-    against_book=fresh and imbalance*sign<=-0.08
-    against_chart=c1 is not None and c5 is not None and float(c1)*sign<=-0.04 and float(c5)*sign<=-0.06
-    against_move=move is not None and float(move)*sign<=-0.03
+    against_flow=ex_fresh and net*sign<=-18
+    against_book=persistent_book_ok and persistent_book==("DOWN" if base=="UP" else "UP")
+    against_chart=(ex.get("candle_1m_pct") is not None and ex.get("candle_5m_pct") is not None
+                   and float(ex["candle_1m_pct"])*sign<=-0.04 and float(ex["candle_5m_pct"])*sign<=-0.06)
+    against_move=move is not None and float(move)*sign<=-0.025
     evidence=sum((against_flow,against_book,against_chart,against_move))
-    if fresh and against_flow and evidence>=2:
+    if ex_fresh and against_flow and evidence>=2:
         opposite="DOWN" if base=="UP" else "UP"
-        return opposite,"FAST REVERSAL: opposing spot flow plus independent book/chart evidence",True
+        return opposite,"FAST REVERSAL: opposing executed flow plus persistent independent market evidence",True
     return base,"base direction; no confirmed exchange reversal",False
-
 
 def record_forecast(c, market, asset, tf, side, features, flip_reason="", immediate=False):
     """Track each asset/timeframe forecast and debounce reversals to avoid flip-flopping."""
@@ -1052,31 +1089,52 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     # Brain 1: independent Coinbase spot aggressor flow and book pressure.
     cb_side=None; cb_conf=0.0
     cb_net=coinbase.get("net_flow_pct") if coinbase else None
-    cb_imb=coinbase.get("top3_imbalance",coinbase.get("imbalance")) if coinbase else None
+    cb_move=coinbase.get("trade_move_pct") if coinbase else None
+    cb_book_side=str((coinbase or {}).get("persistent_book_side") or "NONE").upper()
+    cb_book_persistence=float((coinbase or {}).get("book_persistence_pct",0) or 0)
     cb_fresh=bool(coinbase and coinbase.get("available") and coinbase.get("fresh")
-                  and int(coinbase.get("trade_count",0) or 0)>=3)
-    if cb_fresh and cb_net is not None and cb_imb is not None:
-        if float(cb_net)>=15 and float(cb_imb)>=0.03: cb_side="UP"
-        elif float(cb_net)<=-15 and float(cb_imb)<=-0.03: cb_side="DOWN"
-        if cb_side: cb_conf=min(95.0,60.0+min(25.0,abs(float(cb_net))*0.35)+min(10.0,abs(float(cb_imb))*100))
+                  and int(coinbase.get("trade_count",0) or 0)>=4)
+    if cb_fresh and cb_net is not None and cb_move is not None:
+        if float(cb_net)>=15 and float(cb_move)>=0.01 and cb_book_side!="DOWN": cb_side="UP"
+        elif float(cb_net)<=-15 and float(cb_move)<=-0.01 and cb_book_side!="UP": cb_side="DOWN"
+        # A persistent opposing book can veto weak flow, but never a one-snapshot wall.
+        if cb_book_side=="DOWN" and cb_side=="UP" and float(cb_net)<35: cb_side=None
+        if cb_book_side=="UP" and cb_side=="DOWN" and float(cb_net)>-35: cb_side=None
+        if cb_side: cb_conf=min(96.0,62.0+min(24.0,abs(float(cb_net))*0.35)+min(10.0,abs(float(cb_move))*120))
     orderflow={"available":cb_fresh,"fresh":cb_fresh,"side":cb_side,"confidence":cb_conf,
-               "reasons":[f"Coinbase net flow {float(cb_net):+.1f}% / book {float(cb_imb):+.2f}"] if cb_fresh and cb_net is not None and cb_imb is not None else ["Coinbase feed unavailable, stale, or too few prints"]}
+               "reasons":[f"Coinbase executed flow {float(cb_net):+.1f}% · trade move {float(cb_move):+.3f}% · persistent book {cb_book_side} {cb_book_persistence:.0f}%"] if cb_fresh and cb_net is not None and cb_move is not None else ["Coinbase feed unavailable, stale, or too few prints"]}
     # Brain 2: independent Binance candle/indicator vote. No directional majority means abstain.
     up_votes=int(tech.get("up_votes",0) or 0); down_votes=int(tech.get("down_votes",0) or 0)
     chart_side="UP" if up_votes>down_votes and up_votes>=3 else "DOWN" if down_votes>up_votes and down_votes>=3 else None
     chart_votes=max(up_votes,down_votes) if chart_side else 0
-    ex_top3=float((exchange or {}).get("top3_imbalance",0) or 0)
-    book_side="UP" if ex_top3>=0.06 else "DOWN" if ex_top3<=-0.06 else None
+    ex_net=float((exchange or {}).get("net_flow_pct",0) or 0)
+    ex_move=(exchange or {}).get("trade_move_pct")
+    ex_age=(exchange or {}).get("trade_age"); ex_book_age=(exchange or {}).get("book_age"); ex_quote_age=(exchange or {}).get("quote_age")
+    ex_fresh=bool((exchange or {}).get("stream_connected")) and int((exchange or {}).get("trade_count",0) or 0)>=4 and ex_age is not None and float(ex_age)<=3 and ex_book_age is not None and float(ex_book_age)<=3 and ex_quote_age is not None and float(ex_quote_age)<=3
+    book_side=str((exchange or {}).get("stack_side","NEUTRAL")).upper()
+    book_persistence=float((exchange or {}).get("stack_persistence_pct",0) or 0)
+    persistent_book_side=book_side if ex_fresh and book_persistence>=60 and book_side in ("UP","DOWN") else None
+    flow_side="UP" if ex_fresh and ex_net>=12 else "DOWN" if ex_fresh and ex_net<=-12 else None
     chart_reasons=[f"Binance chart votes UP {up_votes}/5 · DOWN {down_votes}/5",
-                   f"Binance top-3 book {ex_top3:+.2f} ({book_side or 'balanced'})"]
-    if chart_side and book_side and chart_side!=book_side:
-        chart_reasons.append("chart and top-3 order book disagree; CHART brain abstains")
+                   f"Executed spot flow {ex_net:+.1f}% · {int((exchange or {}).get('trade_count',0) or 0)} prints",
+                   f"Persistent depth {persistent_book_side or 'NEUTRAL'} · {book_persistence:.0f}% of recent snapshots"]
+    if chart_side and flow_side and flow_side!=chart_side and persistent_book_side==flow_side and chart_votes<4:
+        chart_reasons.append("chart abstains: executed flow and persistent depth both oppose it")
         chart_side=None
-    elif chart_side and book_side==chart_side:
-        chart_reasons.append("top-3 order-book pressure confirms chart direction")
+    elif chart_side and persistent_book_side and persistent_book_side!=chart_side and flow_side==persistent_book_side and chart_votes<4:
+        chart_reasons.append("chart abstains: persistent order-book pressure and executed flow oppose")
+        chart_side=None
+    elif chart_side and flow_side==chart_side:
+        chart_reasons.append("executed aggressor flow confirms chart direction")
+    elif chart_side and not ex_fresh:
+        chart_reasons.append("Binance feed stale; chart brain abstains")
+        chart_side=None
+    elif chart_side and persistent_book_side==chart_side:
+        chart_reasons.append("persistent depth confirms chart direction")
     chart={"available":chart_side is not None,"fresh":chart_side is not None,"side":chart_side,
-           "confidence":min(95.0,55.0+chart_votes*8.0+(8.0 if book_side==chart_side and chart_side else 0.0)) if chart_side else 0.0,
+           "confidence":min(96.0,56.0+chart_votes*7.5+(8.0 if flow_side==chart_side and chart_side else 0.0)+(6.0 if persistent_book_side==chart_side and chart_side else 0.0)) if chart_side else 0.0,
            "reasons":chart_reasons}
+    snipe_learning=snipe_learning_state(c,asset,tf)
     contracts={}; token_flows={}; side_stats={}; side_brains={}; side_risks={}
     for side in ("UP","DOWN"):
         token=mapping[side]
@@ -1105,7 +1163,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
                          and float(flow["trade_move_pct"])>=0.20)
         legacy_ok=bool(stats and directional_votes==5 and momentum_ok
             and confidence.get("ready") and float(confidence.get("rate",0) or 0)>=MIN_ENTRY_CONFIDENCE
-            and side_risks[side]<65 and float(stats.get("top3_imbalance",stats.get("imbalance",0)) or 0)>=-0.10
+            and side_risks[side]<55 and not snipe_learning.get("pause") and float(stats.get("top3_imbalance",stats.get("imbalance",0)) or 0)>=-0.10
             and float(stats.get("spread",1))<=MAX_SPREAD and float(stats.get("depth",0))>=MIN_DEPTH
             and MIN_ASK<=float(stats.get("ask",0) or 0)<=MAX_ASK and not learning.get("pause")
             and capacity_ok and contract_flow_ok and contract_buying)
@@ -1144,6 +1202,15 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         result[key]=adjudicate_side(side,result["brains"],flip_risk=side_risks[side],
             contract_ok=ok,contract_reason=reason,legacy_gate_passed=bool(side_brains[side].get("legacy_gate_passed")))
         result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
+        result[key]["loss_streak_guard"]=bool(snipe_learning.get("caution"))
+        if snipe_learning.get("caution") and (result[key].get("votes",0)<3 or result[key].get("confidence",0)<85):
+            result[key]["status"]="NONE"
+            result[key]["label"]="SNIPE BLOCKED · LOSS-STREAK QUALITY GUARD"
+            result[key]["reasons"].append(f"recent snipe loss streak {snipe_learning.get('loss_streak',0)}; require 3/3 brains and 85+ evidence")
+        if snipe_learning.get("pause"):
+            result[key]["status"]="NONE"
+            result[key]["label"]="SNIPE PAUSED · RECENT SETTLED PERFORMANCE WEAK"
+            result[key]["reasons"].append(f"recent snipe record {snipe_learning.get('wins',0)}W/{snipe_learning.get('losses',0)}L; protect the streak")
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"three_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
@@ -1170,8 +1237,11 @@ def format_two_sided_snipe(result):
     flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
     direction_fill="🟩" if side=="UP" else "🟥"
     flip_color="🔴" if flip_risk>=60 else "🟡" if flip_risk>=35 else "🟢"
+    supporters=", ".join(item.get("supporting_brains",[]) or []) or "no confirmed brain"
+    reasons="; ".join((item.get("reasons") or [])[:2])
     return (f"{direction_fill} {side} SNIPE · ACTIVE · {label} · EVIDENCE {evidence}% · "
-            f"{side} SNIPE FLIP RISK {flip_color} {flip_risk}%")
+            f"FLIP RISK {flip_color} {flip_risk}%\n"
+            f"CONFIRMED BY: {supporters}\nWHY: {reasons[:220]}")
 
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
@@ -1205,7 +1275,7 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     if not confirm:reasons.append("short momentum not aligned")
     if not brain["agrees"]:reasons.append("SECOND BRAIN: "+brain["label"])
     if not confidence["ready"]:reasons.append(confidence["reason"])
-    elif confidence["rate"]<MIN_ENTRY_CONFIDENCE:reasons.append("LEARNED SUCCESS RATE "+str(round(confidence["rate"],1))+"% below 60% entry floor")
+    elif confidence["rate"]<MIN_ENTRY_CONFIDENCE:reasons.append("LEARNED SUCCESS RATE "+str(round(confidence["rate"],1))+"% below 70% entry floor")
     if current_risk>=70:reasons.append(f"FLIP RISK {current_risk}/100 · no new entry")
     if signed_imb< -0.10:reasons.append("selected-token order book opposes signal")
     if stats["spread"]>MAX_SPREAD:reasons.append("spread too wide")
@@ -2483,7 +2553,7 @@ def cycle(c):
                 save_observation(c,asset,tf,m,tech)
                 exchange=exchange_snapshot(asset,seconds=5)
                 coinbase=coinbase_snapshot(asset,seconds=10)
-                adaptive_side,adaptive_reason,adaptive_immediate=adaptive_forecast_side(c,m.get("id"),tf,tech,exchange)
+                adaptive_side,adaptive_reason,adaptive_immediate=adaptive_forecast_side(c,m.get("id"),tf,tech,exchange,coinbase)
                 two_sided=evaluate_two_sided_snipes(c,asset,tf,m,tech,exchange=exchange,coinbase=coinbase)
                 initial_call=adjudicate_initial_call(tech,exchange,two_sided)
                 record_initial_brain_predictions(c,asset,tf,m,initial_call)
@@ -2539,13 +2609,16 @@ def cycle(c):
                     if lr["win_rate"] is not None else
                     f" · learning sample {lr['sample']}/12 · flips {lr['flip_rate']*100:.0f}%")
                 whale_side=str(exchange.get("whale_book_side","NONE")).upper()
+                whale_candidate=str(exchange.get("whale_wall_candidate_side","NONE")).upper()
+                whale_persistence=float(exchange.get("wall_persistence_pct",0) or 0)
                 whale_bid=float(exchange.get("whale_bid_wall_usd",0) or 0)
                 whale_ask=float(exchange.get("whale_ask_wall_usd",0) or 0)
                 large_buy=float(exchange.get("large_buy_notional",0) or 0)
                 large_sell=float(exchange.get("large_sell_notional",0) or 0)
-                whale_call=(f" · 🐋 BIG BUYER / WHALE BID WALL: UP ${whale_bid:,.0f}" if whale_side=="UP" else
-                            f" · 🐋 BIG SELLER / WHALE ASK WALL: DOWN ${whale_ask:,.0f}" if whale_side=="DOWN" else
-                            " · 🐋 NO CLEAR WHALE-SIZE BOOK WALL")
+                whale_call=(f" · 🐋 PERSISTENT BID WALL: UP ${whale_bid:,.0f} · persistence {whale_persistence:.0f}%" if whale_side=="UP" else
+                            f" · 🐋 PERSISTENT ASK WALL: DOWN ${whale_ask:,.0f} · persistence {whale_persistence:.0f}%" if whale_side=="DOWN" else
+                            (f" · ⚠️ ONE-SNAPSHOT WALL CANDIDATE {whale_candidate} · not trusted until persistent" if whale_candidate in ("UP","DOWN") else
+                             " · 🐋 NO PERSISTENT WHALE-SIZE BOOK WALL"))
                 if large_buy>0 or large_sell>0:
                     whale_call += f" · executed large flow BUY ${large_buy:,.0f} / SELL ${large_sell:,.0f}"
                 wr += whale_call + f" · TOP-5 BOOK BID ${float(exchange.get('top5_bid_depth_usd',0) or 0):,.0f} / ASK ${float(exchange.get('top5_ask_depth_usd',0) or 0):,.0f}"
