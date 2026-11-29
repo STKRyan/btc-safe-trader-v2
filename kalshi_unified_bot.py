@@ -215,8 +215,19 @@ def evaluate(m):
     # Protect an active winning run; tighten further after a weak settled run.
     if performance.get("current_initial_streak", 0) > 0 or asset_stats.get("current_initial_streak", 0) > 0:
         min_momentum, max_spread = 0.55, Decimal("0.03")
+    # A 70% target is a measured performance objective, not a promised result.
+    # Once there are at least 10 resolved outcomes, tighten entry quality if
+    # either the overall managed record or this asset is below target.
+    global_n = performance.get("managed_wins", 0) + performance.get("managed_losses", 0)
+    asset_n = asset_stats.get("managed_wins", 0) + asset_stats.get("managed_losses", 0)
+    global_rate = performance.get("managed_win_rate_pct")
+    asset_rate = asset_stats.get("managed_win_rate_pct")
+    below_target = ((global_n >= 10 and global_rate is not None and global_rate < 70) or
+                    (asset_n >= 10 and asset_rate is not None and asset_rate < 70))
+    if below_target:
+        min_momentum, max_spread = max(min_momentum, 0.65), min(max_spread, Decimal("0.025"))
     if performance.get("current_initial_streak", 0) <= -2 or asset_stats.get("current_initial_streak", 0) <= -2:
-        min_momentum, max_spread = 0.75, Decimal("0.025")
+        min_momentum, max_spread = max(min_momentum, 0.75), min(max_spread, Decimal("0.02"))
     signal = core.signal_gate(quote=q, momentum_pct=momentum, sample_age=age,
                               minimum_momentum=min_momentum, max_spread=max_spread)
     if signal.get("flip_risk") is None:
