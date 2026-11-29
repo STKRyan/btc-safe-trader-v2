@@ -7,6 +7,10 @@ from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from urllib.request import Request, urlopen
+from urllib.parse import urlencode
+from datetime import date
+
 
 ROOT = Path(__file__).resolve().parent
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
@@ -54,6 +58,69 @@ async def persist_signal(event: dict):
     except Exception:
         # The live stream remains available if durable history is temporarily down.
         pass
+
+
+SPORTS_PATHS = {
+    "nba": "basketball/nba/scoreboard",
+    "nfl": "football/nfl/scoreboard",
+    "ncaaf": "football/college-football/scoreboard",
+}
+ODDS_SPORT_KEYS = {
+    "nba": "basketball_nba",
+    "nfl": "americanfootball_nfl",
+    "ncaaf": "americanfootball_ncaaf",
+}
+
+def _sports_json(url: str):
+    request = Request(url, headers={"User-Agent": "OBSIDIAN-Sports-Research/1.0", "Accept": "application/json"})
+    with urlopen(request, timeout=8) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+@app.get("/api/v1/parlays/games")
+async def parlay_games(sport: str = "nba"):
+    sport = sport.lower().strip()
+    if sport not in SPORTS_PATHS:
+        return {"ok": False, "detail": "sport must be nba, nfl, or ncaaf"}
+    today = date.today().strftime("%Y%m%d")
+    scoreboard_url = f"https://site.api.espn.com/apis/site/v2/sports/{SPORTS_PATHS[sport]}?dates={today}"
+    try:
+        payload = await asyncio.to_thread(_sports_json, scoreboard_url)
+        games = []
+        for event in payload.get("events", []):
+            comp = (event.get("competitions") or [{}])[0]
+            teams = []
+            for competitor in comp.get("competitors", []):
+                team = competitor.get("team") or {}
+                teams.append({
+                    "name": team.get("displayName") or team.get("name") or "TBD",
+                    "abbreviation": team.get("abbreviation"),
+                    "home_away": competitor.get("homeAway"),
+                    "score": competitor.get("score"),
+                    "record": (competitor.get("records") or [{}])[0].get("summary"),
+                })
+            status = ((comp.get("status") or {}).get("type") or {})
+            games.append({
+                "id": event.get("id"),
+                "name": event.get("name"),
+                "short_name": event.get("shortName"),
+                "start": event.get("date"),
+                "status": status.get("shortDetail") or status.get("description") or "Scheduled",
+                "state": status.get("state"),
+                "teams": teams,
+            })
+        return {
+            "ok": True, "sport": sport, "date": today, "games": games,
+            "odds_connected": False, "model_connected": False,
+            "qualified_picks": [],
+            "message": "Schedule loaded from ESPN. No sportsbook odds/projection feed is configured, so no probability picks or parlays are being fabricated.",
+        }
+    except Exception as exc:
+        return {
+            "ok": False, "sport": sport, "date": today, "games": [],
+            "odds_connected": False, "model_connected": False,
+            "qualified_picks": [],
+            "detail": f"Schedule feed unavailable: {type(exc).__name__}",
+        }
 
 @app.get("/api/v1/health")
 def health():
