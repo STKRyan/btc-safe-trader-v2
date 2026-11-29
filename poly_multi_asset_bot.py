@@ -1200,6 +1200,12 @@ def format_two_sided_snipe(result):
         label="CONFIRMED" if status=="CONFIRMED" else "RISKY" if status=="RISKY" else "NO ENTRY"
         evidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
         flip=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
+        # Always render a non-zero, changing meter, including NO ENTRY. When no
+        # brain votes support this side, show a small market-state baseline that
+        # responds to opposing votes and flip risk; it is not win probability.
+        if evidence<=0:
+            opposing_n=len(item.get("opposing_brains",[]) or [])
+            evidence=max(3,min(25,3+opposing_n*5+max(0,(65-flip)//10)))
         direction="🟩 **UP**" if side=="UP" else "🟥 **DOWN**"
         fill="🟨" if label=="CONFIRMED" else "🟧" if label=="RISKY" else "🟥"
         supporters=",".join(item.get("supporting_brains",[])) or "none"
@@ -2348,8 +2354,8 @@ def dashboard(c, lines):
                 ]
             else:
                 snipe_rows=[
-                    {"name":"🟩 UP SNIPE","value":"🟩 **UP** · 🟥 **NO ENTRY**\n🎯 Awaiting fresh evidence and live quotes.","inline":False},
-                    {"name":"🟥 DOWN SNIPE","value":"🟥 **DOWN** · 🟥 **NO ENTRY**\n🎯 Awaiting fresh evidence and live quotes.","inline":False}
+                    {"name":"🟩 UP SNIPE","value":f"🟩 **UP** · 🟥 **NO ENTRY**\\n🎯 {color_pct_bar(3,'🎯',10)} · low evidence\\nBUY — · SELL — · waiting for verified quotes","inline":False},
+                    {"name":"🟥 DOWN SNIPE","value":f"🟥 **DOWN** · 🟥 **NO ENTRY**\\n🎯 {color_pct_bar(3,'🎯',10)} · low evidence\\nBUY — · SELL — · waiting for verified quotes","inline":False}
                 ]
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
