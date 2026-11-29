@@ -1181,9 +1181,8 @@ def format_two_sided_snipe(result):
         arrow="↑" if second_status=="AGREE" else "↓"
         parts.append(
             f"{direction_fill} {side} SNIPE · 🎯 {evidence}% · {label} · "
-            f"SECOND 🎯 {second_score}% {arrow} {second_status} · "
             f"FLIP RISK TO {opposite} {flip_color} {flip_risk}%\n"
-            f"{color_pct_bar(evidence,direction_fill,8)} · "
+            f"   🧠 SECOND BRAIN · 🎯 {second_score}% {arrow} {second_status} · "
             f"{color_pct_bar(second_score,second_fill,8)}"
         )
     return "🎯 TWO-SIDED SNIPE METERS · LIVE\n"+"\n".join(parts)
@@ -1825,7 +1824,7 @@ def compact_discord_board(embeds):
             name=clip(field.get("name",""),80 if kind=="summary" else 45)
             if kind=="asset":
                 label=str(field.get("name",""))
-                value_limit=340 if "SNIPE METER" in label else 270 if "⏱" in label else 120 if "MARKET-BY-MARKET" in label else 160
+                value_limit=520 if "SNIPE METER" in label else 270 if "⏱" in label else 120 if "MARKET-BY-MARKET" in label else 160
             elif kind=="live":
                 value_limit=220
             elif kind=="summary":
@@ -2325,10 +2324,8 @@ def dashboard(c, lines):
         odds=int(round(float(odds_match.group(1)))) if odds_match else None
         hold_source=get_field('HOLD METER')
         flip_source=get_field('FLIP-RISK METER')
-        rate_source=get_field('FLIP HISTORY')
         hm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',hold_source)
         fm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',flip_source)
-        frm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',rate_source)
         snipe_setup=get_field('🎯  SNIPE METER · BOTH SIDES / ENTRY')
         contract_move=get_field('LIVE SNIPE · CONTRACT MOVE')
         snipe_text=snipe_setup or 'SNIPE WATCH · no entry approved'
@@ -2338,7 +2335,6 @@ def dashboard(c, lines):
             'side':side,'missing':missing,'odds':odds,
             'hold':int(float(hm.group(1))) if hm else None,
             'flip':int(float(fm.group(1))) if fm else None,
-            'flip_rate':int(float(frm.group(1))) if frm else None,
             'snipe':snipe_text,
         }
     asset_embeds=[]
@@ -2367,9 +2363,7 @@ def dashboard(c, lines):
                 holdline=f'🩵 **HOLD METER {h}%** {color_pct_bar(h,"🩵")}' if h is not None else '🩵 **HOLD METER —**'
                 flip_icon='🔴' if f is not None and f>=70 else '🟠' if f is not None and f>=45 else '🟢'
                 flipline=f'{flip_icon} **FLIP RISK {f}%** {color_pct_bar(f,flip_icon)}' if f is not None else '🟠 **FLIP RISK —**'
-                fr=item.get('flip_rate')
-                rateline=f'↩️ **FLIP HISTORY {fr}%** {color_pct_bar(fr,"↩️")} · settled calls' if fr is not None else '↩️ **FLIP HISTORY —** · awaiting settled sample'
-                value=f'{sig} **{item["side"]}** · MKT {oddsline}\n{holdline}\n{flipline}\n{rateline}'
+                value=f'{sig} **{item["side"]}** · MKT {oddsline}\n{holdline}\n{flipline}'
             snipe_text=str(item.get('snipe') or '')
             call_match=re.search(r'\bSCALP CALL\s+(UP|DOWN)\b',snipe_text,re.I)
             direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_text,re.I)
@@ -2390,13 +2384,18 @@ def dashboard(c, lines):
                 bias=(direction_match.group(1).upper() if direction_match else item.get("side","WAIT"))
                 snipe_label=f'👀 **SNIPE WATCH · {bias} BIAS** · **EVIDENCE {strength}/100** {color_pct_bar(strength,"🎯")} · WAIT FOR CONFIRMATION'
             two_sided_lines=snipe_text.splitlines()
-            up_review=next((line for line in two_sided_lines if "SNIPE DIRECTION: UP" in line),None)
-            down_review=next((line for line in two_sided_lines if "SNIPE DIRECTION: DOWN" in line),None)
-            if up_review or down_review:
+            up_index=next((i for i,line in enumerate(two_sided_lines)
+                           if "SNIPE DIRECTION: UP" in line or re.search(r"🟩\s*UP SNIPE",line)),None)
+            down_index=next((i for i,line in enumerate(two_sided_lines)
+                             if "SNIPE DIRECTION: DOWN" in line or re.search(r"🟥\s*DOWN SNIPE",line)),None)
+            if up_index is not None or down_index is not None:
                 compact_reviews=[]
-                if up_review: compact_reviews.append(up_review.split(" · agree ",1)[0])
-                if down_review: compact_reviews.append(down_review.split(" · agree ",1)[0])
-                snipe_label="🎯 TWO-SIDED SNIPE REVIEW\n"+"\n".join(compact_reviews)
+                for index in (up_index,down_index):
+                    if index is not None:
+                        compact_reviews.append(two_sided_lines[index])
+                        if index+1<len(two_sided_lines) and "SECOND BRAIN" in two_sided_lines[index+1]:
+                            compact_reviews.append(two_sided_lines[index+1])
+                snipe_label="🎯 TWO-SIDED SNIPE REVIEW · LIVE\n"+"\n".join(compact_reviews)
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
