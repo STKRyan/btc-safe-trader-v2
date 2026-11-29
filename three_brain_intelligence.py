@@ -165,6 +165,79 @@ def adjudicate_snipes(
     }
 
 
+
+def adjudicate_initial_call(tech: Dict[str, Any], exchange: Optional[Dict[str, Any]],
+                            two_sided: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Four-source majority for the initial market call; unavailable feeds abstain.
+
+    The four independent inputs are reference-chart structure, Binance spot
+    flow/book, Coinbase spot flow/book, and Polymarket's two outcome-contract tape.
+    A directional call requires at least three of four fresh brains to agree.
+    """
+    tech = tech or {}
+    exchange = exchange or {}
+    two_sided = two_sided or {}
+    up_votes = int(tech.get("up_votes", 0) or 0)
+    down_votes = int(tech.get("down_votes", 0) or 0)
+    chart_side = ("UP" if up_votes > down_votes and up_votes >= 3 else
+                  "DOWN" if down_votes > up_votes and down_votes >= 3 else None)
+    chart_report = {
+        "available": True, "fresh": True, "side": chart_side,
+        "confidence": min(95.0, 55.0 + max(up_votes, down_votes) * 7.0) if chart_side else 0.0,
+        "reasons": [f"reference chart votes UP {up_votes}/5 · DOWN {down_votes}/5"],
+    }
+
+    trade_age = exchange.get("trade_age")
+    book_age = exchange.get("book_age")
+    quote_age = exchange.get("quote_age")
+    try:
+        exchange_fresh = (bool(exchange.get("stream_connected"))
+            and int(exchange.get("trade_count", 0) or 0) >= 3
+            and trade_age is not None and float(trade_age) <= 3.0
+            and book_age is not None and float(book_age) <= 3.0
+            and quote_age is not None and float(quote_age) <= 3.0)
+    except (TypeError, ValueError):
+        exchange_fresh = False
+    net = float(exchange.get("net_flow_pct", 0) or 0)
+    imbalance = float(exchange.get("imbalance", 0) or 0)
+    binance_side = ("UP" if net >= 12 and imbalance >= 0.04 else
+                    "DOWN" if net <= -12 and imbalance <= -0.04 else None)
+    if not exchange_fresh:
+        binance_side = None
+    binance_report = {
+        "available": exchange_fresh, "fresh": exchange_fresh, "side": binance_side,
+        "confidence": min(95.0, 60.0 + min(20.0, abs(net) * 0.35)
+                          + min(15.0, abs(imbalance) * 100.0)) if binance_side else 0.0,
+        "reasons": [f"Binance spot flow {net:+.1f}% · book imbalance {imbalance:+.2f}"],
+    }
+
+    snipe_brains = {str(item.get("name", "")).upper(): item
+                    for item in (two_sided.get("brains") or [])}
+    coinbase_report = dict(snipe_brains.get("ORDERFLOW") or
+                           {"available": False, "fresh": False, "side": None, "confidence": 0})
+    contract_report = dict(snipe_brains.get("CONTRACT") or
+                           {"available": False, "fresh": False, "side": None, "confidence": 0})
+    brains = [
+        _brain("CHART", chart_report),
+        _brain("BINANCE", binance_report),
+        _brain("COINBASE", coinbase_report),
+        _brain("POLYMARKET", contract_report),
+    ]
+    active = [item for item in brains if item["available"] and item["fresh"] and item["side"]]
+    up_count = sum(item["side"] == "UP" for item in active)
+    down_count = sum(item["side"] == "DOWN" for item in active)
+    side = "UP" if up_count >= 3 and up_count > down_count else (
+        "DOWN" if down_count >= 3 and down_count > up_count else None)
+    count = max(up_count, down_count)
+    label = (f"INITIAL CALL {side} · {count}/4 BRAINS" if side else
+             f"NO FOUR-BRAIN MAJORITY · UP {up_count}/4 / DOWN {down_count}/4")
+    return {
+        "side": side, "consensus": side is not None, "label": label,
+        "votes": count, "up_votes": up_count, "down_votes": down_count,
+        "active_brains": len(active), "brains": brains,
+        "evidence_is_probability": False,
+    }
+
 def settled_brain_score(vote: Optional[str], winning_side: str) -> Dict[str, Any]:
     """Return a transparent per-brain settled result for the learning ledger."""
     vote = _side(vote)
