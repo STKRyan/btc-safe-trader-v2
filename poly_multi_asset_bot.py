@@ -1162,7 +1162,7 @@ def format_two_sided_snipe(result):
     flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
     direction_fill="🟩" if side=="UP" else "🟥"
     flip_color="🔴" if flip_risk>=60 else "🟡" if flip_risk>=35 else "🟢"
-    return (f"🎯 ACTIVE {side} SNIPE · {direction_fill} {label} · EVIDENCE {evidence}% · "
+    return (f"{direction_fill} {side} SNIPE · ACTIVE · {label} · EVIDENCE {evidence}% · "
             f"{side} SNIPE FLIP RISK {flip_color} {flip_risk}%")
 
 
