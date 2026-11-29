@@ -2182,14 +2182,14 @@ def dashboard(c, lines):
         )
     brain_stats=brain_accuracy_stats(c)
     brain_lines=[]
-    for brain_name in ("ORDERFLOW","CHART","CONTRACT","OKX","MAJORITY"):
+    for brain_name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"):
         item=brain_stats[brain_name]
         accuracy=f"{item['accuracy']:.1f}%" if item["accuracy"] is not None else "warming up"
         brain_lines.append(f"{brain_name} {item['wins']}W/{item['losses']}L · {accuracy} · n={item['sample']}")
     brain_summary=" · ".join(
         f"{name} {brain_stats[name]['wins']}W/{brain_stats[name]['losses']}L "
         +(f"{brain_stats[name]['accuracy']:.1f}%" if brain_stats[name]["accuracy"] is not None else "warming up")
-        for name in ("ORDERFLOW","CHART","CONTRACT","OKX","MAJORITY"))
+        for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"))
     brain_field={"name":"🧠 FOUR-BRAIN ACCURACY · SETTLED","value":brain_summary[:160],"inline":False}
     currency_forecast_field={"name":"📈 PER-CURRENCY FORECAST W/F/L · PAPER W/L","value":"\n".join(currency_forecast_lines)[:1024],"inline":False}
     forecast_correct_text=f"{forecast_correct_rate:.1f}%" if forecast_correct_rate is not None else "—"
@@ -2228,18 +2228,19 @@ def dashboard(c, lines):
         fm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',flip_source)
         signal_source=get_field('INDICATOR AGREEMENT')
         sm=re.search(r'Net score\s*([+-]?\d+)',signal_source,re.I) or re.search(r'([+-]?\d+)/5',signal_source)
-        up_setup=get_field('🎯 UP SNIPE · DECISION')
-        down_setup=get_field('🎯 DOWN SNIPE · DECISION')
-        snipe_setup=('UP: '+up_setup+'\nDOWN: '+down_setup) if up_setup or down_setup else ''
-        contract_move=get_field('LIVE SNIPE · CONTRACT MOVE')
-        snipe_text=snipe_setup or 'SNIPE WATCH · no entry approved'
-        if contract_move:
-            snipe_text += '\n' + contract_move
+        initial_call_source=get_field('INITIAL MARKET CALL')
+        scalp_source=get_field('SCALP / ENTRY OUTLOOK')
+        indicator_source=get_field('INDICATOR AGREEMENT')
+        snipe_source=get_field('SNIPE · LIVE DIRECTION + PERCENTAGE')
+        snipe_text=snipe_source.splitlines()[0].strip() if snipe_source else "🎯 SNIPE: ⬜ **WAIT** · **10%**"
         by_asset.setdefault(asset,{})[tf]={
             'side':side,'missing':missing,'odds':odds,
             'hold':int(float(hm.group(1))) if hm else None,
             'flip':int(float(fm.group(1))) if fm else None,
             'snipe':snipe_text,
+            'initial_call':initial_call_source.splitlines()[0].strip() if initial_call_source else f"INITIAL CALL: {side}",
+            'scalp':scalp_source.splitlines()[0].strip() if scalp_source else "SCALP OUTLOOK: warming up",
+            'indicator':indicator_source.splitlines()[0].strip() if indicator_source else "Indicator agreement warming up",
             'score':int(sm.group(1)) if sm else 0
         }
     asset_embeds=[]
@@ -2270,37 +2271,7 @@ def dashboard(c, lines):
                 flipline=f'{flip_icon} **FLIP RISK {f}%** {color_pct_bar(f,flip_icon)}' if f is not None else '🟠 **FLIP RISK —**'
                 sigp=max(0,min(100,50+item['score']*10))
                 value=f'{sig} **{item["side"]}** · MKT {oddsline}\n{holdline}\n{flipline}\nSIG **{sigp}%** {color_pct_bar(sigp,"🟦")}'
-            snipe_text=str(item.get('snipe') or '')
-            two_sided_lines=snipe_text.splitlines()
-            up_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("UP: ")),None)
-            down_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("DOWN: ")),None)
-            # Separate full-width rows preserve the familiar snipe board on mobile.
-            def verdict_field(section, side, marker):
-                block="\n".join(section)
-                evidence_match=(re.search(r"SNIPE PERCENT\s+\*\*(\d+)%\*\*",block,re.I)
-                                or re.search(r"Evidence\s+(\d+)/100",block,re.I)
-                                or re.search(r"SNIPE STRENGTH\s+(\d+)%",block,re.I)
-                                or re.search(r"🎯\s+\*\*(\d+)%\*\*",block,re.I))
-                buy_match=re.search(r"BUY at \*\*([0-9.]+%)\*\*",block,re.I)
-                sell_match=re.search(r"SELL at \*\*([0-9.]+%)\*\*",block,re.I)
-                evidence=int(evidence_match.group(1)) if evidence_match else 0
-                evidence_bar=color_pct_bar(evidence,"🎯",10)
-                prices=f"BUY {buy_match.group(1)} · SELL {sell_match.group(1)}" if buy_match and sell_match else "BUY — · SELL —"
-                return {
-                    "name":f"{tf}M {side} SNIPE",
-                    "value":f"{marker} **{side}** · 🎯 **{evidence}%** {evidence_bar}\n{prices}",
-                    "inline":False
-                }
-            if up_idx is not None and down_idx is not None:
-                snipe_rows=[
-                    verdict_field(two_sided_lines[up_idx:down_idx],"UP","🟩"),
-                    verdict_field(two_sided_lines[down_idx:],"DOWN","🟥")
-                ]
-            else:
-                snipe_rows=[
-                    {"name":f"{tf}M UP SNIPE","value":f"🟩 **UP** · 🎯 **0%** {color_pct_bar(10,'🎯',10)} · BUY — · SELL —","inline":False},
-                    {"name":f"{tf}M DOWN SNIPE","value":f"🟥 **DOWN** · 🎯 **0%** {color_pct_bar(10,'🎯',10)} · BUY — · SELL —","inline":False}
-                ]
+            snipe_line=str(item.get('snipe') or "🎯 SNIPE: ⬜ **WAIT** · **10%**")
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
@@ -2365,15 +2336,17 @@ def dashboard(c, lines):
                 snipe_record=(f"📊 SNIPE {sn['wins']}W/{sn['losses']}L · {sn_rate} · streak {sn['current_streak']} (best {sn['best_streak']})")
                 # Keep each timeframe column scannable: forecast, call, meters,
                 # paper sizing and a concise contract-based risk plan.
-                value=(f'📍 **FORECAST: {item["side"]}** · {oddsline}\n'
+                value=(f'📍 **INITIAL CALL: {item["side"]}** · MKT {oddsline}\n'
+                       f'{item["initial_call"][:260]}\n'
                        f'{holdline}\n{flipline}\n'
-                       f'{market_record}\n{snipe_record}\n{position_line}\n{amount_line}\n'
+                       f'{item["indicator"][:140]}\n{item["scalp"][:150]}\n'
+                       f'{snipe_line}\n'
+                       f'{market_record} · {snipe_record}\n{position_line}\n{amount_line}\n'
                        f'PLAN +4% / +10% / -5% · +${partial_usd:,.0f} / +${target_usd:,.0f} / -${risk_usd:,.0f}\n'
                        f'{tf}m · exit at target, stop or reversal')
             else:
                 value=f'{value}\n🧾 No paper entry · wait for verified market and confirmed setup'
-            card_fields.append({'name':f'⏱ {tf}M','value':value[:700],'inline':False})
-            card_fields.extend(snipe_rows)
+            card_fields.append({'name':f'⏱ {tf}M','value':value[:1024],'inline':False})
         # Paper P/L remains in the ledger/history; it is not featured on the snipe board.
         asset_embeds.append({
             'title':f'{emoji} {asset} · LIVE RADAR',
