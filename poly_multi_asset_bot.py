@@ -26,11 +26,12 @@ WEBHOOK = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 SCAN_SECONDS = max(2.0, float(os.getenv("SCAN_INTERVAL_SECONDS", "2")))
 SIGNAL_REPEAT_SECONDS = int(os.getenv("SIGNAL_REPEAT_SECONDS", "30"))
 # Realistic paper portfolio only. These settings never place real orders.
-PAPER_STARTING_BANKROLL = max(1000.0, float(os.getenv("PAPER_STARTING_BANKROLL_USD", "100000")))
-PAPER_GOAL_USD = max(PAPER_STARTING_BANKROLL, float(os.getenv("PAPER_GOAL_USD", "1000000")))
-PAPER_POSITION_FRACTION = min(0.05, max(0.001, float(os.getenv("PAPER_POSITION_FRACTION", "0.01"))))
+PAPER_STARTING_BANKROLL = max(20.0, float(os.getenv("PAPER_STARTING_BANKROLL_USD", "20")))
+PAPER_GOAL_USD = max(PAPER_STARTING_BANKROLL, float(os.getenv("PAPER_GOAL_USD", "1000")))
+PAPER_GOAL_INCREMENT_USD = max(1.0, float(os.getenv("PAPER_GOAL_INCREMENT_USD", "1000")))
+PAPER_POSITION_FRACTION = min(0.05, max(0.001, float(os.getenv("PAPER_POSITION_FRACTION", "0.05"))))
 # Hard account-wide exposure ceiling: 5% of the original bankroll, not 5% per trade.
-PAPER_TOTAL_EXPOSURE_FRACTION = 0.05
+PAPER_TOTAL_EXPOSURE_FRACTION = 0.25
 DAILY_LOSS_LIMIT = max(1.0, float(os.getenv("DAILY_LOSS_LIMIT_USD", str(PAPER_STARTING_BANKROLL * 0.01))))
 MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
 # Empirical entry gate: observed settled outcomes, not a fabricated probability.
@@ -238,6 +239,22 @@ def portfolio_init(c):
     print(f"Paper account initialized: ${starting:,.2f} start · ${cash:,.2f} cash · ${PAPER_GOAL_USD:,.2f} goal",flush=True)
 
 
+def advance_paper_goal(c):
+    """Advance the $1,000 ladder only after all paper positions are settled."""
+    starting=float(bot_state_value(c,"paper_starting_bankroll",str(PAPER_STARTING_BANKROLL)))
+    goal=float(bot_state_value(c,"paper_goal_usd",str(PAPER_GOAL_USD)))
+    cash=float(bot_state_value(c,"paper_cash",str(starting)))
+    open_count=int(c.execute("SELECT COUNT(*) n FROM calls WHERE status='OPEN'").fetchone()["n"])
+    milestones=int(bot_state_value(c,"paper_goal_milestones_completed","0"))
+    if open_count == 0:
+        while cash >= goal:
+            goal += PAPER_GOAL_INCREMENT_USD
+            milestones += 1
+        set_bot_state(c,"paper_goal_usd",goal)
+        set_bot_state(c,"paper_goal_milestones_completed",milestones)
+        c.commit()
+    return goal,milestones
+
 def portfolio_metrics(c):
     starting=float(bot_state_value(c,"paper_starting_bankroll",str(PAPER_STARTING_BANKROLL)))
     goal=float(bot_state_value(c,"paper_goal_usd",str(PAPER_GOAL_USD)))
@@ -249,8 +266,9 @@ def portfolio_metrics(c):
     realized_account=float(c.execute("SELECT COALESCE(SUM(realized_pnl),0) n FROM paper_ledger WHERE event IN ('PARTIAL_EXIT','EXIT','SETTLEMENT')").fetchone()["n"])
     equity=cash+market_value
     total_pnl=equity-starting
-    progress=max(0.0,min(100.0,(equity-starting)/max(1.0,goal-starting)*100))
-    return {"starting":starting,"goal":goal,"cash":cash,"invested":invested,"market_value":market_value,
+    goal, milestones = advance_paper_goal(c)
+    progress=max(0.0,min(100.0,(cash-starting)/max(1.0,goal-starting)*100))
+    return {"starting":starting,"goal":goal,"milestones":milestones,"cash":cash,"invested":invested,"market_value":market_value,
             "equity":equity,"realized_pnl":realized_account,"unrealized_pnl":unrealized,
             "total_pnl":total_pnl,"goal_progress":progress,"open_positions":len(rows)}
 
@@ -1230,8 +1248,8 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     exposure_cap=portfolio["starting"]*PAPER_TOTAL_EXPOSURE_FRACTION
     exposure_remaining=max(0.0,exposure_cap-portfolio["invested"])
     stake=min(portfolio["equity"]*PAPER_POSITION_FRACTION,portfolio["cash"],exposure_remaining)
-    if stake<10.0:
-        return (f"WAIT · 5% total paper exposure cap reached or too little room · "
+    if stake<1.0:
+        return (f"WAIT · 25% total paper exposure cap reached or too little room · "
                 f"cap ${exposure_cap:,.2f} · currently invested ${portfolio['invested']:,.2f} · "
                 f"remaining budget ${exposure_remaining:,.2f}")
     qty=stake/stats["ask"]
@@ -2143,7 +2161,7 @@ def dashboard(c, lines):
     c.execute("INSERT INTO bot_state(key,value) VALUES('forecast_win_streak_record',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(best_streak),))
     c.commit()
     portfolio=portfolio_metrics(c)
-    portfolio_field={'name':'💵 PAPER ACCOUNT · $100K → $1M GOAL','value':f"Start ${portfolio['starting']:,.0f} · Goal ${portfolio['goal']:,.0f}\nCash ${portfolio['cash']:,.2f} · Invested ${portfolio['invested']:,.2f}\nEquity ${portfolio['equity']:,.2f} · Total P/L {portfolio['total_pnl']:+,.2f}\nRealized {portfolio['realized_pnl']:+,.2f} · Unrealized {portfolio['unrealized_pnl']:+,.2f}\nGoal progress {portfolio['goal_progress']:.2f}%",'inline':False}
+    portfolio_field={'name':'💵 PAPER ACCOUNT · $20 → $1K, THEN +$1K EACH MILESTONE','value':f"Start ${portfolio['starting']:,.2f} · Next target ${portfolio['goal']:,.2f} · Completed milestones {portfolio['milestones']}\nCash ${portfolio['cash']:,.2f} · Invested ${portfolio['invested']:,.2f}\nEquity ${portfolio['equity']:,.2f} · Total P/L {portfolio['total_pnl']:+,.2f}\nRealized {portfolio['realized_pnl']:+,.2f} · Unrealized {portfolio['unrealized_pnl']:+,.2f}\nSettled-cash progress to next target {portfolio['goal_progress']:.2f}%",'inline':False}
     recent_rows=c.execute("SELECT event,asset,side,amount,realized_pnl FROM paper_ledger ORDER BY id DESC LIMIT 5").fetchall()
     recent_text="\n".join(f"{x['event']} · {x['asset']} {x['side']} · cash {x['amount']:+,.2f} · P/L {x['realized_pnl']:+,.2f}" for x in recent_rows) or "No paper transactions recorded yet."
     ledger_field={'name':'🧾 RECENT PAPER CASH MOVES','value':recent_text[:1024],'inline':False}
