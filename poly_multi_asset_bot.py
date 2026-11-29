@@ -1572,7 +1572,7 @@ def market_embeds(lines):
         if hold_match: hold=int(hold_match.group(1))
         body_lines=body.splitlines()
         two_sided_idx=next((i for i,line in enumerate(body_lines) if "TWO-SIDED SNIPE" in line),None)
-        two_sided_display="\n".join(body_lines[two_sided_idx:two_sided_idx+4]) if two_sided_idx is not None else "Two-sided snipe review warming up"
+        two_sided_display="\n".join(body_lines[two_sided_idx:two_sided_idx+5]) if two_sided_idx is not None else "Two-sided snipe review warming up"
         # Explain the call in everyday language, using the same measured inputs.
         momentum_words = "short moves are going up" if float(m1)>0 and float(m3)>0 else "short moves are going down" if float(m1)<0 and float(m3)<0 else "short moves disagree"
         if side == "UP":
