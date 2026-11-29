@@ -1183,11 +1183,10 @@ def format_two_sided_snipe(result):
             f"{direction_fill} {side} SNIPE · 🎯 {evidence}% · {label} · "
             f"SECOND 🎯 {second_score}% {arrow} {second_status} · "
             f"FLIP RISK TO {opposite} {flip_color} {flip_risk}%\n"
-            f"{color_pct_bar(evidence,direction_fill,10)} · "
-            f"{color_pct_bar(second_score,second_fill,8)} · "
-            f"{color_pct_bar(flip_risk,flip_color,8)}"
+            f"{color_pct_bar(evidence,direction_fill,8)} · "
+            f"{color_pct_bar(second_score,second_fill,8)}"
         )
-    return "🎯 TWO-SIDED SNIPE METERS · LIVE\n"+"\n".join(parts)+"\nDirectional evidence meters, not win probabilities."
+    return "🎯 TWO-SIDED SNIPE METERS · LIVE\n"+"\n".join(parts)
 
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
@@ -1826,7 +1825,7 @@ def compact_discord_board(embeds):
             name=clip(field.get("name",""),80 if kind=="summary" else 45)
             if kind=="asset":
                 label=str(field.get("name",""))
-                value_limit=270 if "⏱" in label else 120 if "MARKET-BY-MARKET" in label else 160
+                value_limit=340 if "SNIPE METER" in label else 270 if "⏱" in label else 120 if "MARKET-BY-MARKET" in label else 160
             elif kind=="live":
                 value_limit=220
             elif kind=="summary":
