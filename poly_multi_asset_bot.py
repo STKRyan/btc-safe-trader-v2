@@ -2593,6 +2593,8 @@ def cycle(c):
                     decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
                     decision_tech["adaptive_flip"]=forecast_note
                 action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True)
+                forecast_record=asset_paper_stats(c,asset,False)
+                snipe_record=asset_paper_stats(c,asset,True)
                 # Push a fresh per-contract decision as an event; live tape ticks
                 # are streamed independently from live_market_tape.py.
                 snipe_up=two_sided.get("up",{}) if isinstance(two_sided,dict) else {}
@@ -2605,7 +2607,7 @@ def cycle(c):
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
                     "bid":m.get("bestBid"),"ask":m.get("bestAsk"),"initial_call":initial_call.get("side"),
                     "initial_votes":initial_call.get("votes"),"snipe_up":snipe_up.get("status","NO SNIPE"),
-                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":(lambda matches: round(sum(float(b.get("confidence",0) or 0) for b in matches)/len(matches),1) if matches else round(55+7*max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0)),1))([b for b in initial_call.get("brains",[]) if b.get("side")==forecast_side and b.get("available") and b.get("fresh")]),"received_ts":time.time()
+                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":(lambda matches: round(sum(float(b.get("confidence",0) or 0) for b in matches)/len(matches),1) if matches else round(55+7*max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0)),1))([b for b in initial_call.get("brains",[]) if b.get("side")==forecast_side and b.get("available") and b.get("fresh")]),"forecast_record":{"wins":forecast_record["wins"],"flips":forecast_record["flips"],"losses":forecast_record["losses"],"sample":forecast_record["sample"],"win_rate":forecast_record["win_rate"],"current_streak":forecast_record["current_streak"],"best_streak":forecast_record["best_streak"]},"snipe_record":{"wins":snipe_record["wins"],"losses":snipe_record["losses"],"sample":snipe_record["sample"],"win_rate":snipe_record["win_rate"],"current_streak":snipe_record["current_streak"],"best_streak":snipe_record["best_streak"]},"received_ts":time.time()
                 })
                 lr=learning_adjustment(c,asset,tf)
                 wr=(f" · recent {lr['win_rate']:.0f}%/{lr['sample']} · flips {lr['flip_rate']*100:.0f}%"
