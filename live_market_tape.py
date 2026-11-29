@@ -411,6 +411,8 @@ def exchange_snapshot(asset, seconds=10):
     move=(prices[-1]/prices[0]-1)*100 if len(prices)>=2 and prices[0]>0 else None
     trade_age=now-trades[-1][0] if trades else None
     bd=sum(p*q for p,q in bids[:10]); ad=sum(p*q for p,q in asks[:10])
+    top3_bd=sum(p*q for p,q in bids[:3]); top3_ad=sum(p*q for p,q in asks[:3])
+    top3_imbalance=(top3_bd-top3_ad)/max(1.0,top3_bd+top3_ad) if bids and asks else 0.0
     imbalance=(bd-ad)/max(1.0,bd+ad) if bids and asks else 0.0
     depth=min(bd,ad) if bids and asks else 0.0
     stack_side="UP" if imbalance>=0.04 else "DOWN" if imbalance<=-0.04 else "NEUTRAL"
@@ -431,6 +433,7 @@ def exchange_snapshot(asset, seconds=10):
             "net_flow_pct":100*(buy-sell)/total if total else 0.0,
             "trade_move_pct":move,"trade_age":trade_age,"bid":bid,"ask":ask,
             "spread_pct":spread_pct,"imbalance":imbalance,"depth_usd":depth,
+            "top3_imbalance":top3_imbalance,"top3_bid_depth_usd":top3_bd,"top3_ask_depth_usd":top3_ad,
             "book_age":now-book_ts if book_ts else None,"quote_age":now-quote_ts if quote_ts else None,
             "last_price":last_price,"price_age":now-last_price_ts if last_price_ts else None,
             "candle_1m_pct":c1,"candle_5m_pct":c5,"candle_bias":bias,
