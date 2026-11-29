@@ -2213,8 +2213,6 @@ def dashboard(c, lines):
         hm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',hold_source)
         fm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',flip_source)
         frm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',rate_source)
-        signal_source=get_field('SIGNAL STRENGTH')
-        sm=re.search(r'Net score\s*([+-]?\d+)',signal_source,re.I) or re.search(r'([+-]?\d+)/5',signal_source)
         snipe_setup=get_field('🎯  SNIPE METER · BOTH SIDES / ENTRY')
         contract_move=get_field('LIVE SNIPE · CONTRACT MOVE')
         snipe_text=snipe_setup or 'SNIPE WATCH · no entry approved'
@@ -2226,7 +2224,6 @@ def dashboard(c, lines):
             'flip':int(float(fm.group(1))) if fm else None,
             'flip_rate':int(float(frm.group(1))) if frm else None,
             'snipe':snipe_text,
-            'score':int(sm.group(1)) if sm else 0
         }
     asset_embeds=[]
     for asset in TOP_ASSETS:
@@ -2256,8 +2253,7 @@ def dashboard(c, lines):
                 flipline=f'{flip_icon} **FLIP RISK {f}%** {color_pct_bar(f,flip_icon)}' if f is not None else '🟠 **FLIP RISK —**'
                 fr=item.get('flip_rate')
                 rateline=f'↩️ **FLIP HISTORY {fr}%** {color_pct_bar(fr,"↩️")} · settled calls' if fr is not None else '↩️ **FLIP HISTORY —** · awaiting settled sample'
-                sigp=max(0,min(100,50+item['score']*10))
-                value=f'{sig} **{item["side"]}** · MKT {oddsline}\n{holdline}\n{flipline}\n{rateline}\nSIG **{sigp}%** {color_pct_bar(sigp,"🟦")}'
+                value=f'{sig} **{item["side"]}** · MKT {oddsline}\n{holdline}\n{flipline}\n{rateline}'
             snipe_text=str(item.get('snipe') or '')
             call_match=re.search(r'\bSCALP CALL\s+(UP|DOWN)\b',snipe_text,re.I)
             direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_text,re.I)
@@ -2345,7 +2341,7 @@ def dashboard(c, lines):
                 # Keep each timeframe column scannable: forecast, call, meters,
                 # paper sizing and a concise contract-based risk plan.
                 value=(f'📍 **FORECAST: {item["side"]}** · {oddsline}\n'
-                       f'{holdline}\n{flipline}\n{rateline}\n**SIGNAL POWER {sigp}/100** {color_pct_bar(sigp,"🟦")}\n'
+                       f'{holdline}\n{flipline}\n{rateline}\n'
                        f'{snipe_label}\n{snipe_record}\n{position_line}\n{amount_line}\n'
                        f'PLAN +4% / +10% / -5% · +${partial_usd:,.0f} / +${target_usd:,.0f} / -${risk_usd:,.0f}\n'
                        f'{tf}m · exit at target, stop or reversal')
@@ -2357,7 +2353,7 @@ def dashboard(c, lines):
             'title':f'{emoji} {asset} · LIVE RADAR',
             'description':'  |  '.join(desc)+' · LIVE',
             'color':color,'fields':card_fields,
-            'footer':{'text':'Market % = contract price · hold/flip/signal = indicator meters'},
+            'footer':{'text':'Market % = contract price · hold/flip = indicator meters'},
             'timestamp':iso()
         })
     if not asset_embeds:
