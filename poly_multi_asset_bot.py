@@ -1615,7 +1615,11 @@ def market_embeds(lines):
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
         up_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw) else 0
         down_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw) else 0
-        majority_line=f'**ACTIVE-BRAIN MAJORITY: UP · {up_count}/4 FRESH BRAINS**' if up_count>=2 and up_count>down_count else f'**ACTIVE-BRAIN MAJORITY: DOWN · {down_count}/4 FRESH BRAINS**' if down_count>=2 and down_count>up_count else '**NO CLEAR ACTIVE-BRAIN MAJORITY · WAIT**'
+        early_call_match=re.search(r'EARLY TECHNICAL CALL: (UP|DOWN)',raw,re.I)
+        majority_line=(f'**EARLY DIRECTIONAL CALL: {early_call_match.group(1).upper()} · provisional chart evidence**' if early_call_match else
+                       f'**ACTIVE-BRAIN MAJORITY: UP · {up_count}/4 FRESH BRAINS**' if up_count>=2 and up_count>down_count else
+                       f'**ACTIVE-BRAIN MAJORITY: DOWN · {down_count}/4 FRESH BRAINS**' if down_count>=2 and down_count>up_count else
+                       '**NO CLEAR DIRECTIONAL EDGE · WAIT / STAY OUT**')
         plain_reason=majority_line + " · " + plain_reason
         scalp_active='SCALP CALL' in scalp_line
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)|(?:🟩|🟥)\s*(UP|DOWN)\s+SNIPE',snipe_line,re.I)
@@ -2483,11 +2487,23 @@ def cycle(c):
                 provisional_chart_call=False
                 tech_side=str(tech.get("side","WAIT")).upper()
                 chart_votes=int((tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0)) or 0)
-                if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN") and chart_votes>=3:
-                    candidate_side=tech_side
-                    provisional_chart_call=True
-                    flip_reason=f"EARLY TECHNICAL CALL {tech_side} · {chart_votes}/5 indicator votes (60%+ directional evidence)"
-                if adaptive_reason:
+                if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN"):
+                    side_votes= int(tech.get("up_votes",0) or 0) if tech_side=="UP" else int(tech.get("down_votes",0) or 0)
+                    opposite_votes=int(tech.get("down_votes",0) or 0) if tech_side=="UP" else int(tech.get("up_votes",0) or 0)
+                    # Publish an early directional forecast on a modest but clear
+                    # chart plurality; entry checks still decide whether to stay out.
+                    if side_votes>=2 and side_votes>opposite_votes:
+                        candidate_side=tech_side
+                        provisional_chart_call=True
+                        flip_reason=f"EARLY TECHNICAL CALL {tech_side} · {side_votes}/5 votes · provisional directional evidence"
+                # A fresh, multi-source adaptive reversal takes priority over the
+                # initial snapshot so the forecast can correct itself immediately.
+                if adaptive_immediate and adaptive_side in ("UP","DOWN") and adaptive_side!=candidate_side:
+                    previous_candidate=candidate_side
+                    candidate_side=adaptive_side
+                    provisional_chart_call=False
+                    flip_reason=f"FAST REVERSAL TO {adaptive_side} · {adaptive_reason}"
+                if adaptive_reason and not adaptive_immediate:
                     flip_reason += " · adaptive context: " + str(adaptive_reason)
                 flip_immediate=bool(adaptive_immediate and adaptive_side==candidate_side)
                 forecast_features=dict(tech)
@@ -2547,7 +2563,7 @@ def cycle(c):
                     if forecast_side in ("UP","DOWN") and forecast_side!=initial_side:
                         vote_line += f" · FORECAST HOLDING {forecast_side} pending flip confirmation"
                 elif provisional_chart_call:
-                    vote_line=f"EARLY TECHNICAL CALL: {candidate_side} · {chart_votes}/5 ({chart_votes*20}% directional evidence, not win odds) · provisional · {brain_detail}"
+                    vote_line=f"EARLY TECHNICAL CALL: {candidate_side} · {chart_votes}/5 votes · provisional directional evidence · {brain_detail}"
                 else:
                     vote_line=f"FOUR-BRAIN INITIAL CALL: NO MAJORITY · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
