@@ -1613,8 +1613,8 @@ def market_embeds(lines):
                        f'**CONTRACT MOVE {snipe_move:+.2f}%**\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
                        f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\nBuilding live price baseline')
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
-        up_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw) else 0
-        down_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw) else 0
+        up_count=int(re.search(r'SECONDARY 3-OF-4 CONFIRMATION: UP (\d)/4',raw).group(1)) if re.search(r'SECONDARY 3-OF-4 CONFIRMATION: UP (\d)/4',raw) else 0
+        down_count=int(re.search(r'SECONDARY 3-OF-4 CONFIRMATION: DOWN (\d)/4',raw).group(1)) if re.search(r'SECONDARY 3-OF-4 CONFIRMATION: DOWN (\d)/4',raw) else 0
         early_call_match=re.search(r'EARLY TECHNICAL CALL: (UP|DOWN)',raw,re.I)
         majority_line=(f'**EARLY DIRECTIONAL CALL: {early_call_match.group(1).upper()} · provisional chart evidence**' if early_call_match else
                        f'**ACTIVE-BRAIN MAJORITY: UP · {up_count}/4 FRESH BRAINS**' if up_count>=2 and up_count>down_count else
@@ -2559,7 +2559,7 @@ def cycle(c):
                     for brain in initial_call.get("brains",[]))
                 initial_side=initial_call.get("side")
                 if initial_side in ("UP","DOWN"):
-                    vote_line=f"FOUR-BRAIN INITIAL CALL: {initial_side} {initial_call['votes']}/4 · {brain_detail}"
+                    vote_line=f"SECONDARY 3-OF-4 CONFIRMATION: {initial_side} {initial_call['votes']}/4 · {brain_detail}"
                     if forecast_side in ("UP","DOWN") and forecast_side!=initial_side:
                         correction="FAST CORRECTION" if flip_immediate else "CORRECTED FORECAST"
                         vote_line += f" · {correction}: {forecast_side}"
