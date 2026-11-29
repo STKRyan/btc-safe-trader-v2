@@ -50,6 +50,73 @@ td{font-size:12px}
 @keyframes pulseGlow{0%,100%{filter:brightness(1)}50%{filter:brightness(1.28)}}
 .direction.up,.direction.down,.direction.hold{animation:pulseGlow 2.4s ease-in-out infinite}
 @media(max-width:650px){.hero{padding:18px 0 10px}.hero h2{font-size:34px}.asset-name{font-size:17px}.signal{font-size:29px}.asset-foot{grid-template-columns:repeat(2,minmax(0,1fr))}.big-call h3{font-size:27px}}
+
+/* Clean, low-noise dashboard pass */
+.shell{padding-top:14px}
+.topbar{padding:4px 0 13px}
+.hero{padding:16px 0 10px;align-items:center}
+.hero-right{display:none}
+.hero h2{font-size:clamp(27px,3.5vw,42px);margin:3px 0;line-height:1}
+.eyebrow{font-size:9px;letter-spacing:.17em}
+.section-head{margin:17px 2px 8px;align-items:center}
+.section-head p,.hero p{display:none}
+.section-head h3{font-size:12px}
+.section-meta{font-size:9px}
+.stats{gap:7px;margin:5px 0 12px}
+.stat{min-height:68px;padding:10px 12px;border-radius:11px}
+.stat label{font-size:8px;letter-spacing:.12em}
+.stat strong{font-size:22px;margin-top:2px}
+.stat small{display:none}
+.layout{gap:9px;grid-template-columns:minmax(0,1.7fr) minmax(270px,.72fr)}
+.panel{padding:12px;border-radius:12px}
+.panel-title{margin-bottom:10px}
+.panel-title h4{font-size:9px}
+.asset-grid{gap:7px}
+.asset{padding:10px;border-radius:10px}
+.asset-top{gap:5px}
+.asset-name{font-size:16px}
+.asset-meta{font-size:8px}
+.signal-row{margin:10px 0 7px}
+.signal{font-size:27px}
+.score{font-size:9px}
+.meter{height:7px}
+.asset-foot{margin-top:8px;gap:5px}
+.micro{padding:6px;border-radius:7px}
+.micro span{font-size:7px}
+.micro b{font-size:10px}
+.side-stack{gap:9px}
+.big-call{padding:13px;border-radius:10px}
+.big-call .label{font-size:8px;letter-spacing:.15em}
+.big-call h3{font-size:26px;margin:4px 0}
+.big-call p{display:none}
+.brain-list{gap:5px}
+.brain{padding:7px 8px}
+.brain span,.brain b{font-size:8px}
+.snipe-meter{margin-top:8px;font-size:9px}
+.platforms{gap:7px}
+.platform{padding:10px}
+.platform p{display:none}
+.platform .state{margin-top:6px;font-size:8px}
+.table-wrap th{padding:8px;font-size:8px}
+.table-wrap td{padding:8px;font-size:10px}
+.empty{padding:17px;font-size:10px}
+.footer{margin-top:15px;padding-top:10px;font-size:8px}
+@media(max-width:1000px){.layout{grid-template-columns:1fr}.side-stack{grid-template-columns:1fr 1fr;align-items:start}}
+@media(max-width:650px){
+ .shell{padding:10px 9px 20px}
+ .brand h1{font-size:16px}.mark{width:40px;height:40px}
+ .topbar{padding-bottom:10px}.pill{font-size:8px;padding:6px 8px}
+ .hero{padding:13px 0 8px}.hero h2{font-size:30px}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ .stat{min-height:62px;padding:9px 10px}
+ .stat strong{font-size:20px}
+ .layout{gap:8px}.side-stack{grid-template-columns:1fr}
+ .panel{padding:10px}
+ .asset-grid{grid-template-columns:1fr}
+ .asset-foot{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .section-head{margin-top:15px}
+ .footer{line-height:1.7}
+}
 </style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><div class="mark">◈</div><div><h1>OBSIDIAN</h1><p>LIVE SIGNAL ENGINE</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div></div></header>
 <section class="hero"><div><div class="eyebrow">LIVE MARKET RADAR</div><h2>LIVE MARKET<br>INTELLIGENCE</h2><p></p></div><div class="hero-right">ENGINE REFRESH TARGET<strong>LIVE SIGNAL ENGINE</strong><span id="updatedAt">WAITING FOR LIVE EVENTS</span></div></section>
