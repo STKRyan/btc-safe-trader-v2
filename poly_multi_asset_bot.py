@@ -1151,9 +1151,9 @@ def format_two_sided_snipe(result, fallback_side="WAIT"):
         candidates.append((confidence,votes,-risk,side))
     confidence,votes,_,side=max(candidates)
     if confidence<=0:
-        side=fallback_side if fallback_side in ("UP","DOWN") else side
+        side=fallback_side if fallback_side in ("UP","DOWN") else "WAIT"
     percentage=max(10,min(100,int(round(confidence))))
-    marker="🟩" if side=="UP" else "🟥"
+    marker="🟩" if side=="UP" else "🟥" if side=="DOWN" else "⚪"
     bar=color_pct_bar(percentage,"🎯",10)
     return f"🎯 SNIPE: {side} · {percentage}% {marker} {bar}"
 
