@@ -121,6 +121,7 @@ def adjudicate_snipes(
     chart: Optional[Dict[str, Any]],
     contract_brain: Optional[Dict[str, Any]],
     *,
+    okx_brain: Optional[Dict[str, Any]] = None,
     up_contract: Optional[Dict[str, Any]],
     down_contract: Optional[Dict[str, Any]],
     up_flip_risk: float,
@@ -131,7 +132,7 @@ def adjudicate_snipes(
 
     Brain 1: Coinbase/CoinGlass order-flow and derivatives evidence.
     Brain 2: Binance candles/depth and TradingView-style chart evidence.
-    Brain 3: Polymarket contract-market evidence.
+    Brain 3: Polymarket contract-market evidence.\n    OKX input is accepted for compatibility but intentionally ignored.
     """
     brains = [
         _brain("ORDERFLOW", orderflow),
