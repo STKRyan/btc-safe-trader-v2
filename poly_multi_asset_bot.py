@@ -2186,7 +2186,7 @@ def dashboard(c, lines):
             item=windows.get(tf)
             if not item:
                 desc.append(f'{tf}M ⚪ WAIT')
-                card_fields.append({'name':f'⏱ {tf}M','value':'⚪ NO VERIFIED MARKET · WAIT\n🎯 **SNIPE WAIT · 10%**\n'+color_pct_bar(10, '🎯', 10)+'\nNo entry until a market is verified','inline':True})
+                card_fields.append({'name':f'⏱ {tf}M · MARKET CALL + SNIPE','value':'⚪ **MARKET CALL: WAIT** · NO VERIFIED MARKET\\n🎯 **SNIPE WAIT · 10%**\\n'+color_pct_bar(10, '🎯', 10)+'\\nNo paper entry until a market is verified','inline':False})
                 continue
             sig='🟠' if (item.get('flip') or 0)>=70 else '🟢' if item['side']=='UP' else '🔴' if item['side']=='DOWN' else '⚪'
             desc.append(f'{tf}M {sig} **{item["side"]}**')
@@ -2261,15 +2261,21 @@ def dashboard(c, lines):
                 snipe_record=(f"📊 SNIPE {sn['wins']}W/{sn['losses']}L · {sn_rate} · streak {sn['current_streak']} (best {sn['best_streak']})")
                 # Keep each timeframe column scannable: forecast, call, meters,
                 # paper sizing and a concise contract-based risk plan.
-                value=(f'📍 **FORECAST: {item["side"]}** · {oddsline}\n'
-                       f'{snipe_label}\n'
-                       f'{item.get("reason","")}\n{holdline}\n{flipline}\n{rateline}\n'
-                       f'{item.get("scalp","")}\n{snipe_record}\n{position_line}\n{amount_line}\n'
+                # Keep the market call first; the live snipe stays in this same full-width timeframe field.
+                reason_line=str(item.get("reason","") or "")[:220]
+                scalp_compact=str(item.get("scalp","") or "")[:110]
+                position_compact=str(position_line or "")[:180]
+                amount_compact=str(amount_line or "")[:100]
+                value=(f'📍 **MARKET CALL: {item["side"]}** · {oddsline}\n'
+                       f'{reason_line}\n{holdline}\n{flipline}\n{rateline}\n'
+                       f'{snipe_label}\n{scalp_compact}\n{snipe_record[:100]}\n'
+                       f'{position_compact}\n{amount_compact}\n'
                        f'PLAN +4% / +10% / -5% · +${partial_usd:,.0f} / +${target_usd:,.0f} / -${risk_usd:,.0f}\n'
                        f'{tf}m · exit at target, stop or reversal')
             else:
-                value=f'{value}\n{snipe_label}\n🧾 No paper entry · wait for verified market and confirmed setup'
-            card_fields.append({'name':f'⏱ {tf}M','value':value[:700],'inline':True})
+                value=f'⚪ **MARKET CALL: WAIT** · NO VERIFIED MARKET\n{snipe_label}\n🧾 No paper entry · wait for a market'
+            card_fields.append({'name':f'⏱ {tf}M · MARKET CALL + SNIPE','value':value[:1024],'inline':False})
+
         # Paper P/L remains in the ledger/history; it is not featured on the snipe board.
         asset_embeds.append({
             'title':f'{emoji} {asset} · LIVE RADAR',
