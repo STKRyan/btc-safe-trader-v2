@@ -1,0 +1,19 @@
+services:
+  - type: worker
+    name: multi-asset-paper-scanner-2
+    runtime: python
+    repo: https://github.com/STKRyan/btc-safe-trader-v2
+    branch: standalone-supreme-dashboard
+    region: oregon
+    buildCommand: pip install -r requirements.txt
+    startCommand: python poly_multi_asset_bot.py
+    autoDeployTrigger: commit
+    disk:
+      name: disk
+      mountPath: /opt/render/project/src/data
+      sizeGB: 1
+    envVars:
+      - key: WEBSITE_FEED_WS_URL
+        value: wss://obsidian-live-market-intelligence.onrender.com/api/v1/ingest
+      - key: WEBSITE_FEED_TOKEN
+        sync: false
