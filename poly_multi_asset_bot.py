@@ -2538,6 +2538,17 @@ def cycle(c):
                 wr=(f" · recent {lr['win_rate']:.0f}%/{lr['sample']} · flips {lr['flip_rate']*100:.0f}%"
                     if lr["win_rate"] is not None else
                     f" · learning sample {lr['sample']}/12 · flips {lr['flip_rate']*100:.0f}%")
+                whale_side=str(exchange.get("whale_book_side","NONE")).upper()
+                whale_bid=float(exchange.get("whale_bid_wall_usd",0) or 0)
+                whale_ask=float(exchange.get("whale_ask_wall_usd",0) or 0)
+                large_buy=float(exchange.get("large_buy_notional",0) or 0)
+                large_sell=float(exchange.get("large_sell_notional",0) or 0)
+                whale_call=(f" · 🐋 BIG BUYER / WHALE BID WALL: UP ${whale_bid:,.0f}" if whale_side=="UP" else
+                            f" · 🐋 BIG SELLER / WHALE ASK WALL: DOWN ${whale_ask:,.0f}" if whale_side=="DOWN" else
+                            " · 🐋 NO CLEAR WHALE-SIZE BOOK WALL")
+                if large_buy>0 or large_sell>0:
+                    whale_call += f" · executed large flow BUY ${large_buy:,.0f} / SELL ${large_sell:,.0f}"
+                wr += whale_call + f" · TOP-5 BOOK BID ${float(exchange.get('top5_bid_depth_usd',0) or 0):,.0f} / ASK ${float(exchange.get('top5_ask_depth_usd',0) or 0):,.0f}"
                 scalp=scalp_call(c,asset,tf,m,decision_tech)
                 if scalp.startswith("SCALP CALL "):
                     scalp=scalp.replace("SCALP CALL ","SCALP CANDIDATE · ",1)
