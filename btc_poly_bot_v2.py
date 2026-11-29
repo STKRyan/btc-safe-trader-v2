@@ -2246,8 +2246,8 @@ def print_summary(conn: sqlite3.Connection) -> None:
     open_count = open_trade_count(conn)
     pnl = daily_closed_pnl(conn)
     total = conn.execute("SELECT COUNT(*) AS n FROM signals").fetchone()["n"]
-    print(f"Summary: open paper trades={open_count}, today's realized PnL=${pnl:.2f}, saved signal observations={total}")
-    print("Paper bankroll reference: $100.00; this is a simulation, not a live balance.")
+    print(f"Summary: open paper trades={open_count}, today's realized PnL=${pnl:.2f}, saved signal observations={total}", flush=True)
+    print("Paper bankroll reference: $100.00; this is a simulation, not a live balance.", flush=True)
 
 
 def main() -> int:
