@@ -30,7 +30,7 @@ PAPER_STARTING_BANKROLL = max(20.0, float(os.getenv("PAPER_STARTING_BANKROLL_USD
 PAPER_GOAL_USD = max(PAPER_STARTING_BANKROLL, float(os.getenv("PAPER_GOAL_USD", "1000")))
 PAPER_GOAL_INCREMENT_USD = max(1.0, float(os.getenv("PAPER_GOAL_INCREMENT_USD", "1000")))
 PAPER_POSITION_FRACTION = min(0.05, max(0.001, float(os.getenv("PAPER_POSITION_FRACTION", "0.05"))))
-# Hard account-wide exposure ceiling: 5% of the original bankroll, not 5% per trade.
+# Hard account-wide paper exposure ceiling: 25% of the original challenge bankroll.
 PAPER_TOTAL_EXPOSURE_FRACTION = 0.25
 DAILY_LOSS_LIMIT = max(1.0, float(os.getenv("DAILY_LOSS_LIMIT_USD", str(PAPER_STARTING_BANKROLL * 0.01))))
 MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
