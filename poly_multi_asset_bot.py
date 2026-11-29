@@ -1175,6 +1175,10 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
             contract_ok=ok,contract_reason=reason,legacy_gate_passed=bool(side_brains[side].get("legacy_gate_passed")))
         result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
         result[key]["second_brain"]=side_brains[side].get("label","")
+        # Keep the selected outcome contract's live book quote with its own
+        # verdict so the UI can show actionable buy/sell reference prices.
+        result[key]["buy_price"]=side_stats[side].get("ask")
+        result[key]["sell_price"]=side_stats[side].get("bid")
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"four_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
@@ -1188,7 +1192,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
 
 
 def format_two_sided_snipe(result):
-    """Compact two-sided verdicts for readable Discord columns."""
+    """Full two-sided snipe review with a live visual evidence meter and contract prices."""
     parts=[]
     for key,side in (("up","UP"),("down","DOWN")):
         item=result.get(key,{})
@@ -1196,14 +1200,19 @@ def format_two_sided_snipe(result):
         label="CONFIRMED" if status=="CONFIRMED" else "RISKY" if status=="RISKY" else "NO ENTRY"
         evidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
         flip=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
-        # Discord text cannot be individually font-colored; colored status markers
-        # provide consistent, immediately readable direction and verdict coding.
         direction="🟩 **UP**" if side=="UP" else "🟥 **DOWN**"
         fill="🟨" if label=="CONFIRMED" else "🟧" if label=="RISKY" else "🟥"
         supporters=",".join(item.get("supporting_brains",[])) or "none"
         dissent=",".join(item.get("opposing_brains",[])) or "none"
         why="; ".join(item.get("reasons",[])[:1])
-        parts.append(f"🎯 {direction} · {fill} **{label}**\nEvidence {evidence}/100 {color_pct_bar(evidence,fill,8)} · flip risk {flip}/100\nVotes {item.get('votes',0)}/4 · agree {supporters} · against {dissent}" + (f"\n{why}" if why else ""))
+        # Preserve the familiar fluctuating dartboard meter; the numeric score is
+        # retained in the source text for the dashboard parser, not shown to users.
+        evidence_bar=color_pct_bar(evidence,"🎯",10)
+        buy=item.get("buy_price")
+        sell=item.get("sell_price")
+        buy_text=f"{float(buy)*100:.1f}%" if buy is not None else "—"
+        sell_text=f"{float(sell)*100:.1f}%" if sell is not None else "—"
+        parts.append(f"{side}: 🎯 {direction} · {fill} **{label}**\nEvidence {evidence}/100 {evidence_bar} · flip risk {flip}/100\nBUY at **{buy_text}** · SELL at **{sell_text}**\nVotes {item.get('votes',0)}/4 · agree {supporters} · against {dissent}" + (f"\n{why}" if why else ""))
     return "🎯 TWO-SIDED SNIPE REVIEW\n" + "\n\n".join(parts)
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
@@ -1528,10 +1537,20 @@ def market_embeds(lines):
         body_lines=body.splitlines()
         two_sided_idx=next((i for i,line in enumerate(body_lines) if "TWO-SIDED SNIPE REVIEW" in line),None)
         two_sided_display="\n".join(body_lines[two_sided_idx:two_sided_idx+4]) if two_sided_idx is not None else "Two-sided snipe review warming up"
-        up_idx=next((i for i,line in enumerate(body_lines) if line.startswith("🎯 UP ·")),None)
-        down_idx=next((i for i,line in enumerate(body_lines) if line.startswith("🎯 DOWN ·")),None)
-        up_snipe_display="\n".join(body_lines[up_idx:down_idx]) if up_idx is not None and down_idx is not None else "🎯 🟩 **UP** · 🟥 **NO ENTRY**"
-        down_snipe_display="\n".join(body_lines[down_idx:down_idx+4]) if down_idx is not None else "🎯 🟥 **DOWN** · 🟥 **NO ENTRY**"
+        # The two-sided formatter prefixes each direction with its own emoji and
+        # bold label (🎯 🟩 **UP** / 🎯 🟥 **DOWN**). Match the direction label,
+        # not the old exact "🎯 UP ·" prefix, or the dashboard falls back to
+        # NO ENTRY and hides the real evidence percentage/bar.
+        up_idx=next((i for i,line in enumerate(body_lines)
+                     if line.startswith("🎯 ") and re.search(r"\*\*UP\*\*",line)),None)
+        down_idx=next((i for i,line in enumerate(body_lines)
+                       if line.startswith("🎯 ") and re.search(r"\*\*DOWN\*\*",line)),None)
+        up_snipe_display=("\n".join(body_lines[up_idx:down_idx])
+                          if up_idx is not None and down_idx is not None
+                          else "🎯 🟩 **UP** · 🟥 **NO ENTRY**\nEvidence —/100 · waiting for a fresh verdict")
+        down_snipe_display=("\n".join(body_lines[down_idx:down_idx+4])
+                            if down_idx is not None
+                            else "🎯 🟥 **DOWN** · 🟥 **NO ENTRY**\nEvidence —/100 · waiting for a fresh verdict")
         entry_decision_display=("🟨 **CONFIRMED** · entry checks passed" if "· 🟨 **CONFIRMED**" in up_snipe_display or "· 🟨 **CONFIRMED**" in down_snipe_display else "🟥 **NO ENTRY** · wait for confirmation")
         # Explain the call in everyday language, using the same measured inputs.
         momentum_words = "short moves are going up" if float(m1)>0 and float(m3)>0 else "short moves are going down" if float(m1)<0 and float(m3)<0 else "short moves disagree"
@@ -2301,23 +2320,25 @@ def dashboard(c, lines):
             two_sided_lines=snipe_text.splitlines()
             up_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("UP: ")),None)
             down_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("DOWN: ")),None)
-            # Give each direction its own full-width Discord field. The direction
-            # marker and word lead the field so they remain obvious on narrow screens.
+            # Separate full-width rows preserve the familiar snipe board on mobile.
             def verdict_field(section, side, marker):
                 block="\n".join(section)
-                match=re.search(r"\*\*(CONFIRMED|RISKY|NO ENTRY)\*\*",block,re.I)
+                match=re.search(r"\\*\\*(CONFIRMED|RISKY|NO ENTRY)\\*\\*",block,re.I)
                 verdict=match.group(1).upper() if match else "NO ENTRY"
                 status_icon="🟨" if verdict=="CONFIRMED" else "🟧" if verdict=="RISKY" else "🟥"
-                evidence_match=re.search(r"Evidence\s+(\d+)/100",block,re.I)
-                flip_match=re.search(r"flip risk\s+(\d+)/100",block,re.I)
-                votes_match=re.search(r"Votes\s+(\d+)/4",block,re.I)
-                evidence=evidence_match.group(1) if evidence_match else "—"
+                evidence_match=re.search(r"Evidence\\s+(\\d+)/100",block,re.I)
+                flip_match=re.search(r"flip risk\\s+(\\d+)/100",block,re.I)
+                votes_match=re.search(r"Votes\\s+(\\d+)/4",block,re.I)
+                buy_match=re.search(r"BUY at \\*\\*([0-9.]+%)\\*\\*",block,re.I)
+                sell_match=re.search(r"SELL at \\*\\*([0-9.]+%)\\*\\*",block,re.I)
+                evidence=int(evidence_match.group(1)) if evidence_match else 0
                 flip=flip_match.group(1) if flip_match else "—"
                 votes=votes_match.group(1) if votes_match else "0"
-                evidence_bar=color_pct_bar(int(evidence) if evidence.isdigit() else 0,"🎯",8)
+                evidence_bar=color_pct_bar(evidence,"🎯",10)
+                prices=f"BUY {buy_match.group(1)} · SELL {sell_match.group(1)}" if buy_match and sell_match else "BUY — · SELL —"
                 return {
                     "name":f"{marker} {side} SNIPE",
-                    "value":f"{marker} **{side}**  ·  {status_icon} **{verdict}**\n🎯 **SNIPE {evidence}/100** {evidence_bar}\nFlip {flip}/100  ·  Brains {votes}/4",
+                    "value":f"{marker} **{side}** · {status_icon} **{verdict}**\n🎯 {evidence_bar}\n{prices} · Flip {flip}/100 · Brains {votes}/4",
                     "inline":False
                 }
             if up_idx is not None and down_idx is not None:
@@ -2327,8 +2348,8 @@ def dashboard(c, lines):
                 ]
             else:
                 snipe_rows=[
-                    {"name":"🟩 UP SNIPE","value":"🟩 **UP**  ·  🟥 **NO ENTRY**\nWaiting for a fresh two-sided verdict.","inline":False},
-                    {"name":"🟥 DOWN SNIPE","value":"🟥 **DOWN**  ·  🟥 **NO ENTRY**\nWaiting for a fresh two-sided verdict.","inline":False}
+                    {"name":"🟩 UP SNIPE","value":"🟩 **UP** · 🟥 **NO ENTRY**\n🎯 Awaiting fresh evidence and live quotes.","inline":False},
+                    {"name":"🟥 DOWN SNIPE","value":"🟥 **DOWN** · 🟥 **NO ENTRY**\n🎯 Awaiting fresh evidence and live quotes.","inline":False}
                 ]
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
