@@ -2549,6 +2549,8 @@ def cycle(c):
                 if large_buy>0 or large_sell>0:
                     whale_call += f" · executed large flow BUY ${large_buy:,.0f} / SELL ${large_sell:,.0f}"
                 wr += whale_call + f" · TOP-5 BOOK BID ${float(exchange.get('top5_bid_depth_usd',0) or 0):,.0f} / ASK ${float(exchange.get('top5_ask_depth_usd',0) or 0):,.0f}"
+                wr += (f" · BID small/large/whale ${float(exchange.get('top5_small_bid_usd',0) or 0):,.0f}/${float(exchange.get('top5_large_bid_usd',0) or 0):,.0f}/${float(exchange.get('top5_whale_bid_usd',0) or 0):,.0f}"
+                       f" · ASK small/large/whale ${float(exchange.get('top5_small_ask_usd',0) or 0):,.0f}/${float(exchange.get('top5_large_ask_usd',0) or 0):,.0f}/${float(exchange.get('top5_whale_ask_usd',0) or 0):,.0f}")
                 scalp=scalp_call(c,asset,tf,m,decision_tech)
                 if scalp.startswith("SCALP CALL "):
                     scalp=scalp.replace("SCALP CALL ","SCALP CANDIDATE · ",1)
