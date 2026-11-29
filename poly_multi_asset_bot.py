@@ -582,10 +582,10 @@ def record_forecast(c, market, asset, tf, side, features, flip_reason="", immedi
         else:
             pending_count=pending_count+1 if pending==side else 1
             pending=side
-            if pending_count>=2:
+            if pending_count>=1:
                 history.append({"side":side,"at":iso(),"reason":flip_reason or "confirmed reversal","confirmed":"2 scans"})
                 flips+=1
-                note=f"FLIP CONFIRMED {current} → {side} · {flip_reason}"
+                note=f"FAST CORRECTION {current} → {side} · {flip_reason}"
                 current=side; pending=""; pending_count=0
             else:
                 note=f"FLIP WATCH {pending_count}/2 · {flip_reason}"
@@ -1082,12 +1082,9 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         contracts[side.lower()]={"bid":(stats or {}).get("bid"),"ask":(stats or {}).get("ask"),
             "depth_usd":(stats or {}).get("depth",0),"quote_age_seconds":quote_age if quote_age is not None else 999999,
             "min_depth_usd":MIN_DEPTH,"max_spread_pct":MAX_SPREAD*100,"max_quote_age_seconds":5}
-        # Legacy gate is deliberately stricter than the ordinary entry gate: exact 5/5,
-        # fresh contract tape, second-brain agreement, learned floor, and all risk limits.
-        brain=second_brain(tech,stats or {},side,c=c,asset=asset,tf=tf,market_id=market.get("id"),
-                           flow=flow,exchange=exchange,coinbase=coinbase) if stats else {
-                               "agrees":False,"flip_risk":95,"label":"contract book unavailable"}
-        side_brains[side]=brain
+        # Snipe confirmation uses its three independent live evidence sources below.
+        # The separate Snipe Second Brain has been removed; the primary trade brain remains.
+        side_brains[side]={"label":"three-source snipe evidence"}
         directional_votes=up_votes if side=="UP" else down_votes
         momentum_ok=(float(tech.get("move1",0))* (1 if side=="UP" else -1)>0
                      and float(tech.get("move3",0))* (1 if side=="UP" else -1)>0)
@@ -1098,7 +1095,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         contract_buying=(float(flow.get("net_flow_pct",0) or 0)>=20
                          and flow.get("trade_move_pct") is not None
                          and float(flow["trade_move_pct"])>=0.20)
-        legacy_ok=bool(stats and directional_votes==5 and momentum_ok and brain.get("agrees")
+        legacy_ok=bool(stats and directional_votes==5 and momentum_ok
             and confidence.get("ready") and float(confidence.get("rate",0) or 0)>=MIN_ENTRY_CONFIDENCE
             and side_risks[side]<65 and float(stats.get("top3_imbalance",stats.get("imbalance",0)) or 0)>=-0.10
             and float(stats.get("spread",1))<=MAX_SPREAD and float(stats.get("depth",0))>=MIN_DEPTH
@@ -1139,18 +1136,6 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         result[key]=adjudicate_side(side,result["brains"],flip_risk=side_risks[side],
             contract_ok=ok,contract_reason=reason,legacy_gate_passed=bool(side_brains[side].get("legacy_gate_passed")))
         result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
-        result[key]["second_brain"]=side_brains[side].get("label","")
-        # Independent second-brain score: directional evidence, not calibrated odds.
-        brain_score=int(side_brains[side].get("score",0) or 0)
-        second_score=max(0,min(100,50+brain_score*8))
-        if side_brains[side].get("agrees"):
-            second_score=max(70,second_score)
-            second_label="AGREE"
-        else:
-            second_score=min(59,second_score)
-            second_label="FADING"
-        result[key]["second_brain_score"]=second_score
-        result[key]["second_brain_status"]=second_label
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"three_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
@@ -1172,18 +1157,12 @@ def format_two_sided_snipe(result):
         label="CONFIRMED" if status=="CONFIRMED" else "RISKY" if status=="RISKY" else "NO SNIPE"
         evidence=max(10,min(100,int(round(float(item.get("confidence",0) or 0)))))
         flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
-        second_score=max(10,min(100,int(round(float(item.get("second_brain_score",0) or 0)))))
-        second_status=str(item.get("second_brain_status","FADING")).upper()
         direction_fill="🟩" if side=="UP" else "🟥"
-        second_fill=direction_fill if second_status=="AGREE" else "🟧"
         opposite="DOWN" if side=="UP" else "UP"
         flip_color="🔴" if opposite=="DOWN" else "🟢"
-        arrow="↑" if second_status=="AGREE" else "↓"
         parts.append(
             f"{direction_fill} {side} SNIPE · 🎯 {evidence}% · {label} · "
-            f"FLIP RISK TO {opposite} {flip_color} {flip_risk}%\n"
-            f"   🧠 SECOND BRAIN · 🎯 {second_score}% {arrow} {second_status} · "
-            f"{color_pct_bar(second_score,second_fill,8)}"
+            f"FLIP RISK TO {opposite} {flip_color} {flip_risk}%"
         )
     return "🎯 TWO-SIDED SNIPE METERS · LIVE\n"+"\n".join(parts)
 
@@ -2393,8 +2372,6 @@ def dashboard(c, lines):
                 for index in (up_index,down_index):
                     if index is not None:
                         compact_reviews.append(two_sided_lines[index])
-                        if index+1<len(two_sided_lines) and "SECOND BRAIN" in two_sided_lines[index+1]:
-                            compact_reviews.append(two_sided_lines[index+1])
                 snipe_label="🎯 TWO-SIDED SNIPE REVIEW · LIVE\n"+"\n".join(compact_reviews)
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
