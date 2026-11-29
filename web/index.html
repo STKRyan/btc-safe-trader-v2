@@ -328,7 +328,7 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <div id="todayPicks" class="sports-picks"><div class="empty">Waiting for verified player/team projections and sportsbook prices. No sample picks are shown.</div></div>
 <div class="sports-section-head"><div><h3>FREE MARKET BRAIN · PRICE WATCHLIST</h3><p>CROSS-BOOK CONSENSUS · NOT PREDICTIVE PICKS</p></div></div>
 <div id="marketInsights" class="sports-picks"><div class="empty">Waiting for market comparisons.</div></div>
-<div class="panel practice-banner"><b>● PRACTICE MODE · ALWAYS ON</b><span>Spins use live sportsbook prices and cross-book consensus only. No real bets or orders are placed. Results stay pending until you mark the outcome.</span><div class="practice-stats" id="practiceStats">0 SETTLED · 0 WINS · 0 LOSSES</div></div>
+<div class="panel practice-banner"><b>● PRACTICE MODE · ALWAYS ON</b><span>Practice spins use live sportsbook prices and cross-book consensus only. No real bets or orders are placed. Practice results are tracked separately.</span><div class="practice-stats" id="practiceStats">0 SETTLED · 0 WINS · 0 LOSSES</div></div><div class="panel real-builder"><b>REAL MODE · MANUAL SLIP BUILDER</b><p>Build a slip to review and enter yourself at the sportsbook. OBSIDIAN does not place wagers.</p><label>STAKE ($) <input id="realStake" type="number" min="1" value="10"></label><button id="realBuild" disabled>BUILD REAL SLIP</button><div id="realSlip" class="empty">Waiting for qualified cross-book comparisons.</div></div>
 <div class="parlay-grid">
 <article class="panel parlay-card"><div class="parlay-head"><div><span class="eyebrow">LOWER VARIANCE</span><h3>SAFE SPIN</h3><p>Builds up to 4 qualified legs</p></div><span class="parlay-chip">4 LEGS MAX</span></div><div class="wheel-stage" id="safeWheel"><div class="wheel-center">✦<small>READY</small></div></div><div class="parlay-picks" id="safePicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="safeSpin" disabled>↻ SPIN SAFE PARLAY</button></div><small class="parlay-note" id="safeNote">The wheel only uses picks that pass the data and price checks.</small></article>
 <article class="panel parlay-card risky"><div class="parlay-head"><div><span class="eyebrow">HIGHER VARIANCE</span><h3>RISKY SPIN</h3><p>Explore combinations of up to 6 legs</p></div><span class="parlay-chip">6 LEGS MAX</span></div><div class="wheel-stage risky-wheel" id="riskyWheel"><div class="wheel-center">⚡<small>READY</small></div></div><div class="parlay-picks" id="riskyPicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="riskySpin" disabled>⚡ SPIN RISKY PARLAY</button></div><small class="parlay-note" id="riskyNote">Riskier does not mean stronger; every leg still needs evidence.</small></article>
@@ -487,6 +487,675 @@ document.querySelectorAll('.nav-item').forEach(btn=>btn.addEventListener('click'
 // Sports Parlay Builder. Never fabricate probability: without a connected projection+odds feed, it stays in research mode.
 let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[];
 const PRACTICE_KEY='obsidian_sports_practice_v1';
+function buildRealSlip(){const stake=Number(el('realStake').value);if(!(stake>0)){el('realSlip').textContent='Enter a valid stake.';return}const pool=practiceCandidates.filter(p=>p.market_price_gap_pct>0).sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct),legs=[],seen=new Set();for(const p of pool){if(seen.has(p.eventId))continue;legs.push(p);seen.add(p.eventId);if(legs.length===4)break}if(legs.length<2){el('realSlip').textContent='No slip built: fewer than two distinct positive cross-book comparisons. No picks forced.';return}const dec=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));const total=legs.reduce((v,p)=>v*dec(p),1),ret=stake*total;el('realSlip').innerHTML=legs.map((p,i)=>'<p><b>'+(i+1)+'. '+escapeHtml(p.selection)+'</b> · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+escapeHtml(p.best_odds)+'</p>').join('')+'<b>Combined odds: '+total.toFixed(2)+'x · Stake: 
+const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
+function readPracticeHistory(){try{return JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]')}catch(_){return []}}
+let practiceHistory=readPracticeHistory();
+function savePracticeHistory(){try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)))}catch(_){}renderPracticeHistory()}
+function renderPracticeHistory(){
+ const settled=practiceHistory.filter(x=>x.result==='WIN'||x.result==='LOSS'),wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
+ el('practiceStats').textContent=settled.length+' SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% WIN RATE':'');
+ const node=el('practiceHistory');if(!node)return;
+ node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions">'+(x.result==='PENDING'?'<button data-practice-result="WIN" data-practice-id="'+x.id+'">WIN</button><button data-practice-result="LOSS" data-practice-id="'+x.id+'">LOSS</button>':'<b class="'+(x.result==='WIN'?'up':'down')+'">'+x.result+'</b>')+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here.</div>';
+}
+function buildPracticeCandidates(events){
+ const rows=[];
+ for(const event of events||[]){
+  const books=[];
+  for(const book of event.bookmakers||[]){
+   const market=(book.markets||[]).find(m=>m.key==='h2h'),outs=market?.outcomes||[];
+   if(outs.length!==2)continue;
+   const implied=outs.map(o=>{const p=Number(o.price);return !Number.isFinite(p)||p===0?null:(p>0?100/(p+100):Math.abs(p)/(Math.abs(p)+100))});
+   if(implied.some(x=>x===null)||implied[0]+implied[1]<=0)continue;
+   const sum=implied[0]+implied[1];
+   books.push({name:book.title||book.key,key:book.key,outs,fair:implied.map(x=>x/sum)});
+  }
+  if(books.length<3)continue;
+  for(let side=0;side<2;side++){
+   let best=null;
+   for(const b of books){const price=Number(b.outs[side].price);const dec=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(dec)&&(!best||dec>best.decimal))best={book:b.name,price:b.outs[side].price,decimal:dec,key:b.key}}
+   if(!best)continue;
+   let peers=books.filter(b=>b.key!==best.key);if(peers.length<2)peers=books.filter(b=>b.name!==best.book);
+   if(peers.length<2)continue;
+   const fair=peers.reduce((v,b)=>v+b.fair[side],0)/peers.length;
+   const edge=(fair*best.decimal-1)*100;
+   rows.push({eventId:event.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection:books[0].outs[side].name,market:'Moneyline',best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:books.length,consensus_books:peers.length});
+  }
+ }
+ return rows.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct);
+}
+async function loadSports(){
+ el('sportsFeedTitle').textContent='LOADING '+sportNames[activeSport]+' DATA';
+ el('sportsFeedDetail').textContent='Checking today’s schedule and available market prices.';
+ try{
+  const r=await fetch('/api/v1/parlays/games?sport='+activeSport,{cache:'no-store'});
+  const d=await r.json();if(!r.ok)throw new Error(d.detail||'sports feed unavailable');
+  sportsPayload=d;qualifiedPicks=Array.isArray(d.qualified_picks)?d.qualified_picks:[];
+  practiceCandidates=buildPracticeCandidates(d.odds_events||[]);
+  el('sportsGameCount').textContent=(d.games||[]).length;
+  el('qualifiedCount').textContent=qualifiedPicks.length;
+  el('sportsUpdated').textContent=new Date().toLocaleTimeString();
+  el('sportsFeedTitle').textContent=d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED');
+  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'');
+  renderTodayGames(d);
+  renderMarketInsights(d.market_insights||[],d.market_brains||{});
+  const games=d.games||[], odds=d.odds_events||[];
+  function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+  function oddsForGame(g){
+   const names=(g.teams||[]).map(t=>normTeam(t.name));
+   return odds.find(o=>names.length>=2&&names.some(n=>n&&normTeam(o.home_team).includes(n))&&names.some(n=>n&&normTeam(o.away_team).includes(n)));
+  }
+  function priceLabel(v){const n=Number(v);return Number.isFinite(n)?(n>0?'+':'')+n:'—'}
+  el('sportsSlate').innerHTML=games.length?games.map(g=>{
+   const match=oddsForGame(g), books=(match?.bookmakers||[]).slice(0,5);
+   const prices=books.map(book=>{
+    const markets=(book.markets||[]).map(m=>{
+     const label=m.key==='h2h'?'ML':m.key==='spreads'?'SPREAD':m.key==='totals'?'TOTAL':String(m.key||'').toUpperCase();
+     return label+': '+m.outcomes.map(o=>escapeHtml(o.name)+(o.point!==undefined?' '+o.point:'')+' '+priceLabel(o.price)).join(' / ');
+    }).join(' · ');
+    return '<span class="sports-book"><b>'+escapeHtml(book.title)+'</b> '+markets+' <small>'+(book.last_update?'Updated '+new Date(book.last_update).toLocaleTimeString():'Update time unavailable')+'</small></span>';
+   }).join('');
+   return '<article class="sports-pick"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><small>'+escapeHtml(g.status||'Scheduled')+' · '+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small>'+(prices?'<div class="sports-book-grid">'+prices+'</div>':'<small class="sports-no-odds">No matching current odds returned for this game.</small>')+'</article>';
+  }).join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
+  renderParlay('safe',null);renderParlay('risky',null);
+  el('safeSpin').disabled=practiceCandidates.length<2;
+  el('riskySpin').disabled=practiceCandidates.length<2;
+  el('realBuild').disabled=practiceCandidates.filter(p=>p.market_price_gap_pct>0).length<2;
+  el('safeSpin').textContent=practiceCandidates.length>=2?'↻ SPIN SAFE PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
+  el('riskySpin').textContent=practiceCandidates.length>=2?'⚡ SPIN RISKY PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
+ }catch(err){
+  el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
+  el('sportsFeedDetail').textContent=String(err.message||err);
+  el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
+ }
+}
+function renderMarketInsights(rows,brains){
+ const node=el('marketInsights');
+ if(!node)return;
+ if(!rows.length){
+  node.innerHTML='<div class="empty">No qualifying cross-book price gaps right now. This is normal; the engine will not force a signal.</div>';
+  return;
+ }
+ node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
+}
+function renderTodayGames(d){
+ const picks=qualifiedPicks;
+ if(picks.length){
+  el('todayPicks').innerHTML=picks.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection||p.name||'Qualified pick')+'</b><small>'+escapeHtml(p.event||'')+' · '+escapeHtml(p.market||'')+'</small><div class="pick-prob">'+Number(p.model_probability*100).toFixed(1)+'%</div><div class="pick-reason">'+escapeHtml(p.reason||'Projection and price checks passed')+'</div></article>').join('');
+ }else{
+  const games=d.games||[];
+  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No pick has passed the model probability, price-edge and Second Brain checks yet.':'No games found for this sport today.')+'</div>';
+ }
+}
+function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderParlay(kind,legs){
+ const node=el(kind+'Picks'),note=el(kind+'Note');
+ if(!legs||!legs.length){node.innerHTML='<div class="empty">Waiting for at least two live markets with three-book consensus.</div>';return}
+ node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small> · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
+ const product=legs.reduce((v,p)=>v*Number(p.market_fair_probability||0),1);
+ note.textContent='PRACTICE ONLY · Market-consensus estimate (not a model prediction). Rough combined estimate if independent: '+(product*100).toFixed(2)+'%. Correlation and bookmaker margin can change this.';
+}
+function spinParlay(kind){
+ const count=kind==='safe'?4:6;
+ if(practiceCandidates.length<2)return;
+ const wheel=el(kind+'Wheel');wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
+ const pool=[...practiceCandidates],legs=[],usedEvents=new Set();
+ while(pool.length&&legs.length<count){
+  let eligible=pool.filter(p=>!usedEvents.has(p.eventId));
+  if(!eligible.length)break;
+  let pick;
+  if(kind==='safe')pick=eligible.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct)[0];
+  else {const weights=eligible.map(p=>Math.max(.05,p.market_price_gap_pct+1));const total=weights.reduce((a,b)=>a+b,0);let r=Math.random()*total;pick=eligible[0];for(let i=0;i<eligible.length;i++){r-=weights[i];if(r<=0){pick=eligible[i];break}}}
+  legs.push(pick);usedEvents.add(pick.eventId);
+  const idx=pool.findIndex(p=>p.eventId===pick.eventId&&p.selection===pick.selection);if(idx>=0)pool.splice(idx,1);
+ }
+ setTimeout(()=>{
+  renderParlay(kind,legs);wheel.classList.remove('spinning');
+  if(legs.length){practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs});savePracticeHistory()}
+ },1100);
+}
+el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
+el('refreshSports').addEventListener('click',loadSports);
+el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
+el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
+el('realBuild').addEventListener('click',buildRealSlip);
+el('practiceHistory').addEventListener('click',e=>{const b=e.target.closest('button[data-practice-result]');if(!b)return;const item=practiceHistory.find(x=>x.id===b.dataset.practiceId);if(!item||item.result!=='PENDING')return;item.result=b.dataset.practiceResult;item.settledAt=new Date().toISOString();savePracticeHistory()});
+renderPracticeHistory();
+function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
+function selectedSpot(){return el('chartAsset').value}
+el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));renderChart()});
+function renderChart(){
+ const symbol=selectedSpot(),rows=priceHistory[symbol]||[],canvas=el('priceChart');if(!canvas)return;
+ el('chartSymbol').textContent=symbol;const latest=rows.length?rows[rows.length-1].p:liveSpot[symbol]?.price;
+ el('chartPrice').textContent=fmtPrice(latest);el('chartFresh').textContent=rows.length?'LIVE · '+rows.length+' TICKS':'WAITING FOR LIVE TRADES';
+ const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(300,rect.width),h=Math.max(220,rect.height);
+ canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
+ ctx.strokeStyle='#26364a';ctx.lineWidth=1;for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+ const now=Date.now()/1000,cutoff=now-Math.max(3600,candleSeconds*120);
+ const ticks=rows.filter(x=>x.t>=cutoff&&Number.isFinite(x.p));
+ if(ticks.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Waiting for live trades to form candles',18,h/2);return}
+ const buckets=new Map();for(const t of ticks){const k=Math.floor(t.t/candleSeconds)*candleSeconds;const c=buckets.get(k);if(!c)buckets.set(k,{t:k,o:t.p,h:t.p,l:t.p,c:t.p});else{c.h=Math.max(c.h,t.p);c.l=Math.min(c.l,t.p);c.c=t.p}}
+ const data=[...buckets.values()].sort((a,b)=>a.t-b.t).slice(-90),vals=data.flatMap(c=>[c.h,c.l]),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(1,max*.0001),pad=18;
+ const y=v=>h-pad-(v-min)/range*(h-2*pad),slot=(w-2*pad)/data.length,cw=Math.max(2,Math.min(12,slot*.62));
+ data.forEach((c,i)=>{const x=pad+(i+.5)*slot,up=c.c>=c.o;ctx.strokeStyle=up?'#35ff9a':'#ff3f62';ctx.fillStyle=up?'#35ff9a':'#ff3f62';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();const top=y(Math.max(c.o,c.c)),bottom=y(Math.min(c.o,c.c));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top))});
+ ctx.fillStyle='#9aacc0';ctx.font='10px system-ui';ctx.fillText(fmtPrice(max),pad,12);ctx.fillText(fmtPrice(min),pad,h-4);
+}
+function renderBook(){
+ const symbol=el('bookAsset').value,book=liveSpot[symbol],now=Date.now()/1000,age=book?.received_ts?Math.max(0,now-book.received_ts):null;
+ el('bookBid').textContent=fmtPrice(book?.bids?.[0]?.[0]??book?.bid);el('bookAsk').textContent=fmtPrice(book?.asks?.[0]?.[0]??book?.ask);
+ const bid=Number(book?.bid),ask=Number(book?.ask);el('bookSpread').textContent=Number.isFinite(bid)&&Number.isFinite(ask)?fmtPrice(ask-bid):'—';
+ el('bookAge').textContent=age===null?'—':age.toFixed(1)+'s';
+ const fresh=age!==null&&age<=8,levels=(side)=>Array.isArray(book?.[side])?book[side].slice(0,10):[];
+ function rows(side){const list=levels(side),max=Math.max(1,...list.map(x=>Number(x[1]||0)));return list.length?'<div class="depth-head"><span>PRICE</span><span>SIZE</span><span>NOTIONAL</span></div>'+list.map(x=>'<div class="depth-row"><i style="width:'+Math.min(100,Number(x[1])/max*100)+'%"></i><span>'+fmtPrice(x[0])+'</span><span>'+Number(x[1]).toFixed(4)+'</span><span>'+fmtPrice(Number(x[0])*Number(x[1]))+'</span></div>').join(''):'<div class="empty">No depth levels received.</div>'}
+ el('asksList').innerHTML=rows('asks');el('bidsList').innerHTML=rows('bids');
+ if(!fresh){el('asksList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>');el('bidsList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>')}
+ const cq=contractQuotes[symbol.replace('USDT','')];if(cq){const depth=(side)=>Array.isArray(cq[side])?cq[side].slice(0,10):[];const block=(side)=>{const arr=depth(side);return arr.length?'<div class="contract-depth-head"><span>PRICE</span><span>SIZE</span></div>'+arr.map(x=>'<div class="contract-depth-row"><span>'+fmtPrice(x[0])+'</span><b>'+Number(x[1]).toFixed(2)+'</b></div>').join(''):'<div class="data-note">No depth levels in latest event.</div>'};el('contractQuote').innerHTML='<div class="contract-quote-top">POLYMARKET CLOB · TOKEN '+String(cq.token_id||'').slice(0,12)+' · BID '+fmtPrice(cq.bid)+' · ASK '+fmtPrice(cq.ask)+'</div><div class="contract-depth-grid"><div><h4>ASK DEPTH</h4>'+block('asks')+'</div><div><h4>BID DEPTH</h4>'+block('bids')+'</div></div>';}else{el('contractQuote').textContent='No fresh Polymarket contract book for this asset.'}
+}
+el('chartAsset').addEventListener('change',renderChart);el('bookAsset').addEventListener('change',renderBook);
+window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
+setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1000);
+</script><style>.real-builder{margin:14px 0;padding:14px;border:1px solid #8a612d;background:#17140f;border-radius:12px}.real-builder>b{color:#ffcb70;letter-spacing:.1em}.real-builder p{color:#aebbd0;font-size:10px}.real-builder label{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:9px}.real-builder input{width:90px;padding:8px;background:#080e16;color:white;border:1px solid #536070;border-radius:7px}.real-builder button{padding:9px 13px;background:#82521b;color:white;border:1px solid #bd873c;border-radius:8px;font-weight:800}.real-builder button:disabled{opacity:.4}.real-builder #realSlip{margin-top:12px}.real-builder #realSlip p{border-bottom:1px solid #ffffff18;padding:6px 0}</style></body></html>
+<style>
+.trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
+.trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.trade-plan span,.snipe-dual span{font-size:7px;letter-spacing:.12em;color:#8196ad;font-weight:850}
+.trade-plan b{font-size:13px;color:#f2f7ff;white-space:nowrap}
+.trade-plan small,.snipe-dual small{font-size:7px;color:#71869c;line-height:1.35}
+.trade-plan.waiting b{font-size:10px;color:#ffbd58}
+.snipe-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.snipe-dual>div{padding:8px;background:#110f1d;border:1px solid #4a3768;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
+.snipe-dual b{font-size:12px;color:#d8c4ff}
+.snipe-dual i{grid-column:1/-1;height:5px;border-radius:9px;background:#2b2439;overflow:hidden}
+.snipe-dual i em{display:block;height:100%;background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 9px #b68aff88;transition:width .35s ease}
+.snipe-dual small{grid-column:1/-1;text-transform:uppercase}
+@media(max-width:430px){.trade-plan{gap:4px;padding:7px}.trade-plan b{font-size:11px}.trade-plan small{font-size:6px}}
+</style>
+
+<style>
+/* Mobile trade-plan: prevent long labels and prices from colliding. */
+.trade-plan{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.trade-plan>div{min-width:0;overflow:hidden}
+.trade-plan span{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.trade-plan b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-variant-numeric:tabular-nums}
+.trade-plan small{display:block;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:650px){
+ .trade-plan{grid-template-columns:1fr;gap:0;padding:7px 10px}
+ .trade-plan>div{display:grid;grid-template-columns:82px minmax(0,1fr) minmax(78px,auto);align-items:center;column-gap:7px;padding:7px 0;border-bottom:1px solid #ffffff10}
+ .trade-plan>div:last-child{border-bottom:0}
+ .trade-plan span{font-size:8px;letter-spacing:.09em}
+ .trade-plan b,.trade-plan.waiting b{font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+ .trade-plan small{font-size:7px;text-align:right;line-height:1.25}
+}
+@media(max-width:360px){
+ .trade-plan>div{grid-template-columns:72px minmax(0,1fr) minmax(66px,auto);column-gap:5px}
+ .trade-plan span{font-size:7px}
+ .trade-plan b,.trade-plan.waiting b{font-size:11px}
+ .trade-plan small{font-size:6px}
+}
+</style>
+
+<style>.sports-book-grid{display:grid;gap:6px;margin-top:9px}.sports-book{display:block;padding:7px 9px;border:1px solid #25394c;border-radius:8px;background:#08111a;color:#d7e4f2;font-size:10px;line-height:1.5}.sports-book>b{color:#45dfff;margin-right:6px;letter-spacing:.06em}.sports-book small{display:block;color:#71869c;font-size:8px;margin-top:2px}.sports-no-odds{display:block;color:#8b9bb0;margin-top:7px}</style>
+
+<style>
+.practice-banner{margin:12px 0;padding:12px 14px;border:1px solid #23785c;background:linear-gradient(110deg,#09251f,#0b1721);display:grid;gap:6px}
+.practice-banner>b{color:#61f2b2;font-size:11px;letter-spacing:.12em}
+.practice-banner>span{color:#a9bacb;font-size:11px;line-height:1.5}
+.practice-stats{font-size:10px;color:#6de8b1;font-weight:800;letter-spacing:.08em}
+.practice-history{margin-top:14px;padding:12px}
+.practice-record{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #25394c}
+.practice-record>div:first-child{display:grid;gap:4px;min-width:0}
+.practice-record small{font-size:9px;color:#91a4b9;overflow-wrap:anywhere}
+.practice-record-actions{display:flex;gap:5px;align-items:center;flex-shrink:0}
+.practice-record-actions button{border:1px solid #35536b;background:#102333;color:#dceeff;border-radius:7px;padding:7px 9px;font-size:9px;font-weight:800}
+.practice-record-actions button:first-child{border-color:#23785c;color:#6de8b1}
+.practice-record-actions button:last-child{border-color:#7c3449;color:#ff829a}
+.parlay-leg small{display:block;color:#91a4b9;font-size:8px;font-weight:500;margin-top:3px}
+</style>
++stake.toFixed(2)+' · Est. return: 
+const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
+function readPracticeHistory(){try{return JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]')}catch(_){return []}}
+let practiceHistory=readPracticeHistory();
+function savePracticeHistory(){try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)))}catch(_){}renderPracticeHistory()}
+function renderPracticeHistory(){
+ const settled=practiceHistory.filter(x=>x.result==='WIN'||x.result==='LOSS'),wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
+ el('practiceStats').textContent=settled.length+' SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% WIN RATE':'');
+ const node=el('practiceHistory');if(!node)return;
+ node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions">'+(x.result==='PENDING'?'<button data-practice-result="WIN" data-practice-id="'+x.id+'">WIN</button><button data-practice-result="LOSS" data-practice-id="'+x.id+'">LOSS</button>':'<b class="'+(x.result==='WIN'?'up':'down')+'">'+x.result+'</b>')+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here.</div>';
+}
+function buildPracticeCandidates(events){
+ const rows=[];
+ for(const event of events||[]){
+  const books=[];
+  for(const book of event.bookmakers||[]){
+   const market=(book.markets||[]).find(m=>m.key==='h2h'),outs=market?.outcomes||[];
+   if(outs.length!==2)continue;
+   const implied=outs.map(o=>{const p=Number(o.price);return !Number.isFinite(p)||p===0?null:(p>0?100/(p+100):Math.abs(p)/(Math.abs(p)+100))});
+   if(implied.some(x=>x===null)||implied[0]+implied[1]<=0)continue;
+   const sum=implied[0]+implied[1];
+   books.push({name:book.title||book.key,key:book.key,outs,fair:implied.map(x=>x/sum)});
+  }
+  if(books.length<3)continue;
+  for(let side=0;side<2;side++){
+   let best=null;
+   for(const b of books){const price=Number(b.outs[side].price);const dec=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(dec)&&(!best||dec>best.decimal))best={book:b.name,price:b.outs[side].price,decimal:dec,key:b.key}}
+   if(!best)continue;
+   let peers=books.filter(b=>b.key!==best.key);if(peers.length<2)peers=books.filter(b=>b.name!==best.book);
+   if(peers.length<2)continue;
+   const fair=peers.reduce((v,b)=>v+b.fair[side],0)/peers.length;
+   const edge=(fair*best.decimal-1)*100;
+   rows.push({eventId:event.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection:books[0].outs[side].name,market:'Moneyline',best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:books.length,consensus_books:peers.length});
+  }
+ }
+ return rows.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct);
+}
+async function loadSports(){
+ el('sportsFeedTitle').textContent='LOADING '+sportNames[activeSport]+' DATA';
+ el('sportsFeedDetail').textContent='Checking today’s schedule and available market prices.';
+ try{
+  const r=await fetch('/api/v1/parlays/games?sport='+activeSport,{cache:'no-store'});
+  const d=await r.json();if(!r.ok)throw new Error(d.detail||'sports feed unavailable');
+  sportsPayload=d;qualifiedPicks=Array.isArray(d.qualified_picks)?d.qualified_picks:[];
+  practiceCandidates=buildPracticeCandidates(d.odds_events||[]);
+  el('sportsGameCount').textContent=(d.games||[]).length;
+  el('qualifiedCount').textContent=qualifiedPicks.length;
+  el('sportsUpdated').textContent=new Date().toLocaleTimeString();
+  el('sportsFeedTitle').textContent=d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED');
+  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'');
+  renderTodayGames(d);
+  renderMarketInsights(d.market_insights||[],d.market_brains||{});
+  const games=d.games||[], odds=d.odds_events||[];
+  function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+  function oddsForGame(g){
+   const names=(g.teams||[]).map(t=>normTeam(t.name));
+   return odds.find(o=>names.length>=2&&names.some(n=>n&&normTeam(o.home_team).includes(n))&&names.some(n=>n&&normTeam(o.away_team).includes(n)));
+  }
+  function priceLabel(v){const n=Number(v);return Number.isFinite(n)?(n>0?'+':'')+n:'—'}
+  el('sportsSlate').innerHTML=games.length?games.map(g=>{
+   const match=oddsForGame(g), books=(match?.bookmakers||[]).slice(0,5);
+   const prices=books.map(book=>{
+    const markets=(book.markets||[]).map(m=>{
+     const label=m.key==='h2h'?'ML':m.key==='spreads'?'SPREAD':m.key==='totals'?'TOTAL':String(m.key||'').toUpperCase();
+     return label+': '+m.outcomes.map(o=>escapeHtml(o.name)+(o.point!==undefined?' '+o.point:'')+' '+priceLabel(o.price)).join(' / ');
+    }).join(' · ');
+    return '<span class="sports-book"><b>'+escapeHtml(book.title)+'</b> '+markets+' <small>'+(book.last_update?'Updated '+new Date(book.last_update).toLocaleTimeString():'Update time unavailable')+'</small></span>';
+   }).join('');
+   return '<article class="sports-pick"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><small>'+escapeHtml(g.status||'Scheduled')+' · '+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small>'+(prices?'<div class="sports-book-grid">'+prices+'</div>':'<small class="sports-no-odds">No matching current odds returned for this game.</small>')+'</article>';
+  }).join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
+  renderParlay('safe',null);renderParlay('risky',null);
+  el('safeSpin').disabled=practiceCandidates.length<2;
+  el('riskySpin').disabled=practiceCandidates.length<2;
+  el('safeSpin').textContent=practiceCandidates.length>=2?'↻ SPIN SAFE PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
+  el('riskySpin').textContent=practiceCandidates.length>=2?'⚡ SPIN RISKY PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
+ }catch(err){
+  el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
+  el('sportsFeedDetail').textContent=String(err.message||err);
+  el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
+ }
+}
+function renderMarketInsights(rows,brains){
+ const node=el('marketInsights');
+ if(!node)return;
+ if(!rows.length){
+  node.innerHTML='<div class="empty">No qualifying cross-book price gaps right now. This is normal; the engine will not force a signal.</div>';
+  return;
+ }
+ node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
+}
+function renderTodayGames(d){
+ const picks=qualifiedPicks;
+ if(picks.length){
+  el('todayPicks').innerHTML=picks.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection||p.name||'Qualified pick')+'</b><small>'+escapeHtml(p.event||'')+' · '+escapeHtml(p.market||'')+'</small><div class="pick-prob">'+Number(p.model_probability*100).toFixed(1)+'%</div><div class="pick-reason">'+escapeHtml(p.reason||'Projection and price checks passed')+'</div></article>').join('');
+ }else{
+  const games=d.games||[];
+  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No pick has passed the model probability, price-edge and Second Brain checks yet.':'No games found for this sport today.')+'</div>';
+ }
+}
+function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderParlay(kind,legs){
+ const node=el(kind+'Picks'),note=el(kind+'Note');
+ if(!legs||!legs.length){node.innerHTML='<div class="empty">Waiting for at least two live markets with three-book consensus.</div>';return}
+ node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small> · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
+ const product=legs.reduce((v,p)=>v*Number(p.market_fair_probability||0),1);
+ note.textContent='PRACTICE ONLY · Market-consensus estimate (not a model prediction). Rough combined estimate if independent: '+(product*100).toFixed(2)+'%. Correlation and bookmaker margin can change this.';
+}
+function spinParlay(kind){
+ const count=kind==='safe'?4:6;
+ if(practiceCandidates.length<2)return;
+ const wheel=el(kind+'Wheel');wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
+ const pool=[...practiceCandidates],legs=[],usedEvents=new Set();
+ while(pool.length&&legs.length<count){
+  let eligible=pool.filter(p=>!usedEvents.has(p.eventId));
+  if(!eligible.length)break;
+  let pick;
+  if(kind==='safe')pick=eligible.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct)[0];
+  else {const weights=eligible.map(p=>Math.max(.05,p.market_price_gap_pct+1));const total=weights.reduce((a,b)=>a+b,0);let r=Math.random()*total;pick=eligible[0];for(let i=0;i<eligible.length;i++){r-=weights[i];if(r<=0){pick=eligible[i];break}}}
+  legs.push(pick);usedEvents.add(pick.eventId);
+  const idx=pool.findIndex(p=>p.eventId===pick.eventId&&p.selection===pick.selection);if(idx>=0)pool.splice(idx,1);
+ }
+ setTimeout(()=>{
+  renderParlay(kind,legs);wheel.classList.remove('spinning');
+  if(legs.length){practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs});savePracticeHistory()}
+ },1100);
+}
+el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
+el('refreshSports').addEventListener('click',loadSports);
+el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
+el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
+el('practiceHistory').addEventListener('click',e=>{const b=e.target.closest('button[data-practice-result]');if(!b)return;const item=practiceHistory.find(x=>x.id===b.dataset.practiceId);if(!item||item.result!=='PENDING')return;item.result=b.dataset.practiceResult;item.settledAt=new Date().toISOString();savePracticeHistory()});
+renderPracticeHistory();
+function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
+function selectedSpot(){return el('chartAsset').value}
+el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));renderChart()});
+function renderChart(){
+ const symbol=selectedSpot(),rows=priceHistory[symbol]||[],canvas=el('priceChart');if(!canvas)return;
+ el('chartSymbol').textContent=symbol;const latest=rows.length?rows[rows.length-1].p:liveSpot[symbol]?.price;
+ el('chartPrice').textContent=fmtPrice(latest);el('chartFresh').textContent=rows.length?'LIVE · '+rows.length+' TICKS':'WAITING FOR LIVE TRADES';
+ const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(300,rect.width),h=Math.max(220,rect.height);
+ canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
+ ctx.strokeStyle='#26364a';ctx.lineWidth=1;for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+ const now=Date.now()/1000,cutoff=now-Math.max(3600,candleSeconds*120);
+ const ticks=rows.filter(x=>x.t>=cutoff&&Number.isFinite(x.p));
+ if(ticks.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Waiting for live trades to form candles',18,h/2);return}
+ const buckets=new Map();for(const t of ticks){const k=Math.floor(t.t/candleSeconds)*candleSeconds;const c=buckets.get(k);if(!c)buckets.set(k,{t:k,o:t.p,h:t.p,l:t.p,c:t.p});else{c.h=Math.max(c.h,t.p);c.l=Math.min(c.l,t.p);c.c=t.p}}
+ const data=[...buckets.values()].sort((a,b)=>a.t-b.t).slice(-90),vals=data.flatMap(c=>[c.h,c.l]),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(1,max*.0001),pad=18;
+ const y=v=>h-pad-(v-min)/range*(h-2*pad),slot=(w-2*pad)/data.length,cw=Math.max(2,Math.min(12,slot*.62));
+ data.forEach((c,i)=>{const x=pad+(i+.5)*slot,up=c.c>=c.o;ctx.strokeStyle=up?'#35ff9a':'#ff3f62';ctx.fillStyle=up?'#35ff9a':'#ff3f62';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();const top=y(Math.max(c.o,c.c)),bottom=y(Math.min(c.o,c.c));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top))});
+ ctx.fillStyle='#9aacc0';ctx.font='10px system-ui';ctx.fillText(fmtPrice(max),pad,12);ctx.fillText(fmtPrice(min),pad,h-4);
+}
+function renderBook(){
+ const symbol=el('bookAsset').value,book=liveSpot[symbol],now=Date.now()/1000,age=book?.received_ts?Math.max(0,now-book.received_ts):null;
+ el('bookBid').textContent=fmtPrice(book?.bids?.[0]?.[0]??book?.bid);el('bookAsk').textContent=fmtPrice(book?.asks?.[0]?.[0]??book?.ask);
+ const bid=Number(book?.bid),ask=Number(book?.ask);el('bookSpread').textContent=Number.isFinite(bid)&&Number.isFinite(ask)?fmtPrice(ask-bid):'—';
+ el('bookAge').textContent=age===null?'—':age.toFixed(1)+'s';
+ const fresh=age!==null&&age<=8,levels=(side)=>Array.isArray(book?.[side])?book[side].slice(0,10):[];
+ function rows(side){const list=levels(side),max=Math.max(1,...list.map(x=>Number(x[1]||0)));return list.length?'<div class="depth-head"><span>PRICE</span><span>SIZE</span><span>NOTIONAL</span></div>'+list.map(x=>'<div class="depth-row"><i style="width:'+Math.min(100,Number(x[1])/max*100)+'%"></i><span>'+fmtPrice(x[0])+'</span><span>'+Number(x[1]).toFixed(4)+'</span><span>'+fmtPrice(Number(x[0])*Number(x[1]))+'</span></div>').join(''):'<div class="empty">No depth levels received.</div>'}
+ el('asksList').innerHTML=rows('asks');el('bidsList').innerHTML=rows('bids');
+ if(!fresh){el('asksList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>');el('bidsList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>')}
+ const cq=contractQuotes[symbol.replace('USDT','')];if(cq){const depth=(side)=>Array.isArray(cq[side])?cq[side].slice(0,10):[];const block=(side)=>{const arr=depth(side);return arr.length?'<div class="contract-depth-head"><span>PRICE</span><span>SIZE</span></div>'+arr.map(x=>'<div class="contract-depth-row"><span>'+fmtPrice(x[0])+'</span><b>'+Number(x[1]).toFixed(2)+'</b></div>').join(''):'<div class="data-note">No depth levels in latest event.</div>'};el('contractQuote').innerHTML='<div class="contract-quote-top">POLYMARKET CLOB · TOKEN '+String(cq.token_id||'').slice(0,12)+' · BID '+fmtPrice(cq.bid)+' · ASK '+fmtPrice(cq.ask)+'</div><div class="contract-depth-grid"><div><h4>ASK DEPTH</h4>'+block('asks')+'</div><div><h4>BID DEPTH</h4>'+block('bids')+'</div></div>';}else{el('contractQuote').textContent='No fresh Polymarket contract book for this asset.'}
+}
+el('chartAsset').addEventListener('change',renderChart);el('bookAsset').addEventListener('change',renderBook);
+window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
+setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1000);
+</script></body></html>
+<style>
+.trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
+.trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.trade-plan span,.snipe-dual span{font-size:7px;letter-spacing:.12em;color:#8196ad;font-weight:850}
+.trade-plan b{font-size:13px;color:#f2f7ff;white-space:nowrap}
+.trade-plan small,.snipe-dual small{font-size:7px;color:#71869c;line-height:1.35}
+.trade-plan.waiting b{font-size:10px;color:#ffbd58}
+.snipe-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.snipe-dual>div{padding:8px;background:#110f1d;border:1px solid #4a3768;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
+.snipe-dual b{font-size:12px;color:#d8c4ff}
+.snipe-dual i{grid-column:1/-1;height:5px;border-radius:9px;background:#2b2439;overflow:hidden}
+.snipe-dual i em{display:block;height:100%;background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 9px #b68aff88;transition:width .35s ease}
+.snipe-dual small{grid-column:1/-1;text-transform:uppercase}
+@media(max-width:430px){.trade-plan{gap:4px;padding:7px}.trade-plan b{font-size:11px}.trade-plan small{font-size:6px}}
+</style>
+
+<style>
+/* Mobile trade-plan: prevent long labels and prices from colliding. */
+.trade-plan{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.trade-plan>div{min-width:0;overflow:hidden}
+.trade-plan span{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.trade-plan b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-variant-numeric:tabular-nums}
+.trade-plan small{display:block;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:650px){
+ .trade-plan{grid-template-columns:1fr;gap:0;padding:7px 10px}
+ .trade-plan>div{display:grid;grid-template-columns:82px minmax(0,1fr) minmax(78px,auto);align-items:center;column-gap:7px;padding:7px 0;border-bottom:1px solid #ffffff10}
+ .trade-plan>div:last-child{border-bottom:0}
+ .trade-plan span{font-size:8px;letter-spacing:.09em}
+ .trade-plan b,.trade-plan.waiting b{font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+ .trade-plan small{font-size:7px;text-align:right;line-height:1.25}
+}
+@media(max-width:360px){
+ .trade-plan>div{grid-template-columns:72px minmax(0,1fr) minmax(66px,auto);column-gap:5px}
+ .trade-plan span{font-size:7px}
+ .trade-plan b,.trade-plan.waiting b{font-size:11px}
+ .trade-plan small{font-size:6px}
+}
+</style>
+
+<style>.sports-book-grid{display:grid;gap:6px;margin-top:9px}.sports-book{display:block;padding:7px 9px;border:1px solid #25394c;border-radius:8px;background:#08111a;color:#d7e4f2;font-size:10px;line-height:1.5}.sports-book>b{color:#45dfff;margin-right:6px;letter-spacing:.06em}.sports-book small{display:block;color:#71869c;font-size:8px;margin-top:2px}.sports-no-odds{display:block;color:#8b9bb0;margin-top:7px}</style>
+
+<style>
+.practice-banner{margin:12px 0;padding:12px 14px;border:1px solid #23785c;background:linear-gradient(110deg,#09251f,#0b1721);display:grid;gap:6px}
+.practice-banner>b{color:#61f2b2;font-size:11px;letter-spacing:.12em}
+.practice-banner>span{color:#a9bacb;font-size:11px;line-height:1.5}
+.practice-stats{font-size:10px;color:#6de8b1;font-weight:800;letter-spacing:.08em}
+.practice-history{margin-top:14px;padding:12px}
+.practice-record{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #25394c}
+.practice-record>div:first-child{display:grid;gap:4px;min-width:0}
+.practice-record small{font-size:9px;color:#91a4b9;overflow-wrap:anywhere}
+.practice-record-actions{display:flex;gap:5px;align-items:center;flex-shrink:0}
+.practice-record-actions button{border:1px solid #35536b;background:#102333;color:#dceeff;border-radius:7px;padding:7px 9px;font-size:9px;font-weight:800}
+.practice-record-actions button:first-child{border-color:#23785c;color:#6de8b1}
+.practice-record-actions button:last-child{border-color:#7c3449;color:#ff829a}
+.parlay-leg small{display:block;color:#91a4b9;font-size:8px;font-weight:500;margin-top:3px}
+</style>
++ret.toFixed(2)+' · Est. profit: 
+const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
+function readPracticeHistory(){try{return JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]')}catch(_){return []}}
+let practiceHistory=readPracticeHistory();
+function savePracticeHistory(){try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)))}catch(_){}renderPracticeHistory()}
+function renderPracticeHistory(){
+ const settled=practiceHistory.filter(x=>x.result==='WIN'||x.result==='LOSS'),wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
+ el('practiceStats').textContent=settled.length+' SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% WIN RATE':'');
+ const node=el('practiceHistory');if(!node)return;
+ node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions">'+(x.result==='PENDING'?'<button data-practice-result="WIN" data-practice-id="'+x.id+'">WIN</button><button data-practice-result="LOSS" data-practice-id="'+x.id+'">LOSS</button>':'<b class="'+(x.result==='WIN'?'up':'down')+'">'+x.result+'</b>')+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here.</div>';
+}
+function buildPracticeCandidates(events){
+ const rows=[];
+ for(const event of events||[]){
+  const books=[];
+  for(const book of event.bookmakers||[]){
+   const market=(book.markets||[]).find(m=>m.key==='h2h'),outs=market?.outcomes||[];
+   if(outs.length!==2)continue;
+   const implied=outs.map(o=>{const p=Number(o.price);return !Number.isFinite(p)||p===0?null:(p>0?100/(p+100):Math.abs(p)/(Math.abs(p)+100))});
+   if(implied.some(x=>x===null)||implied[0]+implied[1]<=0)continue;
+   const sum=implied[0]+implied[1];
+   books.push({name:book.title||book.key,key:book.key,outs,fair:implied.map(x=>x/sum)});
+  }
+  if(books.length<3)continue;
+  for(let side=0;side<2;side++){
+   let best=null;
+   for(const b of books){const price=Number(b.outs[side].price);const dec=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(dec)&&(!best||dec>best.decimal))best={book:b.name,price:b.outs[side].price,decimal:dec,key:b.key}}
+   if(!best)continue;
+   let peers=books.filter(b=>b.key!==best.key);if(peers.length<2)peers=books.filter(b=>b.name!==best.book);
+   if(peers.length<2)continue;
+   const fair=peers.reduce((v,b)=>v+b.fair[side],0)/peers.length;
+   const edge=(fair*best.decimal-1)*100;
+   rows.push({eventId:event.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection:books[0].outs[side].name,market:'Moneyline',best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:books.length,consensus_books:peers.length});
+  }
+ }
+ return rows.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct);
+}
+async function loadSports(){
+ el('sportsFeedTitle').textContent='LOADING '+sportNames[activeSport]+' DATA';
+ el('sportsFeedDetail').textContent='Checking today’s schedule and available market prices.';
+ try{
+  const r=await fetch('/api/v1/parlays/games?sport='+activeSport,{cache:'no-store'});
+  const d=await r.json();if(!r.ok)throw new Error(d.detail||'sports feed unavailable');
+  sportsPayload=d;qualifiedPicks=Array.isArray(d.qualified_picks)?d.qualified_picks:[];
+  practiceCandidates=buildPracticeCandidates(d.odds_events||[]);
+  el('sportsGameCount').textContent=(d.games||[]).length;
+  el('qualifiedCount').textContent=qualifiedPicks.length;
+  el('sportsUpdated').textContent=new Date().toLocaleTimeString();
+  el('sportsFeedTitle').textContent=d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED');
+  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'');
+  renderTodayGames(d);
+  renderMarketInsights(d.market_insights||[],d.market_brains||{});
+  const games=d.games||[], odds=d.odds_events||[];
+  function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+  function oddsForGame(g){
+   const names=(g.teams||[]).map(t=>normTeam(t.name));
+   return odds.find(o=>names.length>=2&&names.some(n=>n&&normTeam(o.home_team).includes(n))&&names.some(n=>n&&normTeam(o.away_team).includes(n)));
+  }
+  function priceLabel(v){const n=Number(v);return Number.isFinite(n)?(n>0?'+':'')+n:'—'}
+  el('sportsSlate').innerHTML=games.length?games.map(g=>{
+   const match=oddsForGame(g), books=(match?.bookmakers||[]).slice(0,5);
+   const prices=books.map(book=>{
+    const markets=(book.markets||[]).map(m=>{
+     const label=m.key==='h2h'?'ML':m.key==='spreads'?'SPREAD':m.key==='totals'?'TOTAL':String(m.key||'').toUpperCase();
+     return label+': '+m.outcomes.map(o=>escapeHtml(o.name)+(o.point!==undefined?' '+o.point:'')+' '+priceLabel(o.price)).join(' / ');
+    }).join(' · ');
+    return '<span class="sports-book"><b>'+escapeHtml(book.title)+'</b> '+markets+' <small>'+(book.last_update?'Updated '+new Date(book.last_update).toLocaleTimeString():'Update time unavailable')+'</small></span>';
+   }).join('');
+   return '<article class="sports-pick"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><small>'+escapeHtml(g.status||'Scheduled')+' · '+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small>'+(prices?'<div class="sports-book-grid">'+prices+'</div>':'<small class="sports-no-odds">No matching current odds returned for this game.</small>')+'</article>';
+  }).join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
+  renderParlay('safe',null);renderParlay('risky',null);
+  el('safeSpin').disabled=practiceCandidates.length<2;
+  el('riskySpin').disabled=practiceCandidates.length<2;
+  el('safeSpin').textContent=practiceCandidates.length>=2?'↻ SPIN SAFE PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
+  el('riskySpin').textContent=practiceCandidates.length>=2?'⚡ SPIN RISKY PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
+ }catch(err){
+  el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
+  el('sportsFeedDetail').textContent=String(err.message||err);
+  el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
+ }
+}
+function renderMarketInsights(rows,brains){
+ const node=el('marketInsights');
+ if(!node)return;
+ if(!rows.length){
+  node.innerHTML='<div class="empty">No qualifying cross-book price gaps right now. This is normal; the engine will not force a signal.</div>';
+  return;
+ }
+ node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
+}
+function renderTodayGames(d){
+ const picks=qualifiedPicks;
+ if(picks.length){
+  el('todayPicks').innerHTML=picks.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection||p.name||'Qualified pick')+'</b><small>'+escapeHtml(p.event||'')+' · '+escapeHtml(p.market||'')+'</small><div class="pick-prob">'+Number(p.model_probability*100).toFixed(1)+'%</div><div class="pick-reason">'+escapeHtml(p.reason||'Projection and price checks passed')+'</div></article>').join('');
+ }else{
+  const games=d.games||[];
+  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No pick has passed the model probability, price-edge and Second Brain checks yet.':'No games found for this sport today.')+'</div>';
+ }
+}
+function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderParlay(kind,legs){
+ const node=el(kind+'Picks'),note=el(kind+'Note');
+ if(!legs||!legs.length){node.innerHTML='<div class="empty">Waiting for at least two live markets with three-book consensus.</div>';return}
+ node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small> · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
+ const product=legs.reduce((v,p)=>v*Number(p.market_fair_probability||0),1);
+ note.textContent='PRACTICE ONLY · Market-consensus estimate (not a model prediction). Rough combined estimate if independent: '+(product*100).toFixed(2)+'%. Correlation and bookmaker margin can change this.';
+}
+function spinParlay(kind){
+ const count=kind==='safe'?4:6;
+ if(practiceCandidates.length<2)return;
+ const wheel=el(kind+'Wheel');wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
+ const pool=[...practiceCandidates],legs=[],usedEvents=new Set();
+ while(pool.length&&legs.length<count){
+  let eligible=pool.filter(p=>!usedEvents.has(p.eventId));
+  if(!eligible.length)break;
+  let pick;
+  if(kind==='safe')pick=eligible.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct)[0];
+  else {const weights=eligible.map(p=>Math.max(.05,p.market_price_gap_pct+1));const total=weights.reduce((a,b)=>a+b,0);let r=Math.random()*total;pick=eligible[0];for(let i=0;i<eligible.length;i++){r-=weights[i];if(r<=0){pick=eligible[i];break}}}
+  legs.push(pick);usedEvents.add(pick.eventId);
+  const idx=pool.findIndex(p=>p.eventId===pick.eventId&&p.selection===pick.selection);if(idx>=0)pool.splice(idx,1);
+ }
+ setTimeout(()=>{
+  renderParlay(kind,legs);wheel.classList.remove('spinning');
+  if(legs.length){practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs});savePracticeHistory()}
+ },1100);
+}
+el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
+el('refreshSports').addEventListener('click',loadSports);
+el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
+el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
+el('practiceHistory').addEventListener('click',e=>{const b=e.target.closest('button[data-practice-result]');if(!b)return;const item=practiceHistory.find(x=>x.id===b.dataset.practiceId);if(!item||item.result!=='PENDING')return;item.result=b.dataset.practiceResult;item.settledAt=new Date().toISOString();savePracticeHistory()});
+renderPracticeHistory();
+function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
+function selectedSpot(){return el('chartAsset').value}
+el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));renderChart()});
+function renderChart(){
+ const symbol=selectedSpot(),rows=priceHistory[symbol]||[],canvas=el('priceChart');if(!canvas)return;
+ el('chartSymbol').textContent=symbol;const latest=rows.length?rows[rows.length-1].p:liveSpot[symbol]?.price;
+ el('chartPrice').textContent=fmtPrice(latest);el('chartFresh').textContent=rows.length?'LIVE · '+rows.length+' TICKS':'WAITING FOR LIVE TRADES';
+ const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(300,rect.width),h=Math.max(220,rect.height);
+ canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
+ ctx.strokeStyle='#26364a';ctx.lineWidth=1;for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+ const now=Date.now()/1000,cutoff=now-Math.max(3600,candleSeconds*120);
+ const ticks=rows.filter(x=>x.t>=cutoff&&Number.isFinite(x.p));
+ if(ticks.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Waiting for live trades to form candles',18,h/2);return}
+ const buckets=new Map();for(const t of ticks){const k=Math.floor(t.t/candleSeconds)*candleSeconds;const c=buckets.get(k);if(!c)buckets.set(k,{t:k,o:t.p,h:t.p,l:t.p,c:t.p});else{c.h=Math.max(c.h,t.p);c.l=Math.min(c.l,t.p);c.c=t.p}}
+ const data=[...buckets.values()].sort((a,b)=>a.t-b.t).slice(-90),vals=data.flatMap(c=>[c.h,c.l]),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(1,max*.0001),pad=18;
+ const y=v=>h-pad-(v-min)/range*(h-2*pad),slot=(w-2*pad)/data.length,cw=Math.max(2,Math.min(12,slot*.62));
+ data.forEach((c,i)=>{const x=pad+(i+.5)*slot,up=c.c>=c.o;ctx.strokeStyle=up?'#35ff9a':'#ff3f62';ctx.fillStyle=up?'#35ff9a':'#ff3f62';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();const top=y(Math.max(c.o,c.c)),bottom=y(Math.min(c.o,c.c));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top))});
+ ctx.fillStyle='#9aacc0';ctx.font='10px system-ui';ctx.fillText(fmtPrice(max),pad,12);ctx.fillText(fmtPrice(min),pad,h-4);
+}
+function renderBook(){
+ const symbol=el('bookAsset').value,book=liveSpot[symbol],now=Date.now()/1000,age=book?.received_ts?Math.max(0,now-book.received_ts):null;
+ el('bookBid').textContent=fmtPrice(book?.bids?.[0]?.[0]??book?.bid);el('bookAsk').textContent=fmtPrice(book?.asks?.[0]?.[0]??book?.ask);
+ const bid=Number(book?.bid),ask=Number(book?.ask);el('bookSpread').textContent=Number.isFinite(bid)&&Number.isFinite(ask)?fmtPrice(ask-bid):'—';
+ el('bookAge').textContent=age===null?'—':age.toFixed(1)+'s';
+ const fresh=age!==null&&age<=8,levels=(side)=>Array.isArray(book?.[side])?book[side].slice(0,10):[];
+ function rows(side){const list=levels(side),max=Math.max(1,...list.map(x=>Number(x[1]||0)));return list.length?'<div class="depth-head"><span>PRICE</span><span>SIZE</span><span>NOTIONAL</span></div>'+list.map(x=>'<div class="depth-row"><i style="width:'+Math.min(100,Number(x[1])/max*100)+'%"></i><span>'+fmtPrice(x[0])+'</span><span>'+Number(x[1]).toFixed(4)+'</span><span>'+fmtPrice(Number(x[0])*Number(x[1]))+'</span></div>').join(''):'<div class="empty">No depth levels received.</div>'}
+ el('asksList').innerHTML=rows('asks');el('bidsList').innerHTML=rows('bids');
+ if(!fresh){el('asksList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>');el('bidsList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>')}
+ const cq=contractQuotes[symbol.replace('USDT','')];if(cq){const depth=(side)=>Array.isArray(cq[side])?cq[side].slice(0,10):[];const block=(side)=>{const arr=depth(side);return arr.length?'<div class="contract-depth-head"><span>PRICE</span><span>SIZE</span></div>'+arr.map(x=>'<div class="contract-depth-row"><span>'+fmtPrice(x[0])+'</span><b>'+Number(x[1]).toFixed(2)+'</b></div>').join(''):'<div class="data-note">No depth levels in latest event.</div>'};el('contractQuote').innerHTML='<div class="contract-quote-top">POLYMARKET CLOB · TOKEN '+String(cq.token_id||'').slice(0,12)+' · BID '+fmtPrice(cq.bid)+' · ASK '+fmtPrice(cq.ask)+'</div><div class="contract-depth-grid"><div><h4>ASK DEPTH</h4>'+block('asks')+'</div><div><h4>BID DEPTH</h4>'+block('bids')+'</div></div>';}else{el('contractQuote').textContent='No fresh Polymarket contract book for this asset.'}
+}
+el('chartAsset').addEventListener('change',renderChart);el('bookAsset').addEventListener('change',renderBook);
+window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
+setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1000);
+</script></body></html>
+<style>
+.trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
+.trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.trade-plan span,.snipe-dual span{font-size:7px;letter-spacing:.12em;color:#8196ad;font-weight:850}
+.trade-plan b{font-size:13px;color:#f2f7ff;white-space:nowrap}
+.trade-plan small,.snipe-dual small{font-size:7px;color:#71869c;line-height:1.35}
+.trade-plan.waiting b{font-size:10px;color:#ffbd58}
+.snipe-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.snipe-dual>div{padding:8px;background:#110f1d;border:1px solid #4a3768;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
+.snipe-dual b{font-size:12px;color:#d8c4ff}
+.snipe-dual i{grid-column:1/-1;height:5px;border-radius:9px;background:#2b2439;overflow:hidden}
+.snipe-dual i em{display:block;height:100%;background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 9px #b68aff88;transition:width .35s ease}
+.snipe-dual small{grid-column:1/-1;text-transform:uppercase}
+@media(max-width:430px){.trade-plan{gap:4px;padding:7px}.trade-plan b{font-size:11px}.trade-plan small{font-size:6px}}
+</style>
+
+<style>
+/* Mobile trade-plan: prevent long labels and prices from colliding. */
+.trade-plan{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.trade-plan>div{min-width:0;overflow:hidden}
+.trade-plan span{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.trade-plan b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-variant-numeric:tabular-nums}
+.trade-plan small{display:block;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:650px){
+ .trade-plan{grid-template-columns:1fr;gap:0;padding:7px 10px}
+ .trade-plan>div{display:grid;grid-template-columns:82px minmax(0,1fr) minmax(78px,auto);align-items:center;column-gap:7px;padding:7px 0;border-bottom:1px solid #ffffff10}
+ .trade-plan>div:last-child{border-bottom:0}
+ .trade-plan span{font-size:8px;letter-spacing:.09em}
+ .trade-plan b,.trade-plan.waiting b{font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+ .trade-plan small{font-size:7px;text-align:right;line-height:1.25}
+}
+@media(max-width:360px){
+ .trade-plan>div{grid-template-columns:72px minmax(0,1fr) minmax(66px,auto);column-gap:5px}
+ .trade-plan span{font-size:7px}
+ .trade-plan b,.trade-plan.waiting b{font-size:11px}
+ .trade-plan small{font-size:6px}
+}
+</style>
+
+<style>.sports-book-grid{display:grid;gap:6px;margin-top:9px}.sports-book{display:block;padding:7px 9px;border:1px solid #25394c;border-radius:8px;background:#08111a;color:#d7e4f2;font-size:10px;line-height:1.5}.sports-book>b{color:#45dfff;margin-right:6px;letter-spacing:.06em}.sports-book small{display:block;color:#71869c;font-size:8px;margin-top:2px}.sports-no-odds{display:block;color:#8b9bb0;margin-top:7px}</style>
+
+<style>
+.practice-banner{margin:12px 0;padding:12px 14px;border:1px solid #23785c;background:linear-gradient(110deg,#09251f,#0b1721);display:grid;gap:6px}
+.practice-banner>b{color:#61f2b2;font-size:11px;letter-spacing:.12em}
+.practice-banner>span{color:#a9bacb;font-size:11px;line-height:1.5}
+.practice-stats{font-size:10px;color:#6de8b1;font-weight:800;letter-spacing:.08em}
+.practice-history{margin-top:14px;padding:12px}
+.practice-record{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #25394c}
+.practice-record>div:first-child{display:grid;gap:4px;min-width:0}
+.practice-record small{font-size:9px;color:#91a4b9;overflow-wrap:anywhere}
+.practice-record-actions{display:flex;gap:5px;align-items:center;flex-shrink:0}
+.practice-record-actions button{border:1px solid #35536b;background:#102333;color:#dceeff;border-radius:7px;padding:7px 9px;font-size:9px;font-weight:800}
+.practice-record-actions button:first-child{border-color:#23785c;color:#6de8b1}
+.practice-record-actions button:last-child{border-color:#7c3449;color:#ff829a}
+.parlay-leg small{display:block;color:#91a4b9;font-size:8px;font-weight:500;margin-top:3px}
+</style>
++(ret-stake).toFixed(2)+'</b><p>Market-derived estimate only, not a validated prediction. Verify current odds and availability. NOT PLACED.</p>'}
 const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
 function readPracticeHistory(){try{return JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]')}catch(_){return []}}
 let practiceHistory=readPracticeHistory();
