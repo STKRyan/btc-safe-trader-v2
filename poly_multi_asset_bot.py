@@ -1144,7 +1144,10 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         flow=live_flow_snapshot(token,seconds=5)
         side_stats[side]=stats or {}
         token_flows[side]=flow or {}
-        imbalance=float((stats or {}).get("top3_imbalance",(stats or {}).get("imbalance",0)) or 0)
+        imbalance=float((stats or {}).get("persistent_imbalance",0) or 0)
+        persistent_contract_book=str((stats or {}).get("persistent_book_side") or "NONE").upper()
+        persistent_contract_wall=str((stats or {}).get("persistent_wall_side") or "NONE").upper()
+        contract_book_conflict=(persistent_contract_book in ("UP","DOWN") and persistent_contract_book!=side) or (persistent_contract_wall in ("UP","DOWN") and persistent_contract_wall!=side)
         side_risks[side]=flip_risk(tech,side,imbalance)
         quote_age=flow.get("quote_age")
         contracts[side.lower()]={"bid":(stats or {}).get("bid"),"ask":(stats or {}).get("ask"),
@@ -1165,7 +1168,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
                          and float(flow["trade_move_pct"])>=0.20)
         legacy_ok=bool(stats and directional_votes==5 and momentum_ok
             and confidence.get("ready") and float(confidence.get("rate",0) or 0)>=MIN_ENTRY_CONFIDENCE
-            and side_risks[side]<55 and not snipe_learning.get("pause") and float(stats.get("top3_imbalance",stats.get("imbalance",0)) or 0)>=-0.10
+            and side_risks[side]<55 and not snipe_learning.get("pause") and not contract_book_conflict
             and float(stats.get("spread",1))<=MAX_SPREAD and float(stats.get("depth",0))>=MIN_DEPTH
             and MIN_ASK<=float(stats.get("ask",0) or 0)<=MAX_ASK and not learning.get("pause")
             and capacity_ok and contract_flow_ok and contract_buying)
@@ -1251,6 +1254,9 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     register_live_tokens(list(tokens(m).values()))
     stats=book_stats(tid)
     if not stats:return "WAIT · order book unavailable"
+    stats=dict(stats)
+    stats["raw_imbalance"]=float(stats.get("imbalance",0) or 0)
+    stats["imbalance"]=float(stats.get("persistent_imbalance",0) or 0)
     learn=learning_adjustment(c,asset,tf)
     required=learn["threshold"]
     signed_imb=float(stats["imbalance"])
