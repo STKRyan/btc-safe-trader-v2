@@ -247,8 +247,7 @@ def portfolio_metrics(c):
     unrealized=sum((float(x["last_mark"] or x["entry"] or 0)-float(x["entry"] or 0))*float(x["remaining_qty"] or 0) for x in rows)
     realized_account=float(c.execute("SELECT COALESCE(SUM(realized_pnl),0) n FROM paper_ledger WHERE event IN ('PARTIAL_EXIT','EXIT','SETTLEMENT')").fetchone()["n"])
     equity=cash+market_value
-    total_pnl=equity-starting    progress=max(0.0,min(100.0,(equity-starting)/max(1.0,goal-starting)*100))
-    return {"starting":starting,"goal":goal,"cash":cash,"invested":invested,"market_value":market_value,
+    total_pnl=equity-starting    progress=max(0.0,min(100.0,(equity-starting)/max(1.0,goal-starting)*100))    return {"starting":starting,"goal":goal,"cash":cash,"invested":invested,"market_value":market_value,
             "equity":equity,"realized_pnl":realized_account,"unrealized_pnl":unrealized,
             "total_pnl":total_pnl,"goal_progress":progress,"open_positions":len(rows)}
 
@@ -497,8 +496,7 @@ def learning_adjustment(c, asset, tf):
     old=c.execute(
         "SELECT pnl FROM calls WHERE asset=? AND timeframe=? AND status='RESOLVED' "
         "ORDER BY resolved_at DESC LIMIT 30",(asset,tf)    ).fetchall()
-    old_n=len(old); old_w=sum(float(r["pnl"] or 0)>0 for r in old)
-    old_wr=100*old_w/old_n if old_n else None
+    old_n=len(old); old_w=sum(float(r["pnl"] or 0)>0 for r in old)    old_wr=100*old_w/old_n if old_n else None
     weak=old_n>=12 and old_wr<55
     caution=(n>=8 and flip_rate>=0.30) or weak
     # Pause earlier on weak historical paper performance or frequent flips.
@@ -747,8 +745,7 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
         if (side=="UP" and p>=90) or (side=="DOWN" and p<=10): objections.append("price near range exhaustion")
         elif (side=="UP" and p<=25) or (side=="DOWN" and p>=75): support.append("price location leaves room")    memory=learning_adjustment(c,asset,tf) if c is not None else {
         "sample":0,"flip_rate":0.0,"caution":False,"pause":False,"win_rate":None}
-    snipe_memory=snipe_learning_adjustment(c,asset,tf) if c is not None else {
-        "sample":0,"wins":0,"losses":0,"win_rate":None,"loss_streak":0,
+    snipe_memory=snipe_learning_adjustment(c,asset,tf) if c is not None else {        "sample":0,"wins":0,"losses":0,"win_rate":None,"loss_streak":0,
         "caution":False,"pause":False,"patterns":{}}
     current_flips=0
     if c is not None and market_id:
@@ -997,8 +994,7 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     elif confirmed:        status=f"SNIPE CONFIRMED · {evidence_count} evidence checks · {required_strength}+ evidence threshold"
     else:
         status=f"SNIPE WATCH · evidence below {required_strength} streak-aware threshold"
-    ask_text="—" if ask_move is None else f"{ask_move:+.2f}%"
-    tape_text="—" if tape_move is None else f"{float(tape_move):+.2f}%"
+    ask_text="—" if ask_move is None else f"{ask_move:+.2f}%"    tape_text="—" if tape_move is None else f"{float(tape_move):+.2f}%"
     buy=float(flow.get("buy_notional",0)); sell=float(flow.get("sell_notional",0))
     flow_text=(f"5s BUY {buy:.0f} / SELL {sell:.0f} contract-notional · net {net:+.0f}% · {flow_n} prints"
                if flow_n else "5s tape awaiting trade prints")
@@ -1165,10 +1161,10 @@ def format_two_sided_snipe(result):
         supporting=",".join(item.get("supporting_brains",[])) or "none"
         opposing=",".join(item.get("opposing_brains",[])) or "none"
         opposite = "DOWN" if side == "UP" else "UP"
-        parts.append(f"🎯 SNIPE DIRECTION: {side} · EVIDENCE {evidence}% · {label} · FLIP RISK TO {opposite}: {flip_risk}%\\n{bar} · {item.get('votes',0)}/3 snipe brains"
+        parts.append(f"🎯 SNIPE DIRECTION: {side} · EVIDENCE {evidence}% · {label} · FLIP RISK TO {opposite}: {flip_risk}%\n{bar} · {item.get('votes',0)}/3 snipe brains"
                      +f" · agree {supporting} · dissent {opposing}"
                      +(f" · {reasons}" if reasons else ""))
-    return "🎯 TWO-SIDED SNIPE REVIEW · LIVE EVIDENCE METERS\\n"+"\\n".join(parts)+"\\nEvidence score fluctuates with fresh market data; it is not a win probability."
+    return "🎯 TWO-SIDED SNIPE REVIEW · LIVE EVIDENCE METERS\n"+"\n".join(parts)+"\nEvidence score fluctuates with fresh market data; it is not a win probability."
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     side=tech["side"]
@@ -1247,8 +1243,7 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
         set_bot_state(c,"paper_cash",cash)        add_ledger(c,call_id,"ENTRY",asset,side,-stake,stats["ask"],qty,0,cash,
                    f"Bought {qty:.4f} contracts at ask; position sizing {PAPER_POSITION_FRACTION*100:.2f}% of paper equity")
         c.commit()
-        send("",
-             embed=trade_event_embed(asset,tf,side,"ENTRY",trade_type,
+        send("",             embed=trade_event_embed(asset,tf,side,"ENTRY",trade_type,
                  float(stats["ask"]),float(stats["bid"]),0.0,tech,float(stats.get("imbalance",0)),
                  f"{trade_type} {side} · take profit {target_roi*100:+.1f}% · stop {stop_roi*100:+.1f}% · exit on signal invalidation or after {max_hold_minutes} minutes.",
                  min(0.99,float(stats["ask"])*(1+target_roi)),max(0.01,float(stats["ask"])*(1+stop_roi)),
@@ -1497,8 +1492,7 @@ def market_embeds(lines):
     missing=re.compile(r'\*\*([A-Z0-9]{2,12}) (5|15)m\*\* · MARKET NOT FOUND')
     for raw in lines:
         first=raw.split('\n',1)[0]
-        no_market=missing.search(first)
-        if no_market:
+        no_market=missing.search(first)        if no_market:
             asset,tf=no_market.groups()
             result.append({'title':f'{asset} · {tf} MIN · NO VERIFIED MARKET','description':'**NO TRADE**\nThe scanner could not verify an active market for this timeframe. It will check again next scan.','color':0x8794a8,'fields':[{'name':'STATUS','value':'Market unavailable','inline':True},{'name':'FLIP RISK','value':'— · no market data','inline':True}],'footer':{'text':'No signal issued · paper only'}})
             continue
@@ -1547,12 +1541,15 @@ def market_embeds(lines):
                 pm_value=f'{pm_value} {color_pct_bar(odds,"🟩")} **{odds}%**'
         else:
             pm_value='Live Polymarket bid/ask unavailable this scan'
-        snipe_line=next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet')
-        snipe_strength_match=re.search(r'(?:strength|evidence) (\d+)/100',snipe_line)
+        snipe_line=next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE DIRECTION:' in line),
+                        next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet'))
+        snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
+        snipe_direction=snipe_direction_match.group(1).upper() if snipe_direction_match else side
+        snipe_strength_match=re.search(r'(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
         # Parse the snipe meters robustly from the full diagnostic.
         snipe_hold_match=re.search(r'SNIPE HOLD METER (\d+)/100',body,re.I)
         snipe_hold=int(snipe_hold_match.group(1)) if snipe_hold_match else None
-        snipe_flip_match=re.search(r'flip risk (\d+)/100',snipe_line,re.I)
+        snipe_flip_match=re.search(r'FLIP RISK(?: TO (?:UP|DOWN))?:\s*(\d+)%',snipe_line,re.I)
         snipe_flip_risk=int(snipe_flip_match.group(1)) if snipe_flip_match else None
         snipe_status_match=re.search(r'(?:SNIPE )?(CONFIRMED|RISKY|WATCH|BLOCKED|NO SNIPE)|FLIP RISK',snipe_line,re.I)
         snipe_status=snipe_status_match.group(0) if snipe_status_match else 'SNIPE WATCH'
@@ -1571,7 +1568,7 @@ def market_embeds(lines):
         exchange_display=exchange_match.group(1)[:850] if exchange_match else 'Binance spot trades/order book/candles warming up'
         chart_url=snipe_line.split('CHART ',1)[1].split(' ',1)[0] if 'CHART ' in snipe_line else ''
         chart_display=f'\n[OPEN LIVE CANDLE CHART]({chart_url})' if chart_url.startswith('https://') else ''
-        snipe_display=(f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\\n'
+        snipe_display=(f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\\n'
                        f'**CONTRACT MOVE {snipe_move:+.2f}%**\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
                        f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\\nBuilding live price baseline')
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
@@ -1746,9 +1743,8 @@ def compact_discord_board(embeds):
 
         fields=list(embed.get("fields",[]) or [])
         if kind=="summary":
-            priorities=("THREE-BRAIN ACCURACY","STREAK-FIRST","PER-CURRENCY FORECAST RECORD",
-                        "ALL-CURRENCY SNIPE W/L","GLOBAL SNIPE STREAK","PER-CURRENCY SNIPE RECORD",
-                        "PAPER WIN / LOSS","FORECAST RECORD","OPEN PAPER POSITIONS")
+            priorities=("FOUR-BRAIN INITIAL ACCURACY","STREAK-FIRST","PER-CURRENCY FORECAST RECORD",
+                        "ALL-CURRENCY SNIPE W/L","GLOBAL SNIPE STREAK","PER-CURRENCY SNIPE RECORD",                        "PAPER WIN / LOSS","FORECAST RECORD","OPEN PAPER POSITIONS")
             fields.sort(key=lambda f: next((i for i,p in enumerate(priorities) if p in str(f.get("name",""))),len(priorities)))
             field_limit=6
         elif kind=="live":
@@ -1997,8 +1993,7 @@ def asset_paper_stats(c, asset, snipe=False):
     else:
         rows=c.execute(
             "SELECT outcome,resolved_at FROM forecast_journal "
-            "WHERE asset=? AND status='RESOLVED' AND outcome IN ('WIN','FLIP','LOSS') "
-            "ORDER BY resolved_at ASC,market_id ASC,timeframe ASC",(asset,)).fetchall()
+            "WHERE asset=? AND status='RESOLVED' AND outcome IN ('WIN','FLIP','LOSS') "            "ORDER BY resolved_at ASC,market_id ASC,timeframe ASC",(asset,)).fetchall()
         key=f"asset_forecast_best_streak_{asset}"
         positive=("WIN","FLIP")
     wins=sum(r["outcome"]=="WIN" for r in rows)
@@ -2212,10 +2207,10 @@ def dashboard(c, lines):
         accuracy=f"{item['accuracy']:.1f}%" if item["accuracy"] is not None else "warming up"
         brain_lines.append(f"{brain_name} {item['wins']}W/{item['losses']}L · {accuracy} · n={item['sample']}")
     brain_summary=" · ".join(
-        f"{name} {brain_stats[name]['wins']}W/{brain_stats[name]['losses']}L "
+        f"{name.removeprefix('INITIAL_')} {brain_stats[name]['wins']}W/{brain_stats[name]['losses']}L "
         +(f"{brain_stats[name]['accuracy']:.1f}%" if brain_stats[name]["accuracy"] is not None else "warming up")
-        for name in ("ORDERFLOW","CHART","CONTRACT","MAJORITY"))
-    brain_field={"name":"🧠 THREE-BRAIN ACCURACY · SETTLED","value":brain_summary[:160],"inline":False}
+        for name in ("INITIAL_CHART","INITIAL_BINANCE","INITIAL_COINBASE","INITIAL_POLYMARKET","INITIAL_MAJORITY"))
+    brain_field={"name":"🧠 FOUR-BRAIN INITIAL ACCURACY · SETTLED","value":brain_summary[:220],"inline":False}
     currency_forecast_field={"name":"📈 PER-CURRENCY FORECAST W/F/L · PAPER W/L","value":" · ".join(currency_forecast_lines)[:180],"inline":False}
     forecast_correct_text=f"{forecast_correct_rate:.1f}%" if forecast_correct_rate is not None else "—"
     forecast_loss_text=f"{forecast_loss_rate:.1f}%" if forecast_loss_rate is not None else "—"
@@ -2247,8 +2242,7 @@ def dashboard(c, lines):
         if not odds_match:
             odds_match=re.search(r'(\d+(?:\.\d+)?)%',odds_source)
         odds=int(round(float(odds_match.group(1)))) if odds_match else None
-        hold_source=get_field('HOLD METER')
-        flip_source=get_field('FLIP-RISK METER')
+        hold_source=get_field('HOLD METER')        flip_source=get_field('FLIP-RISK METER')
         rate_source=get_field('FLIP HISTORY')
         hm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',hold_source)
         fm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',flip_source)
@@ -2300,13 +2294,13 @@ def dashboard(c, lines):
             strength=int(strength_match.group(1) or strength_match.group(2)) if strength_match else 0
             move_match=re.search(r'CONTRACT MOVE\s*([+-]?\d+(?:\.\d+)?)%',snipe_text,re.I)
             move_text=f' · contract {float(move_match.group(1)):+.2f}%' if move_match else ''
-            status_match=re.search(r'SNIPE (CONFIRMED|WATCH|BLOCKED)|FLIP RISK',snipe_text,re.I)
-            snipe_status=status_match.group(0).upper() if status_match else "WATCH"
+            status_match=re.search(r'\b(CONFIRMED|RISKY|NO SNIPE|WATCH|BLOCKED)\b',snipe_text,re.I)
+            snipe_status=status_match.group(1).upper() if status_match else "WATCH"
             entry_match=re.search(r'\bask\s+([0-9]+(?:\.[0-9]+)?)',snipe_text,re.I)
             if call_match or (direction_match and "CONFIRMED" in snipe_status):
                 snipe_side=(call_match.group(1).upper() if call_match else direction_match.group(1).upper())
                 entry_text=f' · ask {float(entry_match.group(1)):.3f}' if entry_match else ''
-                call_kind="SCALP" if call_match else "HOLD"
+                call_kind="SCALP" if call_match else "SNIPE"
                 snipe_bar=color_pct_bar(strength,'🎯')
                 snipe_label=f'🎯 **{call_kind} {snipe_side}** · **{snipe_status}**{entry_text} · **EVIDENCE {strength}/100** {snipe_bar}'
             else:
@@ -2497,8 +2491,7 @@ def cycle(c):
 
 
 def main():
-    p=argparse.ArgumentParser(description="Polymarket multi-asset paper scanner")
-    p.add_argument("--duration",type=int,default=0,help="0 runs continuously")
+    p=argparse.ArgumentParser(description="Polymarket multi-asset paper scanner")    p.add_argument("--duration",type=int,default=0,help="0 runs continuously")
     args=p.parse_args(); c=db()
     print("SignalForge dashboard scanner online · all seven configured assets · paper only",flush=True)
     start=time.time()
