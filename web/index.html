@@ -153,7 +153,7 @@ td{font-size:12px}
 .asset-mini b{display:block;color:#e5edf7;font-size:11px;letter-spacing:0;margin-top:2px}
 .contract-line{border-top:1px solid #ffffff12;padding-top:8px;margin-top:9px;display:flex;gap:7px;align-items:center;color:#71839a;font-size:8px;letter-spacing:.12em}
 .contract-line b{font-size:10px;color:#cbd8e7;letter-spacing:0}
-.contract-line span{margin-left:auto;color:#35ff9a}
+.contract-line span{margin-left:auto;color:#35ff9a}.snipe-chip{margin-top:8px;padding-top:7px;border-top:1px solid #ffffff0c;color:#9b8ac7;font-size:8px;letter-spacing:.1em}.snipe-chip b{color:#d4c3ff;font-size:9px;margin-left:5px}
 .side-stack{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .brain-list,.big-call p{display:none!important}
 .big-call{padding:13px}
@@ -175,9 +175,40 @@ td{font-size:12px}
  .big-call .label{font-size:7px}
  .panel{padding:10px}
 }
+
+/* Multi-screen terminal navigation and data views */
+.menu-trigger{width:39px;height:39px;border:1px solid #294258;border-radius:11px;background:#0b1621;color:#65f0bd;font-size:22px;cursor:pointer;box-shadow:0 0 18px #35ff9a14}
+.drawer-shade{position:fixed;inset:0;background:#02050bd9;z-index:50;opacity:0;visibility:hidden;transition:.22s}
+.drawer{position:fixed;z-index:51;left:0;top:0;bottom:0;width:min(310px,84vw);padding:22px 15px;background:linear-gradient(160deg,#111e2d,#070b12 75%);border-right:1px solid #2d455c;transform:translateX(-102%);transition:transform .24s;box-shadow:18px 0 60px #0009}
+body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opacity:1;visibility:visible}
+.drawer-head{display:flex;justify-content:space-between;align-items:center;padding:4px 8px 22px;color:#35ff9a;letter-spacing:.2em;font-weight:950}
+.drawer-head button{background:none;border:0;color:#b8c7d8;font-size:30px;cursor:pointer}
+.nav-item{width:100%;display:flex;align-items:center;gap:14px;text-align:left;border:1px solid transparent;border-radius:11px;padding:14px 13px;margin:4px 0;background:transparent;color:#92a4b8;font-size:18px;cursor:pointer}
+.nav-item span{font-size:13px;letter-spacing:.08em;font-weight:800}
+.nav-item.active{color:#35ff9a;background:#103326;border-color:#35ff9a55;box-shadow:inset 0 0 24px #35ff9a0b}
+.drawer-foot{position:absolute;bottom:24px;left:23px;color:#61748b;font-size:8px;letter-spacing:.16em}
+.extra-view{display:none;min-height:70vh;padding-top:22px}.extra-view.active{display:block}
+.view-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:0 0 18px}
+.view-heading h2{font-size:clamp(27px,4vw,42px);margin:4px 0;font-weight:950;letter-spacing:-.05em}
+.asset-select{background:#101b29;border:1px solid #34516a;border-radius:10px;color:#e9f4ff;padding:11px 14px;font-weight:850;min-width:125px}
+.chart-panel{padding:16px}.chart-top{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.chart-top b{font-size:15px;color:#9fb2c9}.chart-top strong{font-size:25px;color:#35ff9a}.chart-top span{margin-left:auto;font-size:9px;color:#71849b;letter-spacing:.12em}
+#priceChart{width:100%;height:clamp(250px,45vh,480px);display:block;margin-top:14px}
+.chart-legend{display:flex;justify-content:space-between;color:#6e8299;font-size:9px;letter-spacing:.1em;margin-top:9px}
+.book-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}.book-summary>div{padding:7px 9px;border:1px solid #24364b;border-radius:9px;background:#09111b}
+.book-summary span{display:block;color:#788ba1;font-size:8px;letter-spacing:.12em}.book-summary b{display:block;font-size:15px;margin-top:4px}
+.book-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px}.book-side h3,.contract-book h3,.intel-grid h3{font-size:12px;letter-spacing:.14em;margin:0 0 12px}.book-side h3 small{color:#71839a;font-size:8px;margin-left:7px}
+.depth-row{position:relative;display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;padding:7px 8px;font-size:10px;font-variant-numeric:tabular-nums;overflow:hidden;border-bottom:1px solid #ffffff09}
+.depth-row i{position:absolute;right:0;top:2px;bottom:2px;opacity:.11;z-index:0}.asks .depth-row i{background:#ff3f62}.bids .depth-row i{background:#35ff9a}.depth-row span{position:relative;z-index:1}.depth-row span:last-child{text-align:right}
+.asks .depth-row span:first-child{color:#ff718b}.bids .depth-row span:first-child{color:#35ff9a}
+.depth-head{display:grid;grid-template-columns:1fr 1fr 1fr;color:#71839a;font-size:8px;padding:6px 8px;letter-spacing:.1em}
+.data-note{color:#73869d;font-size:10px;margin:12px 2px}.contract-book{margin-top:12px}.contract-book div{font-size:11px;color:#9aabc0}
+.intel-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.intel-grid .panel{min-height:135px}.intel-grid h3{color:#35ff9a}.intel-grid p{font-size:12px;color:#91a2b7;line-height:1.7}
+@media(min-width:1000px){.asset-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+@media(max-width:650px){.asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px}.asset{padding:9px;min-width:0}.snipe-chip{font-size:7px}.snipe-chip b{font-size:8px}.asset-name{font-size:14px}.asset-meta{font-size:7px}.direction{font-size:8px;padding:5px}.radar-row{display:block;margin:9px 0 6px}.radar{width:75px;height:75px;float:left;margin:0 8px 6px 0}.radar-core b{font-size:20px}.signal{font-size:20px}.score{font-size:8px}.asset-mini{gap:8px;font-size:7px;clear:both}.asset-mini b{font-size:9px}.contract-line{font-size:7px;flex-wrap:wrap}.contract-line b{font-size:8px}.book-columns{grid-template-columns:1fr}.book-summary{grid-template-columns:repeat(2,1fr)}.intel-grid{grid-template-columns:1fr}.chart-top span{margin-left:0}.view-heading{align-items:flex-start}.asset-select{min-width:105px;padding:9px}.extra-view{padding-top:15px}}
 </style></head><body><main class="shell">
-<header class="topbar"><div class="brand"><div class="mark">◈</div><div><h1>OBSIDIAN</h1><p>LIVE SIGNAL ENGINE</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div></div></header>
-<section class="hero"><div><div class="eyebrow">LIVE MARKET RADAR</div><h2>MARKET RADAR</h2><p></p></div><div class="hero-right">ENGINE REFRESH TARGET<strong>LIVE SIGNAL ENGINE</strong><span id="updatedAt">WAITING FOR LIVE EVENTS</span></div></section>
+<header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" aria-label="Open navigation">☰</button><div class="mark">◈</div><div><h1>OBSIDIAN</h1><p>LIVE SIGNAL ENGINE</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div></div></header>
+<div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><div class="drawer-foot">LIVE MARKET DATA · PAPER MODE</div></nav>
+<div id="view-radar"><section class="hero"><div><div class="eyebrow">LIVE MARKET RADAR</div><h2>MARKET RADAR</h2><p></p></div><div class="hero-right">ENGINE REFRESH TARGET<strong>LIVE SIGNAL ENGINE</strong><span id="updatedAt">WAITING FOR LIVE EVENTS</span></div></section>
 <section class="stats" id="stats"><div class="stat"><label>Settled forecasts</label><strong>—</strong><small>official outcomes only</small></div><div class="stat"><label>Win rate</label><strong>—</strong><small>unresolved excluded</small></div><div class="stat"><label>Current streak</label><strong>—</strong><small>verified wins</small></div><div class="stat"><label>Best streak</label><strong>—</strong><small>all-time record</small></div><div class="stat"><label>Open paper trades</label><strong>—</strong><small>no real orders</small></div></section>
 <div class="section-head"><div><h3>MARKET COMMAND</h3><p>LIVE DIRECTION · STRENGTH · MOMENTUM</p></div><div class="section-meta" id="marketCount">0 MARKETS</div></div>
 <div class="layout"><section class="panel"><div class="panel-title"><h4>CRYPTO RADAR</h4><span>LIVE SIGNALS · STRENGTH</span></div><div class="asset-grid" id="markets"><div class="empty">Awaiting live multi-currency bot feed. No sample signals are being fabricated.</div></div></section>
@@ -186,11 +217,16 @@ td{font-size:12px}
 <div class="section-head"><div><h3>VENUE COVERAGE</h3><p>LIVE VENUE STATUS</p></div></div><section class="panel"><div class="platforms"><div class="platform"><b>POLYMARKET</b><p>Crypto outcome contracts · CLOB book · official resolution</p><div class="state" id="polyStatus">ADAPTER PENDING</div></div><div class="platform"><b>KALSHI</b><p>Crypto event contracts · native yes/no book · official settlement</p><div class="state" id="kalshiStatus">ADAPTER PENDING</div></div></div></section>
 <div class="section-head"><div><h3>LIVE PAPER POSITIONS</h3><p>LIVE POSITION TRACKER</p></div><div class="section-meta" id="positionCount">0 OPEN</div></div><section class="panel table-wrap"><table><thead><tr><th>ASSET / VENUE</th><th>CONTRACT</th><th>CALL</th><th>ENTRY</th><th>MARK / BID</th><th>PAPER P&L</th><th>STATE</th></tr></thead><tbody id="positions"><tr><td colspan="7"><div class="empty">No live feed yet.</div></td></tr></tbody></table></section>
 <div class="section-head"><div><h3>PERFORMANCE & LEARNING</h3><p>VERIFIED RESULTS · LEARNING</p></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>TRACKER</th><th>SETTLED</th><th>WINS</th><th>LOSSES</th><th>WIN RATE</th><th>STATUS</th></tr></thead><tbody id="performance"><tr><td colspan="6"><div class="empty">Waiting for settled forecast and brain journals from the primary engine.</div></td></tr></tbody></table></div></section>
+</div>
+<section class="extra-view" id="view-charts"><div class="view-heading"><div><div class="eyebrow">LIVE PRICE ACTION</div><h2>MARKET CHARTS</h2></div><select id="chartAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="panel chart-panel"><div class="chart-top"><b id="chartSymbol">BTCUSDT</b><strong id="chartPrice">—</strong><span id="chartFresh">WAITING FOR LIVE TRADES</span></div><canvas id="priceChart"></canvas><div class="chart-legend"><span>● LIVE TRADE PRICE</span><span>Updates on each received trade</span></div></div></section>
+<section class="extra-view" id="view-book"><div class="view-heading"><div><div class="eyebrow">REAL-TIME LIQUIDITY</div><h2>ORDER BOOK</h2></div><select id="bookAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="book-summary panel"><div><span>BEST BID</span><b class="up" id="bookBid">—</b></div><div><span>SPREAD</span><b id="bookSpread">—</b></div><div><span>BEST ASK</span><b class="down" id="bookAsk">—</b></div><div><span>FEED AGE</span><b id="bookAge">—</b></div></div><div class="book-columns"><div class="panel book-side asks"><h3>ASKS <small>SELL ORDERS</small></h3><div id="asksList" class="depth-list"><div class="empty">Waiting for live depth.</div></div></div><div class="panel book-side bids"><h3>BIDS <small>BUY ORDERS</small></h3><div id="bidsList" class="depth-list"><div class="empty">Waiting for live depth.</div></div></div></div><p class="data-note">Exchange spot depth · public market feed · top 10 levels. This is not the prediction-contract order book.</p><div class="panel contract-book"><h3>PREDICTION CONTRACT QUOTE</h3><div id="contractQuote">No fresh contract quote received yet.</div></div></section>
+<section class="extra-view" id="view-performance"><div class="view-heading"><div><div class="eyebrow">VERIFIED OUTCOMES</div><h2>PERFORMANCE</h2></div></div><div class="panel table-wrap"><table><thead><tr><th>TRACKER</th><th>SETTLED</th><th>WINS</th><th>LOSSES</th><th>WIN RATE</th><th>STATUS</th></tr></thead><tbody id="performanceExtra"><tr><td colspan="6">Waiting for settled results.</td></tr></tbody></table></div></section>
+<section class="extra-view" id="view-intelligence"><div class="view-heading"><div><div class="eyebrow">WHY THE ENGINE CALLS</div><h2>INTELLIGENCE</h2></div></div><div class="intel-grid"><div class="panel"><h3>ORDER FLOW & WHALES</h3><p>Executed trades, aggressive buying/selling, and liquidity changes.</p></div><div class="panel"><h3>CHART & MOMENTUM</h3><p>Price action, trend, momentum and volume evidence.</p></div><div class="panel"><h3>CONTRACT & LIQUIDITY</h3><p>Prediction-contract quote quality, spread and available depth.</p></div><div class="panel"><h3>SECOND BRAIN</h3><p>Independent confirmation or disagreement before a qualified entry.</p></div></div></section>
 <footer class="footer"><span>OBSIDIAN · PREMIUM PAPER INTELLIGENCE</span><span>PAPER MODE · NO LIVE ORDERS</span><span id="latency">FEED LATENCY —</span></footer></main>
 <script>
 const el=id=>document.getElementById(id);
 let lastEventAt=0,liveSocket=null,retryDelay=1000;
-const liveMarkets={},liveSpot={},liveContracts={};
+const liveMarkets={},liveSpot={},liveContracts={},priceHistory={},contractQuotes={};
 const n=(v,d='—')=>v===null||v===undefined?d:v;
 const pct=v=>v===null||v===undefined?'—':Number(v).toFixed(1)+'%';
 function setFeed(ok,msg){el('feedStatus').textContent=msg;el('liveDot').className='dot'+(ok?' live':'')}
@@ -202,7 +238,7 @@ function renderMarket(m){
  const spotText=spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—';
  const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid);
  const ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
- return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div><div class="asset-meta">'+(m.venue||'POLYMARKET')+'</div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+actionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>STRENGTH</span></div></div><div class="signal-copy"><div class="signal '+actionClass+'">'+(side==='UP'?'▲':side==='DOWN'?'▼':'◆')+' '+(side==='UP'?'UP':side==='DOWN'?'DOWN':'WAIT')+'</div><div class="score">'+score.toFixed(0)+'% SIGNAL STRENGTH</div><div class="meter"><i class="'+actionClass+'" style="width:'+score+'%"></i></div><div class="asset-mini"><span>SPOT <b>'+spotText+'</b></span><span>FLIP <b>'+pct(risk)+'</b></span></div></div></div><div class="contract-line">CONTRACT <b>'+bid+' / '+ask+'</b><span>'+(m.status||'LIVE')+'</span></div></article>';
+ return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div><div class="asset-meta">'+(m.venue||'POLYMARKET')+'</div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+actionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>STRENGTH</span></div></div><div class="signal-copy"><div class="signal '+actionClass+'">'+(side==='UP'?'▲':side==='DOWN'?'▼':'◆')+' '+(side==='UP'?'UP':side==='DOWN'?'DOWN':'WAIT')+'</div><div class="score">'+score.toFixed(0)+'% SIGNAL STRENGTH</div><div class="meter"><i class="'+actionClass+'" style="width:'+score+'%"></i></div><div class="asset-mini"><span>SPOT <b>'+spotText+'</b></span><span>FLIP <b>'+pct(risk)+'</b></span></div></div></div><div class="contract-line">CONTRACT <b>'+bid+' / '+ask+'</b><span>'+(m.status||'LIVE')+'</span></div><div class="snipe-chip">🎯 SNIPE <b>'+String(m.snipe_status||m.snipe||'WATCH').replaceAll('_',' ')+'</b></div></article>';
 }
 function renderMarkets(){
  const rows=Object.values(liveMarkets).sort((a,b)=>String(a.asset).localeCompare(String(b.asset))||Number(a.timeframe)-Number(b.timeframe));
@@ -218,12 +254,16 @@ function onEvent(event){
    liveMarkets[String(event.asset)+':'+String(event.timeframe)]=event;
    renderMarkets();
  }else if(event.type==='spot_trade'){
-   liveSpot[event.symbol]=event;renderMarkets();
- }else if(event.type==='spot_book'){
+   liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
+   const h=priceHistory[event.symbol]||(priceHistory[event.symbol]=[]);h.push({t:event.received_ts||Date.now()/1000,p:Number(event.price)});if(h.length>900)h.splice(0,h.length-900);
+   renderMarkets();renderChart();
+ }else if(event.type==='spot_candle'){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);renderMarkets();
+ }else if(event.type==='spot_book'){
+   liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);renderMarkets();renderBook();
  }else if(event.type==='contract_book'||event.type==='contract_quote'){
    for(const market of Object.values(liveMarkets)){
-     if((market.token_ids||[]).includes(String(event.token_id))) liveContracts[String(market.contract_id)]=event;
+     if((market.token_ids||[]).includes(String(event.token_id))){liveContracts[String(market.contract_id)]=event;contractQuotes[String(market.asset||'')]=event;}
    }
    renderMarkets();
  }else if(event.type==='contract_trade'){
@@ -259,4 +299,47 @@ setInterval(()=>{
    el('latency').textContent='LAST EVENT '+age+'s AGO';
  }
 },1000);
+
+// Drawer navigation: each tool has its own uncluttered screen.
+function closeMenu(){document.body.classList.remove('menu-open')}
+el('menuToggle').addEventListener('click',()=>document.body.classList.add('menu-open'));
+el('menuClose').addEventListener('click',closeMenu);el('drawerShade').addEventListener('click',closeMenu);
+document.querySelectorAll('.nav-item').forEach(btn=>btn.addEventListener('click',()=>{
+ document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===btn));
+ document.querySelectorAll('.extra-view').forEach(x=>x.classList.remove('active'));
+ el('view-radar').style.display=btn.dataset.view==='radar'?'block':'none';
+ if(btn.dataset.view!=='radar')el('view-'+btn.dataset.view).classList.add('active');
+ closeMenu();if(btn.dataset.view==='charts')renderChart();if(btn.dataset.view==='book')renderBook();
+}));
+function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
+function selectedSpot(){return el('chartAsset').value}
+function renderChart(){
+ const symbol=selectedSpot(),rows=priceHistory[symbol]||[],canvas=el('priceChart');if(!canvas)return;
+ el('chartSymbol').textContent=symbol;const latest=rows.length?rows[rows.length-1].p:liveSpot[symbol]?.price;
+ el('chartPrice').textContent=fmtPrice(latest);el('chartFresh').textContent=rows.length?'LIVE · '+rows.length+' TICKS':'WAITING FOR LIVE TRADES';
+ const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(300,rect.width),h=Math.max(220,rect.height);
+ canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
+ ctx.strokeStyle='#26364a';ctx.lineWidth=1;for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+ if(rows.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Live price trace appears when trades arrive',18,h/2);return}
+ const data=rows.slice(-360),vals=data.map(x=>x.p),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(1,max*.0001),pad=16;
+ const x=i=>pad+i/(data.length-1)*(w-2*pad),y=v=>h-pad-(v-min)/range*(h-2*pad);
+ ctx.beginPath();data.forEach((pt,i)=>i?ctx.lineTo(x(i),y(pt.p)):ctx.moveTo(x(i),y(pt.p)));
+ ctx.strokeStyle='#35ff9a';ctx.lineWidth=2;ctx.shadowColor='#35ff9a';ctx.shadowBlur=10;ctx.stroke();ctx.shadowBlur=0;
+ ctx.lineTo(x(data.length-1),h-pad);ctx.lineTo(pad,h-pad);ctx.closePath();const grad=ctx.createLinearGradient(0,0,0,h);grad.addColorStop(0,'#35ff9a35');grad.addColorStop(1,'#35ff9a00');ctx.fillStyle=grad;ctx.fill();
+ ctx.fillStyle='#9aacc0';ctx.font='10px system-ui';ctx.fillText(fmtPrice(max),pad,12);ctx.fillText(fmtPrice(min),pad,h-4);
+}
+function renderBook(){
+ const symbol=el('bookAsset').value,book=liveSpot[symbol],now=Date.now()/1000,age=book?.received_ts?Math.max(0,now-book.received_ts):null;
+ el('bookBid').textContent=fmtPrice(book?.bids?.[0]?.[0]??book?.bid);el('bookAsk').textContent=fmtPrice(book?.asks?.[0]?.[0]??book?.ask);
+ const bid=Number(book?.bid),ask=Number(book?.ask);el('bookSpread').textContent=Number.isFinite(bid)&&Number.isFinite(ask)?fmtPrice(ask-bid):'—';
+ el('bookAge').textContent=age===null?'—':age.toFixed(1)+'s';
+ const fresh=age!==null&&age<=8,levels=(side)=>Array.isArray(book?.[side])?book[side].slice(0,10):[];
+ function rows(side){const list=levels(side),max=Math.max(1,...list.map(x=>Number(x[1]||0)));return list.length?'<div class="depth-head"><span>PRICE</span><span>SIZE</span><span>NOTIONAL</span></div>'+list.map(x=>'<div class="depth-row"><i style="width:'+Math.min(100,Number(x[1])/max*100)+'%"></i><span>'+fmtPrice(x[0])+'</span><span>'+Number(x[1]).toFixed(4)+'</span><span>'+fmtPrice(Number(x[0])*Number(x[1]))+'</span></div>').join(''):'<div class="empty">No depth levels received.</div>'}
+ el('asksList').innerHTML=rows('asks');el('bidsList').innerHTML=rows('bids');
+ if(!fresh){el('asksList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>');el('bidsList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>')}
+ const cq=contractQuotes[symbol.replace('USDT','')];el('contractQuote').textContent=cq?'Best bid '+fmtPrice(cq.bid)+' · best ask '+fmtPrice(cq.ask)+' · top quote only':'No fresh prediction-contract quote for this asset.';
+}
+el('chartAsset').addEventListener('change',renderChart);el('bookAsset').addEventListener('change',renderBook);
+window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
+setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1000);
 </script></body></html>
