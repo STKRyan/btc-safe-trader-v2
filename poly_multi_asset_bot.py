@@ -1200,6 +1200,12 @@ def format_two_sided_snipe(result):
         label="CONFIRMED" if status=="CONFIRMED" else "RISKY" if status=="RISKY" else "NO ENTRY"
         evidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
         flip=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
+        # Always render a non-zero, changing meter, including NO ENTRY. When no
+        # brain votes support this side, show a small market-state baseline that
+        # responds to opposing votes and flip risk; it is not win probability.
+        if evidence<=0:
+            opposing_n=len(item.get("opposing_brains",[]) or [])
+            evidence=max(3,min(25,3+opposing_n*5+max(0,(65-flip)//10)))
         direction="🟩 **UP**" if side=="UP" else "🟥 **DOWN**"
         fill="🟨" if label=="CONFIRMED" else "🟧" if label=="RISKY" else "🟥"
         supporters=",".join(item.get("supporting_brains",[])) or "none"
@@ -1595,7 +1601,7 @@ def market_embeds(lines):
         snipe_bar=color_pct_bar(snipe_strength,'🎯')
         snipe_hold_bar=color_pct_bar(snipe_hold,'🟪') if snipe_hold is not None else '—'
         snipe_flip_bar=color_pct_bar(snipe_flip_risk,'🟥') if snipe_flip_risk is not None else '—'
-        snipe_meter_lines=(f'**SNIPE HOLD METER: {snipe_hold}%** {snipe_hold_bar}\\n'
+        snipe_meter_lines=(f'**SNIPE HOLD METER: {snipe_hold}%** {snipe_hold_bar}\n'
                            f'**SNIPE FLIP-RISK METER: {snipe_flip_risk}%** {snipe_flip_bar}'
                            if snipe_hold is not None and snipe_flip_risk is not None else
                            f'**SNIPE HOLD METER:** {snipe_hold if snipe_hold is not None else "warming up"} · '
@@ -1604,9 +1610,9 @@ def market_embeds(lines):
         exchange_display=exchange_match.group(1)[:850] if exchange_match else 'Binance spot trades/order book/candles warming up'
         chart_url=snipe_line.split('CHART ',1)[1].split(' ',1)[0] if 'CHART ' in snipe_line else ''
         chart_display=f'\n[OPEN LIVE CANDLE CHART]({chart_url})' if chart_url.startswith('https://') else ''
-        snipe_display=(f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE STRENGTH {snipe_strength}%** {snipe_bar}\\n'
-                       f'**CONTRACT MOVE {snipe_move:+.2f}%**\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
-                       f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE STRENGTH {snipe_strength}%** {snipe_bar}\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\\nBuilding live price baseline')
+        snipe_display=(f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE STRENGTH {snipe_strength}%** {snipe_bar}\n'
+                       f'**CONTRACT MOVE {snipe_move:+.2f}%**\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
+                       f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE STRENGTH {snipe_strength}%** {snipe_bar}\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\nBuilding live price baseline')
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
         up_count=int(re.search(r'MAJORITY VOTE: UP (\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: UP (\d)/5',raw) else 0
         down_count=int(re.search(r'MAJORITY VOTE: DOWN (\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: DOWN (\d)/5',raw) else 0
@@ -1636,7 +1642,7 @@ def market_embeds(lines):
             scalp_value=(f'🎯 **SNIPE SIDE: {scalp_direction}**\n**STATUS: WATCH**\n{scalp_line[:700]}\nWait for a verified side and confirmed setup.')
         if scalp_active:
             scalp_value += f'\nSCALP INDICATOR STRENGTH: {pct_bar(scalp_score)} **{scalp_score}/100** · not win odds'
-        result.append({'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}','description':f'╭━━━━━━━━━━━━━━━━━━━━╮\n  **{asset}  ·  {tf} MIN MARKET**\n  **{("🟩 UP" if side=="UP" else "🟥 DOWN" if side=="DOWN" else "⬜ WAIT / MIXED")}**\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n{body[:780]}','color':color,'fields':[{'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},{'name':'⚡ SCALP / ENTRY CHECKS','value':scalp_value[:700],'inline':False},{'name':'🎯 UP SNIPE · DECISION','value':up_snipe_display[:850],'inline':True},{'name':'🎯 DOWN SNIPE · DECISION','value':down_snipe_display[:850],'inline':True},{'name':'🧭 INDICATOR AGREEMENT · 5 CHECKS','value':f'Net {int(score):+d}/5 · {majority_line}\\n{score_bar(int(score))}','inline':False},{'name':'ENTRY DECISION','value':entry_decision_display,'inline':False},{'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nInitial directional hold outlook · heuristic, not odds','inline':False},{'name':'💎  SNIPE · HOLD METER','value':f'{snipe_hold_bar} **{snipe_hold}%**\\nIndependent fast-snipe hold evidence · not odds' if snipe_hold is not None else 'Awaiting snipe evidence','inline':False},{'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},{'name':'🟥  SNIPE · FLIP-RISK METER','value':f'{snipe_flip_bar} **{snipe_flip_risk}%**\\nIndependent fast-snipe reversal risk · not odds' if snipe_flip_risk is not None else 'Awaiting snipe flip-risk evidence','inline':False},{'name':'🔄  FLIP HISTORY','value':f'**{flip_rate}%** · {flip_sample} resolved' if flip_rate is not None else 'No resolved flip history yet','inline':True},{'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},{'name':'🚀  LIVE SNIPE · CONTRACT MOVE','value':snipe_display[:900],'inline':False},{'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low**','inline':True},{'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}],'footer':{'text':'✦ SIGNALFORGE  /  evidence is not certainty  /  PAPER TRADING ONLY'}})
+        result.append({'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}','description':f'╭━━━━━━━━━━━━━━━━━━━━╮\n  **{asset}  ·  {tf} MIN MARKET**\n  **{("🟩 UP" if side=="UP" else "🟥 DOWN" if side=="DOWN" else "⬜ WAIT / MIXED")}**\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n{body[:780]}','color':color,'fields':[{'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},{'name':'⚡ SCALP / ENTRY CHECKS','value':scalp_value[:700],'inline':False},{'name':'🎯 UP SNIPE · DECISION','value':up_snipe_display[:850],'inline':True},{'name':'🎯 DOWN SNIPE · DECISION','value':down_snipe_display[:850],'inline':True},{'name':'🧭 INDICATOR AGREEMENT · 5 CHECKS','value':f'Net {int(score):+d}/5 · {majority_line}\n{score_bar(int(score))}','inline':False},{'name':'ENTRY DECISION','value':entry_decision_display,'inline':False},{'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\nInitial directional hold outlook · heuristic, not odds','inline':False},{'name':'💎  SNIPE · HOLD METER','value':f'{snipe_hold_bar} **{snipe_hold}%**\nIndependent fast-snipe hold evidence · not odds' if snipe_hold is not None else 'Awaiting snipe evidence','inline':False},{'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\n{level} · initial call only','inline':False},{'name':'🟥  SNIPE · FLIP-RISK METER','value':f'{snipe_flip_bar} **{snipe_flip_risk}%**\nIndependent fast-snipe reversal risk · not odds' if snipe_flip_risk is not None else 'Awaiting snipe flip-risk evidence','inline':False},{'name':'🔄  FLIP HISTORY','value':f'**{flip_rate}%** · {flip_sample} resolved' if flip_rate is not None else 'No resolved flip history yet','inline':True},{'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},{'name':'🚀  LIVE SNIPE · CONTRACT MOVE','value':snipe_display[:900],'inline':False},{'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low**','inline':True},{'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}],'footer':{'text':'✦ SIGNALFORGE  /  evidence is not certainty  /  PAPER TRADING ONLY'}})
     return result
 
 def position_embeds(c):
@@ -2323,14 +2329,14 @@ def dashboard(c, lines):
             # Separate full-width rows preserve the familiar snipe board on mobile.
             def verdict_field(section, side, marker):
                 block="\n".join(section)
-                match=re.search(r"\\*\\*(CONFIRMED|RISKY|NO ENTRY)\\*\\*",block,re.I)
+                match=re.search(r"\*\*(CONFIRMED|RISKY|NO ENTRY)\*\*",block,re.I)
                 verdict=match.group(1).upper() if match else "NO ENTRY"
                 status_icon="🟨" if verdict=="CONFIRMED" else "🟧" if verdict=="RISKY" else "🟥"
-                evidence_match=re.search(r"Evidence\\s+(\\d+)/100",block,re.I)
-                flip_match=re.search(r"flip risk\\s+(\\d+)/100",block,re.I)
-                votes_match=re.search(r"Votes\\s+(\\d+)/4",block,re.I)
-                buy_match=re.search(r"BUY at \\*\\*([0-9.]+%)\\*\\*",block,re.I)
-                sell_match=re.search(r"SELL at \\*\\*([0-9.]+%)\\*\\*",block,re.I)
+                evidence_match=re.search(r"Evidence\s+(\d+)/100",block,re.I)
+                flip_match=re.search(r"flip risk\s+(\d+)/100",block,re.I)
+                votes_match=re.search(r"Votes\s+(\d+)/4",block,re.I)
+                buy_match=re.search(r"BUY at \*\*([0-9.]+%)\*\*",block,re.I)
+                sell_match=re.search(r"SELL at \*\*([0-9.]+%)\*\*",block,re.I)
                 evidence=int(evidence_match.group(1)) if evidence_match else 0
                 flip=flip_match.group(1) if flip_match else "—"
                 votes=votes_match.group(1) if votes_match else "0"
@@ -2348,8 +2354,8 @@ def dashboard(c, lines):
                 ]
             else:
                 snipe_rows=[
-                    {"name":"🟩 UP SNIPE","value":"🟩 **UP** · 🟥 **NO ENTRY**\n🎯 Awaiting fresh evidence and live quotes.","inline":False},
-                    {"name":"🟥 DOWN SNIPE","value":"🟥 **DOWN** · 🟥 **NO ENTRY**\n🎯 Awaiting fresh evidence and live quotes.","inline":False}
+                    {"name":"🟩 UP SNIPE","value":f"🟩 **UP** · 🟥 **NO ENTRY**\n🎯 {color_pct_bar(3,'🎯',10)} · low evidence\nBUY — · SELL — · waiting for verified quotes","inline":False},
+                    {"name":"🟥 DOWN SNIPE","value":f"🟥 **DOWN** · 🟥 **NO ENTRY**\n🎯 {color_pct_bar(3,'🎯',10)} · low evidence\nBUY — · SELL — · waiting for verified quotes","inline":False}
                 ]
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
