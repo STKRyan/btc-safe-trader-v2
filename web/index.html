@@ -297,7 +297,9 @@ const n=(v,d='—')=>v===null||v===undefined?d:v;
 const pct=v=>v===null||v===undefined?'—':Number(v).toFixed(1)+'%';
 function setFeed(ok,msg){el('feedStatus').textContent=msg;el('liveDot').className='dot'+(ok?' live':'')}
 function renderMarket(m){
- const side=String(m.side||'WAIT').toUpperCase(),action=String(m.action||'HOLD').toUpperCase();
+ const side=String(m.side||'WAIT').toUpperCase();
+ const rawAction=String(m.action||'WAIT').toUpperCase();
+ const action=rawAction.includes('QUALIFIED CANDIDATE')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
  const score=Math.max(0,Math.min(100,Number(m.strength??(Math.abs(Number(m.score||0))*20))));
  const risk=Math.max(0,Math.min(100,Number(m.flip_risk??m.flipRisk??50)));
  const actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
