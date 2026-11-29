@@ -102,7 +102,7 @@ def _handle(raw):
                     st=_state(token)
                     st.update({"bids":bids,"asks":asks,"bid":bids[0][0],"ask":asks[0][0],
                                "imbalance":(bd-ad)/max(1.0,bd+ad),"book_ts":receipt,"quote_ts":receipt})
-                _emit_live_event({"type":"contract_book","token_id":token,"bid":bids[0][0],"ask":asks[0][0],"imbalance":(bd-ad)/max(1.0,bd+ad),"received_ts":receipt})
+                _emit_live_event({"type":"contract_book","token_id":token,"bid":bids[0][0],"ask":asks[0][0],"bids":bids[:10],"asks":asks[:10],"imbalance":(bd-ad)/max(1.0,bd+ad),"received_ts":receipt})
             except (TypeError,ValueError,KeyError):
                 continue
         elif kind in ("price_change","best_bid_ask"):
