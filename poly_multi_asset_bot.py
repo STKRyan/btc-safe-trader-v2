@@ -6,13 +6,13 @@ It discovers supported crypto 5m+15m UP/DOWN markets via Gamma search,
 uses independent reference-price feeds, and learns only from resolved paper calls.
 """
 from __future__ import annotations
-import argparse, json, math, os, re, sqlite3, sys, time
+import argparse, json, math, os, re, sqlite3, sys, time, threading, queue
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 import requests
-from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot
+from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot, set_live_event_sink
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from three_brain_intelligence import adjudicate_snipes, adjudicate_initial_call, settled_brain_score
 
@@ -53,6 +53,53 @@ _ASSET_CYCLE = 0
 _ASSETS_PER_CYCLE = 3
 _LATEST_LINES = {}
 S = requests.Session(); S.headers.update({"User-Agent": "Poly-Multi-Asset-Paper-Scanner/1.0"})
+
+# Persistent outbound event stream to the standalone website. The bot never
+# waits on the dashboard: tape callbacks enqueue events and this worker ships them.
+_WEBSITE_WS_URL = os.getenv("WEBSITE_FEED_WS_URL", "").strip()
+_WEBSITE_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
+_WEBSITE_EVENTS = queue.Queue(maxsize=20000)
+_WEBSITE_STREAM_STARTED = False
+
+def _queue_website_event(event):
+    if not _WEBSITE_WS_URL or not _WEBSITE_TOKEN: return
+    try: _WEBSITE_EVENTS.put_nowait(event)
+    except queue.Full:
+        try: _WEBSITE_EVENTS.get_nowait()
+        except queue.Empty: pass
+        try: _WEBSITE_EVENTS.put_nowait(event)
+        except queue.Full: pass
+
+def _website_stream_worker():
+    import websocket
+    ws = None
+    while True:
+        try:
+            if ws is None:
+                ws = websocket.create_connection(
+                    _WEBSITE_WS_URL,
+                    header=[f"X-Feed-Token: {_WEBSITE_TOKEN}"],
+                    timeout=5, enable_multithread=True
+                )
+                ws.settimeout(2)
+                print("Standalone website live event stream connected.", flush=True)
+            event = _WEBSITE_EVENTS.get()
+            ws.send(json.dumps(event, separators=(",", ":"), default=str))
+        except Exception as exc:
+            if ws:
+                try: ws.close()
+                except Exception: pass
+            ws = None
+            print(f"Website event stream reconnecting: {type(exc).__name__}", flush=True)
+            time.sleep(1)
+
+def _start_website_stream():
+    global _WEBSITE_STREAM_STARTED
+    if not _WEBSITE_WS_URL or not _WEBSITE_TOKEN or _WEBSITE_STREAM_STARTED: return
+    _WEBSITE_STREAM_STARTED = True
+    set_live_event_sink(_queue_website_event)
+    threading.Thread(target=_website_stream_worker, daemon=True, name="website-live-event-stream").start()
+
 
 
 def now(): return datetime.now(timezone.utc)
@@ -1542,17 +1589,6 @@ def write_site_data(c, lines):
     data['snipe']={'label':'SNIPE PERFORMANCE · SETTLED ONLY','sample':sn.get('sample',0),'wins':sn.get('wins',0),'losses':sn.get('losses',0),'win_rate':sn.get('win_rate'),'current_streak':sn.get('current_streak',0),'best_streak':sn.get('best_streak',0)}
     Path('docs').mkdir(exist_ok=True)
     Path('docs/data.json').write_text(json.dumps(data,indent=2),encoding='utf-8')
-    feed_url=os.getenv('WEBSITE_FEED_URL','').strip()
-    feed_token=os.getenv('WEBSITE_FEED_TOKEN','').strip()
-    last_attempt=float(getattr(write_site_data,'_last_feed_attempt',0.0))
-    if feed_url and feed_token and time.time()-last_attempt>=5.0:
-        write_site_data._last_feed_attempt=time.time()
-        try:
-            response=S.post(feed_url.rstrip('/')+'/api/v1/publish',json=data,headers={'X-Feed-Token':feed_token},timeout=3)
-            response.raise_for_status()
-            print('Standalone website snapshot published.',flush=True)
-        except Exception as exc:
-            print(f'Standalone website feed publish failed: {type(exc).__name__}: {str(exc)[:120]}',flush=True)
 def market_embeds(lines):
     import re
     result=[]
@@ -2557,6 +2593,20 @@ def cycle(c):
                     decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
                     decision_tech["adaptive_flip"]=forecast_note
                 action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True)
+                # Push a fresh per-contract decision as an event; live tape ticks
+                # are streamed independently from live_market_tape.py.
+                snipe_up=two_sided.get("up",{}) if isinstance(two_sided,dict) else {}
+                snipe_down=two_sided.get("down",{}) if isinstance(two_sided,dict) else {}
+                _queue_website_event({
+                    "type":"signal_update","asset":asset,"timeframe":tf,"venue":"POLYMARKET",
+                    "contract_id":str(m.get("id","")),"contract":str(m.get("question",m.get("title","")))[:180],
+                    "side":forecast_side,"score":decision_tech.get("score",0),"action":action,
+                    "risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
+                    "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
+                    "bid":m.get("bestBid"),"ask":m.get("bestAsk"),"initial_call":initial_call.get("side"),
+                    "initial_votes":initial_call.get("votes"),"snipe_up":snipe_up.get("status","NO SNIPE"),
+                    "snipe_down":snipe_down.get("status","NO SNIPE"),"received_ts":time.time()
+                })
                 lr=learning_adjustment(c,asset,tf)
                 wr=(f" · recent {lr['win_rate']:.0f}%/{lr['sample']} · flips {lr['flip_rate']*100:.0f}%"
                     if lr["win_rate"] is not None else
@@ -2637,6 +2687,7 @@ def main():
     p=argparse.ArgumentParser(description="Polymarket multi-asset paper scanner")
     p.add_argument("--duration",type=int,default=0,help="0 runs continuously")
     args=p.parse_args(); c=db()
+    _start_website_stream()
     print("SignalForge dashboard scanner online · all seven configured assets · paper only",flush=True)
     start=time.time()
     try:
