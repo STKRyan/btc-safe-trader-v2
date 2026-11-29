@@ -493,11 +493,27 @@ async function loadSports(){
   el('sportsGameCount').textContent=(d.games||[]).length;
   el('qualifiedCount').textContent=qualifiedPicks.length;
   el('sportsUpdated').textContent=new Date().toLocaleTimeString();
-  el('sportsFeedTitle').textContent=d.odds_connected?'SPORTS + ODDS FEED CONNECTED':'SCHEDULE FEED · ODDS NOT CONNECTED';
-  el('sportsFeedDetail').textContent=d.odds_connected?'Market prices loaded. Picks still require an independently validated projection.':(d.message||'Game schedule is available; connect an odds/projection source before issuing percentage picks.');
+  el('sportsFeedTitle').textContent=d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED');
+  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'');
   renderTodayGames(d);
-  const games=d.games||[];
-  el('sportsSlate').innerHTML=games.length?games.map(g=>'<article class="sports-pick"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><small>'+escapeHtml(g.status||'Scheduled')+' · '+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small></article>').join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
+  const games=d.games||[], odds=d.odds_events||[];
+  function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
+  function oddsForGame(g){
+   const names=(g.teams||[]).map(t=>normTeam(t.name));
+   return odds.find(o=>names.length>=2&&names.some(n=>n&&normTeam(o.home_team).includes(n))&&names.some(n=>n&&normTeam(o.away_team).includes(n)));
+  }
+  function priceLabel(v){const n=Number(v);return Number.isFinite(n)?(n>0?'+':'')+n:'—'}
+  el('sportsSlate').innerHTML=games.length?games.map(g=>{
+   const match=oddsForGame(g), books=(match?.bookmakers||[]).slice(0,5);
+   const prices=books.map(book=>{
+    const markets=(book.markets||[]).map(m=>{
+     const label=m.key==='h2h'?'ML':m.key==='spreads'?'SPREAD':m.key==='totals'?'TOTAL':String(m.key||'').toUpperCase();
+     return label+': '+m.outcomes.map(o=>escapeHtml(o.name)+(o.point!==undefined?' '+o.point:'')+' '+priceLabel(o.price)).join(' / ');
+    }).join(' · ');
+    return '<span class="sports-book"><b>'+escapeHtml(book.title)+'</b> '+markets+' <small>'+(book.last_update?'Updated '+new Date(book.last_update).toLocaleTimeString():'Update time unavailable')+'</small></span>';
+   }).join('');
+   return '<article class="sports-pick"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><small>'+escapeHtml(g.status||'Scheduled')+' · '+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small>'+(prices?'<div class="sports-book-grid">'+prices+'</div>':'<small class="sports-no-odds">No matching current odds returned for this game.</small>')+'</article>';
+  }).join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
   renderParlay('safe',null);renderParlay('risky',null);
   el('safeSpin').disabled=qualifiedPicks.length<2;
   el('riskySpin').disabled=qualifiedPicks.length<2;
@@ -528,8 +544,15 @@ function spinParlay(kind){
  const count=kind==='safe'?4:6,available=qualifiedPicks.filter(p=>Number(p.model_probability)>=0.70);
  if(available.length<2)return;
  const wheel=el(kind+'Wheel');wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
- const sorted=[...available].sort((a,b)=>Number(b.edge||0)-Number(a.edge||0));
- const legs=sorted.slice(0,Math.min(count,sorted.length));
+ const pool=[...available].filter(p=>Number(p.edge||0)>0);
+ if(pool.length<2)return;
+ const legs=[];
+ while(pool.length&&legs.length<Math.min(count,pool.length)){
+  const weights=pool.map(p=>Math.max(0.01,Number(p.edge||0)));
+  const total=weights.reduce((a,b)=>a+b,0);let pick=Math.random()*total,index=0;
+  for(;index<weights.length-1&&pick>weights[index];index++)pick-=weights[index];
+  legs.push(pool.splice(index,1)[0]);
+ }
  setTimeout(()=>{renderParlay(kind,legs);wheel.classList.remove('spinning');},1100);
 }
 el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
@@ -608,3 +631,5 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1
  .trade-plan small{font-size:6px}
 }
 </style>
+
+<style>.sports-book-grid{display:grid;gap:6px;margin-top:9px}.sports-book{display:block;padding:7px 9px;border:1px solid #25394c;border-radius:8px;background:#08111a;color:#d7e4f2;font-size:10px;line-height:1.5}.sports-book>b{color:#45dfff;margin-right:6px;letter-spacing:.06em}.sports-book small{display:block;color:#71869c;font-size:8px;margin-top:2px}.sports-no-odds{display:block;color:#8b9bb0;margin-top:7px}</style>
