@@ -1527,9 +1527,32 @@ def write_site_data(c, lines):
             else: action='HOLD'; explanation='No paper exit threshold is currently triggered.'
             positions.append({'asset':r['asset'],'timeframe':r['timeframe'],'side':r['side'],'entry':entry,'bid':bid,'roi_pct':round(roi,2) if roi is not None else None,'risk':risk,'action':action,'explanation':explanation,'paper_only':True})
         except Exception as e: positions.append({'asset':r['asset'],'timeframe':r['timeframe'],'side':r['side'],'action':'CHECK DATA','explanation':str(e)[:120],'paper_only':True})
-    data={'updated_at':iso(),'paper_only':True,'summary':{'resolved_sample':n,'wins':wins,'losses':n-wins,'win_rate':round(100*wins/n,1) if n else None,'loss_rate':round(100*(n-wins)/n,1) if n else None,'realized_pnl':round(pnl,2),'open_positions':len(positions),'forecast_score':{'resolved_sample':len(fr),'wins':forecast_wins,'flips':forecast_flips,'losses':forecast_losses,'flip_is_tie':True}},'markets':markets,'positions':positions,'disclaimer':'Signal and flip-risk scores are heuristic, not probabilities or guarantees. Forecast WIN/FLIP/LOSS uses resolved paper forecasts; FLIP is neutral. Paper trading only.'}
+    data={'updated_at':iso(),'source':'multi_currency_bot','paper_only':True,'summary':{'resolved_sample':n,'wins':wins,'losses':n-wins,'win_rate':round(100*wins/n,1) if n else None,'loss_rate':round(100*(n-wins)/n,1) if n else None,'realized_pnl':round(pnl,2),'open_positions':len(positions),'forecast_score':{'resolved_sample':len(fr),'wins':forecast_wins,'flips':forecast_flips,'losses':forecast_losses,'flip_is_tie':True}},'markets':markets,'positions':positions,'disclaimer':'Signal and flip-risk scores are heuristic, not probabilities or guarantees. Forecast WIN/FLIP/LOSS uses resolved paper forecasts; FLIP is neutral. Paper trading only.'}
+    forecast_all=c.execute("SELECT outcome FROM forecast_journal WHERE status='RESOLVED' AND outcome IN ('WIN','FLIP','LOSS') ORDER BY resolved_at DESC,market_id DESC,timeframe DESC").fetchall()
+    current=0; best=0
+    for item in reversed(forecast_all):
+        if item['outcome'] in ('WIN','FLIP'):
+            current+=1; best=max(best,current)
+        else: current=0
+    saved_record=c.execute("SELECT value FROM bot_state WHERE key='forecast_win_streak_record'").fetchone()
+    best=max(best,int(saved_record['value']) if saved_record else 0)
+    data['current_streak']=current; data['best_streak']=best
+    data['forecast_performance']={'sample':forecast_wins+forecast_flips+forecast_losses,'wins':forecast_wins+forecast_flips,'losses':forecast_losses,'win_rate':round(100*(forecast_wins+forecast_flips)/(forecast_wins+forecast_flips+forecast_losses),1) if (forecast_wins+forecast_flips+forecast_losses) else None}
+    sn=all_snipe_stats(c)
+    data['snipe']={'label':'SNIPE PERFORMANCE · SETTLED ONLY','sample':sn.get('sample',0),'wins':sn.get('wins',0),'losses':sn.get('losses',0),'win_rate':sn.get('win_rate'),'current_streak':sn.get('current_streak',0),'best_streak':sn.get('best_streak',0)}
     Path('docs').mkdir(exist_ok=True)
     Path('docs/data.json').write_text(json.dumps(data,indent=2),encoding='utf-8')
+    feed_url=os.getenv('WEBSITE_FEED_URL','').strip()
+    feed_token=os.getenv('WEBSITE_FEED_TOKEN','').strip()
+    last_attempt=float(getattr(write_site_data,'_last_feed_attempt',0.0))
+    if feed_url and feed_token and time.time()-last_attempt>=5.0:
+        write_site_data._last_feed_attempt=time.time()
+        try:
+            response=S.post(feed_url.rstrip('/')+'/api/v1/publish',json=data,headers={'X-Feed-Token':feed_token},timeout=3)
+            response.raise_for_status()
+            print('Standalone website snapshot published.',flush=True)
+        except Exception as exc:
+            print(f'Standalone website feed publish failed: {type(exc).__name__}: {str(exc)[:120]}',flush=True)
 def market_embeds(lines):
     import re
     result=[]
