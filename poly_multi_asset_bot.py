@@ -650,7 +650,7 @@ def snipe_learning_adjustment(c, asset, tf):
         return {"sample":0,"wins":0,"losses":0,"win_rate":None,"loss_streak":0,
                 "caution":False,"pause":False,"patterns":{}}
     rows=c.execute(
-        "SELECT result,side,features FROM snipe_journal WHERE asset=? AND timeframe=? "
+        "SELECT result,side,features,resolved_at FROM snipe_journal WHERE asset=? AND timeframe=? "
         "AND status='RESOLVED' AND result IN ('WIN','LOSS') "
         "ORDER BY resolved_at DESC,id DESC LIMIT 20",(asset,tf)
     ).fetchall()
@@ -681,10 +681,21 @@ def snipe_learning_adjustment(c, asset, tf):
             except Exception:
                 continue
         patterns={key:count/max(1,len(loss_rows)) for key,count in counts.items()}
-    caution=(n>=8 and win_rate is not None and win_rate<55) or loss_streak>=3
-    pause=(n>=12 and win_rate is not None and win_rate<45) or loss_streak>=4
+    # Loss aversion: tighten after two consecutive settled losses. Three losses
+    # trigger a timed cooldown (not a permanent deadlock); never force recovery trades.
+    caution=(n>=8 and win_rate is not None and win_rate<55) or loss_streak>=2
+    cooldown_remaining=0.0
+    if loss_streak>=3 and rows and rows[0]["resolved_at"]:
+        try:
+            last_loss=datetime.fromisoformat(str(rows[0]["resolved_at"]).replace("Z","+00:00"))
+            if last_loss.tzinfo is None: last_loss=last_loss.replace(tzinfo=timezone.utc)
+            cooldown_remaining=max(0.0,1800.0-(now()-last_loss).total_seconds())
+        except Exception:
+            cooldown_remaining=1800.0
+    pause=(n>=12 and win_rate is not None and win_rate<45) or cooldown_remaining>0
     return {"sample":n,"wins":wins,"losses":losses,"win_rate":win_rate,
-            "loss_streak":loss_streak,"caution":caution,"pause":pause,"patterns":patterns}
+            "loss_streak":loss_streak,"caution":caution,"pause":pause,
+            "cooldown_remaining":int(cooldown_remaining),"patterns":patterns}
 
 
 def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, flow=None, exchange=None, coinbase=None):
@@ -975,7 +986,8 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     if target_guard: required_strength+=5
     if streak_protect: required_strength+=8
     if record_chase: required_strength+=7
-    if learn.get("caution"): required_strength+=5
+    if learn.get("caution"):
+        required_strength += 10 if int(learn.get("loss_streak",0) or 0)>=2 else 5
     required_strength=min(85,required_strength)
     learning_pause=bool(learn.get("pause"))
     streak_note=(f" · streak {global_current}/{global_best} global, {asset_current}/{asset_best} {asset}"
@@ -2308,9 +2320,24 @@ def dashboard(c, lines):
             up_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("UP: ")),None)
             down_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("DOWN: ")),None)
             if up_idx is not None and down_idx is not None:
-                up_review="\n".join(two_sided_lines[up_idx:down_idx])
-                down_review="\n".join(two_sided_lines[down_idx:])
-                snipe_label="🎯 TWO-SIDED SNIPE REVIEW\n"+up_review+"\n"+down_review
+                # Lead with the verdict, not a long evidence paragraph. Discord's
+                # narrow mobile layout must show both decisions without truncation.
+                def verdict_line(section, side, marker):
+                    block="\n".join(section)
+                    match=re.search(r"\*\*(CONFIRMED|RISKY|NO ENTRY)\*\*",block,re.I)
+                    verdict=match.group(1).upper() if match else "NO ENTRY"
+                    status_icon="🟨" if verdict=="CONFIRMED" else "🟧" if verdict=="RISKY" else "🟥"
+                    evidence_match=re.search(r"Evidence\s+(\d+)/100",block,re.I)
+                    flip_match=re.search(r"flip risk\s+(\d+)/100",block,re.I)
+                    votes_match=re.search(r"Votes\s+(\d+)/4",block,re.I)
+                    evidence=evidence_match.group(1) if evidence_match else "—"
+                    flip=flip_match.group(1) if flip_match else "—"
+                    votes=votes_match.group(1) if votes_match else "0"
+                    return f"{marker} **{side}: {status_icon} {verdict}** · Evidence {evidence}/100 · Flip {flip}/100 · {votes}/4"
+                up_section=two_sided_lines[up_idx:down_idx]
+                down_section=two_sided_lines[down_idx:]
+                snipe_label=(verdict_line(up_section,"UP","🟩")+"\n"+
+                             verdict_line(down_section,"DOWN","🟥"))
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
@@ -2382,7 +2409,7 @@ def dashboard(c, lines):
                        f'{tf}m · exit at target, stop or reversal')
             else:
                 value=f'{value}\n{snipe_label}\n🧾 No paper entry · wait for verified market and confirmed setup'
-            card_fields.append({'name':f'⏱ {tf}M','value':value[:700],'inline':True})
+            card_fields.append({'name':f'⏱ {tf}M','value':value[:700],'inline':False})
         # Paper P/L remains in the ledger/history; it is not featured on the snipe board.
         asset_embeds.append({
             'title':f'{emoji} {asset} · LIVE RADAR',
