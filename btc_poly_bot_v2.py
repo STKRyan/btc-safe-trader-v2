@@ -965,12 +965,16 @@ def record_btc_snipe(conn: sqlite3.Connection, market: dict, minutes: int,
 def resolve_btc_snipes(conn: sqlite3.Connection) -> None:
     """Resolve saved snipes and credit a FLIP only when the final forecast corrected direction."""
     stamp=time.time()
-    rows=conn.execute("SELECT * FROM btc_snipe_journal WHERE status='OPEN' ORDER BY id").fetchall()
+    # Resolve a small stale-first batch each cycle. A large historical backlog
+    # must never hold the live BTC dashboards hostage behind serial HTTP calls.
+    rows=conn.execute("SELECT * FROM btc_snipe_journal WHERE status='OPEN' ORDER BY last_check ASC,id ASC LIMIT 2").fetchall()
     for row in rows:
         try:
             if stamp-float(row["last_check"] or 0)<180: continue
             conn.execute("UPDATE btc_snipe_journal SET last_check=? WHERE id=?",(stamp,row["id"])); conn.commit()
-            data=http_json(f"{GAMMA}/markets/{row['market_id']}")
+            response=SESSION.get(f"{GAMMA}/markets/{row['market_id']}",timeout=5)
+            response.raise_for_status()
+            data=response.json()
             if not isinstance(data,dict) or not data.get("closed"): continue
             outs=parse_list(data.get("outcomes")); prices=parse_list(data.get("outcomePrices"))
             mapping={str(name).lower():float(price) for name,price in zip(outs,prices)}
@@ -1213,9 +1217,12 @@ def record_btc_forecast(conn: sqlite3.Connection, market: dict, minutes: int, te
 def resolve_btc_forecasts(conn: sqlite3.Connection) -> None:
     """Resolve expired BTC forecasts from Polymarket's final market outcome."""
     stamp = time.time()
+    # Process only a tiny stale-first batch so a long resolution backlog
+    # cannot delay the next live call or dashboard refresh.
     rows = conn.execute(
-        "SELECT * FROM btc_forecasts WHERE status='OPEN' ORDER BY last_seen DESC LIMIT 80"
+        "SELECT * FROM btc_forecasts WHERE status='OPEN' ORDER BY last_check ASC,last_seen ASC LIMIT 20"
     ).fetchall()
+    processed = 0
     for row in rows:
         try:
             try:
@@ -1226,12 +1233,17 @@ def resolve_btc_forecasts(conn: sqlite3.Connection) -> None:
                 continue
             if stamp - float(row["last_check"] or 0) < 120:
                 continue
+            if processed >= 2:
+                break
+            processed += 1
             conn.execute(
                 "UPDATE btc_forecasts SET last_check=? WHERE market_id=? AND timeframe=?",
                 (stamp, row["market_id"], row["timeframe"]),
             )
             conn.commit()
-            data = http_json(f"{GAMMA}/markets/{row['market_id']}")
+            response = SESSION.get(f"{GAMMA}/markets/{row['market_id']}", timeout=5)
+            response.raise_for_status()
+            data = response.json()
             if not isinstance(data, dict) or not data.get("closed"):
                 continue
             outcomes = parse_list(data.get("outcomes"))
@@ -2230,7 +2242,7 @@ def main() -> int:
     if args.duration < 0:
         parser.error("--duration must be zero or a positive number")
     conn = db_connect()
-    print("BTC signal desk starting in paper-only dashboard mode.")
+    print("BTC signal desk starting in paper-only dashboard mode.", flush=True)
     started = time.time()
     try:
         while True:
