@@ -70,13 +70,14 @@ const n=(v,d='—')=>v===null||v===undefined?d:v;
 const pct=v=>v===null||v===undefined?'—':Number(v).toFixed(1)+'%';
 function setFeed(ok,msg){el('feedStatus').textContent=msg;el('liveDot').className='dot'+(ok?' live':'')}
 function renderMarket(m){
- const side=String(m.side||'WAIT').toUpperCase(),score=Math.max(0,Math.min(100,Math.abs(Number(m.score||0))*20)),risk=m.risk;
+ const side=String(m.side||'WAIT').toUpperCase(),action=String(m.action||'HOLD').toUpperCase(),score=Math.max(0,Math.min(100,Math.abs(Number(m.score||0))*20)),risk=m.risk;
+ const actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
  const spot=liveSpot[String(m.asset||'').toUpperCase()+'USDT'];
  const contract=liveContracts[String(m.contract_id||'')];
  const spotText=spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:4}):'—';
  const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid);
  const ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
- return '<article class="asset"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">/ '+m.timeframe+'M</span></div><div class="asset-meta">'+(m.venue||'POLYMARKET')+' · '+(m.status||'LIVE')+'</div></div><span class="direction '+(side==='UP'?'up':side==='DOWN'?'down':'')+'">'+side+'</span></div><div class="signal-row"><div class="signal">'+(m.action||'HOLD')+'</div><div class="score">'+score.toFixed(0)+' EVIDENCE</div></div><div class="meter"><i style="width:'+score+'%"></i></div><div class="asset-foot"><div class="micro"><span>FLIP RISK</span><b class="'+(risk>=70?'down':'')+'">'+pct(risk)+'</b></div><div class="micro"><span>LIVE SPOT</span><b>'+spotText+'</b></div><div class="micro"><span>CONTRACT BID / ASK</span><b>'+bid+' / '+ask+'</b></div><div class="micro"><span>RSI</span><b>'+n(m.rsi)+'</b></div></div></article>';
+ return '<article class="asset"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">/ '+m.timeframe+'M</span></div><div class="asset-meta">'+(m.venue||'POLYMARKET')+' · '+(m.status||'LIVE')+'</div></div><span class="direction '+(side==='UP'?'up':side==='DOWN'?'down':'hold')+'">'+side+'</span></div><div class="signal-row"><div class="signal '+actionClass+'">'+action+'</div><div class="score">'+score.toFixed(0)+'% STRENGTH</div></div><div class="meter"><i class="'+actionClass+'" style="width:'+score+'%"></i></div><div class="asset-foot"><div class="micro"><span>FLIP RISK</span><b class="'+(risk>=70?'down':'')+'">'+pct(risk)+'</b></div><div class="micro"><span>LIVE SPOT</span><b>'+spotText+'</b></div><div class="micro"><span>CONTRACT BID / ASK</span><b>'+bid+' / '+ask+'</b></div><div class="micro"><span>RSI</span><b>'+n(m.rsi)+'</b></div></div></article>';
 }
 function renderMarkets(){
  const rows=Object.values(liveMarkets).sort((a,b)=>String(a.asset).localeCompare(String(b.asset))||Number(a.timeframe)-Number(b.timeframe));
