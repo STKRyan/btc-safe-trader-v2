@@ -1587,6 +1587,7 @@ def market_embeds(lines):
         up_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw) else 0
         down_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw) else 0
         majority_line=f'**FOUR-BRAIN INITIAL CALL: UP · {up_count}/4 BRAINS**' if up_count>=3 else f'**FOUR-BRAIN INITIAL CALL: DOWN · {down_count}/4 BRAINS**' if down_count>=3 else '**FOUR-BRAIN INITIAL CALL: NO MAJORITY · WAIT**'
+        plain_reason=majority_line + " · " + plain_reason
         scalp_active='SCALP CALL' in scalp_line
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
         scalp_direction_match=re.search(r'SCALP CALL (UP|DOWN)',scalp_line)
