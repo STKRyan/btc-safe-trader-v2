@@ -2158,6 +2158,8 @@ def dashboard(c, lines):
         hold_source=get_field('HOLD METER')
         flip_source=get_field('FLIP-RISK METER')
         rate_source=get_field('FLIP HISTORY')
+        call_reason=get_field('THE CALL · PLAIN ENGLISH')
+        scalp_outlook=get_field('SCALP OUTLOOK')
         hm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',hold_source)
         fm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',flip_source)
         frm=re.search(r'\*\*(\d+(?:\.\d+)?)%\*\*',rate_source)
@@ -2167,7 +2169,7 @@ def dashboard(c, lines):
             'hold':int(float(hm.group(1))) if hm else None,
             'flip':int(float(fm.group(1))) if fm else None,
             'flip_rate':int(float(frm.group(1))) if frm else None,
-            'snipe':snipe_text,'score':0
+            'snipe':snipe_text,'reason':call_reason,'scalp':scalp_outlook,'score':0
             'score':int(sm.group(1)) if sm else 0
         }
     asset_embeds=[]
@@ -2267,8 +2269,8 @@ def dashboard(c, lines):
                 # Keep each timeframe column scannable: forecast, call, meters,
                 # paper sizing and a concise contract-based risk plan.
                 value=(f'📍 **FORECAST: {item["side"]}** · {oddsline}\n'
-                       f'{holdline}\n{flipline}\n{rateline}\n'
-                       f'{snipe_label}\n{snipe_record}\n{position_line}\n{amount_line}\n'
+                       f'{item.get("reason","")}\n{holdline}\n{flipline}\n{rateline}\n'
+                       f'{snipe_label}\n{item.get("scalp","")}\n{snipe_record}\n{position_line}\n{amount_line}\n'
                        f'PLAN +4% / +10% / -5% · +${partial_usd:,.0f} / +${target_usd:,.0f} / -${risk_usd:,.0f}\n'
                        f'{tf}m · exit at target, stop or reversal')
             else:
