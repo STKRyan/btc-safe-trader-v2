@@ -275,7 +275,7 @@ def _bx_handle(raw):
                     st.update({"bids":parsed_b[:10],"asks":parsed_a[:10],"bid":parsed_b[0][0],
                                "ask":parsed_a[0][0],"imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
                     st["book_history"].append((receipt,imb,depth))
-                    _emit_live_event({"type":"spot_book","symbol":symbol.upper(),"bid":parsed_b[0][0],"ask":parsed_a[0][0],"imbalance":imb,"depth":depth,"received_ts":receipt})
+                    _emit_live_event({"type":"spot_book","symbol":symbol.upper(),"bid":parsed_b[0][0],"ask":parsed_a[0][0],"bids":parsed_b[:10],"asks":parsed_a[:10],"imbalance":imb,"depth":depth,"received_ts":receipt})
             except (TypeError,ValueError,IndexError): pass
         elif event=="kline":
             k=data.get("k",{})
@@ -317,8 +317,10 @@ def _bx_rest_poll_symbol(symbol):
                 price=float(row["p"]); qty=float(row["q"])
                 side="SELL" if bool(row["m"]) else "BUY"
                 if price>0 and qty>0:
-                    st["trades"].append((float(row.get("T",now_ms))/1000.0,side,price,qty))
-                    st["last_price"]=price; st["last_price_ts"]=float(row.get("T",now_ms))/1000.0
+                    trade_ts=float(row.get("T",now_ms))/1000.0
+                    st["trades"].append((trade_ts,side,price,qty))
+                    st["last_price"]=price; st["last_price_ts"]=trade_ts
+                    _emit_live_event({"type":"spot_trade","symbol":symbol.upper(),"side":side,"price":price,"quantity":qty,"received_ts":trade_ts})
                 st["last_agg_id"]=trade_id
             except (TypeError,ValueError,KeyError): continue
         bids=sorted([(float(x[0]),float(x[1])) for x in depth.get("bids",[]) if float(x[1])>0],key=lambda x:x[0],reverse=True)
@@ -329,6 +331,7 @@ def _bx_rest_poll_symbol(symbol):
             st.update({"bids":bids[:10],"asks":asks[:10],"bid":bids[0][0],"ask":asks[0][0],
                        "imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
             st["book_history"].append((receipt,imb,depth))
+            _emit_live_event({"type":"spot_book","symbol":symbol.upper(),"bid":bids[0][0],"ask":asks[0][0],"bids":bids[:10],"asks":asks[:10],"imbalance":imb,"depth":depth,"received_ts":receipt})
         rows=st["candles"]
         for k in klines:
             try:
@@ -336,6 +339,7 @@ def _bx_rest_poll_symbol(symbol):
                         "close":float(k[4]),"volume":float(k[5]),"closed":int(k[6])<now_ms,
                         "received_at":receipt}
                 if candle["open"]<=0 or candle["close"]<=0: continue
+                _emit_live_event({"type":"spot_candle","symbol":symbol.upper(),"candle":candle,"received_ts":receipt})
                 if rows and rows[-1]["open_time"]==candle["open_time"]: rows[-1]=candle
                 elif not rows or candle["open_time"]>rows[-1]["open_time"]: rows.append(candle)
             except (TypeError,ValueError,IndexError): continue
