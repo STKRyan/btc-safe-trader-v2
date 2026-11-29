@@ -1567,8 +1567,8 @@ def market_embeds(lines):
                 pm_value=f'{pm_value} {color_pct_bar(odds,"🟩")} **{odds}%**'
         else:
             pm_value='Live Polymarket bid/ask unavailable this scan'
-        snipe_line=next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE DIRECTION:' in line),
-                        next((line.replace('🎯 ','').strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet'))
+        snipe_line=next(((line[2:] if line.startswith('🎯 ') else line).strip() for line in body.splitlines() if 'SNIPE DIRECTION:' in line),
+                        next(((line[2:] if line.startswith('🎯 ') else line).strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet'))
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
         snipe_direction=snipe_direction_match.group(1).upper() if snipe_direction_match else side
         snipe_strength_match=re.search(r'🎯\s*(\d+)%|(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
