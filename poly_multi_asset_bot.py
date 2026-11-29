@@ -1218,7 +1218,7 @@ def format_two_sided_snipe(result):
         sell=item.get("sell_price")
         buy_text=f"{float(buy)*100:.1f}%" if buy is not None else "—"
         sell_text=f"{float(sell)*100:.1f}%" if sell is not None else "—"
-        parts.append(f"{side}: 🎯 {direction} · {fill} **{label}**\nEvidence {evidence}/100 {evidence_bar} · flip risk {flip}/100\nBUY at **{buy_text}** · SELL at **{sell_text}**\nVotes {item.get('votes',0)}/3 · agree {supporters} · against {dissent}" + (f"\n{why}" if why else ""))
+        parts.append(f"{side}: 🎯 {direction} · {fill} **{label}**\nSNIPE STRENGTH {evidence}% · Evidence {evidence}/100 {evidence_bar} · flip risk {flip}/100\nBUY at **{buy_text}** · SELL at **{sell_text}**\nVotes {item.get('votes',0)}/3 · agree {supporters} · against {dissent}" + (f"\n{why}" if why else ""))
     return "🎯 TWO-SIDED SNIPE REVIEW\n" + "\n\n".join(parts)
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
@@ -1553,7 +1553,7 @@ def market_embeds(lines):
                        if line.startswith("🎯 ") and re.search(r"\*\*DOWN\*\*",line)),None)
         up_snipe_display=("\n".join(body_lines[up_idx:down_idx])
                           if up_idx is not None and down_idx is not None
-                          else f"🎯 🟩 **UP** · 🟥 **NO ENTRY**\nEvidence 3/100 {color_pct_bar(3,'🎯',10)} · low evidence · waiting for a fresh verdict")
+                          else f"🎯 🟩 **UP** · 🟥 **NO ENTRY**\nSNIPE STRENGTH 10% {color_pct_bar(10,'🎯',10)} · Evidence 10/100 · low evidence · waiting for a fresh verdict")
         down_snipe_display=("\n".join(body_lines[down_idx:down_idx+4])
                             if down_idx is not None
                             else f"🎯 🟥 **DOWN** · 🟥 **NO ENTRY**\nEvidence 3/100 {color_pct_bar(3,'🎯',10)} · low evidence · waiting for a fresh verdict")
