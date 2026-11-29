@@ -11,9 +11,9 @@ from typing import Any, Dict, Iterable, Optional, Tuple
 
 SIDES = ("UP", "DOWN")
 STATUSES = ("CONFIRMED", "RISKY", "NONE")
-MAX_CONFIRM_FLIP_RISK = 64
-MIN_CONFIRM_CONFIDENCE = 70.0
-MIN_RISKY_CONFIDENCE = 45.0
+MAX_CONFIRM_FLIP_RISK = 50
+MIN_CONFIRM_CONFIDENCE = 78.0
+MIN_RISKY_CONFIDENCE = 58.0
 
 
 def _side(value: Any) -> Optional[str]:
@@ -92,8 +92,8 @@ def adjudicate_side(
         reasons.append(contract_reason)
     if not legacy_gate_passed:
         reasons.append("existing entry confirmation/safety gate not passed")
-    if risk >= 65:
-        reasons.append(f"flip risk elevated ({risk:.0f}/100)")
+    if risk >= MAX_CONFIRM_FLIP_RISK:
+        reasons.append(f"flip risk too high for premium snipe ({risk:.0f}/100; max {MAX_CONFIRM_FLIP_RISK})")
     if votes >= 2 and confidence >= MIN_CONFIRM_CONFIDENCE and risk < MAX_CONFIRM_FLIP_RISK and contract_ok and legacy_gate_passed:
         status = "CONFIRMED"
         label = f"SNIPE CONFIRMED — {side}"

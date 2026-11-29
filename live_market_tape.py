@@ -206,7 +206,7 @@ def live_flow_snapshot(token, seconds=10):
 def _bx_state(symbol):
     return _BX_STATE.setdefault(symbol,{"trades":deque(maxlen=3000),"bids":[],"asks":[],
         "bid":None,"ask":None,"book_ts":0.0,"quote_ts":0.0,
-        "candles":deque(maxlen=240),"book_history":deque(maxlen=1200),"last_price":None,"last_price_ts":0.0,"last_agg_id":None})
+        "candles":deque(maxlen=240),"book_history":deque(maxlen=1200),"wall_history":deque(maxlen=1200),"last_price":None,"last_price_ts":0.0,"last_agg_id":None})
 
 
 def register_exchange_assets(assets):
@@ -254,6 +254,10 @@ def _bx_handle(raw):
                     st.update({"bids":parsed_b[:10],"asks":parsed_a[:10],"bid":parsed_b[0][0],
                                "ask":parsed_a[0][0],"imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
                     st["book_history"].append((receipt,imb,depth))
+                    top3_bd=sum(p*q for p,q in parsed_b[:3]); top3_ad=sum(p*q for p,q in parsed_a[:3])
+                    top3_imb=(top3_bd-top3_ad)/max(1.0,top3_bd+top3_ad)
+                    bid_wall=max(parsed_b[:5],key=lambda x:x[0]*x[1]); ask_wall=max(parsed_a[:5],key=lambda x:x[0]*x[1])
+                    st["wall_history"].append((receipt,bid_wall[0],bid_wall[0]*bid_wall[1],ask_wall[0],ask_wall[0]*ask_wall[1],top3_imb))
             except (TypeError,ValueError,IndexError): pass
         elif event=="kline":
             k=data.get("k",{})
@@ -306,6 +310,10 @@ def _bx_rest_poll_symbol(symbol):
             st.update({"bids":bids[:10],"asks":asks[:10],"bid":bids[0][0],"ask":asks[0][0],
                        "imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
             st["book_history"].append((receipt,imb,depth))
+            top3_bd=sum(p*q for p,q in bids[:3]); top3_ad=sum(p*q for p,q in asks[:3])
+            top3_imb=(top3_bd-top3_ad)/max(1.0,top3_bd+top3_ad)
+            bid_wall=max(bids[:5],key=lambda x:x[0]*x[1]); ask_wall=max(asks[:5],key=lambda x:x[0]*x[1])
+            st["wall_history"].append((receipt,bid_wall[0],bid_wall[0]*bid_wall[1],ask_wall[0],ask_wall[0]*ask_wall[1],top3_imb))
         rows=st["candles"]
         for k in klines:
             try:
@@ -395,6 +403,8 @@ def exchange_snapshot(asset, seconds=10):
            "quote_age":None,"last_price":None,"candle_1m_pct":None,"candle_5m_pct":None,
            "candle_bias":"UNKNOWN","candle_high":None,"candle_low":None,
            "stack_side":"NEUTRAL","stack_persistence_pct":0.0,"stack_observations":0,
+           "bid_wall_persistence_pct":0.0,"ask_wall_persistence_pct":0.0,"wall_persistence_pct":0.0,
+           "persistent_whale_side":"NONE","whale_wall_candidate_side":"NONE",
            "large_trade_threshold":5000.0,"large_buy_count":0,"large_sell_count":0,
            "large_buy_notional":0.0,"large_sell_notional":0.0,"large_net_flow_pct":0.0,
            "stream_connected":_BX_CONNECTED}
@@ -408,6 +418,7 @@ def exchange_snapshot(asset, seconds=10):
         bids=list(st["bids"]); asks=list(st["asks"]); bid=st["bid"]; ask=st["ask"]
         book_ts=st["book_ts"]; quote_ts=st["quote_ts"]; candles=list(st["candles"])
         book_history=[x for x in st.get("book_history",[]) if now-x[0]<=5]
+        wall_history=[x for x in st.get("wall_history",[]) if now-x[0]<=8]
         last_price=st["last_price"]; last_price_ts=st["last_price_ts"]
     large=large_print_summary(all_trades,seconds,minimum_notional=5000.0)
     buy=sum(p*q for _,side,p,q in trades if side=="BUY")
@@ -431,9 +442,22 @@ def exchange_snapshot(asset, seconds=10):
     top5_imbalance=(top5_bd-top5_ad)/max(1.0,top5_bd+top5_ad) if bids and asks else 0.0
     max_bid_wall=max((p*q for p,q in top5_bids),default=0.0)
     max_ask_wall=max((p*q for p,q in top5_asks),default=0.0)
-    # A wall is whale-sized resting liquidity, not proof of a buyer identity.
-    whale_side=("UP" if max_bid_wall>=25000 and max_bid_wall>=max(1.8*max_ask_wall,50000) else
-                "DOWN" if max_ask_wall>=25000 and max_ask_wall>=max(1.8*max_bid_wall,50000) else "NONE")
+    # A one-frame wall is only a candidate. Count it as meaningful only when a similar
+    # wall remains near the same price across several independent book updates.
+    def wall_persistence(price, notional, price_index, notional_index):
+        if len(wall_history)<3 or price<=0 or notional<25000: return 0.0
+        matches=sum(1 for row in wall_history
+                    if row[price_index]>0 and abs(row[price_index]-price)/price<=0.0015
+                    and row[notional_index]>=max(15000.0,notional*0.55))
+        return 100.0*matches/len(wall_history)
+    bid_wall_price=max(top5_bids,key=lambda x:x[0]*x[1])[0] if top5_bids else 0.0
+    ask_wall_price=max(top5_asks,key=lambda x:x[0]*x[1])[0] if top5_asks else 0.0
+    bid_wall_persistence=wall_persistence(bid_wall_price,max_bid_wall,1,2)
+    ask_wall_persistence=wall_persistence(ask_wall_price,max_ask_wall,3,4)
+    whale_candidate=("UP" if max_bid_wall>=25000 and max_bid_wall>=max(1.8*max_ask_wall,50000) else
+                     "DOWN" if max_ask_wall>=25000 and max_ask_wall>=max(1.8*max_bid_wall,50000) else "NONE")
+    whale_side=("UP" if bid_wall_persistence>=60 and max_bid_wall>=25000 and max_bid_wall>=1.3*max_ask_wall else
+                "DOWN" if ask_wall_persistence>=60 and max_ask_wall>=25000 and max_ask_wall>=1.3*max_bid_wall else "NONE")
     liquidity_side="UP" if top5_imbalance>=0.08 else "DOWN" if top5_imbalance<=-0.08 else "BALANCED"
     imbalance=(bd-ad)/max(1.0,bd+ad) if bids and asks else 0.0
     depth=min(bd,ad) if bids and asks else 0.0
@@ -460,7 +484,10 @@ def exchange_snapshot(asset, seconds=10):
             "top5_bid_levels":top5_bid_levels,"top5_ask_levels":top5_ask_levels,
             "top5_small_bid_usd":small_bid_usd,"top5_large_bid_usd":large_bid_usd,"top5_whale_bid_usd":whale_bid_usd,
             "top5_small_ask_usd":small_ask_usd,"top5_large_ask_usd":large_ask_usd,"top5_whale_ask_usd":whale_ask_usd,
-            "whale_book_side":whale_side,"whale_bid_wall_usd":max_bid_wall,"whale_ask_wall_usd":max_ask_wall,
+            "whale_book_side":whale_side,"whale_wall_candidate_side":whale_candidate,
+            "whale_bid_wall_usd":max_bid_wall,"whale_ask_wall_usd":max_ask_wall,
+            "bid_wall_persistence_pct":bid_wall_persistence,"ask_wall_persistence_pct":ask_wall_persistence,
+            "wall_persistence_pct":max(bid_wall_persistence,ask_wall_persistence),
             "top5_liquidity_side":liquidity_side,
             "book_age":now-book_ts if book_ts else None,"quote_age":now-quote_ts if quote_ts else None,
             "last_price":last_price,"price_age":now-last_price_ts if last_price_ts else None,
