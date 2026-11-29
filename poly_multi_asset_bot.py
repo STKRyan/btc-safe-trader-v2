@@ -915,8 +915,12 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     stack_observations=int(exchange.get("stack_observations",0) or 0)
     ex_net_aligned=ex_net*sign
     ex_book_aligned=ex_imb*sign
+    whale_book_side=str(exchange.get("whale_book_side","NONE")).upper()
+    whale_wall_value=float(exchange.get("whale_bid_wall_usd",0) or 0) if side=="UP" else float(exchange.get("whale_ask_wall_usd",0) or 0)
+    whale_book_confirm=ex_fresh and whale_book_side==side and whale_wall_value>=25000
+    top5_book_aligned=float(exchange.get("top5_imbalance",ex_imb) or 0)*sign
     ex_flow_confirm=ex_fresh and ex_n>=4 and ex_net_aligned>=15
-    ex_book_confirm=ex_fresh and ex_book_aligned>=0.04 and float(exchange.get("depth_usd",0) or 0)>=10000
+    ex_book_confirm=ex_fresh and (ex_book_aligned>=0.04 or top5_book_aligned>=0.08) and float(exchange.get("depth_usd",0) or 0)>=10000
     # Large executed buyers + a stack that persists help reject spoofed/one-tick walls.
     large_buyer_confirm=ex_fresh and (large_buy_n if side=="UP" else large_sell_n)>=1 and large_net>=20 and large_direction_value>=float(exchange.get("large_trade_threshold",5000) or 5000) and ex_net_aligned>=15
     stack_confirm=ex_fresh and stack_side==side and stack_persistence>=60 and stack_observations>=3 and ex_book_aligned>=0.04
@@ -934,7 +938,7 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     strength=max(0,min(100,round(move_size*4+(15 if book_ok else 0)+(15 if brain_ok else 0)+
                     min(12,max(0,net)/5)+(8 if tape_live and quote_fresh else 0)+
                     (15 if ex_flow_confirm else 0)+(10 if ex_book_confirm else 0)+(10 if chart_confirm else 0)+
-                    (8 if large_buyer_confirm else 0)+(8 if stack_confirm else 0))))
+                    (8 if large_buyer_confirm else 0)+(8 if stack_confirm else 0)+(8 if whale_book_confirm else 0))))
     # Strength is an evidence meter, never a calibrated probability of winning.
     flip_risk_value=int(brain.get("flip_risk",95))
     flip_chance=flip_risk_value>=60
@@ -1013,13 +1017,17 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     ex_spread_text=f"{float(ex_spread):.3f}%" if ex_spread is not None else "—"
     c1_text=f"{float(c1):+.3f}%" if c1 is not None else "—"
     c5_text=f"{float(c5):+.3f}%" if c5 is not None else "—"
-    ex_summary=(f"EXCHANGE: {exchange.get('symbol',asset)} price {ex_price_text} · 5s buy {ex_buy:,.0f}/sell {ex_sell:,.0f} USD · net {ex_net:+.0f}% · large UP buys {large_buy_n} (${large_buy_value:,.0f}) / DOWN sells {large_sell_n} (${large_sell_value:,.0f}) · large net {large_net:+.0f}% · stack {stack_side} {stack_persistence:.0f}% persistent · book {ex_imb:+.2f} · spread {ex_spread_text} · candles 1m {c1_text} / 5m {c5_text} · depth {float(exchange.get('depth_usd',0) or 0):,.0f} USD")
+    top5_bid=float(exchange.get("top5_bid_depth_usd",0) or 0); top5_ask=float(exchange.get("top5_ask_depth_usd",0) or 0)
+    whale_book_text=(f" · WHALE-SIZE {whale_book_side} WALL ${whale_wall_value:,.0f} · +8 snipe evidence" if whale_book_confirm else
+                     f" · no aligned whale-size wall (book flag {whale_book_side})")
+    ex_summary=(f"EXCHANGE: {exchange.get('symbol',asset)} price {ex_price_text} · 5s buy {ex_buy:,.0f}/sell {ex_sell:,.0f} USD · net {ex_net:+.0f}% · large UP buys {large_buy_n} (${large_buy_value:,.0f}) / DOWN sells {large_sell_n} (${large_sell_value:,.0f}) · large net {large_net:+.0f}% · TOP-5 BID ${top5_bid:,.0f} / ASK ${top5_ask:,.0f} · stack {stack_side} {stack_persistence:.0f}% persistent · book {ex_imb:+.2f} · spread {ex_spread_text} · candles 1m {c1_text} / 5m {c5_text} · depth {float(exchange.get('depth_usd',0) or 0):,.0f} USD{whale_book_text}")
     chart=f"https://www.tradingview.com/chart/?symbol=BINANCE%3A{str(exchange.get('symbol',asset+'USDT')).upper()}"
     reason_bits=[]
     reason_bits.append("contract bid/ask movement supports direction" if ask_move is not None and ask_move>=0.75 else "contract price move not yet confirmed")
     reason_bits.append("fresh Polymarket buy tape supports direction" if flow_confirm else "Polymarket tape lacks fresh aligned buying")
     reason_bits.append("selected contract book supports direction" if book_ok else "contract book/spread/depth not strong enough")
-    reason_bits.append("Binance flow/book/candles aligned" if ex_flow_confirm and ex_book_confirm and chart_confirm else "Binance flow/book/candle confirmation incomplete")
+    reason_bits.append("whale-size resting wall aligned with this side (+8 evidence)" if whale_book_confirm else "no confirmed aligned whale-size resting wall")
+    reason_bits.append("Binance flow/top-5 book/candles aligned" if ex_flow_confirm and ex_book_confirm and chart_confirm else "Binance flow/book/candle confirmation incomplete")
     reason_bits.append("second brain agrees" if brain_ok else "second brain does not fully agree")
     reason_text=" · REASONS: "+"; ".join(reason_bits)
     snipe_hold=max(0,min(100,round(0.55*strength+0.45*(100-flip_risk_value))))
