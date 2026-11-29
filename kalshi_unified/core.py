@@ -181,11 +181,20 @@ def init_ledger(db_path: str | Path) -> None:
           side TEXT NOT NULL, momentum_pct REAL, price TEXT, primary_side TEXT,
           agrees INTEGER NOT NULL DEFAULT 0, is_flip INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_snipe_asset_ts ON snipe_observations(asset,ts);
+        CREATE TABLE IF NOT EXISTS snipe_asset_stats(
+          asset TEXT PRIMARY KEY, yes_reads INTEGER NOT NULL DEFAULT 0,
+          no_reads INTEGER NOT NULL DEFAULT 0, flips INTEGER NOT NULL DEFAULT 0);
         """)
         # Upgrade prior isolated versions without deleting paper history.
         snipe_columns = {row[1] for row in db.execute("PRAGMA table_info(snipe_observations)")}
         if "is_flip" not in snipe_columns:
             db.execute("ALTER TABLE snipe_observations ADD COLUMN is_flip INTEGER NOT NULL DEFAULT 0")
+        db.execute(
+            "INSERT OR IGNORE INTO snipe_asset_stats(asset,yes_reads,no_reads,flips) "
+            "SELECT asset, SUM(CASE WHEN side='YES' THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN side='NO' THEN 1 ELSE 0 END), SUM(is_flip) "
+            "FROM snipe_observations GROUP BY asset"
+        )
         existing = {row[1] for row in db.execute("PRAGMA table_info(paper_positions)")}
         if "id" not in existing:
             db.execute("ALTER TABLE paper_positions RENAME TO paper_positions_legacy")
@@ -264,6 +273,12 @@ def snipe_read(db_path: str | Path, ticker: str, asset: str,
                 (ticker, asset, result["side"], result["momentum_pct"],
                  str(quote.get("yes_mid")) if quote.get("yes_mid") is not None else None,
                  primary_side, int(result["agrees"]), int(is_flip), now),
+            )
+            db.execute(
+                "INSERT INTO snipe_asset_stats(asset,yes_reads,no_reads,flips) VALUES(?,?,?,?) "
+                "ON CONFLICT(asset) DO UPDATE SET yes_reads=yes_reads+excluded.yes_reads, "
+                "no_reads=no_reads+excluded.no_reads, flips=flips+excluded.flips",
+                (asset, int(result["side"] == "YES"), int(result["side"] == "NO"), int(is_flip)),
             )
             db.commit()
     return result
@@ -358,9 +373,7 @@ def stats(db_path: str | Path, include_snipe: bool = False) -> dict[str, Any]:
         snipe_summary = {}
         if include_snipe:
             for asset_name, yes_count, no_count, flip_count in db.execute(
-                "SELECT asset, SUM(CASE WHEN side='YES' THEN 1 ELSE 0 END), "
-                "SUM(CASE WHEN side='NO' THEN 1 ELSE 0 END), SUM(is_flip) "
-                "FROM snipe_observations GROUP BY asset"
+                "SELECT asset,yes_reads,no_reads,flips FROM snipe_asset_stats"
             ).fetchall():
                 snipe_summary[asset_name] = (int(yes_count or 0), int(no_count or 0), int(flip_count or 0))
     call_results = [r[1] for r in calls]
