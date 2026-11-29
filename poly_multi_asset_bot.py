@@ -2298,46 +2298,38 @@ def dashboard(c, lines):
                 sigp=max(0,min(100,50+item['score']*10))
                 value=f'{sig} **{item["side"]}** · MKT {oddsline}\n{holdline}\n{flipline}\n{rateline}\nSIG **{sigp}%** {color_pct_bar(sigp,"🟦")}'
             snipe_text=str(item.get('snipe') or '')
-            call_match=re.search(r'\bSCALP CALL\s+(UP|DOWN)\b',snipe_text,re.I)
-            direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_text,re.I)
-            strength_match=re.search(r'(?:SCALP|SNIPE )?STRENGTH\s*(\d+)(?:/100|%)|\bstrength\s*(\d+)/100',snipe_text,re.I)
-            strength=int(strength_match.group(1) or strength_match.group(2)) if strength_match else 0
-            move_match=re.search(r'CONTRACT MOVE\s*([+-]?\d+(?:\.\d+)?)%',snipe_text,re.I)
-            move_text=f' · contract {float(move_match.group(1)):+.2f}%' if move_match else ''
-            status_match=re.search(r'SNIPE (CONFIRMED|WATCH|BLOCKED)|FLIP RISK',snipe_text,re.I)
-            snipe_status=status_match.group(0).upper() if status_match else "WATCH"
-            entry_match=re.search(r'\bask\s+([0-9]+(?:\.[0-9]+)?)',snipe_text,re.I)
-            if call_match or (direction_match and "CONFIRMED" in snipe_status):
-                snipe_side=(call_match.group(1).upper() if call_match else direction_match.group(1).upper())
-                entry_text=f' · ask {float(entry_match.group(1)):.3f}' if entry_match else ''
-                call_kind="SCALP" if call_match else "HOLD"
-                snipe_bar=color_pct_bar(strength,'🎯')
-                snipe_label=f'🎯 **{call_kind} {snipe_side}** · **{snipe_status}**{entry_text} · **EVIDENCE {strength}/100** {snipe_bar}'
-            else:
-                bias=(direction_match.group(1).upper() if direction_match else item.get("side","WAIT"))
-                snipe_label=f'👀 **SNIPE WATCH · {bias} BIAS** · **EVIDENCE {strength}/100** {color_pct_bar(strength,"🎯")} · WAIT FOR CONFIRMATION'
             two_sided_lines=snipe_text.splitlines()
             up_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("UP: ")),None)
             down_idx=next((i for i,line in enumerate(two_sided_lines) if line.startswith("DOWN: ")),None)
+            # Give each direction its own full-width Discord field. The direction
+            # marker and word lead the field so they remain obvious on narrow screens.
+            def verdict_field(section, side, marker):
+                block="\n".join(section)
+                match=re.search(r"\*\*(CONFIRMED|RISKY|NO ENTRY)\*\*",block,re.I)
+                verdict=match.group(1).upper() if match else "NO ENTRY"
+                status_icon="🟨" if verdict=="CONFIRMED" else "🟧" if verdict=="RISKY" else "🟥"
+                evidence_match=re.search(r"Evidence\s+(\d+)/100",block,re.I)
+                flip_match=re.search(r"flip risk\s+(\d+)/100",block,re.I)
+                votes_match=re.search(r"Votes\s+(\d+)/4",block,re.I)
+                evidence=evidence_match.group(1) if evidence_match else "—"
+                flip=flip_match.group(1) if flip_match else "—"
+                votes=votes_match.group(1) if votes_match else "0"
+                evidence_bar=color_pct_bar(int(evidence) if evidence.isdigit() else 0,"🎯",8)
+                return {
+                    "name":f"{marker} {side} SNIPE",
+                    "value":f"{marker} **{side}**  ·  {status_icon} **{verdict}**\n🎯 **SNIPE {evidence}/100** {evidence_bar}\nFlip {flip}/100  ·  Brains {votes}/4",
+                    "inline":False
+                }
             if up_idx is not None and down_idx is not None:
-                # Lead with the verdict, not a long evidence paragraph. Discord's
-                # narrow mobile layout must show both decisions without truncation.
-                def verdict_line(section, side, marker):
-                    block="\n".join(section)
-                    match=re.search(r"\*\*(CONFIRMED|RISKY|NO ENTRY)\*\*",block,re.I)
-                    verdict=match.group(1).upper() if match else "NO ENTRY"
-                    status_icon="🟨" if verdict=="CONFIRMED" else "🟧" if verdict=="RISKY" else "🟥"
-                    evidence_match=re.search(r"Evidence\s+(\d+)/100",block,re.I)
-                    flip_match=re.search(r"flip risk\s+(\d+)/100",block,re.I)
-                    votes_match=re.search(r"Votes\s+(\d+)/4",block,re.I)
-                    evidence=evidence_match.group(1) if evidence_match else "—"
-                    flip=flip_match.group(1) if flip_match else "—"
-                    votes=votes_match.group(1) if votes_match else "0"
-                    return f"{marker} **{side}: {status_icon} {verdict}** · Evidence {evidence}/100 · Flip {flip}/100 · {votes}/4"
-                up_section=two_sided_lines[up_idx:down_idx]
-                down_section=two_sided_lines[down_idx:]
-                snipe_label=(verdict_line(up_section,"UP","🟩")+"\n"+
-                             verdict_line(down_section,"DOWN","🟥"))
+                snipe_rows=[
+                    verdict_field(two_sided_lines[up_idx:down_idx],"UP","🟩"),
+                    verdict_field(two_sided_lines[down_idx:],"DOWN","🟥")
+                ]
+            else:
+                snipe_rows=[
+                    {"name":"🟩 UP SNIPE","value":"🟩 **UP**  ·  🟥 **NO ENTRY**\nWaiting for a fresh two-sided verdict.","inline":False},
+                    {"name":"🟥 DOWN SNIPE","value":"🟥 **DOWN**  ·  🟥 **NO ENTRY**\nWaiting for a fresh two-sided verdict.","inline":False}
+                ]
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
@@ -2404,12 +2396,13 @@ def dashboard(c, lines):
                 # paper sizing and a concise contract-based risk plan.
                 value=(f'📍 **FORECAST: {item["side"]}** · {oddsline}\n'
                        f'{holdline}\n{flipline}\n{rateline}\n'
-                       f'{market_record}\n{snipe_label}\n{snipe_record}\n{position_line}\n{amount_line}\n'
+                       f'{market_record}\n{snipe_record}\n{position_line}\n{amount_line}\n'
                        f'PLAN +4% / +10% / -5% · +${partial_usd:,.0f} / +${target_usd:,.0f} / -${risk_usd:,.0f}\n'
                        f'{tf}m · exit at target, stop or reversal')
             else:
-                value=f'{value}\n{snipe_label}\n🧾 No paper entry · wait for verified market and confirmed setup'
+                value=f'{value}\n🧾 No paper entry · wait for verified market and confirmed setup'
             card_fields.append({'name':f'⏱ {tf}M','value':value[:700],'inline':False})
+            card_fields.extend(snipe_rows)
         # Paper P/L remains in the ledger/history; it is not featured on the snipe board.
         asset_embeds.append({
             'title':f'{emoji} {asset} · LIVE RADAR',
