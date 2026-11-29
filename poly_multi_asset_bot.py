@@ -1171,24 +1171,23 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
 
 
 def format_two_sided_snipe(result):
-    """Live per-side evidence meters; scores fluctuate with each fresh scan and are not win odds."""
-    parts=[]
-    for key,side in (("up","UP"),("down","DOWN")):
-        item=result.get(key,{})
-        status=str(item.get("status","NONE")).upper()
-        label=("CONFIRMED" if status=="CONFIRMED" else
-               "RISKY" if status=="RISKY" else "NO SNIPE")
-        evidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
-        flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
-        bar_fill="🟩" if label=="CONFIRMED" else "🟧" if label=="RISKY" else "⬜"
-        bar=color_pct_bar(evidence,bar_fill,10)
-        reasons="; ".join(item.get("reasons",[])[:2])
-        supporting=",".join(item.get("supporting_brains",[])) or "none"
-        opposing=",".join(item.get("opposing_brains",[])) or "none"
-        parts.append(f"🎯 {side} — {label} · EVIDENCE {evidence}/100\\n{bar} · flip risk {flip_risk}/100 · {item.get('votes',0)}/3 brains"
-                     +f" · agree {supporting} · dissent {opposing}"
-                     +(f" · {reasons}" if reasons else ""))
-    return "🎯 TWO-SIDED SNIPE REVIEW · LIVE EVIDENCE METERS\\n"+"\\n".join(parts)+"\\nEvidence score fluctuates with fresh market data; it is not a win probability."
+    """One live directional snipe evidence reading; not an entry verdict or win probability."""
+    rank={"CONFIRMED":3,"RISKY":2,"NONE":1}
+    up=result.get("up",{}) or {}
+    down=result.get("down",{}) or {}
+    best=max((up,down),key=lambda item:(
+        rank.get(str(item.get("status","NONE")).upper(),0),
+        int(item.get("votes",0) or 0),
+        float(item.get("confidence",0) or 0),
+        -float(item.get("flip_risk",100) or 100)
+    ))
+    confidence=float(best.get("confidence",0) or 0)
+    if confidence<=0:
+        return "🎯 SNIPE: ⬜ **WAIT** · **10%** "+color_pct_bar(10,"🎯",10)
+    side="UP" if best is up else "DOWN"
+    evidence=max(10,min(100,int(round(confidence))))
+    direction="🟩 **UP**" if side=="UP" else "🟥 **DOWN**"
+    return f"🎯 SNIPE: {direction} · **{evidence}%** "+color_pct_bar(evidence,"🎯",10)
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     side=tech["side"]
@@ -1488,31 +1487,105 @@ def write_site_data(c, lines):
 def market_embeds(lines):
     import re
     result=[]
-    pattern=re.compile(r'\*\*([A-Z0-9]{2,12}) (5|15)m\*\* · \*\*(UP|DOWN|WAIT)\*\* \(([+-]?\d+)/5(?: net)?\) · .*?RSI (\d+) · 1m ([+-]?\d+\.\d+)% · 3m ([+-]?\d+\.\d+)% · RANGE 20m (\d+)%')
-    missing=re.compile(r'\*\*([A-Z0-9]{2,12}) (5|15)m\*\* · MARKET NOT FOUND')
+    pattern=re.compile(r'\\*\\*([A-Z0-9]{2,12}) (5|15)m\\*\\* · \\*\\*(UP|DOWN|WAIT)\\*\\* \\(([+-]?\\d+)/5(?: net)?\\) · .*?RSI (\\d+) · 1m ([+-]?\\d+\\.\\d+)% · 3m ([+-]?\\d+\\.\\d+)% · RANGE 20m (\\d+)%')
+    missing=re.compile(r'\\*\\*([A-Z0-9]{2,12}) (5|15)m\\*\\* · MARKET NOT FOUND')
     for raw in lines:
-        first=raw.split('\n',1)[0]
+        first=raw.split('\\n',1)[0]
         no_market=missing.search(first)
         if no_market:
             asset,tf=no_market.groups()
-            call_summary=f"**INITIAL CALL: {side}** · {abs(int(score))}/5 indicator checks · Flip risk {risk}%"
+            result.append({
+                'title':f'{asset} · {tf} MIN · NO VERIFIED MARKET',
+                'description':'No active market was verified for this timeframe. The scanner will check again next cycle.',
+                'color':0x8794a8,
+                'fields':[{'name':'MARKET STATUS','value':'Waiting for a verified market','inline':False}],
+                'footer':{'text':'No market signal · PAPER TRADING ONLY'}
+            })
+            continue
+        match=pattern.search(first)
+        if not match:
+            continue
+        asset,tf,side,score,rsi,m1,m3,range_position=match.groups()
+        score=int(score); rsi=int(rsi); m1=float(m1); m3=float(m3); range_position=float(range_position)
+        tech={'score':score,'move1':m1,'move3':m3,'rsi':float(rsi),'range_position':range_position}
+        risk=flip_risk(tech,side)
+        hold=max(5,min(95,50+abs(score)*8+(6 if m1*score>0 else -8)))
+        if risk>=70:
+            hold=max(5,hold-10)
+        body=raw.split('\\n',1)[1] if '\\n' in raw else ''
+        body_lines=body.splitlines()
+        snipe_call_line=next((line for line in body_lines if line.startswith("🎯 SNIPE:")),None)
+        if snipe_call_line is None:
+            snipe_call_line="🎯 SNIPE: ⬜ **WAIT** · **10%** "+color_pct_bar(10,"🎯",10)
+
+        momentum_words=("short moves are going up" if m1>0 and m3>0 else
+                        "short moves are going down" if m1<0 and m3<0 else
+                        "short moves disagree")
+        if side=="UP":
+            plain_reason=f"{abs(score)} of 5 checks lean UP. {momentum_words}. RSI is {rsi}/100."
+        elif side=="DOWN":
+            plain_reason=f"{abs(score)} of 5 checks lean DOWN. {momentum_words}. RSI is {rsi}/100."
+        else:
+            plain_reason=f"Checks are mixed ({score:+d}/5). {momentum_words}. WAIT is safer than guessing."
+        plain_reason+=f" Price is {range_position:.0f}% from the recent low toward the recent high."
+        if range_position>=85:
+            plain_reason+=" Near the recent high: an UP entry may be late."
+        elif range_position<=15:
+            plain_reason+=" Near the recent low: a DOWN entry may be late."
+        plain_reason+=" The second brain and market checks still protect paper entries."
+        plain_reason+=f" Initial-call flip risk is {risk}/100; the initial direction can change when the evidence changes."
+
+        pm_match=re.search(r'(POLYMARKET (?:UP|DOWN) · bid [^·]+ · buy-side implied [^·]+)',body)
+        if pm_match:
+            pm_value=pm_match.group(1)
+            odds_match=re.search(r'buy-side implied ([0-9.]+)%',pm_value)
+            if odds_match:
+                odds=max(0,min(100,round(float(odds_match.group(1)))))
+                pm_value=f'{pm_value} {color_pct_bar(odds,"🟩")} **{odds}%**'
+        else:
+            pm_value='Live Polymarket bid/ask unavailable this scan'
+
+        scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines()
+                         if '⚡ SCALP:' in line),'SCALP: no scalp details')
+        scalp_active='SCALP CALL' in scalp_line or 'SCALP CANDIDATE' in scalp_line
+        scalp_score=max(5,min(95,50+abs(score)*8-risk//4)) if scalp_active else 0
+        scalp_value=scalp_line[:700]
+        if scalp_active:
+            scalp_value+=f'\\nSCALP INDICATOR STRENGTH: {pct_bar(scalp_score)} **{scalp_score}/100** · indicator strength, not win odds'
+
+        up_count=int(re.search(r'MAJORITY VOTE: UP (\\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: UP (\\d)/5',raw) else 0
+        down_count=int(re.search(r'MAJORITY VOTE: DOWN (\\d)/5',raw).group(1)) if re.search(r'MAJORITY VOTE: DOWN (\\d)/5',raw) else 0
+        majority_line=(f'UP · {up_count}/5 indicators' if up_count>=3 else
+                       f'DOWN · {down_count}/5 indicators' if down_count>=3 else 'No majority · mixed indicators')
+        flip_rate_match=re.search(r'\\bflips\\s+(\\d+)%',body)
+        flip_sample_match=re.search(r'(?:recent \\d+%/|learning sample )(\\d+)',body)
+        flip_rate=int(flip_rate_match.group(1)) if flip_rate_match else None
+        flip_sample=int(flip_sample_match.group(1)) if flip_sample_match else 0
+        if risk>=70:
+            level='HIGH · reversal warning'
+        elif risk>=45:
+            level='MODERATE · stay alert'
+        else:
+            level='LOWER · currently aligned'
+        color=0xF59E0B if risk>=70 else 0x19C37D if side=='UP' else 0xEF4444 if side=='DOWN' else 0x8794a8
+
         result.append({
             'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}',
-            'description':f'**{asset} {tf} MIN MARKET** · {call_summary}',
+            'description':f'**{asset} {tf} MIN MARKET** · **INITIAL CALL: {side}** · {abs(score)}/5 indicator checks',
             'color':color,
             'fields':[
-                {'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},
-                {'name':'⚡  SCALP / ENTRY CHECKS','value':scalp_value[:700],'inline':False},
-                {'name':'🎯  SNIPE PERCENTAGE','value':snipe_call_line[:500],'inline':False},
-                {'name':'🧭  INDICATOR AGREEMENT · 5 CHECKS','value':f'Net {int(score):+d}/5 · {majority_line}\\n{score_bar(int(score))}','inline':False},
-                {'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nInitial directional hold outlook · heuristic, not odds','inline':False},
+                {'name':'💡  INITIAL MARKET CALL','value':plain_reason[:1024],'inline':False},
+                {'name':'⚡  SCALP / ENTRY OUTLOOK','value':scalp_value[:700],'inline':False},
+                {'name':'🎯  SNIPE · LIVE DIRECTION + PERCENTAGE','value':snipe_call_line[:500]+'\\nEvidence meter only · not a guaranteed entry or win probability','inline':False},
+                {'name':'🧭  INDICATOR AGREEMENT · 5 CHECKS','value':f'{majority_line} · net {score:+d}/5\\n{score_bar(score)}','inline':False},
+                {'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\nDirectional hold-strength estimate · not odds','inline':False},
                 {'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},
                 {'name':'↩️  FLIP HISTORY','value':f'**{flip_rate}%** · {flip_sample} resolved calls' if flip_rate is not None else 'Awaiting resolved flip history','inline':True},
                 {'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},
-                {'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\\n3m **{float(m3):+.3f}%**\\n20m range **{float(range_position):.0f}% from low**','inline':True},
+                {'name':'📈  MOMENTUM','value':f'1m **{m1:+.3f}%**\\n3m **{m3:+.3f}%**\\n20m range **{range_position:.0f}% from low**','inline':True},
                 {'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}
             ],
-            'footer':{'text':'✦ SIGNALFORGE  /  initial call + flip risk + snipe evidence  /  PAPER TRADING ONLY'}
+            'footer':{'text':'✦ SIGNALFORGE  /  original market call + hold + flip risk + snipe evidence  /  PAPER TRADING ONLY'}
         })
     return result
 
