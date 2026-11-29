@@ -349,8 +349,17 @@ function renderMarket(m){
  const spotText=spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—';
  const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid),ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
  const hold=Math.max(0,100-risk),buy=side==='UP'?score:side==='DOWN'?100-score:50,sell=100-buy;
+ const snipeUp=Math.max(0,Math.min(100,Number(m.snipe_up_confidence)||0));
+ const snipeDown=Math.max(0,Math.min(100,Number(m.snipe_down_confidence)||0));
  const snipeStatus=side==='UP'?String(m.snipe_up||'NO SNIPE'):side==='DOWN'?String(m.snipe_down||'NO SNIPE'):'NO SNIPE';
- const snipeValue=Math.max(0,Math.min(100,Number(side==='UP'?m.snipe_up_confidence:side==='DOWN'?m.snipe_down_confidence:0)||0));
+ const snipeValue=side==='UP'?snipeUp:side==='DOWN'?snipeDown:Math.max(snipeUp,snipeDown);
+ const entryAsk=Number(ask),hasEntry=action==='BUY'&&Number.isFinite(entryAsk)&&entryAsk>0&&entryAsk<1;
+ const holdTarget=hasEntry?Math.min(.99,entryAsk*1.10):null,stopPrice=hasEntry?Math.max(.01,entryAsk*.95):null;
+ const priceLabel=v=>v===null?'—':v.toFixed(3);
+ const tradePlan=hasEntry
+  ?'<div class="trade-plan"><div><span>BUY IN</span><b>'+priceLabel(entryAsk)+'</b><small>contract ask</small></div><div><span>HOLD UNTIL</span><b>'+priceLabel(holdTarget)+'</b><small>+10% contract ROI</small></div><div><span>SELL / STOP</span><b>'+priceLabel(stopPrice)+' / '+priceLabel(holdTarget)+'</b><small>stop / profit target</small></div></div>'
+  :'<div class="trade-plan waiting"><div><span>BUY IN</span><b>WAIT</b><small>entry not confirmed</small></div><div><span>HOLD UNTIL</span><b>NO POSITION</b><small>wait for confirmed entry</small></div><div><span>BUY AGAIN</span><b>RECONFIRM</b><small>no automatic re-entry</small></div></div>';
+ const snipePanel='<div class="snipe-dual"><div><span>⚡ SNIPE UP</span><b>'+snipeUp.toFixed(0)+'%</b><i><em style="width:'+snipeUp+'%"></em></i><small>'+String(m.snipe_up||'NO SNIPE').replaceAll('_',' ')+'</small></div><div><span>⚡ SNIPE DOWN</span><b>'+snipeDown.toFixed(0)+'%</b><i><em style="width:'+snipeDown+'%"></em></i><small>'+String(m.snipe_down||'NO SNIPE').replaceAll('_',' ')+'</small></div></div>';
  const evidence=Math.max(0,Math.min(100,Number(m.signal_confidence??score)||0));
  const strength=Number.isFinite(evidence)?evidence:score;
  const meter=(label,value,kind)=>'<div class="metric"><div class="metric-head"><span>'+label+'</span><b>'+Math.round(value)+'%</b></div><div class="metric-track"><i class="'+kind+'" style="width:'+value+'%"></i></div></div>';
@@ -359,7 +368,7 @@ function renderMarket(m){
  const brains=Array.isArray(m.three_brains)?m.three_brains:[];
  const brainHtml=brains.length?'<div class="brain-strip">'+brains.map(b=>{const side=String(b.side||'WAIT').toUpperCase();const cls=!b.available||!b.fresh||side==='WAIT'?'wait':side==='UP'?'up':'down';const short=String(b.name||'BRAIN').replace('ORDERFLOW','FLOW').replace('CONTRACT','BOOK').replace('CHART','CHART');return '<span class="brain-pill '+cls+'">'+short+' <b>'+(side==='UP'?'▲':side==='DOWN'?'▼':'•')+'</b></span>';}).join('')+'</div>':'';
  const recordHtml='<div class="asset-record"><div class="record-cell"><span>HIT RATE</span><b class="good">'+winRate+'</b></div><div class="record-cell"><span>W / L</span><b>'+Number(rec.wins||0)+' / '+Number(rec.losses||0)+(Number(rec.flips||0)?' · F '+Number(rec.flips):'')+'</b></div><div class="record-cell"><span>STREAK</span><b class="good">🔥 '+Number(rec.current_streak||0)+' / '+Number(rec.best_streak||0)+'</b></div></div>';
- return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+actionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+actionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+actionClass+'" style="width:'+score+'%"></i></div></div></div><div class="asset-meters">'+meter('BUY',buy,'buy-fill')+meter('SELL',sell,'sell-fill')+meter('HOLD',hold,'hold-fill')+meter('FLIP RISK',risk,'risk-fill')+meter('SNIPE',snipeValue,'snipe-fill')+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span></div><div class="snipe-chip">🎯 '+snipeStatus.replaceAll('_',' ')+'</div>'+brainHtml+recordHtml+'</article>';
+ return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+actionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+actionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+actionClass+'" style="width:'+score+'%"></i></div></div></div><div class="asset-meters">'+meter('BUY',buy,'buy-fill')+meter('SELL',sell,'sell-fill')+meter('HOLD',hold,'hold-fill')+meter('FLIP RISK',risk,'risk-fill')+meter('SNIPE',snipeValue,'snipe-fill')+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span></div>'+tradePlan+snipePanel+'<div class="snipe-chip">🎯 '+snipeStatus.replaceAll('_',' ')+' · '+snipeValue.toFixed(0)+'% evidence</div>'+brainHtml+recordHtml+'</article>';
 }
 function renderMarkets(){
  const priority=['BTC','ETH','SOL','XRP'];
@@ -490,3 +499,18 @@ el('chartAsset').addEventListener('change',renderChart);el('bookAsset').addEvent
 window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
 setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1000);
 </script></body></html>
+<style>
+.trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
+.trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.trade-plan span,.snipe-dual span{font-size:7px;letter-spacing:.12em;color:#8196ad;font-weight:850}
+.trade-plan b{font-size:13px;color:#f2f7ff;white-space:nowrap}
+.trade-plan small,.snipe-dual small{font-size:7px;color:#71869c;line-height:1.35}
+.trade-plan.waiting b{font-size:10px;color:#ffbd58}
+.snipe-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.snipe-dual>div{padding:8px;background:#110f1d;border:1px solid #4a3768;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
+.snipe-dual b{font-size:12px;color:#d8c4ff}
+.snipe-dual i{grid-column:1/-1;height:5px;border-radius:9px;background:#2b2439;overflow:hidden}
+.snipe-dual i em{display:block;height:100%;background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 9px #b68aff88;transition:width .35s ease}
+.snipe-dual small{grid-column:1/-1;text-transform:uppercase}
+@media(max-width:430px){.trade-plan{gap:4px;padding:7px}.trade-plan b{font-size:11px}.trade-plan small{font-size:6px}}
+</style>
