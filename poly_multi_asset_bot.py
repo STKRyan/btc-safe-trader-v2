@@ -650,7 +650,7 @@ def snipe_learning_adjustment(c, asset, tf):
         return {"sample":0,"wins":0,"losses":0,"win_rate":None,"loss_streak":0,
                 "caution":False,"pause":False,"patterns":{}}
     rows=c.execute(
-        "SELECT result,side,features FROM snipe_journal WHERE asset=? AND timeframe=? "
+        "SELECT result,side,features,resolved_at FROM snipe_journal WHERE asset=? AND timeframe=? "
         "AND status='RESOLVED' AND result IN ('WIN','LOSS') "
         "ORDER BY resolved_at DESC,id DESC LIMIT 20",(asset,tf)
     ).fetchall()
@@ -681,12 +681,21 @@ def snipe_learning_adjustment(c, asset, tf):
             except Exception:
                 continue
         patterns={key:count/max(1,len(loss_rows)) for key,count in counts.items()}
-    # Loss aversion: tighten after two consecutive settled snipe losses and pause
-    # new snipe entries after three. Never chase a streak or force a recovery trade.
+    # Loss aversion: tighten after two consecutive settled losses. Three losses
+    # trigger a timed cooldown (not a permanent deadlock); never force recovery trades.
     caution=(n>=8 and win_rate is not None and win_rate<55) or loss_streak>=2
-    pause=(n>=12 and win_rate is not None and win_rate<45) or loss_streak>=3
+    cooldown_remaining=0.0
+    if loss_streak>=3 and rows and rows[0]["resolved_at"]:
+        try:
+            last_loss=datetime.fromisoformat(str(rows[0]["resolved_at"]).replace("Z","+00:00"))
+            if last_loss.tzinfo is None: last_loss=last_loss.replace(tzinfo=timezone.utc)
+            cooldown_remaining=max(0.0,1800.0-(now()-last_loss).total_seconds())
+        except Exception:
+            cooldown_remaining=1800.0
+    pause=(n>=12 and win_rate is not None and win_rate<45) or cooldown_remaining>0
     return {"sample":n,"wins":wins,"losses":losses,"win_rate":win_rate,
-            "loss_streak":loss_streak,"caution":caution,"pause":pause,"patterns":patterns}
+            "loss_streak":loss_streak,"caution":caution,"pause":pause,
+            "cooldown_remaining":int(cooldown_remaining),"patterns":patterns}
 
 
 def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, flow=None, exchange=None, coinbase=None):
