@@ -2688,7 +2688,7 @@ def main():
     p.add_argument("--duration",type=int,default=0,help="0 runs continuously")
     args=p.parse_args(); c=db()
     _start_website_stream()
-    print("SignalForge dashboard scanner online · all seven configured assets · paper only",flush=True)
+    print("SignalForge dashboard scanner online · BTC / ETH / SOL / XRP · 5m markets · paper only",flush=True)
     start=time.time()
     try:
         while True:
