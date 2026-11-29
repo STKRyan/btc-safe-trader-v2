@@ -2551,6 +2551,9 @@ def cycle(c):
                 wr += whale_call + f" · TOP-5 BOOK BID ${float(exchange.get('top5_bid_depth_usd',0) or 0):,.0f} / ASK ${float(exchange.get('top5_ask_depth_usd',0) or 0):,.0f}"
                 wr += (f" · BID small/large/whale ${float(exchange.get('top5_small_bid_usd',0) or 0):,.0f}/${float(exchange.get('top5_large_bid_usd',0) or 0):,.0f}/${float(exchange.get('top5_whale_bid_usd',0) or 0):,.0f}"
                        f" · ASK small/large/whale ${float(exchange.get('top5_small_ask_usd',0) or 0):,.0f}/${float(exchange.get('top5_large_ask_usd',0) or 0):,.0f}/${float(exchange.get('top5_whale_ask_usd',0) or 0):,.0f}")
+                bid_levels=" ".join(f"{float(x['price']):.6g}×{float(x['size']):.4g}" for x in exchange.get("top5_bid_levels",[]))
+                ask_levels=" ".join(f"{float(x['price']):.6g}×{float(x['size']):.4g}" for x in exchange.get("top5_ask_levels",[]))
+                wr += f" · TOP-5 LEVELS BID [{bid_levels or 'warming'}] / ASK [{ask_levels or 'warming'}]"
                 scalp=scalp_call(c,asset,tf,m,decision_tech)
                 if scalp.startswith("SCALP CALL "):
                     scalp=scalp.replace("SCALP CALL ","SCALP CANDIDATE · ",1)
