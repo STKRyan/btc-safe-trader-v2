@@ -2482,8 +2482,8 @@ def cycle(c):
                 candidate_side=initial_call.get("side") or "WAIT"
                 flip_reason=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
                 # Do not leave the radar blank when the full multi-source majority
-                # has not formed: a clear 3-of-5 chart read can publish a provisional
-                # directional call (60% evidence strength, not a win probability).
+                # has not formed: a clear chart plurality can publish an early
+                # provisional direction. Entry checks remain independent.
                 provisional_chart_call=False
                 tech_side=str(tech.get("side","WAIT")).upper()
                 chart_votes=int((tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0)) or 0)
@@ -2561,11 +2561,13 @@ def cycle(c):
                 if initial_side in ("UP","DOWN"):
                     vote_line=f"FOUR-BRAIN INITIAL CALL: {initial_side} {initial_call['votes']}/4 · {brain_detail}"
                     if forecast_side in ("UP","DOWN") and forecast_side!=initial_side:
-                        vote_line += f" · FORECAST HOLDING {forecast_side} pending flip confirmation"
-                elif provisional_chart_call:
-                    vote_line=f"EARLY TECHNICAL CALL: {candidate_side} · {chart_votes}/5 votes · provisional directional evidence · {brain_detail}"
+                        correction="FAST CORRECTION" if flip_immediate else "CORRECTED FORECAST"
+                        vote_line += f" · {correction}: {forecast_side}"
+                elif forecast_side in ("UP","DOWN"):
+                    call_label="FAST ADAPTIVE CALL" if flip_immediate else "EARLY TECHNICAL CALL"
+                    vote_line=f"{call_label}: {forecast_side} · {chart_votes}/5 chart votes · provisional directional evidence · {brain_detail}"
                 else:
-                    vote_line=f"FOUR-BRAIN INITIAL CALL: NO MAJORITY · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
+                    vote_line=f"INITIAL CALL: WAIT / STAY OUT · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
                 lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
             except Exception as e:
