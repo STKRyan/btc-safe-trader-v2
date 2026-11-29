@@ -1480,6 +1480,55 @@ def btc_snipe_meter(conn: sqlite3.Connection, minutes: int, side: str,
     return {"strength":strength,"move":move,"status":status}
 
 
+_GOLD_SPOT_CACHE = {"at": 0.0, "data": None}
+
+
+def _gold_spot_snapshot() -> dict:
+    """Cached XAU/USD spot context for the BTC dashboards; never authorizes a trade."""
+    now = time.time()
+    cached = _GOLD_SPOT_CACHE.get("data")
+    if cached is not None and now - float(_GOLD_SPOT_CACHE.get("at", 0.0)) < 30:
+        return cached
+    result = {"side": "WAIT", "price": None, "move1": None, "move5": None,
+              "move15": None, "status": "GOLD SPOT FEED UNAVAILABLE"}
+    try:
+        response = SESSION.get(
+            "https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X",
+            params={"range": "1d", "interval": "1m"},
+            timeout=8,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        chart = payload.get("chart", {}).get("result") or []
+        if chart:
+            quote = (chart[0].get("indicators", {}).get("quote") or [{}])[0]
+            closes = [float(value) for value in (quote.get("close") or []) if value is not None]
+            if len(closes) >= 16 and closes[-1] > 0 and closes[-2] > 0 and closes[-6] > 0 and closes[-16] > 0:
+                price = closes[-1]
+                move1 = (price / closes[-2] - 1.0) * 100.0
+                move5 = (price / closes[-6] - 1.0) * 100.0
+                move15 = (price / closes[-16] - 1.0) * 100.0
+                side = ("UP" if move1 > 0.01 and move5 > 0.025 and move15 >= 0 else
+                        "DOWN" if move1 < -0.01 and move5 < -0.025 and move15 <= 0 else "WAIT")
+                result = {"side": side, "price": price, "move1": move1, "move5": move5,
+                          "move15": move15, "status": f"GOLD SPOT BIAS {side} · INDICATOR ONLY"}
+    except Exception as exc:
+        print(f"Gold spot context refresh failed: {type(exc).__name__}: {exc}")
+    _GOLD_SPOT_CACHE["at"] = now
+    _GOLD_SPOT_CACHE["data"] = result
+    return result
+
+
+def _gold_spot_card_text(snapshot: dict) -> str:
+    price = snapshot.get("price")
+    if price is None:
+        return "XAU/USD spot feed unavailable · no Gold entry signal"
+    return (f"**{snapshot['status']}** · **\${float(price):,.2f}/oz**\n"
+            f"1m {float(snapshot['move1']):+.3f}% · 5m {float(snapshot['move5']):+.3f}% · "
+            f"15m {float(snapshot['move15']):+.3f}%\n"
+            "Spot-price context only · not a Kalshi contract quote or trade authorization")
+
+
 def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
                      minutes: int = 5, dashboard_name: str = "CRYPTO RADAR") -> dict:
     """Build Crypto Radar's bright, simple, phone-first live paper card."""
@@ -1494,6 +1543,7 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
     perf = recent_paper_performance(conn, 20, timeframe)
     stats = btc_trade_tracker(conn, timeframe=timeframe, limit=1000000)
     scalp_stats = btc_trade_tracker(conn, timeframe=5, trade_type="SCALP", limit=1000000)
+    gold_spot = _gold_spot_snapshot()
 
     side = str(tech.get("side", "NEUTRAL")).upper()
     confirmed = bool(opinions.get("agrees")) and side in ("UP", "DOWN")
@@ -1680,6 +1730,7 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
             {"name": "04  /  PERFORMANCE", "value": f"{perf_line}\n\n**FORECAST**  {fw}W  ·  {ff}F  ·  {fl}L  ·  {ftotal} resolved\n**STREAK**  {stats['current_win_streak']} current  /  {stats['best_win_streak']} best", "inline": False},
             {"name": "05  /  SIGNAL NOTES", "value": f"{abs(score)}/5 checks lean **{side if side in ('UP','DOWN') else 'NEUTRAL'}**  ·  second check **{'CONFIRMS' if confirmed else 'CAUTION'}**\nSnipe monitor: **{snipe['status']} · {snipe['strength']}/100** (secondary only)", "inline": False},
         ]
+    fields.append({"name": "GOLD SPOT RADAR · XAU/USD", "value": _gold_spot_card_text(gold_spot), "inline": False})
     if dashboard_name == "BTC LIVE":
         description = (
             f"**{live_badge}**  ·  **BTC {minutes}M EXECUTIVE TERMINAL**\n"
