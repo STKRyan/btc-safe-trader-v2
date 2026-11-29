@@ -1571,7 +1571,7 @@ def market_embeds(lines):
         snipe_bar=color_pct_bar(snipe_strength,'🎯')
         snipe_hold_bar=color_pct_bar(snipe_hold,'🟪') if snipe_hold is not None else '—'
         snipe_flip_bar=color_pct_bar(snipe_flip_risk,'🟥') if snipe_flip_risk is not None else '—'
-        snipe_meter_lines=(f'**SNIPE HOLD METER: {snipe_hold}%** {snipe_hold_bar}\\n'
+        snipe_meter_lines=(f'**SNIPE HOLD METER: {snipe_hold}%** {snipe_hold_bar}\n'
                            f'**SNIPE FLIP-RISK METER: {snipe_flip_risk}%** {snipe_flip_bar}'
                            if snipe_hold is not None and snipe_flip_risk is not None else
                            f'**SNIPE HOLD METER:** {snipe_hold if snipe_hold is not None else "warming up"} · '
@@ -1580,9 +1580,9 @@ def market_embeds(lines):
         exchange_display=exchange_match.group(1)[:850] if exchange_match else 'Binance spot trades/order book/candles warming up'
         chart_url=snipe_line.split('CHART ',1)[1].split(' ',1)[0] if 'CHART ' in snipe_line else ''
         chart_display=f'\n[OPEN LIVE CANDLE CHART]({chart_url})' if chart_url.startswith('https://') else ''
-        snipe_display=(f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\\n'
-                       f'**CONTRACT MOVE {snipe_move:+.2f}%**\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
-                       f'**SNIPE DIRECTION: {side}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\\n{snipe_meter_lines}\\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\\nBuilding live price baseline')
+        snipe_display=(f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\n'
+                       f'**CONTRACT MOVE {snipe_move:+.2f}%**\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
+                       f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\nBuilding live price baseline')
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
         up_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw) else 0
         down_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw) else 0
@@ -1600,7 +1600,7 @@ def market_embeds(lines):
         else: color=0x8794A8
         if snipe_direction_match:
             scalp_direction=snipe_direction_match.group(1).upper()
-            status_match=re.search(r'\b(CONFIRMED|WATCH|BLOCKED|FLIP RISK)\b',snipe_line,re.I)
+            status_match=re.search(r'\b(CONFIRMED|RISKY|NO SNIPE|WATCH|BLOCKED)\b',snipe_line,re.I)
             snipe_status=status_match.group(1).upper() if status_match else 'BIAS'
             ask_match=re.search(r'\bask\s+([0-9]+(?:\.[0-9]+)?)',snipe_line,re.I)
             entry_hint=(f'ENTRY PRICE: {float(ask_match.group(1)):.3f} · buy the {scalp_direction} contract' if ask_match and snipe_status=='CONFIRMED' else 'ENTRY: wait for status CONFIRMED before entering')
@@ -2483,13 +2483,18 @@ def cycle(c):
                                    + scalp.replace("SCALP: ","",1))
                 # Individual per-market Discord alerts are intentionally suppressed.
                 # The persistent, editable board below contains the latest call and avoids channel clutter.
+                brain_short={"CHART":"CH","BINANCE":"BN","COINBASE":"CB","POLYMARKET":"PM"}
+                brain_detail=" · ".join(
+                    brain_short.get(str(brain.get("name","")),str(brain.get("name",""))) + ":" +
+                    (str(brain.get("side")) if brain.get("side") in ("UP","DOWN") else "WAIT")
+                    for brain in initial_call.get("brains",[]))
                 initial_side=initial_call.get("side")
                 if initial_side in ("UP","DOWN"):
-                    vote_line=f"FOUR-BRAIN INITIAL CALL: {initial_side} {initial_call['votes']}/4"
+                    vote_line=f"FOUR-BRAIN INITIAL CALL: {initial_side} {initial_call['votes']}/4 · {brain_detail}"
                     if forecast_side in ("UP","DOWN") and forecast_side!=initial_side:
                         vote_line += f" · FORECAST HOLDING {forecast_side} pending flip confirmation"
                 else:
-                    vote_line=f"FOUR-BRAIN INITIAL CALL: NO MAJORITY · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4"
+                    vote_line=f"FOUR-BRAIN INITIAL CALL: NO MAJORITY · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
                 lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
             except Exception as e:
