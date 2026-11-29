@@ -425,6 +425,7 @@ def send_or_edit(m, s, stats):
     card_key = f"ASSET:{asset}"
     action = payload["embeds"][0]["title"].split(" · LIVE MARKET CARD · ",1)[-1]
     prefixes = {"BTC": "KXBTC%", "ETH": "KXETH%", "GOLD": "KXGOLD%"}
+    stale_ids = []
     with sqlite3.connect(DB_PATH) as db:
         row = db.execute(
             "SELECT message_id,payload_hash,updated_at,last_action FROM card_state WHERE ticker=?",
@@ -445,12 +446,6 @@ def send_or_edit(m, s, stats):
             )
             db.commit()
             row = (message_id, None, 0.0, "")
-    if WEBHOOK:
-        for old_id in stale_ids:
-            try:
-                discord_request("DELETE", webhook_message_url(old_id), timeout=8)
-            except Exception as exc:
-                print(f"Old {asset} card cleanup failed: {type(exc).__name__}: {exc}", flush=True)
     if row and row[1] == digest:
         return
     now = time.time()
