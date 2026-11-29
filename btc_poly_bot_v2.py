@@ -1540,6 +1540,10 @@ def _gold_spot_snapshot() -> dict:
                           "move30": move30, "status": f"GOLD SPOT BIAS {side} · {freshness} · INDICATOR ONLY"}
     except Exception as exc:
         print(f"Gold spot context refresh failed: {type(exc).__name__}: {exc}", flush=True)
+    if result.get("price") is not None:
+        print(f"Gold spot context · ${float(result['price']):,.2f}/troy oz · {result['status']}", flush=True)
+    else:
+        print("Gold spot context unavailable · dashboard will show WAIT", flush=True)
     _GOLD_SPOT_CACHE["at"] = now
     _GOLD_SPOT_CACHE["data"] = result
     return result
