@@ -1182,12 +1182,12 @@ def format_two_sided_snipe(result):
         parts.append(
             f"{direction_fill} {side} SNIPE · 🎯 {evidence}% · {label} · "
             f"SECOND 🎯 {second_score}% {arrow} {second_status} · "
-            f"FLIP RISK TO {opposite} {flip_color} {flip_risk}%\\n"
+            f"FLIP RISK TO {opposite} {flip_color} {flip_risk}%\n"
             f"{color_pct_bar(evidence,direction_fill,10)} · "
             f"{color_pct_bar(second_score,second_fill,8)} · "
             f"{color_pct_bar(flip_risk,flip_color,8)}"
         )
-    return "🎯 TWO-SIDED SNIPE METERS · LIVE\\n"+"\\n".join(parts)+"\\nDirectional evidence meters, not win probabilities."
+    return "🎯 TWO-SIDED SNIPE METERS · LIVE\n"+"\n".join(parts)+"\nDirectional evidence meters, not win probabilities."
 
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
@@ -1573,7 +1573,7 @@ def market_embeds(lines):
         hold_plan=hold_match.group(2).strip() if hold_match else "Reassess with each fresh scan; exit on invalidation or market close"
         if hold_match: hold=int(hold_match.group(1))
         body_lines=body.splitlines()
-        two_sided_idx=next((i for i,line in enumerate(body_lines) if "TWO-SIDED SNIPE REVIEW" in line),None)
+        two_sided_idx=next((i for i,line in enumerate(body_lines) if "TWO-SIDED SNIPE" in line),None)
         two_sided_display="\n".join(body_lines[two_sided_idx:two_sided_idx+4]) if two_sided_idx is not None else "Two-sided snipe review warming up"
         # Explain the call in everyday language, using the same measured inputs.
         momentum_words = "short moves are going up" if float(m1)>0 and float(m3)>0 else "short moves are going down" if float(m1)<0 and float(m3)<0 else "short moves disagree"
@@ -1607,13 +1607,13 @@ def market_embeds(lines):
             pm_value='Live Polymarket bid/ask unavailable this scan'
         snipe_line=next(((line[2:] if line.startswith('🎯 ') else line).strip() for line in body.splitlines() if 'SNIPE DIRECTION:' in line),
                         next(((line[2:] if line.startswith('🎯 ') else line).strip() for line in body.splitlines() if 'SNIPE ' in line),'SNIPE WATCH · no confirmed contract move yet'))
-        snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
+        snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)|(?:🟩|🟥)\s*(UP|DOWN)\s+SNIPE',snipe_line,re.I)
         snipe_direction=snipe_direction_match.group(1).upper() if snipe_direction_match else side
         snipe_strength_match=re.search(r'🎯\s*(\d+)%|(?:strength|evidence)\s*(\d+)(?:/100|%)',snipe_line,re.I)
         # Parse the snipe meters robustly from the full diagnostic.
         snipe_hold_match=re.search(r'SNIPE HOLD METER (\d+)/100',body,re.I)
         snipe_hold=int(snipe_hold_match.group(1)) if snipe_hold_match else None
-        snipe_flip_match=re.search(r'FLIP RISK(?: TO (?:UP|DOWN))?:\s*(\d+)%',snipe_line,re.I)
+        snipe_flip_match=re.search(r'FLIP RISK(?: TO (?:UP|DOWN))?\s*:?\s*(?:🔴|🟢)?\s*(\d+)%',snipe_line,re.I)
         snipe_flip_risk=int(snipe_flip_match.group(1)) if snipe_flip_match else None
         snipe_status_match=re.search(r'\b(CONFIRMED|RISKY|WATCH|BLOCKED|NO SNIPE)\b',snipe_line,re.I)
         snipe_status=snipe_status_match.group(0) if snipe_status_match else 'SNIPE WATCH'
@@ -1638,7 +1638,7 @@ def market_embeds(lines):
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
         up_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: UP (\d)/4',raw) else 0
         down_count=int(re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw).group(1)) if re.search(r'FOUR-BRAIN INITIAL CALL: DOWN (\d)/4',raw) else 0
-        majority_line=f'**FOUR-BRAIN INITIAL CALL: UP · {up_count}/4 BRAINS**' if up_count>=3 else f'**FOUR-BRAIN INITIAL CALL: DOWN · {down_count}/4 BRAINS**' if down_count>=3 else '**FOUR-BRAIN INITIAL CALL: NO MAJORITY · WAIT**'
+        majority_line=f'**ACTIVE-BRAIN MAJORITY: UP · {up_count}/4 FRESH BRAINS**' if up_count>=2 and up_count>down_count else f'**ACTIVE-BRAIN MAJORITY: DOWN · {down_count}/4 FRESH BRAINS**' if down_count>=2 and down_count>up_count else '**NO CLEAR ACTIVE-BRAIN MAJORITY · WAIT**'
         plain_reason=majority_line + " · " + plain_reason
         scalp_active='SCALP CALL' in scalp_line
         snipe_direction_match=re.search(r'SNIPE DIRECTION:\s*(UP|DOWN)',snipe_line,re.I)
