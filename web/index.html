@@ -321,6 +321,16 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <section class="extra-view" id="view-intelligence"><div class="view-heading"><div><div class="eyebrow">WHY THE ENGINE CALLS</div><h2>INTELLIGENCE</h2></div></div><div class="intel-grid"><div class="panel"><h3>ORDER FLOW & WHALES</h3><p>Executed trades, aggressive buying/selling, and liquidity changes.</p></div><div class="panel"><h3>CHART & MOMENTUM</h3><p>Price action, trend, momentum and volume evidence.</p></div><div class="panel"><h3>CONTRACT & LIQUIDITY</h3><p>Prediction-contract quote quality, spread and available depth.</p></div><div class="panel"><h3>SECOND BRAIN</h3><p>Independent confirmation or disagreement before a qualified entry.</p></div></div></section>
 <footer class="footer"><span>OBSIDIAN · PREMIUM PAPER INTELLIGENCE</span><span>PAPER MODE · NO LIVE ORDERS</span><span id="latency">FEED LATENCY —</span></footer></main>
 <script>
+/* Keep shared links clean: remove external campaign attribution from the address bar. */
+(function(){
+ try{
+  const url=new URL(window.location.href);
+  if(url.searchParams.has('utm_source')){
+   url.searchParams.delete('utm_source');
+   window.history.replaceState(window.history.state,'',url.pathname+(url.search||'')+url.hash);
+  }
+ }catch(_){}
+})();
 const el=id=>document.getElementById(id);
 let lastEventAt=0,liveSocket=null,retryDelay=1000;
 const liveMarkets={},liveSpot={},liveContracts={},priceHistory={},contractQuotes={};
