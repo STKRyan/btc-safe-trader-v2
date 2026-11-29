@@ -176,7 +176,7 @@ def coinbase_snapshot(asset, seconds=10):
         bids, asks = list(st["bids"]), list(st["asks"])
         trades_all = list(st["trades"])
         book_ts, trade_ts = st["book_ts"], st["trade_ts"]
-        book_history = [x for x in st["book_history"] if now - x[0] <= 8]
+        book_history = [x for x in st.get("book_history", []) if now - x[0] <= 8]
         last_price, error = st["last_price"], st["last_error"]
     book_age = now - book_ts if book_ts else None
     trade_age = now - trade_ts if trade_ts else None
