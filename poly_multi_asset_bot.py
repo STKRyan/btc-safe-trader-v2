@@ -2207,7 +2207,7 @@ def dashboard(c, lines):
                 snipe_side=item.get('side') if item.get('side') in ('UP','DOWN') else 'WAIT'
             snipe_percentage=max(10,min(100,int(snipe_match.group(2)))) if snipe_match else 10
             snipe_icon='🟩' if snipe_side=='UP' else '🟥' if snipe_side=='DOWN' else '⚪'
-            snipe_label=f'{snipe_icon} 🎯 **SNIPE {snipe_side} · {snipe_percentage}%** {color_pct_bar(snipe_percentage,"🎯",10)}
+            snipe_label=f"{snipe_icon} 🎯 **SNIPE {snipe_side} · {snipe_percentage}%** {color_pct_bar(snipe_percentage, '🎯', 10)}"
             if not item.get('missing') and item.get('side') in ('UP','DOWN'):
                 # Show actual paper entry when open; otherwise clearly label the sizing idea.
                 total_cap=float(portfolio["starting"])*PAPER_TOTAL_EXPOSURE_FRACTION
