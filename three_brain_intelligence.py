@@ -226,11 +226,15 @@ def adjudicate_initial_call(tech: Dict[str, Any], exchange: Optional[Dict[str, A
     active = [item for item in brains if item["available"] and item["fresh"] and item["side"]]
     up_count = sum(item["side"] == "UP" for item in active)
     down_count = sum(item["side"] == "DOWN" for item in active)
-    side = "UP" if up_count >= 3 and up_count > down_count else (
-        "DOWN" if down_count >= 3 and down_count > up_count else None)
+    # Make a directional call when a strict majority of at least two fresh,
+    # participating brains agree. Abstaining/stale feeds do not count against a side.
+    # Entry permission remains separately gated by the stricter snipe/portfolio checks.
+    side = "UP" if up_count >= 2 and up_count > down_count else (
+        "DOWN" if down_count >= 2 and down_count > up_count else None)
     count = max(up_count, down_count)
-    label = (f"INITIAL CALL {side} · {count}/4 BRAINS" if side else
-             f"NO FOUR-BRAIN MAJORITY · UP {up_count}/4 / DOWN {down_count}/4")
+    active_count = len(active)
+    label = (f"ACTIVE-BRAIN MAJORITY {side} · {count}/{active_count} FRESH BRAINS" if side else
+             f"NO CLEAR ACTIVE-BRAIN MAJORITY · UP {up_count}/4 / DOWN {down_count}/4")
     return {
         "side": side, "consensus": side is not None, "label": label,
         "votes": count, "up_votes": up_count, "down_votes": down_count,
