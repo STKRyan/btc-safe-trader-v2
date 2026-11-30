@@ -361,7 +361,7 @@ async def market_history(symbol: str = "BTCUSDT", limit: int = 500):
         raw = await asyncio.to_thread(_request_json, url)
         now_ms = int(time.time() * 1000)
         candles = []
-        for row in raw if isinstance(raw, list) else []:
+        for row in (raw if isinstance(raw, list) else []):
             if not isinstance(row, list) or len(row) < 7:
                 continue
             candle = {
