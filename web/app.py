@@ -344,18 +344,24 @@ def health():
 # Short-lived cache for historical chart candles; live updates continue over the WebSocket.
 _market_history_cache: dict[str, tuple[float, list[dict]]] = {}
 _MARKET_HISTORY_SYMBOLS = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "BNBUSDT", "HYPEUSDT"}
+_MARKET_HISTORY_INTERVALS = {"1m", "5m", "15m", "1h"}
 
 @app.get("/api/v1/market/history")
-async def market_history(symbol: str = "BTCUSDT", limit: int = 500):
+async def market_history(symbol: str = "BTCUSDT", interval: str = "1m", limit: int = 500):
     symbol = symbol.upper().strip()
+    interval = interval.strip().lower()
     if symbol not in _MARKET_HISTORY_SYMBOLS:
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail="Unsupported market symbol")
+    if interval not in _MARKET_HISTORY_INTERVALS:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="Unsupported candle interval")
     limit = max(50, min(500, int(limit)))
-    cached = _market_history_cache.get(symbol)
+    cache_key = symbol + ":" + interval
+    cached = _market_history_cache.get(cache_key)
     if cached and time.time() - cached[0] < 15:
-        return {"ok": True, "symbol": symbol, "interval": "1m", "candles": cached[1], "cached": True}
-    query = urlencode({"symbol": symbol, "interval": "1m", "limit": limit})
+        return {"ok": True, "symbol": symbol, "interval": interval, "candles": cached[1], "cached": True}
+    query = urlencode({"symbol": symbol, "interval": interval, "limit": limit})
     url = "https://data-api.binance.vision/api/v3/klines?" + query
     try:
         raw = await asyncio.to_thread(_request_json, url)
@@ -374,8 +380,8 @@ async def market_history(symbol: str = "BTCUSDT", limit: int = 500):
                 candles.append(candle)
         if not candles:
             raise ValueError("No valid candle rows")
-        _market_history_cache[symbol] = (time.time(), candles)
-        return {"ok": True, "symbol": symbol, "interval": "1m", "candles": candles, "cached": False}
+        _market_history_cache[cache_key] = (time.time(), candles)
+        return {"ok": True, "symbol": symbol, "interval": interval, "candles": candles, "cached": False}
     except Exception:
         from fastapi import HTTPException
         raise HTTPException(status_code=502, detail="Historical market candles are temporarily unavailable")
