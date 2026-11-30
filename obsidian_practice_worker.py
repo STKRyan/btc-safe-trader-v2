@@ -254,6 +254,28 @@ def initialize(conn):
 
 
 def active_run(conn):
+    # Idempotent launch: if this token already created a practice run, resume
+    # that exact run instead of creating a duplicate or silently idling.
+    if LAUNCH_TOKEN:
+        existing = conn.execute("""
+          SELECT r.run_id,r.status
+          FROM obsidian_practice_launches l
+          JOIN obsidian_practice_runs r ON r.run_id=l.run_id
+          WHERE l.launch_token=%s
+        """, (LAUNCH_TOKEN,)).fetchone()
+        if existing:
+            run_id, status = existing
+            if status in ("running", "paused"):
+                conn.execute("""
+                  UPDATE obsidian_practice_runs
+                  SET status='running',finished_at=NULL
+                  WHERE run_id=%s AND status IN ('running','paused')
+                """, (run_id,))
+                print(f"OBSIDIAN_PRACTICE_RESUMED run_id={run_id} prior_status={status} target={TARGET_SETTLED}", flush=True)
+                return run_id
+            print(f"OBSIDIAN_PRACTICE_NOT_RESUMED run_id={run_id} status={status}", flush=True)
+            return None
+
     row = conn.execute("""
       SELECT run_id,status FROM obsidian_practice_runs
       ORDER BY started_at DESC LIMIT 1
