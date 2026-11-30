@@ -603,9 +603,17 @@ def adaptive_forecast_side(c, market_id, tf, tech, exchange):
 
 def record_forecast(c, market, asset, tf, side, features, flip_reason="", immediate=False):
     """Track each asset/timeframe forecast and debounce reversals to avoid flip-flopping."""
-    if side not in ("UP","DOWN"): return side,"WAIT"
     market_id=str(market.get("id","")); slug=str(market.get("slug",""))
     if not market_id: return side,"NO MARKET ID"
+    if side not in ("UP","DOWN"):
+        # Missing/neutral votes are not a reversal. Preserve the active forecast
+        # until fresh opposite-side evidence actually invalidates it.
+        existing=c.execute("SELECT current_side FROM forecast_journal WHERE market_id=? AND timeframe=?",
+                            (market_id,tf)).fetchone()
+        existing_side=str(existing["current_side"] or "").upper() if existing else ""
+        if existing_side in ("UP","DOWN"):
+            return existing_side,"HOLDING CURRENT SIDE · no confirmed opposing signal; gathering more market evidence"
+        return "WAIT","NO DIRECTIONAL CALL · gathering fresh market evidence"
     row=c.execute("SELECT * FROM forecast_journal WHERE market_id=? AND timeframe=?",(market_id,tf)).fetchone()
     stamp=time.time()
     if row is None:
