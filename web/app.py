@@ -586,10 +586,22 @@ async def market_research(asset: str = "BTC", q: str = ""):
 
 @app.get("/api/v1/health")
 def health():
+    database_status = "not_configured"
+    if DATABASE_URL:
+        try:
+            import psycopg
+            with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+                conn.execute("SELECT 1").fetchone()
+            database_status = "connected"
+        except Exception:
+            # Never expose connection strings, credentials, hostnames, or driver errors.
+            database_status = "unavailable"
     return {
         "ok": True, "mode": "event_stream", "viewers": len(viewers),
         "latest_signals": len(latest_signals), "last_event_at": last_event_at,
-        "database_configured": bool(DATABASE_URL), "publisher_configured": bool(FEED_TOKEN)
+        "database_configured": bool(DATABASE_URL),
+        "database_status": database_status,
+        "publisher_configured": bool(FEED_TOKEN)
     }
 
 # Short-lived cache for historical chart candles; live updates continue over the WebSocket.
