@@ -1255,19 +1255,20 @@ def format_two_sided_snipe(result):
         return "🎯 NO ACTIVE SNIPE · waiting for fresh, independently confirmed evidence"
     item=result.get(side.lower(),{})
     status=str(item.get("status","NONE")).upper()
-    evidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
+    source_confidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
     flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
     direction_fill="🟩" if side=="UP" else "🟥"
     flip_color="🔴" if flip_risk>=60 else "🟡" if flip_risk>=35 else "🟢"
     votes=int(item.get("votes",0) or 0)
+    evidence_build=max(1,min(99,round((votes/3.0)*70+(source_confidence*0.30))))
     if status=="CONFIRMED":
         headline=f"🎯 **SNIPE CALL: {side}** · CONFIRMED"
     else:
         headline=f"👀 **SNIPE WATCH: {side}** · NOT APPROVED"
     supporters=", ".join(item.get("supporting_brains") or []) or "no independent brain yet"
     reasons="; ".join((item.get("reasons") or [])[:2])
-    return (f"{direction_fill} {headline} · {votes}/3 brains · evidence build {evidence}% (not win probability) · "
-            f"flip risk {flip_color} {flip_risk}% · support {supporters}"
+    return (f"{direction_fill} {headline} · SNIPE BUILD {evidence_build}/100 · {votes}/3 brains · source confidence {source_confidence}/100 (not win probability) · "
+            f"flip-risk score {flip_color} {flip_risk}/100 · support {supporters}"
             +(f" · {reasons}" if reasons else ""))
 
 
