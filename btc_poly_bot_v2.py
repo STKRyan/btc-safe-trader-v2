@@ -1800,14 +1800,10 @@ def update_dashboard(conn: sqlite3.Connection, tech: dict, opinions: dict, opini
         return
     webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
     if not webhook:
-        # Use the configured live-dashboard destination as a safe fallback so
-        # the main dashboard still appears when only the live webhook is set.
-        webhook = os.getenv("DISCORD_BTC_LIVE_WEBHOOK_URL", "").strip()
-        if webhook:
-            print("Discord main dashboard using DISCORD_BTC_LIVE_WEBHOOK_URL fallback.")
-        else:
-            print("Discord dashboard skipped: DISCORD_WEBHOOK_URL and live webhook are missing.")
-            return
+        # Crypto Radar must have its own destination. Never route it to BTC Live:
+        # doing so makes both dashboards overwrite messages in the same channel.
+        print("Crypto Radar dashboard skipped: set its dedicated DISCORD_WEBHOOK_URL in Render; BTC Live webhook is not used as a fallback.")
+        return
     if not (webhook.startswith("https://discord.com/api/webhooks/") or
             webhook.startswith("https://discordapp.com/api/webhooks/")):
         print("Discord dashboard skipped: webhook secret is not a valid Discord webhook URL.")
