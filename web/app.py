@@ -309,7 +309,7 @@ async def parlay_games(sport: str = "nba", date_key: str = ""):
             )
         except Exception as exc:
             odds_error = f"{type(exc).__name__}: {str(exc)[:220]}"
-    else:
+    elif not historical_lookup:
         odds_error = "GETODDS_API_KEY is not configured"
 
     statyx_ok, statyx_cached, statyx_error = False, False, None
@@ -322,7 +322,7 @@ async def parlay_games(sport: str = "nba", date_key: str = ""):
             statyx_ok = True
         except Exception as exc:
             statyx_error = f"{type(exc).__name__}: {str(exc)[:220]}"
-    else:
+    elif not historical_lookup:
         statyx_error = "STATYX_API_KEY is not configured"
 
     # Odds are displayed as observed market prices, not mislabeled as model picks.
