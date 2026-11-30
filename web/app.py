@@ -611,6 +611,89 @@ async def market_research(asset: str = "BTC", q: str = ""):
             "note": "Market research sources are temporarily unavailable. No information has been invented.",
         }
 
+
+@app.get("/api/v1/practice/performance")
+def practice_performance():
+    """Read-only summary of the latest Obsidian paper-practice run."""
+    if not DATABASE_URL:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=503, detail="Practice performance database is not configured")
+    try:
+        import psycopg
+        with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
+            run = conn.execute("""
+                SELECT run_id,status,mode,target_settled,started_at,finished_at
+                FROM obsidian_practice_runs
+                ORDER BY started_at DESC LIMIT 1
+            """).fetchone()
+            if not run:
+                return {"ok": True, "run": None, "calls": []}
+            run_id,status,mode,target,started_at,finished_at = run
+            stats = conn.execute("""
+                SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
+                       count(*) FILTER (WHERE outcome='WIN'),
+                       count(*) FILTER (WHERE outcome='LOSS'),
+                       count(*) FILTER (WHERE outcome='TIE'),
+                       count(*) FILTER (WHERE outcome IS NULL)
+                FROM obsidian_practice_calls WHERE run_id=%s
+            """, (run_id,)).fetchone()
+            settled,wins,losses,ties,open_calls = [int(v or 0) for v in stats]
+            rows = conn.execute("""
+                SELECT asset,timeframe_minutes,direction,entry_price,exit_price,
+                       net_return_pct,outcome,created_at,settled_at
+                FROM obsidian_practice_calls WHERE run_id=%s
+                ORDER BY created_at DESC LIMIT 30
+            """, (run_id,)).fetchall()
+            history = []
+            for row in rows:
+                history.append({
+                    "asset": row[0], "timeframe": int(row[1]), "direction": row[2],
+                    "entry": float(row[3]) if row[3] is not None else None,
+                    "exit": float(row[4]) if row[4] is not None else None,
+                    "net_pct": float(row[5]) if row[5] is not None else None,
+                    "outcome": row[6],
+                    "created_at": row[7].isoformat() if row[7] else None,
+                    "settled_at": row[8].isoformat() if row[8] else None,
+                })
+            settled_rows = conn.execute("""
+                SELECT outcome FROM obsidian_practice_calls
+                WHERE run_id=%s AND outcome IS NOT NULL
+                ORDER BY settled_at DESC, id DESC
+            """, (run_id,)).fetchall()
+            current_streak = 0
+            if settled_rows:
+                first = settled_rows[0][0]
+                if first in ("WIN", "LOSS"):
+                    for (outcome,) in settled_rows:
+                        if outcome != first:
+                            break
+                        current_streak += 1
+            best_win_streak = 0
+            streak = 0
+            for (outcome,) in reversed(settled_rows):
+                streak = streak + 1 if outcome == "WIN" else 0
+                best_win_streak = max(best_win_streak, streak)
+            return {
+                "ok": True,
+                "run": {
+                    "run_id": str(run_id), "status": status, "mode": mode,
+                    "target_settled": int(target), "settled": settled,
+                    "wins": wins, "losses": losses, "ties": ties,
+                    "open": open_calls,
+                    "win_rate": round((wins / settled) * 100, 1) if settled else None,
+                    "current_streak": current_streak,
+                    "current_streak_type": (settled_rows[0][0] if settled_rows and settled_rows[0][0] in ("WIN","LOSS") else None),
+                    "best_win_streak": best_win_streak,
+                    "started_at": started_at.isoformat() if started_at else None,
+                    "finished_at": finished_at.isoformat() if finished_at else None,
+                },
+                "calls": history,
+            }
+    except Exception as exc:
+        print("Practice performance read failed: " + type(exc).__name__)
+        from fastapi import HTTPException
+        raise HTTPException(status_code=503, detail="Practice performance is temporarily unavailable")
+
 @app.get("/api/v1/health")
 def health():
     database_status = "not_configured"
