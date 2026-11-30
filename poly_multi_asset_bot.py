@@ -1104,9 +1104,10 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     c1_text=f"{float(c1):+.3f}%" if c1 is not None else "—"
     c5_text=f"{float(c5):+.3f}%" if c5 is not None else "—"
     top5_bid=float(exchange.get("top5_bid_depth_usd",0) or 0); top5_ask=float(exchange.get("top5_ask_depth_usd",0) or 0)
-    whale_book_text=(f" · WHALE-SIZE {whale_book_side} WALL ${whale_wall_value:,.0f} · +8 snipe evidence" if whale_book_confirm else
-                     f" · no aligned whale-size wall (book flag {whale_book_side})")
+    whale_book_text=(f" · WHALE-SIZE {whale_book_side} WALL ${whale_wall_value:,.0f} · price-level persistence {wall_persistence:.0f}% · +8 snipe evidence" if whale_book_confirm else
+                     f" · no verified aligned whale wall (book flag {whale_book_side}) · persistence {wall_persistence:.0f}% · spoof guard {spoof_side}/{float(exchange.get('spoof_risk',0) or 0):.0f}")
     ex_summary=(f"EXCHANGE: {exchange.get('symbol',asset)} price {ex_price_text} · 5s buy {ex_buy:,.0f}/sell {ex_sell:,.0f} USD · net {ex_net:+.0f}% · large UP buys {large_buy_n} (${large_buy_value:,.0f}) / DOWN sells {large_sell_n} (${large_sell_value:,.0f}) · large net {large_net:+.0f}% · TOP-5 BID ${top5_bid:,.0f} / ASK ${top5_ask:,.0f} · stack {stack_side} {stack_persistence:.0f}% persistent · book {ex_imb:+.2f} · spread {ex_spread_text} · candles 1m {c1_text} / 5m {c5_text} · depth {float(exchange.get('depth_usd',0) or 0):,.0f} USD{whale_book_text}")
+    ex_summary += f" · volatility {volatility_regime} ({volatility_ratio:.2f}x) · {session_bucket} session"
     chart=f"https://www.tradingview.com/chart/?symbol=BINANCE%3A{str(exchange.get('symbol',asset+'USDT')).upper()}"
     reason_bits=[]
     reason_bits.append("contract bid/ask movement supports direction" if ask_move is not None and ask_move>=0.75 else "contract price move not yet confirmed")
