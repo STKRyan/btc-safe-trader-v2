@@ -28,6 +28,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 SESSION_COOKIE = "obsidian_session"
 CSRF_COOKIE = "obsidian_csrf"
 SESSION_SECONDS = 60 * 60 * 24 * 7
+SESSION_IDLE_SECONDS = 60 * 60
 PASSWORDS = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
@@ -174,13 +175,15 @@ def _current_user(request: FastAPIRequest):
             """SELECT u.id,u.email,u.status,u.email_verified_at,s.id
                FROM app_sessions s JOIN app_users u ON u.id=s.user_id
                WHERE s.token_hash=%s AND s.revoked_at IS NULL
-                 AND s.expires_at > now() AND u.status='active'""",
+                 AND s.expires_at > now()
+                 AND s.last_seen_at > now() - interval '1 hour'
+                 AND u.status='active'""",
             (_digest(raw),),
         ).fetchone()
         if not row:
             raise HTTPException(status_code=401, detail="Authentication required")
         conn.execute("UPDATE app_sessions SET last_seen_at=now() WHERE id=%s", (row[4],))
-        return {"id": str(row[0]), "email": row[1], "status": row[2]}
+        return {"id": str(row[0]), "email": row[1], "status": row[2], "session_id": str(row[4])}
 
 
 def _require_csrf(request: FastAPIRequest, supplied: str | None):
@@ -338,6 +341,49 @@ def login(body: LoginBody):
 def me(request: FastAPIRequest):
     user = _current_user(request)
     return {"ok": True, "user": user}
+
+
+@router.get("/sessions")
+def list_sessions(request: FastAPIRequest):
+    user = _current_user(request)
+    with _db() as conn:
+        rows = conn.execute(
+            """SELECT id,created_at,last_seen_at,expires_at
+               FROM app_sessions
+               WHERE user_id=%s AND revoked_at IS NULL AND expires_at > now()
+                 AND last_seen_at > now() - interval '1 hour'
+               ORDER BY last_seen_at DESC LIMIT 20""",
+            (user["id"],),
+        ).fetchall()
+    return {
+        "ok": True,
+        "sessions": [
+            {
+                "id": str(row[0]),
+                "created_at": row[1].isoformat(),
+                "last_seen_at": row[2].isoformat(),
+                "expires_at": row[3].isoformat(),
+                "current": str(row[0]) == user["session_id"],
+            }
+            for row in rows
+        ],
+    }
+
+
+@router.post("/sessions/revoke-all")
+def revoke_all_sessions(request: FastAPIRequest, x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    with _db() as conn:
+        conn.execute(
+            "UPDATE app_sessions SET revoked_at=now() WHERE user_id=%s AND revoked_at IS NULL",
+            (user["id"],),
+        )
+        _audit(conn, "sessions_revoked_all", "success", user["email"])
+    response = JSONResponse({"ok": True, "message": "All sessions have been signed out."})
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=os.getenv("APP_ENV", "production").lower() != "development", httponly=True, samesite="lax")
+    response.delete_cookie(CSRF_COOKIE, path="/", secure=os.getenv("APP_ENV", "production").lower() != "development", httponly=False, samesite="lax")
+    return response
 
 
 @router.post("/logout")
