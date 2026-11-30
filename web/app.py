@@ -516,6 +516,67 @@ async def parlay_provider_status():
         "keys_exposed": False,
     }
 
+_MARKET_RESEARCH_ASSETS = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}
+
+@app.get("/api/v1/market/research")
+async def market_research(asset: str = "BTC", q: str = ""):
+    asset = asset.upper().strip()
+    query = re.sub(r"\s+", " ", q).strip()[:180]
+    if asset not in _MARKET_RESEARCH_ASSETS:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="Unsupported market asset")
+    search_query = query or f"{asset} cryptocurrency market news catalysts regulation"
+    cache_key = "market-research:" + asset + ":" + search_query.lower()
+    def load_market_research():
+        ticker, ticker_error = None, None
+        try:
+            ticker = _request_json(
+                "https://data-api.binance.vision/api/v3/ticker/24hr?" +
+                urlencode({"symbol": asset + "USDT"})
+            )
+        except Exception as exc:
+            ticker_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+        articles, news_error = [], None
+        try:
+            articles = _google_news_research(search_query)
+        except Exception as exc:
+            news_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+        market = None
+        if isinstance(ticker, dict):
+            market = {
+                "symbol": asset + "/USDT",
+                "last_price": ticker.get("lastPrice"),
+                "change_percent_24h": ticker.get("priceChangePercent"),
+                "high_24h": ticker.get("highPrice"),
+                "low_24h": ticker.get("lowPrice"),
+                "base_volume_24h": ticker.get("volume"),
+                "quote_volume_24h": ticker.get("quoteVolume"),
+                "trade_count_24h": ticker.get("count"),
+            }
+        sources = []
+        if market:
+            sources.append({"name": "Binance public 24h ticker", "type": "exchange market data"})
+        if articles:
+            sources.append({"name": "Google News search", "type": "recent indexed reporting"})
+        return {
+            "ok": bool(market or articles), "asset": asset,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "market": market, "articles": articles, "sources": sources,
+            "errors": [x for x in (ticker_error, news_error) if x],
+            "note": "Research is contextual evidence only. It does not silently override the live bot signal or represent a calibrated probability.",
+        }
+    try:
+        result, cached = await asyncio.to_thread(_cached_json, cache_key, 90, load_market_research)
+        result = dict(result)
+        result["cached"] = cached
+        return result
+    except Exception as exc:
+        return {
+            "ok": False, "asset": asset, "market": None, "articles": [],
+            "sources": [], "errors": [f"{type(exc).__name__}: {str(exc)[:140]}"],
+            "note": "Market research sources are temporarily unavailable. No information has been invented.",
+        }
+
 @app.get("/api/v1/health")
 def health():
     return {
