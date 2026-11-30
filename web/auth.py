@@ -46,6 +46,10 @@ class LoginBody(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class ResetBody(TokenBody):
+    password: str = Field(min_length=12, max_length=128)
+
+
 def _pepper() -> bytes:
     value = os.getenv("AUTH_TOKEN_PEPPER", "")
     if len(value) < 32:
@@ -346,7 +350,7 @@ def request_password_reset(body: EmailBody):
 
 
 @router.post("/password-reset/confirm")
-def confirm_password_reset(body: TokenBody, password: str = Field(min_length=12, max_length=128)):
+def confirm_password_reset(body: ResetBody):
     _pepper()
     if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
         raise HTTPException(status_code=400, detail="Password must be at least 12 characters and include letters and numbers")
@@ -363,7 +367,7 @@ def confirm_password_reset(body: TokenBody, password: str = Field(min_length=12,
         conn.execute("UPDATE app_email_tokens SET consumed_at=now() WHERE id=%s", (row[0],))
         conn.execute(
             "UPDATE app_users SET password_hash=%s,updated_at=now() WHERE id=%s",
-            (PASSWORDS.hash(password), row[1]),
+            (PASSWORDS.hash(body.password), row[1]),
         )
         conn.execute(
             "UPDATE app_sessions SET revoked_at=now() WHERE user_id=%s AND revoked_at IS NULL",
