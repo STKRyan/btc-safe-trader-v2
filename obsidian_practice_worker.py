@@ -234,7 +234,7 @@ def main():
             try:
                 settle_due(conn, run_id)
                 settled, pending, wins, losses, ties, total = counts(conn, run_id)
-                if settled >= TARGET_SETTLED or total >= MAX_CALLS:
+                if settled >= TARGET_SETTLED or (total >= MAX_CALLS and pending == 0):
                     conn.execute("UPDATE obsidian_practice_runs SET status='completed',finished_at=now() WHERE run_id=%s", (run_id,))
                     print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} settled={settled} total={total} wins={wins} losses={losses} ties={ties}", flush=True)
                     break
