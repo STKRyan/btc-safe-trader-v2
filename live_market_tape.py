@@ -274,9 +274,9 @@ def _bx_handle(raw):
                     imb=(bd-ad)/max(1.0,bd+ad); depth=min(bd,ad)
                     st.update({"bids":parsed_b[:10],"asks":parsed_a[:10],"bid":parsed_b[0][0],
                                "ask":parsed_a[0][0],"imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
-                    bid_wall=max(parsed_b[:5],key=lambda x:x[0]*x[1],default=(0.0,0.0))
-                    ask_wall=max(parsed_a[:5],key=lambda x:x[0]*x[1],default=(0.0,0.0))
-                    st["book_history"].append((receipt,imb,depth,bid_wall[0],bid_wall[0]*bid_wall[1],ask_wall[0],ask_wall[0]*ask_wall[1]))
+                    bid_wall=max(bids[:5],key=lambda x:x[0]*x[1],default=(0.0,0.0))
+            ask_wall=max(asks[:5],key=lambda x:x[0]*x[1],default=(0.0,0.0))
+            st["book_history"].append((receipt,imb,depth,bid_wall[0],bid_wall[0]*bid_wall[1],ask_wall[0],ask_wall[0]*ask_wall[1]))
                     _emit_live_event({"type":"spot_book","symbol":symbol.upper(),"bid":parsed_b[0][0],"ask":parsed_a[0][0],"bids":parsed_b[:10],"asks":parsed_a[:10],"imbalance":imb,"depth":depth,"received_ts":receipt})
             except (TypeError,ValueError,IndexError): pass
         elif event=="kline":
