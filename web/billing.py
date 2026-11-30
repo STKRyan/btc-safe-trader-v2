@@ -95,6 +95,10 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "line_items[0][price_data][product_data][name]": product["name"],
         "line_items[0][price_data][recurring][interval]": "month",
         "line_items[0][quantity]": "1",
+        "line_items[1][price_data][currency]": "usd",
+        "line_items[1][price_data][unit_amount]": "100",
+        "line_items[1][price_data][product_data][name]": "One-time trial-day processing fee",
+        "line_items[1][quantity]": "1",
         "subscription_data[trial_period_days]": "1",
         "subscription_data[metadata][user_id]": user["id"],
         "subscription_data[metadata][plan]": plan,
@@ -223,7 +227,7 @@ async def stripe_webhook(request: FastAPIRequest, stripe_signature: str | None =
         elif event_type == "invoice.paid":
             customer = obj.get("customer")
             if customer:
-                conn.execute("UPDATE app_billing_accounts SET status='active',updated_at=now() WHERE stripe_customer_id=%s", (customer,))
+                conn.execute("UPDATE app_billing_accounts SET status=CASE WHEN status='trialing' THEN status ELSE 'active' END,updated_at=now() WHERE stripe_customer_id=%s", (customer,))
         elif event_type == "invoice.payment_failed":
             customer = obj.get("customer")
             if customer:
