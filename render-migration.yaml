@@ -2,7 +2,7 @@ services:
   - type: cron
     name: obsidian-identity-migration-once
     runtime: python
-    plan: free
+    plan: starter
     region: ohio
     schedule: "0 0 1 1 *"
     buildCommand: pip install -r requirements-web.txt
