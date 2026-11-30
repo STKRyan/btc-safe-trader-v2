@@ -563,8 +563,8 @@ function getStreakGuard(kind){
 function refreshParlayControls(){
  if(!el('safeSpin'))return;
  const safe=getStreakGuard('safe'),risky=getStreakGuard('risky');
- const safeReady=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=safe.minEdge).length>=2;
- const riskyReady=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=risky.minEdge).length>=2;
+ const safePool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=safe.minEdge),riskyPool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=risky.minEdge);
+ const safeReady=new Set(safePool.map(p=>p.eventId)).size>=2,riskyReady=new Set(riskyPool.map(p=>p.eventId)).size>=2;
  el('safeSpin').disabled=!safeReady;el('riskySpin').disabled=!riskyReady;
  el('realBuild').disabled=!safeReady;
  el('safeSpin').textContent=safeReady?'↻ 4-MAN PRACTICE':'SIT OUT · WAIT FOR EDGE';
