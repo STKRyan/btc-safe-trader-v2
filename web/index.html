@@ -678,7 +678,7 @@ function renderChart(){
  const canvas=el('priceChart');if(!canvas||!el('view-charts').classList.contains('active'))return;
  const symbol=selectedSpot(),data=getChartCandles(symbol),ticks=priceHistory[symbol]||[],spot=liveSpot[symbol],latest=Number(spot?.price||ticks[ticks.length-1]?.p||data[data.length-1]?.close);
  el('chartSymbol').textContent=symbol;el('chartPrice').textContent=fmtPrice(latest);
- el('chartFresh').textContent=data.length?'LIVE · '+data.length+' CANDLES'+(spot?.received_ts?' · '+Math.max(0,Date.now()/1000-Number(spot.received_ts)).toFixed(1)+'s FEED AGE':''):'WAITING FOR LIVE CANDLES';
+ const lastTickAt=ticks.length?Number(ticks[ticks.length-1].t):null,tradeAge=lastTickAt===null?null:Math.max(0,Date.now()/1000-lastTickAt);el('chartFresh').textContent=data.length?(tradeAge!==null&&tradeAge<=8?'LIVE TRADES':'HISTORY / FEED STALE')+' · '+data.length+' CANDLES'+(tradeAge!==null?' · '+tradeAge.toFixed(1)+'s':''):'WAITING FOR LIVE CANDLES';
  const last=data[data.length-1];el('chartReadout').textContent=last?'O '+fmtPrice(last.open)+'   H '+fmtPrice(last.high)+'   L '+fmtPrice(last.low)+'   C '+fmtPrice(last.close)+'   VOL '+Number(last.volume||0).toFixed(2):'OHLC —';
  const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(320,rect.width),h=Math.max(300,rect.height);
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);ctx.fillStyle='#080f18';ctx.fillRect(0,0,w,h);
@@ -692,7 +692,7 @@ function renderChart(){
  const bias=bullish?'BULLISH ALIGNMENT':bearish?'BEARISH ALIGNMENT':'MIXED / WAIT';
  const signalEl=el('chartSignal');signalEl.textContent='TECHNICAL BIAS · '+bias;signalEl.className=bullish?'up':bearish?'down':'';
  const volAvg=visible.slice(-21,-1).reduce((z,c)=>z+Number(c.volume||0),0)/Math.max(1,visible.slice(-21,-1).length),volNow=Number(visible[visible.length-1].volume||0);
- el('chartSignalDetail').textContent='EMA '+(lastE9>lastE21?'9 ABOVE 21':'9 BELOW 21')+' · '+(lastClose>lastVwap?'ABOVE VWAP':'BELOW VWAP')+' · RSI '+(lastRsi===null?'—':lastRsi.toFixed(1))+(lastRsi>=70?' OVERBOUGHT':lastRsi<=30?' OVERSOLD':'')+' · VOL '+(volAvg&&volNow>volAvg*1.5?'SURGE':'NORMAL');
+ el('chartSignalDetail').textContent='EMA '+(lastE9>lastE21?'9 ABOVE 21':'9 BELOW 21')+' · '+(lastClose>lastVwap?'ABOVE VWAP':'BELOW VWAP')+' · RSI '+(lastRsi===null?'—':lastRsi.toFixed(1))+(lastRsi!==null&&lastRsi>=70?' OVERBOUGHT':lastRsi!==null&&lastRsi<=30?' OVERSOLD':'')+' · VOL '+(volAvg&&volNow>volAvg*1.5?'SURGE':'NORMAL');
  const vals=[...highs,...lows];if(chartIndicators.ema9)vals.push(...e9);if(chartIndicators.ema21)vals.push(...e21);if(chartIndicators.vwap)vals.push(...vwap);
  const rawMin=Math.min(...vals),rawMax=Math.max(...vals),range=rawMax-rawMin||Math.max(1,rawMax*.0001),min=rawMin-range*.06,max=rawMax+range*.06;
  const y=v=>priceBottom-(v-min)/(max-min)*(priceBottom-plotTop),slot=plotW/visible.length,cw=Math.max(2,Math.min(12,slot*.64));
