@@ -1719,24 +1719,24 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
     # This prevents a Crypto Radar presentation change from altering the BTC Live channel.
     if str(dashboard_name).upper() == "BTC LIVE":
         btc_live_fields = [
-            {"name":f"{call_icon} LIVE STRENGTH","value":f"**{signal_strength}%**\\n{strength_bar}\\n*Signal strength, not a win chance.*","inline":False},
-            {"name":"🧒 WHAT DOES IT MEAN?","value":f"**{call_words}**\\n{plain_reason}\\n{position_line}","inline":False},
+            {"name":f"{call_icon} LIVE STRENGTH","value":f"**{signal_strength}%**\n{strength_bar}\n*Signal strength, not a win chance.*","inline":False},
+            {"name":"🧒 WHAT DOES IT MEAN?","value":f"**{call_words}**\n{plain_reason}\n{position_line}","inline":False},
             {"name":"📡 LATEST CALL NOTE","value":latest_call_note[:900],"inline":False},
             {"name":"🩵 LIVE SNIPE METER","value":snipe_text[:900],"inline":False},
             {"name":"📊 WINS · FLIPS · LOSSES","value":forecast_record[:900],"inline":False},
-            {"name":"🔥 WINS & STREAK","value":(perf_line+"\\n"+streak_line)[:900],"inline":True},
+            {"name":"🔥 WINS & STREAK","value":(perf_line+"\n"+streak_line)[:900],"inline":True},
             {"name":"🛡️ HOLD / FLIP","value":risk_text[:900],"inline":True},
-            {"name":"📚 ALL-TIME RECORDS","value":(all_time_forecast+"\\n"+all_time_snipe)[:1000],"inline":False},
+            {"name":"📚 ALL-TIME RECORDS","value":(all_time_forecast+"\n"+all_time_snipe)[:1000],"inline":False},
             {"name":"🧠 WHY THIS CALL?","value":why[:900],"inline":False},
             {"name":"📉 LIVE UP / DOWN PRICE","value":odds[:900],"inline":False},
             {"name":"📖 LOSS LESSONS","value":btc_loss_report_text(conn)[:700],"inline":False},
         ]
         btc_live_description = (
-            f"## {call_icon} **{call_words}**\\n"
-            f"### ₿ BTC **$PRICE_PLACEHOLDER**\\n"
-            f"**{minutes} MIN** · closes in **{countdown}**\\n"
-            f"{progress_bar} **{progress}%**\\n\\n"
-            f"**{call_words}**\\n"
+            f"## {call_icon} **{call_words}**\n"
+            f"### ₿ BTC **$PRICE_PLACEHOLDER**\n"
+            f"**{minutes} MIN** · closes in **{countdown}**\n"
+            f"{progress_bar} **{progress}%**\n\n"
+            f"**{call_words}**\n"
             f"*Updates live · paper signals only*"
         ).replace("$PRICE_PLACEHOLDER", f"{price:,.2f}")
         return {
@@ -1763,12 +1763,12 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
         else "Contract asks loading"
     )
     market_line = (
-        f"**${price:,.2f}** · {minutes}m · {countdown} left\\n"
-        f"🟢 **UP {up_odds}%** {color_meter(up_odds, '🟩', 8)}\\n"
-        f"🔴 **DOWN {down_odds}%** {color_meter(down_odds, '🟥', 8)}\\n"
+        f"**${price:,.2f}** · {minutes}m · {countdown} left\n"
+        f"🟢 **UP {up_odds}%** {color_meter(up_odds, '🟩', 8)}\n"
+        f"🔴 **DOWN {down_odds}%** {color_meter(down_odds, '🟥', 8)}\n"
         f"{quote_line}"
         if up_odds is not None and down_odds is not None
-        else f"**${price:,.2f}** · {minutes}m · {countdown} left\\n{quote_line}"
+        else f"**${price:,.2f}** · {minutes}m · {countdown} left\n{quote_line}"
     )
     call_summary = (
         f"**{call_words}** · **{signal_strength}/100**\n"
@@ -1786,7 +1786,7 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
     ) + f"\nFlip windows **{flip_rate:.0f}%** · n={ftotal}"
     paper_compact = (
         f"Recent **{perf['wins']}W / {perf['losses']}L** · Win **{perf['win_rate']:.0f}%**\n"
-        f"Today **\${pnl:+.2f}** · Streak **{stats['current_win_streak']}** "
+        f"Today **${pnl:+.2f}** · Streak **{stats['current_win_streak']}** "
         f"(best {stats['best_win_streak']})\n"
         f"Open: {open_rows[0]['side'] if open_rows else 'none'}"
     )
@@ -1806,7 +1806,7 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
     ]
     description = (
         f"## {call_icon} **{call_words}**\n"
-        f"**₿ BTC \${price:,.2f}** · **{minutes}m** · closes **{countdown}**\n"
+        f"**₿ BTC ${price:,.2f}** · **{minutes}m** · closes **{countdown}**\n"
         f"{progress_bar} **{progress}%** · live paper dashboard"
     )
     return {
