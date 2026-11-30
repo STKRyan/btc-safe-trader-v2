@@ -1058,10 +1058,10 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     record_chase=(global_best>0 and global_current>=max(0,global_best-2)) or (
         asset_best>0 and asset_current>=max(0,asset_best-2))
     required_strength=65
-    # Aim to beat the user's current ~70% snipe performance. This is a
-    # rolling settled-paper target, not a promised win probability. Never
-    # lower the evidence bar when performance is above target.
-    target_win_rate=75.0
+    # Aim to beat the live settled snipe baseline (currently 80% in 20
+    # resolved samples) with an 85% rolling paper target. This is not a
+    # promised win probability; never lower the evidence bar to chase volume.
+    target_win_rate=85.0
     target_guard=(learn.get("sample",0)>=20 and learn.get("win_rate") is not None
                   and float(learn.get("win_rate"))<target_win_rate)
     if target_guard: required_strength+=5
