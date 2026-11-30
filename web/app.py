@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
@@ -21,6 +21,19 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 GETODDS_API_KEY = (os.getenv("GETODDS_API_KEY") or os.getenv("ODDS_API_KEY") or "").strip()
 STATYX_API_KEY = os.getenv("STATYX_API_KEY", "").strip()
 app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None)
+
+@app.middleware("http")
+async def enforce_auth_same_origin(request, call_next):
+    # Reject cross-site browser POSTs to account endpoints, including login CSRF.
+    if request.url.path.startswith("/api/v1/auth/") and request.method == "POST":
+        origin = request.headers.get("origin", "")
+        host = request.headers.get("host", "").lower()
+        parsed = urlsplit(origin)
+        local_dev = host.startswith(("localhost", "127.0.0.1")) and parsed.scheme == "http"
+        if not origin or parsed.netloc.lower() != host or parsed.scheme != "https" and not local_dev:
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "Cross-origin account request blocked"}, status_code=403)
+    return await call_next(request)
 viewers: set[WebSocket] = set()
 latest_signals: dict[str, dict] = {}
 latest_spot: dict[str, dict] = {}
