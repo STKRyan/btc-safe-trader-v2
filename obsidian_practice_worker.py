@@ -17,12 +17,14 @@ from urllib.request import Request, urlopen
 
 import psycopg
 from psycopg.types.json import Jsonb
+from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
 PRACTICE_MODE = os.getenv("PRACTICE_MODE", "paper").strip().lower()
 TARGET_SETTLED = max(30, min(100, int(os.getenv("PRACTICE_TARGET_SETTLED", "30"))))
 MAX_CALLS = max(TARGET_SETTLED, min(100, int(os.getenv("PRACTICE_MAX_CALLS", "100"))))
+LAUNCH_TOKEN = os.getenv("PRACTICE_LAUNCH_TOKEN", "").strip()
 SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "20")))
 BASE = "https://data-api.binance.vision/api/v3/"
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
@@ -49,14 +51,14 @@ def fetch_json(path, params):
         return json.loads(response.read().decode("utf-8"))
 
 
-def market_evidence(asset):
+def market_brain(asset):
+    """Brain 1: consolidated Binance chart, volume, executed-flow and book analysis."""
     symbol = asset + "USDT"
     candles = fetch_json("klines", {"symbol": symbol, "interval": "1m", "limit": 30})
     book = fetch_json("depth", {"symbol": symbol, "limit": 20})
     trades = fetch_json("aggTrades", {"symbol": symbol, "limit": 100})
     if len(candles) < 20 or not book.get("bids") or not book.get("asks") or len(trades) < 20:
         return None
-
     closes = [float(row[4]) for row in candles]
     volumes = [float(row[5]) for row in candles]
     if min(closes[-16:]) <= 0:
@@ -67,13 +69,11 @@ def market_evidence(asset):
     prior_vol = sum(volumes[-10:-5]) / 5.0
     recent_vol = sum(volumes[-5:]) / 5.0
     volume_ratio = recent_vol / max(prior_vol, 1e-12)
-
     bids = [(float(p), float(q)) for p, q in book["bids"][:10] if float(q) > 0]
     asks = [(float(p), float(q)) for p, q in book["asks"][:10] if float(q) > 0]
     bid_usd = sum(p * q for p, q in bids)
     ask_usd = sum(p * q for p, q in asks)
     book_imbalance = (bid_usd - ask_usd) / max(bid_usd + ask_usd, 1e-12)
-
     buy_usd = sell_usd = 0.0
     for trade in trades:
         notional = float(trade["p"]) * float(trade["q"])
@@ -82,41 +82,95 @@ def market_evidence(asset):
         else:
             buy_usd += notional
     flow_imbalance = (buy_usd - sell_usd) / max(buy_usd + sell_usd, 1e-12)
-
-    # Three checks over live public market data: candle structure, executed
-    # aggressor flow, and displayed book pressure. These are not independent
-    # exchange feeds and are not represented as calibrated probabilities.
+    # These indicators belong to Brain 1; they are not separate brains.
     candle_side = None
     if ret5 >= 0.04 and ret15 >= 0.08 and volume_ratio >= 0.8:
         candle_side = "UP"
     elif ret5 <= -0.04 and ret15 <= -0.08 and volume_ratio >= 0.8:
         candle_side = "DOWN"
-
-    flow_side = "UP" if flow_imbalance >= 0.12 else (
-        "DOWN" if flow_imbalance <= -0.12 else None)
-    book_side = "UP" if book_imbalance >= 0.10 else (
-        "DOWN" if book_imbalance <= -0.10 else None)
-
+    flow_side = "UP" if flow_imbalance >= 0.12 else ("DOWN" if flow_imbalance <= -0.12 else None)
+    book_side = "UP" if book_imbalance >= 0.10 else ("DOWN" if book_imbalance <= -0.10 else None)
     checks = {"price_structure": candle_side, "aggressor_flow": flow_side, "book_pressure": book_side}
-    up_votes = sum(v == "UP" for v in checks.values())
-    down_votes = sum(v == "DOWN" for v in checks.values())
-    side = "UP" if up_votes >= 2 else ("DOWN" if down_votes >= 2 else None)
-    if side is None:
+    up = sum(value == "UP" for value in checks.values())
+    down = sum(value == "DOWN" for value in checks.values())
+    direction = "UP" if up >= 2 else ("DOWN" if down >= 2 else None)
+    if direction is None:
         return None
-
+    # Evidence quality is a filter, not a calibrated win probability.
     aligned = [abs(ret5) / 0.10, abs(ret15) / 0.20,
                abs(flow_imbalance) / 0.25, abs(book_imbalance) / 0.20]
-    score = min(95.0, 65.0 + min(25.0, sum(aligned) * 2.0))
-    if score < 70.0:
+    quality = min(95.0, 65.0 + min(25.0, sum(aligned) * 2.0))
+    if quality < 75.0:
         return None
-
     return {
-        "symbol": symbol, "price": last, "direction": side,
-        "evidence_score": round(score, 1), "checks": checks,
-        "votes": max(up_votes, down_votes), "ret_5m_pct": round(ret5, 4),
+        "source": "BINANCE", "symbol": symbol, "price": last,
+        "direction": direction, "evidence_quality": round(quality, 1),
+        "indicator_checks": checks, "ret_5m_pct": round(ret5, 4),
         "ret_15m_pct": round(ret15, 4), "volume_ratio": round(volume_ratio, 3),
         "flow_imbalance": round(flow_imbalance, 4),
         "book_imbalance": round(book_imbalance, 4),
+        "observed_at": utcnow().isoformat(),
+    }
+
+
+def challenge_brain(asset, market):
+    """Brain 2: independent Coinbase flow/book review; can abstain or veto."""
+    snapshot = coinbase_snapshot(asset, seconds=30)
+    if not snapshot.get("available") or not snapshot.get("fresh"):
+        return {"decision": "VETO", "reason": snapshot.get("reason", "Coinbase feed unavailable"),
+                "source": "COINBASE", "fresh": bool(snapshot.get("fresh"))}
+    spread = snapshot.get("spread_pct")
+    depth = snapshot.get("depth_usd")
+    flow = snapshot.get("net_flow_pct")
+    imbalance = snapshot.get("imbalance")
+    if (spread is None or spread > 0.15 or depth is None or depth < 15000
+            or snapshot.get("trade_count", 0) < 8 or flow is None or imbalance is None):
+        return {"decision": "VETO", "reason": "Coinbase liquidity, spread, or trade evidence below threshold",
+                "source": "COINBASE", "fresh": True, "spread_pct": spread,
+                "depth_usd": depth, "trade_count": snapshot.get("trade_count", 0)}
+    coinbase_price = snapshot.get("last_price")
+    if not coinbase_price or market["price"] <= 0:
+        return {"decision": "VETO", "reason": "Missing cross-exchange price check",
+                "source": "COINBASE", "fresh": True}
+    divergence = abs(market["price"] / coinbase_price - 1.0) * 100.0
+    if divergence > 0.35:
+        return {"decision": "VETO", "reason": "Cross-exchange price divergence too large",
+                "source": "COINBASE", "fresh": True, "price_divergence_pct": round(divergence, 4)}
+    if flow >= 8.0 and imbalance >= 0.08:
+        direction = "UP"
+    elif flow <= -8.0 and imbalance <= -0.08:
+        direction = "DOWN"
+    else:
+        return {"decision": "VETO", "reason": "Independent Coinbase flow and book do not confirm a direction",
+                "source": "COINBASE", "fresh": True, "net_flow_pct": round(flow, 3),
+                "imbalance": round(imbalance, 4), "spread_pct": round(spread, 4),
+                "depth_usd": round(depth, 2), "trade_count": snapshot["trade_count"]}
+    quality = min(95.0, 70.0 + min(25.0, abs(flow) * 0.35 + abs(imbalance) * 45.0))
+    return {
+        "decision": direction, "direction": direction, "source": "COINBASE",
+        "evidence_quality": round(quality, 1), "fresh": True,
+        "net_flow_pct": round(flow, 3), "imbalance": round(imbalance, 4),
+        "spread_pct": round(spread, 4), "depth_usd": round(depth, 2),
+        "trade_count": snapshot["trade_count"],
+        "price_divergence_pct": round(divergence, 4),
+    }
+
+
+def two_brain_decision(asset):
+    brain1 = market_brain(asset)
+    if not brain1:
+        return None
+    brain2 = challenge_brain(asset, brain1)
+    if brain2.get("decision") != brain1["direction"]:
+        print(f"OBSIDIAN_VETO asset={asset} brain1={brain1['direction']} brain2={brain2.get('decision')} reason={brain2.get('reason', 'direction disagreement')}", flush=True)
+        return None
+    if min(brain1["evidence_quality"], brain2["evidence_quality"]) < 75.0:
+        return None
+    return {
+        "symbol": brain1["symbol"], "price": brain1["price"],
+        "direction": brain1["direction"],
+        "evidence_score": round(min(brain1["evidence_quality"], brain2["evidence_quality"]), 1),
+        "brain1": brain1, "brain2": brain2,
         "observed_at": utcnow().isoformat(),
     }
 
@@ -160,6 +214,13 @@ def initialize(conn):
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_run_idx ON obsidian_practice_calls(run_id, outcome)")
     conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_due_idx ON obsidian_practice_calls(run_id, settle_at) WHERE outcome IS NULL")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS obsidian_practice_launches (
+          launch_token TEXT PRIMARY KEY,
+          run_id TEXT NOT NULL,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    """)
 
 
 def active_run(conn):
@@ -167,16 +228,24 @@ def active_run(conn):
       SELECT run_id,status FROM obsidian_practice_runs
       ORDER BY started_at DESC LIMIT 1
     """).fetchone()
-    if row:
-        return row[0] if row[1] == "running" else None
+    if row and row[1] == "running":
+        return row[0]
+    if not LAUNCH_TOKEN:
+        return None
     run_id = str(uuid.uuid4())
+    claimed = conn.execute("""
+      INSERT INTO obsidian_practice_launches(launch_token,run_id)
+      VALUES(%s,%s) ON CONFLICT(launch_token) DO NOTHING
+      RETURNING launch_token
+    """, (LAUNCH_TOKEN, run_id)).fetchone()
+    if not claimed:
+        return None
     conn.execute("""
       INSERT INTO obsidian_practice_runs(run_id,status,mode,target_settled,max_calls)
       VALUES(%s,'running','paper',%s,%s)
     """, (run_id, TARGET_SETTLED, MAX_CALLS))
-    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
+    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=2 target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
     return run_id
-
 
 def settle_due(conn, run_id):
     due = conn.execute("""
@@ -224,6 +293,7 @@ def counts(conn, run_id):
 def main():
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
+    register_coinbase_assets(ASSETS)
     with psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=8) as conn:
         # A session-level lock prevents two copies from recording the same run.
         if not conn.execute("SELECT pg_try_advisory_lock(781204991)").fetchone()[0]:
@@ -241,7 +311,15 @@ def main():
                 settled, pending, wins, losses, ties, total = counts(conn, run_id)
                 if settled >= TARGET_SETTLED or (total >= MAX_CALLS and pending == 0):
                     conn.execute("UPDATE obsidian_practice_runs SET status='completed',finished_at=now() WHERE run_id=%s", (run_id,))
-                    print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} settled={settled} total={total} wins={wins} losses={losses} ties={ties}", flush=True)
+                    rate = (100.0 * wins / (wins + losses)) if wins + losses else 0.0
+                    print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} settled={settled} total={total} wins={wins} losses={losses} ties={ties} win_rate={rate:.1f}%", flush=True)
+                    break
+                # After 20 decisive settlements, pause new entries if below the 60% target.
+                decisive = wins + losses
+                if decisive >= 20 and wins / decisive < 0.60:
+                    rate = 100.0 * wins / decisive
+                    conn.execute("UPDATE obsidian_practice_runs SET status='paused',finished_at=now() WHERE run_id=%s", (run_id,))
+                    print(f"OBSIDIAN_PRACTICE_PAUSED run_id={run_id} reason=below_60pct_target decisive={decisive} win_rate={rate:.1f}%", flush=True)
                     break
 
                 for asset in ASSETS:
@@ -258,7 +336,7 @@ def main():
                     if active:
                         continue
                     try:
-                        evidence = market_evidence(asset)
+                        evidence = two_brain_decision(asset)
                         if not evidence:
                             continue
                         now = utcnow()
@@ -272,7 +350,7 @@ def main():
                         """, (run_id, asset, evidence["symbol"], evidence["direction"],
                               evidence["evidence_score"], evidence["price"], now,
                               settle_at, Jsonb(evidence)))
-                        print(f"OBSIDIAN_PRACTICE_CALL asset={asset} side={evidence['direction']} score={evidence['evidence_score']} votes={evidence['votes']}/3", flush=True)
+                        print(f"OBSIDIAN_PRACTICE_CALL asset={asset} side={evidence['direction']} quality={evidence['evidence_score']} brain1={evidence['brain1']['direction']} brain2={evidence['brain2']['direction']}", flush=True)
                     except Exception as exc:
                         conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
                         print(f"SCAN_RETRY asset={asset} error={type(exc).__name__}", flush=True)
