@@ -1675,6 +1675,13 @@ pre,code,.debug-output,.raw-json{display:none!important}
     <label for="obsidianMfaDisableCode">AUTHENTICATOR CODE TO TURN OFF 2FA</label><input id="obsidianMfaDisableCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
     <button id="obsidianMfaDisable" type="button">DISABLE 2FA</button>
    </div>
+   <div class="security-note" style="margin-top:10px">
+    <b>ACTIVE SESSIONS</b>
+    <p>Sessions expire after 1 hour of inactivity or 7 days maximum.</p>
+    <button id="obsidianRefreshSessions" type="button">REFRESH SESSIONS</button>
+    <button id="obsidianRevokeAllSessions" type="button">SIGN OUT ALL DEVICES</button>
+    <div id="obsidianSessionList" style="font-size:10px;color:#b7c8da;margin-top:8px">Loading sessions…</div>
+   </div>
    <button id="obsidianLogout" type="button">SIGN OUT</button>
   </div>
   <div id="obsidianSecurityMessage" class="security-status" role="status" aria-live="polite"></div>
@@ -1703,6 +1710,13 @@ pre,code,.debug-output,.raw-json{display:none!important}
   byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianSecurityAccount').hidden=false;
   byId('obsidianSignedInAs').textContent='SIGNED IN · '+data.user.email;
   const mfaResponse=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});const mfaData=mfaResponse.ok?await mfaResponse.json():{enabled:false};byId('obsidianMfaState').textContent=mfaData.enabled?'MULTI-FACTOR AUTHENTICATION ENABLED':'MULTI-FACTOR AUTHENTICATION NOT ENABLED';byId('obsidianMfaStart').hidden=!!mfaData.enabled;byId('obsidianMfaDisablePanel').hidden=!mfaData.enabled;
+  await refreshSessions();
+ }
+ async function refreshSessions(){
+  const response=await fetch('/api/v1/auth/sessions',{credentials:'same-origin'});
+  if(!response.ok){byId('obsidianSessionList').textContent='Could not load active sessions.';return}
+  const data=await response.json();
+  byId('obsidianSessionList').textContent=data.sessions.length?data.sessions.map(x=>(x.current?'THIS DEVICE · ':'DEVICE · ')+new Date(x.last_seen_at).toLocaleString()+' · expires '+new Date(x.expires_at).toLocaleString()).join('\\n'):'No active sessions found.';
  }
  byId('obsidianSecurityLauncher').addEventListener('click',async()=>{panel.classList.add('open');panel.setAttribute('aria-hidden','false');status('');await refresh().catch(()=>status('Could not check account status.'))});
  byId('obsidianSecurityClose').addEventListener('click',()=>{panel.classList.remove('open');panel.setAttribute('aria-hidden','true')});
@@ -1740,6 +1754,8 @@ pre,code,.debug-output,.raw-json{display:none!important}
   }catch(e){status(e.message)}
  });
  byId('obsidianMfaDisable').addEventListener('click',async()=>{status('Verifying before disabling 2FA…');try{await api('mfa/disable',{code:byId('obsidianMfaDisableCode').value},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianMfaDisablePanel').hidden=true;status('2FA disabled. All sessions were signed out. Sign in again.')}catch(e){status(e.message)}});
+ byId('obsidianRefreshSessions').addEventListener('click',async()=>{try{await refreshSessions();status('Session list refreshed.')}catch(e){status('Could not refresh sessions.')}});
+ byId('obsidianRevokeAllSessions').addEventListener('click',async()=>{if(!confirm('Sign out every device, including this one?'))return;try{await api('sessions/revoke-all',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;status('All devices have been signed out.')}catch(e){status(e.message)}});
  byId('obsidianLogout').addEventListener('click',async()=>{
   try{await api('logout',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianMfaStart').hidden=false;byId('obsidianMfaEnrollment').hidden=true;byId('obsidianRecoveryCodes').hidden=true;status('You are signed out.')}
   catch(e){status(e.message)}
