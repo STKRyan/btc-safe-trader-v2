@@ -274,7 +274,9 @@ def _bx_handle(raw):
                     imb=(bd-ad)/max(1.0,bd+ad); depth=min(bd,ad)
                     st.update({"bids":parsed_b[:10],"asks":parsed_a[:10],"bid":parsed_b[0][0],
                                "ask":parsed_a[0][0],"imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
-                    st["book_history"].append((receipt,imb,depth))
+                    bid_wall=max(parsed_b[:5],key=lambda x:x[0]*x[1],default=(0.0,0.0))
+                    ask_wall=max(parsed_a[:5],key=lambda x:x[0]*x[1],default=(0.0,0.0))
+                    st["book_history"].append((receipt,imb,depth,bid_wall[0],bid_wall[0]*bid_wall[1],ask_wall[0],ask_wall[0]*ask_wall[1]))
                     _emit_live_event({"type":"spot_book","symbol":symbol.upper(),"bid":parsed_b[0][0],"ask":parsed_a[0][0],"bids":parsed_b[:10],"asks":parsed_a[:10],"imbalance":imb,"depth":depth,"received_ts":receipt})
             except (TypeError,ValueError,IndexError): pass
         elif event=="kline":
@@ -330,7 +332,9 @@ def _bx_rest_poll_symbol(symbol):
             imb=(bd-ad)/max(1.0,bd+ad); depth=min(bd,ad)
             st.update({"bids":bids[:10],"asks":asks[:10],"bid":bids[0][0],"ask":asks[0][0],
                        "imbalance":imb,"book_ts":receipt,"quote_ts":receipt})
-            st["book_history"].append((receipt,imb,depth))
+            bid_wall=max(parsed_b[:5],key=lambda x:x[0]*x[1],default=(0.0,0.0))
+                    ask_wall=max(parsed_a[:5],key=lambda x:x[0]*x[1],default=(0.0,0.0))
+                    st["book_history"].append((receipt,imb,depth,bid_wall[0],bid_wall[0]*bid_wall[1],ask_wall[0],ask_wall[0]*ask_wall[1]))
             _emit_live_event({"type":"spot_book","symbol":symbol.upper(),"bid":bids[0][0],"ask":asks[0][0],"bids":bids[:10],"asks":asks[:10],"imbalance":imb,"depth":depth,"received_ts":receipt})
         rows=st["candles"]
         for k in klines:
@@ -465,7 +469,51 @@ def exchange_snapshot(asset, seconds=10):
     imbalance=(bd-ad)/max(1.0,bd+ad) if bids and asks else 0.0
     depth=min(bd,ad) if bids and asks else 0.0
     stack_side="UP" if imbalance>=0.04 else "DOWN" if imbalance<=-0.04 else "NEUTRAL"
-    stack_persistence=100*sum(1 for _,hist_imb,_ in book_history if (hist_imb>=0.04 if stack_side=="UP" else hist_imb<=-0.04 if stack_side=="DOWN" else False))/max(1,len(book_history))
+    stack_persistence=100*sum(1 for row in book_history if (row[1]>=0.04 if stack_side=="UP" else row[1]<=-0.04 if stack_side=="DOWN" else False))/max(1,len(book_history))
+    bid_wall_level=max(top5_bids,key=lambda x:x[0]*x[1],default=(0.0,0.0))
+    ask_wall_level=max(top5_asks,key=lambda x:x[0]*x[1],default=(0.0,0.0))
+    bid_wall_price,bid_wall_usd=bid_wall_level[0],bid_wall_level[0]*bid_wall_level[1]
+    ask_wall_price,ask_wall_usd=ask_wall_level[0],ask_wall_level[0]*ask_wall_level[1]
+    def wall_persistence(price,notional,price_index,notional_index):
+        if price<=0 or notional<25000 or len(book_history)<3: return 0.0
+        matches=0
+        for row in book_history:
+            if len(row)<=notional_index: continue
+            hist_price=float(row[price_index] or 0); hist_notional=float(row[notional_index] or 0)
+            if hist_price>0 and abs(hist_price-price)/price<=0.0008 and hist_notional>=max(5000.0,notional*0.50):
+                matches+=1
+        return 100.0*matches/max(1,len(book_history))
+    bid_wall_persistence=wall_persistence(bid_wall_price,bid_wall_usd,3,4)
+    ask_wall_persistence=wall_persistence(ask_wall_price,ask_wall_usd,5,6)
+    large_buy_count=int(large.get("large_buy_count",0) or 0)
+    large_sell_count=int(large.get("large_sell_count",0) or 0)
+    large_net_flow=float(large.get("large_net_flow_pct",0) or 0)
+    bid_wall_confirmed=(bid_wall_usd>=25000 and bid_wall_persistence>=60 and len(book_history)>=5
+                        and large_buy_count>=1 and large_net_flow>=10)
+    ask_wall_confirmed=(ask_wall_usd>=25000 and ask_wall_persistence>=60 and len(book_history)>=5
+                        and large_sell_count>=1 and large_net_flow<=-10)
+    spoof_side=("UP" if whale_side=="UP" and len(book_history)>=5 and bid_wall_persistence<45 and not bid_wall_confirmed
+                else "DOWN" if whale_side=="DOWN" and len(book_history)>=5 and ask_wall_persistence<45 and not ask_wall_confirmed
+                else "NONE")
+    spoof_risk=80.0 if spoof_side in ("UP","DOWN") else (
+        55.0 if (whale_side=="UP" and bid_wall_persistence<60 or whale_side=="DOWN" and ask_wall_persistence<60) else 0.0)
+    validated_imbalance=imbalance
+    validated_top3_imbalance=top3_imbalance
+    if spoof_side=="UP":
+        if validated_imbalance>0: validated_imbalance=0.0
+        if validated_top3_imbalance>0: validated_top3_imbalance=0.0
+    elif spoof_side=="DOWN":
+        if validated_imbalance<0: validated_imbalance=0.0
+        if validated_top3_imbalance<0: validated_top3_imbalance=0.0
+    closed_for_regime=[x for x in candles if x.get("closed")]
+    ranges=[100.0*(x["high"]-x["low"])/x["open"] for x in closed_for_regime[-60:] if x.get("open",0)>0]
+    atr_1m_pct=sum(ranges[-5:])/len(ranges[-5:]) if ranges else None
+    baseline=sorted(ranges[:-5] or ranges)
+    baseline_median=baseline[len(baseline)//2] if baseline else None
+    volatility_ratio=(atr_1m_pct/baseline_median if atr_1m_pct is not None and baseline_median and baseline_median>0 else 1.0)
+    volatility_regime="FAST" if volatility_ratio>=1.5 else "QUIET" if volatility_ratio<=0.65 else "NORMAL"
+    hour=time.gmtime(now).tm_hour
+    session_bucket="ASIA" if hour<7 else "EUROPE" if hour<13 else "US" if hour<21 else "LATE"
     spread_pct=((ask-bid)/((ask+bid)/2)*100) if bid and ask and ask>=bid else None
     closed=[x for x in candles if x["closed"]]
     c1=c5=None; bias="UNKNOWN"; hi=lo=None
@@ -488,6 +536,13 @@ def exchange_snapshot(asset, seconds=10):
             "top5_small_bid_usd":small_bid_usd,"top5_large_bid_usd":large_bid_usd,"top5_whale_bid_usd":whale_bid_usd,
             "top5_small_ask_usd":small_ask_usd,"top5_large_ask_usd":large_ask_usd,"top5_whale_ask_usd":whale_ask_usd,
             "whale_book_side":whale_side,"whale_bid_wall_usd":max_bid_wall,"whale_ask_wall_usd":max_ask_wall,
+            "bid_wall_price":bid_wall_price,"ask_wall_price":ask_wall_price,
+            "bid_wall_persistence_pct":bid_wall_persistence,"ask_wall_persistence_pct":ask_wall_persistence,
+            "bid_wall_confirmed":bid_wall_confirmed,"ask_wall_confirmed":ask_wall_confirmed,
+            "spoof_side":spoof_side,"spoof_risk":spoof_risk,
+            "validated_imbalance":validated_imbalance,"validated_top3_imbalance":validated_top3_imbalance,
+            "volatility_regime":volatility_regime,"volatility_ratio":volatility_ratio,
+            "atr_1m_pct":atr_1m_pct,"session_bucket":session_bucket,
             "top5_liquidity_side":liquidity_side,
             "book_age":now-book_ts if book_ts else None,"quote_age":now-quote_ts if quote_ts else None,
             "last_price":last_price,"price_age":now-last_price_ts if last_price_ts else None,
