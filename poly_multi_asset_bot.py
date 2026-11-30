@@ -567,7 +567,7 @@ def adaptive_forecast_side(c, market_id, tf, tech, exchange):
     ex=exchange or {}
     n=int(ex.get("trade_count",0) or 0)
     net=float(ex.get("net_flow_pct",0) or 0)
-    imbalance=float(ex.get("imbalance",0) or 0)
+    imbalance=float(ex.get("validated_imbalance",ex.get("imbalance",0)) or 0)
     age=ex.get("trade_age"); book_age=ex.get("book_age"); quote_age=ex.get("quote_age")
     fresh=bool(ex.get("stream_connected")) and n>=4 and age is not None and float(age)<=2.5 and book_age is not None and float(book_age)<=2.5 and quote_age is not None and float(quote_age)<=2.5
     move=ex.get("trade_move_pct"); c1=ex.get("candle_1m_pct"); c5=ex.get("candle_5m_pct")
@@ -703,10 +703,25 @@ def snipe_learning_adjustment(c, asset, tf):
             except Exception:
                 continue
         patterns={key:count/max(1,len(loss_rows)) for key,count in counts.items()}
+    sessions={}
+    for row in rows:
+        try:
+            feat=json.loads(row["features"] or "{}")
+            bucket=str((feat.get("exchange_flow") or {}).get("session_bucket","UNKNOWN")).upper()
+            if bucket=="UNKNOWN": continue
+            item=sessions.setdefault(bucket,{"wins":0,"losses":0})
+            item["wins" if row["result"]=="WIN" else "losses"]+=1
+        except Exception:
+            continue
+    for bucket,item in sessions.items():
+        sample=item["wins"]+item["losses"]
+        item["sample"]=sample
+        item["win_rate"]=100.0*item["wins"]/sample if sample else None
     caution=(n>=8 and win_rate is not None and win_rate<55) or loss_streak>=3
     pause=(n>=12 and win_rate is not None and win_rate<45) or loss_streak>=4
     return {"sample":n,"wins":wins,"losses":losses,"win_rate":win_rate,
-            "loss_streak":loss_streak,"caution":caution,"pause":pause,"patterns":patterns}
+            "loss_streak":loss_streak,"caution":caution,"pause":pause,
+            "patterns":patterns,"sessions":sessions}
 
 
 def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, flow=None, exchange=None, coinbase=None):
@@ -761,7 +776,7 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     ex_n=int(exchange.get("trade_count",0) or 0)
     ex_net=float(exchange.get("net_flow_pct",0) or 0)
     ex_move=exchange.get("trade_move_pct")
-    ex_imb=float(exchange.get("imbalance",0) or 0)
+    ex_imb=float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)
     ex_age=exchange.get("trade_age"); ex_book_age=exchange.get("book_age"); ex_quote_age=exchange.get("quote_age")
     ex_fresh=bool(exchange.get("stream_connected")) and ex_age is not None and float(ex_age)<=3 and ex_book_age is not None and float(ex_book_age)<=3 and ex_quote_age is not None and float(ex_quote_age)<=3
     ex_directional_net=ex_net*sign
@@ -874,7 +889,7 @@ def scalp_call(c, asset, tf, market, tech):
     ex_age=exchange.get("trade_age"); book_age=exchange.get("book_age"); quote_age=exchange.get("quote_age")
     ex_fresh=bool(exchange.get("stream_connected")) and all(x is not None and float(x)<=2.5 for x in (ex_age,book_age,quote_age))
     ex_net=float(exchange.get("net_flow_pct",0) or 0)*sign
-    ex_imb=float(exchange.get("imbalance",0) or 0)*sign
+    ex_imb=float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)*sign
     ex_n=int(exchange.get("trade_count",0) or 0)
     ex_move=exchange.get("trade_move_pct")
     c1=exchange.get("candle_1m_pct"); c5=exchange.get("candle_5m_pct")
@@ -938,7 +953,7 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     ex_n=int(exchange.get("trade_count",0) or 0)
     ex_net=float(exchange.get("net_flow_pct",0) or 0)
     ex_move=exchange.get("trade_move_pct")
-    ex_imb=float(exchange.get("imbalance",0) or 0)
+    ex_imb=float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)
     ex_trade_age=exchange.get("trade_age"); ex_book_age=exchange.get("book_age"); ex_quote_age=exchange.get("quote_age")
     ex_fresh=bool(exchange.get("stream_connected")) and ex_trade_age is not None and float(ex_trade_age)<=2.5 and ex_book_age is not None and float(ex_book_age)<=2.5 and ex_quote_age is not None and float(ex_quote_age)<=2.5
     sign=1 if side=="UP" else -1
@@ -955,15 +970,32 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     ex_book_aligned=ex_imb*sign
     whale_book_side=str(exchange.get("whale_book_side","NONE")).upper()
     whale_wall_value=float(exchange.get("whale_bid_wall_usd",0) or 0) if side=="UP" else float(exchange.get("whale_ask_wall_usd",0) or 0)
-    whale_book_confirm=ex_fresh and whale_book_side==side and whale_wall_value>=25000
-    top5_book_aligned=float(exchange.get("top5_imbalance",ex_imb) or 0)*sign
-    ex_flow_confirm=ex_fresh and ex_n>=4 and ex_net_aligned>=15
-    ex_book_confirm=ex_fresh and (ex_book_aligned>=0.04 or top5_book_aligned>=0.08) and float(exchange.get("depth_usd",0) or 0)>=10000
-    # Large executed buyers + a stack that persists help reject spoofed/one-tick walls.
-    large_buyer_confirm=ex_fresh and (large_buy_n if side=="UP" else large_sell_n)>=1 and large_net>=20 and large_direction_value>=float(exchange.get("large_trade_threshold",5000) or 5000) and ex_net_aligned>=15
-    stack_confirm=ex_fresh and stack_side==side and stack_persistence>=60 and stack_observations>=3 and ex_book_aligned>=0.04
-    possible_spoof=ex_fresh and ex_book_aligned>=0.08 and stack_persistence<45 and not large_buyer_confirm
-    ex_move_confirm=ex_move is not None and float(ex_move)*sign>=0.02
+    wall_persistence=float(exchange.get("bid_wall_persistence_pct" if side=="UP" else "ask_wall_persistence_pct",0) or 0)
+    wall_confirmed=bool(exchange.get("bid_wall_confirmed" if side=="UP" else "ask_wall_confirmed",False))
+    spoof_side=str(exchange.get("spoof_side","NONE")).upper()
+    whale_book_confirm=(ex_fresh and whale_book_side==side and whale_wall_value>=25000
+                        and wall_persistence>=60 and wall_confirmed and spoof_side!=side)
+    top5_book_aligned=float(exchange.get("validated_top3_imbalance",exchange.get("top5_imbalance",ex_imb)) or 0)*sign
+    volatility_regime=str(exchange.get("volatility_regime","NORMAL")).upper()
+    volatility_ratio=max(0.5,min(2.5,float(exchange.get("volatility_ratio",1.0) or 1.0)))
+    ex_flow_floor=18 if volatility_regime=="FAST" else 12 if volatility_regime=="QUIET" else 15
+    ex_move_floor=max(0.015,min(0.05,0.02*volatility_ratio))
+    ex_flow_confirm=ex_fresh and ex_n>=4 and ex_net_aligned>=ex_flow_floor
+    ex_book_confirm=(ex_fresh and spoof_side!=side
+                     and (ex_book_aligned>=0.04 or top5_book_aligned>=0.08)
+                     and float(exchange.get("depth_usd",0) or 0)>=10000)
+    # A large resting wall is not a whale confirmation until its price level persists
+    # and direction-aligned aggressive trades actually print.
+    large_buyer_confirm=(ex_fresh and (large_buy_n if side=="UP" else large_sell_n)>=1
+                         and large_net>=20
+                         and large_direction_value>=float(exchange.get("large_trade_threshold",5000) or 5000)
+                         and ex_net_aligned>=15)
+    stack_confirm=(ex_fresh and stack_side==side and stack_persistence>=60
+                   and stack_observations>=3 and ex_book_aligned>=0.04 and spoof_side!=side)
+    raw_book_aligned=float(exchange.get("imbalance",0) or 0)*sign
+    possible_spoof=(spoof_side==side or
+                    (ex_fresh and raw_book_aligned>=0.08 and stack_persistence<45 and not large_buyer_confirm))
+    ex_move_confirm=ex_move is not None and float(ex_move)*sign>=ex_move_floor
     ex_c1=exchange.get("candle_1m_pct"); ex_c5=exchange.get("candle_5m_pct")
     chart_confirm=ex_c1 is not None and ex_c5 is not None and float(ex_c1)*sign>0 and float(ex_c5)*sign>0
     ex_flow_conflict=ex_fresh and ex_n>=4 and ex_net_aligned<=-15
@@ -972,9 +1004,12 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     brain_ok=bool(brain.get("agrees")) and int(brain.get("flip_risk",95))<65
     # A confirmed snipe requires several independent, fresh sources and a minimum evidence score.
     evidence_count=sum((move_support,book_ok,brain_ok,flow_confirm,ex_flow_confirm,ex_book_confirm,ex_move_confirm,chart_confirm,large_buyer_confirm,stack_confirm))
-    confirmed=move_support and book_ok and brain_ok and flow_confirm and not flow_conflict and ex_flow_confirm and ex_book_confirm and ex_move_confirm and chart_confirm and large_buyer_confirm and stack_confirm and not ex_flow_conflict and not ex_book_conflict and not ex_chart_conflict and not possible_spoof
+    external_confirmations=sum((ex_flow_confirm,ex_book_confirm,ex_move_confirm,chart_confirm,large_buyer_confirm,stack_confirm))
+    confirmed=(move_support and book_ok and brain_ok and flow_confirm and not flow_conflict
+               and ex_flow_confirm and large_buyer_confirm and external_confirmations>=3
+               and not ex_flow_conflict and not ex_book_conflict and not ex_chart_conflict and not possible_spoof)
     strength=max(0,min(100,round(move_size*4+(15 if book_ok else 0)+(15 if brain_ok else 0)+
-                    min(12,max(0,net)/5)+(8 if tape_live and quote_fresh else 0)+
+                    min(12,max(0,net*sign)/5)+(8 if tape_live and quote_fresh else 0)+
                     (15 if ex_flow_confirm else 0)+(10 if ex_book_confirm else 0)+(10 if chart_confirm else 0)+
                     (8 if large_buyer_confirm else 0)+(8 if stack_confirm else 0)+(8 if whale_book_confirm else 0))))
     # Strength is an evidence meter, never a calibrated probability of winning.
@@ -999,16 +1034,29 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     # 60% is a rolling paper-performance target, never a reason to force an entry.
     target_guard=learn.get("sample",0)>=20 and learn.get("win_rate") is not None and float(learn.get("win_rate"))<60
     if target_guard: required_strength+=5
+    session_bucket=str(exchange.get("session_bucket","UNKNOWN")).upper()
+    session_stats=learn.get("sessions",{}).get(session_bucket,{})
+    session_guard=(int(session_stats.get("sample",0) or 0)>=6
+                   and session_stats.get("win_rate") is not None
+                   and float(session_stats.get("win_rate"))<55)
+    session_pause=(int(session_stats.get("sample",0) or 0)>=8
+                   and session_stats.get("win_rate") is not None
+                   and float(session_stats.get("win_rate"))<40)
+    if session_guard: required_strength+=8
+    if int(learn.get("loss_streak",0) or 0)>=2: required_strength+=5
     if streak_protect: required_strength+=8
     if record_chase: required_strength+=7
     if learn.get("caution"): required_strength+=5
     required_strength=min(85,required_strength)
-    learning_pause=bool(learn.get("pause"))
+    learning_pause=bool(learn.get("pause") or session_pause)
     streak_note=(f" · streak {global_current}/{global_best} global, {asset_current}/{asset_best} {asset}"
                  f" · next global record win {global_best+1}" if global_best else
                  " · first global snipe record target: 1 win")
     if target_guard:
         streak_note += " · 60% rolling paper win-rate guard active (selectivity raised)"
+    if session_guard or session_pause:
+        rate=session_stats.get("win_rate")
+        streak_note += f" · {session_bucket} session record {float(rate):.0f}%/{session_stats.get('sample',0)} · session filter active"
     if streak_protect or record_chase:
         review_level=f"🏆 STREAK PROTECTION · evidence threshold {required_strength}/100"
     confirmed=confirmed and strength>=required_strength and evidence_count>=7 and not flip_chance and not learning_pause
@@ -1064,8 +1112,11 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     reason_bits.append("contract bid/ask movement supports direction" if ask_move is not None and ask_move>=0.75 else "contract price move not yet confirmed")
     reason_bits.append("fresh Polymarket buy tape supports direction" if flow_confirm else "Polymarket tape lacks fresh aligned buying")
     reason_bits.append("selected contract book supports direction" if book_ok else "contract book/spread/depth not strong enough")
-    reason_bits.append("whale-size resting wall aligned with this side (+8 evidence)" if whale_book_confirm else "no confirmed aligned whale-size resting wall")
-    reason_bits.append("Binance flow/top-5 book/candles aligned" if ex_flow_confirm and ex_book_confirm and chart_confirm else "Binance flow/book/candle confirmation incomplete")
+    reason_bits.append(f"whale wall price-level persistence {wall_persistence:.0f}% and executed-flow confirmation" if whale_book_confirm else
+                       (f"spoof guard rejected {side} wall · persistence {wall_persistence:.0f}%" if spoof_side==side else
+                        "no verified aligned whale wall; resting liquidity alone is not a whale trade"))
+    reason_bits.append("Binance flow/book/candles aligned" if ex_flow_confirm and ex_book_confirm and chart_confirm else "Binance flow/book/candle confirmation incomplete")
+    reason_bits.append(f"adaptive {volatility_regime} volatility threshold {ex_move_floor:.3f}% · {session_bucket} session")
     reason_bits.append("second brain agrees" if brain_ok else "second brain does not fully agree")
     reason_text=" · REASONS: "+"; ".join(reason_bits)
     snipe_hold=max(0,min(100,round(0.55*strength+0.45*(100-flip_risk_value))))
@@ -1103,7 +1154,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     up_votes=int(tech.get("up_votes",0) or 0); down_votes=int(tech.get("down_votes",0) or 0)
     chart_side="UP" if up_votes>down_votes and up_votes>=3 else "DOWN" if down_votes>up_votes and down_votes>=3 else None
     chart_votes=max(up_votes,down_votes) if chart_side else 0
-    ex_top3=float((exchange or {}).get("top3_imbalance",0) or 0)
+    ex_top3=float((exchange or {}).get("validated_top3_imbalance",(exchange or {}).get("top3_imbalance",0)) or 0)
     book_side="UP" if ex_top3>=0.06 else "DOWN" if ex_top3<=-0.06 else None
     chart_reasons=[f"Binance chart votes UP {up_votes}/5 · DOWN {down_votes}/5",
                    f"Binance top-3 book {ex_top3:+.2f} ({book_side or 'balanced'})"]
@@ -1197,19 +1248,26 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
 
 
 def format_two_sided_snipe(result):
-    """Show one selected Snipe direction and its own flip-risk meter only."""
+    """Keep an early watch visibly separate from an approved directional snipe call."""
     side=result.get("selected_side")
     if side not in ("UP","DOWN"):
-        return "🎯 NO ACTIVE SNIPE · waiting for one qualified direction"
+        return "🎯 NO ACTIVE SNIPE · waiting for fresh, independently confirmed evidence"
     item=result.get(side.lower(),{})
     status=str(item.get("status","NONE")).upper()
-    label="CONFIRMED" if status=="CONFIRMED" else "RISKY" if status=="RISKY" else "NO SNIPE"
-    evidence=max(10,min(100,int(round(float(item.get("confidence",0) or 0)))))
+    evidence=max(0,min(100,int(round(float(item.get("confidence",0) or 0)))))
     flip_risk=max(0,min(100,int(round(float(item.get("flip_risk",100) or 0)))))
     direction_fill="🟩" if side=="UP" else "🟥"
     flip_color="🔴" if flip_risk>=60 else "🟡" if flip_risk>=35 else "🟢"
-    return (f"{direction_fill} {side} SNIPE · ACTIVE · {label} · EVIDENCE {evidence}% · "
-            f"{side} SNIPE FLIP RISK {flip_color} {flip_risk}%")
+    votes=int(item.get("votes",0) or 0)
+    if status=="CONFIRMED":
+        headline=f"🎯 **SNIPE CALL: {side}** · CONFIRMED"
+    else:
+        headline=f"👀 **SNIPE WATCH: {side}** · NOT APPROVED"
+    supporters=", ".join(item.get("supporting_brains") or []) or "no independent brain yet"
+    reasons="; ".join((item.get("reasons") or [])[:2])
+    return (f"{direction_fill} {headline} · {votes}/3 brains · evidence build {evidence}% (not win probability) · "
+            f"flip risk {flip_color} {flip_risk}% · support {supporters}"
+            +(f" · {reasons}" if reasons else ""))
 
 
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
