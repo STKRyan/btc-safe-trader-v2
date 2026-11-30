@@ -501,13 +501,14 @@ def mfa_enroll_confirm(body: TotpBody, request: FastAPIRequest, x_csrf_token: st
             secret = cipher.decrypt(bytes(row[0]))
         except (InvalidToken, ValueError):
             raise HTTPException(status_code=503, detail="MFA setup could not be verified") from None
-        if not _verify_totp(secret, body.code):
+        matched_step = _matching_totp_step(secret, body.code)
+        if matched_step is None:
             _audit(conn, "mfa_enrollment_confirm", "failure", user["email"])
             raise HTTPException(status_code=400, detail="That code is not valid. Try the current code in your authenticator app.")
         conn.execute(
             """UPDATE app_users SET mfa_enabled=TRUE,mfa_secret_ciphertext=%s,
-               mfa_secret_key_version='v1',updated_at=now() WHERE id=%s""",
-            (cipher.encrypt(secret), user["id"]),
+               mfa_secret_key_version='v1',mfa_last_used_step=%s,updated_at=now() WHERE id=%s""",
+            (cipher.encrypt(secret), matched_step, user["id"]),
         )
         conn.execute("DELETE FROM app_mfa_pending_enrollment WHERE user_id=%s", (user["id"],))
         conn.execute("DELETE FROM app_mfa_recovery_codes WHERE user_id=%s", (user["id"],))
