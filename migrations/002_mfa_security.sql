@@ -19,3 +19,6 @@ CREATE TABLE IF NOT EXISTS app_mfa_pending_enrollment (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at TIMESTAMPTZ NOT NULL
 );
+
+-- Prevent replaying the same authenticator time-step across login challenges.
+ALTER TABLE app_users ADD COLUMN IF NOT EXISTS mfa_last_used_step BIGINT;
