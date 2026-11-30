@@ -288,7 +288,7 @@ async def parlay_games(sport: str = "nba", date_key: str = ""):
     today_iso = date.today().isoformat()
     today = date.today().strftime("%Y%m%d")
     requested_date = date_key.strip() or today
-    if not re.fullmatch(r"\\d{8}", requested_date):
+    if not re.fullmatch(r"\d{8}", requested_date):
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail="date must use YYYYMMDD")
     historical_lookup = requested_date != today
