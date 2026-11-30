@@ -179,6 +179,8 @@ def get_portfolio(request: FastAPIRequest):
     pnl_realized = 0.0
     pnl_unrealized = 0.0
     errors = []
+    successful_accounts = 0
+    polymarket_loaded = False
     cipher = _vault() if any(row[0] == "kalshi" for row in rows) else None
 
     for row in rows:
@@ -213,6 +215,7 @@ def get_portfolio(request: FastAPIRequest):
                         "unrealized_pnl_usd": round(unrealized, 2),
                     })
                 account["open_positions"] = len(data_rows)
+                polymarket_loaded = True
             elif provider == "kalshi":
                 try:
                     api_key_id = cipher.decrypt(bytes(key_cipher)).decode()
@@ -242,6 +245,7 @@ def get_portfolio(request: FastAPIRequest):
                         "unrealized_pnl_usd": None,
                     })
             accounts.append(account)
+            successful_accounts += 1
         except Exception as exc:
             account["connected"] = False
             account["error"] = str(exc)[:160]
@@ -252,11 +256,11 @@ def get_portfolio(request: FastAPIRequest):
         "ok": True,
         "accounts": accounts,
         "positions": positions,
-        "total_portfolio_value_usd": round(total_value, 2) if accounts else None,
+        "total_portfolio_value_usd": round(total_value, 2) if successful_accounts else None,
         "available_balance_usd": round(available_total, 2) if available_known else None,
         "available_balance_note": None if available_known else "Connect an exchange that provides available-balance data.",
-        "realized_pnl_usd": round(pnl_realized, 2) if accounts else None,
-        "unrealized_pnl_usd": round(pnl_unrealized, 2) if any(a["provider"] == "polymarket" for a in accounts) else None,
+        "realized_pnl_usd": round(pnl_realized, 2) if successful_accounts else None,
+        "unrealized_pnl_usd": round(pnl_unrealized, 2) if polymarket_loaded else None,
         "updated_at": datetime.now(timezone.utc).isoformat(),
         "errors": errors,
         "credentials_returned": False,
