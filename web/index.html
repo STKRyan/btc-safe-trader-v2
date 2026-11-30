@@ -718,7 +718,7 @@ function handleResearchClick(event){
 }
 function gameIsFinal(game){
  const state=String(game?.state||'').toLowerCase(),status=String(game?.status||'').toLowerCase();
- return !!game&&(game.completed===true||state==='post'||/\\b(final|final\\/ot|final\\/2ot|final\\/3ot)\\b/.test(status));
+ return !!game&&(game.completed===true||state==='post'||/\b(final|final\\/ot|final\\/2ot|final\\/3ot)\\b/.test(status));
 }
 function findGameForLeg(leg,games){
  return (games||[]).find(g=>String(g.id)===String(leg.researchEventId))||null;
@@ -744,7 +744,7 @@ function outcomeForPracticeLeg(leg,game){
  }
  if(market==='totals'){
   if(!Number.isFinite(point))return null;
-  const total=scored[0].score+scored[1].score,name=selected.replace(/\\s+/g,' ').trim();
+  const total=scored[0].score+scored[1].score,name=selected.replace(/\s+/g,' ').trim();
   if(/^over\\b/i.test(name))return total>point?'WIN':total<point?'LOSS':'PUSH';
   if(/^under\\b/i.test(name))return total<point?'WIN':total>point?'LOSS':'PUSH';
  }
