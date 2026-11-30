@@ -612,6 +612,9 @@ def record_forecast(c, market, asset, tf, side, features, flip_reason="", immedi
                             (market_id,tf)).fetchone()
         existing_side=str(existing["current_side"] or "").upper() if existing else ""
         if existing_side in ("UP","DOWN"):
+            c.execute("UPDATE forecast_journal SET pending_side='',pending_count=0,last_seen=? WHERE market_id=? AND timeframe=?",
+                      (time.time(),market_id,tf))
+            c.commit()
             return existing_side,"HOLDING CURRENT SIDE · no confirmed opposing signal; gathering more market evidence"
         return "WAIT","NO DIRECTIONAL CALL · gathering fresh market evidence"
     row=c.execute("SELECT * FROM forecast_journal WHERE market_id=? AND timeframe=?",(market_id,tf)).fetchone()
