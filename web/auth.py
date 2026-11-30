@@ -273,6 +273,9 @@ def login(body: LoginBody):
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     _pepper()
     _csrf_secret()
+    login_failed = False
+    raw_session = None
+    user_id = None
     with _db() as conn:
         if _rate_limited(conn, "auth_login", email):
             raise HTTPException(status_code=429, detail="Too many attempts. Please wait and try again.")
@@ -286,18 +289,24 @@ def login(body: LoginBody):
                 valid = PASSWORDS.verify(row[1], body.password)
             except (VerifyMismatchError, VerificationError, InvalidHashError):
                 valid = False
-        _audit(conn, "auth_login", "success" if valid and row and row[2] == "active" else "failure", email)
-        if not valid or not row or row[2] != "active" or row[3] is None:
-            raise HTTPException(status_code=401, detail="Email or password is incorrect")
-        raw_session = secrets.token_urlsafe(48)
-        session_id = str(uuid.uuid4())
-        conn.execute(
-            """INSERT INTO app_sessions(id,user_id,token_hash,expires_at)
-               VALUES(%s,%s,%s,now() + interval '7 days')""",
-            (session_id, str(row[0]), _digest(raw_session)),
-        )
-        conn.execute("UPDATE app_users SET last_login_at=now(),updated_at=now() WHERE id=%s", (str(row[0]),))
-    response = JSONResponse({"ok": True, "user": {"id": str(row[0]), "email": email}})
+        accepted = bool(valid and row and row[2] == "active" and row[3] is not None)
+        _audit(conn, "auth_login", "success" if accepted else "failure", email)
+        if not accepted:
+            # Exit normally so the failed-attempt audit row commits before returning 401.
+            login_failed = True
+        else:
+            user_id = str(row[0])
+            raw_session = secrets.token_urlsafe(48)
+            session_id = str(uuid.uuid4())
+            conn.execute(
+                """INSERT INTO app_sessions(id,user_id,token_hash,expires_at)
+                   VALUES(%s,%s,%s,now() + interval '7 days')""",
+                (session_id, user_id, _digest(raw_session)),
+            )
+            conn.execute("UPDATE app_users SET last_login_at=now(),updated_at=now() WHERE id=%s", (user_id,))
+    if login_failed or raw_session is None or user_id is None:
+        raise HTTPException(status_code=401, detail="Email or password is incorrect")
+    response = JSONResponse({"ok": True, "user": {"id": user_id, "email": email}})
     _set_session(response, raw_session)
     return response
 
