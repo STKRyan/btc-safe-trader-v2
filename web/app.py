@@ -2,7 +2,10 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
+import html as html_lib
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, date
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -95,6 +98,19 @@ def _request_json(url: str, headers: dict | None = None):
     except (URLError, TimeoutError) as exc:
         raise RuntimeError(f"network error: {type(exc).__name__}") from None
 
+def _request_text(url: str):
+    request = Request(url, headers={
+        "User-Agent": "OBSIDIAN-Research/1.0",
+        "Accept": "application/rss+xml, application/xml, text/xml, text/plain"
+    })
+    try:
+        with urlopen(request, timeout=10) as response:
+            return response.read().decode("utf-8", "replace")
+    except HTTPError as exc:
+        raise RuntimeError(f"HTTP {exc.code}") from None
+    except (URLError, TimeoutError) as exc:
+        raise RuntimeError(f"network error: {type(exc).__name__}") from None
+
 def _cached_json(key: str, ttl: int, loader):
     now = time.time()
     cached = _provider_cache.get(key)
@@ -120,12 +136,16 @@ def _espn_games(sport: str, today: str):
                 "score": competitor.get("score"),
                 "record": (competitor.get("records") or [{}])[0].get("summary"),
             })
-        status = ((comp.get("status") or {}).get("type") or {})
+        status_block = comp.get("status") or {}
+        status = status_block.get("type") or {}
         games.append({
             "id": event.get("id"), "name": event.get("name"),
             "short_name": event.get("shortName"), "start": event.get("date"),
             "status": status.get("shortDetail") or status.get("description") or "Scheduled",
-            "state": status.get("state"), "teams": teams,
+            "state": status.get("state"), "period": status_block.get("period"),
+            "clock": status_block.get("displayClock"),
+            "completed": bool(status.get("completed")),
+            "teams": teams,
         })
     return games
 
@@ -322,6 +342,169 @@ async def parlay_games(sport: str = "nba"):
         ),
         "detail": schedule_error,
     }
+
+def _google_news_research(query: str):
+    url = "https://news.google.com/rss/search?" + urlencode({
+        "q": query, "hl": "en-US", "gl": "US", "ceid": "US:en"
+    })
+    xml_text = _request_text(url)
+    root = ET.fromstring(xml_text)
+    articles = []
+    for item in root.findall(".//item")[:8]:
+        title = (item.findtext("title") or "").strip()
+        link = (item.findtext("link") or "").strip()
+        published = (item.findtext("pubDate") or "").strip()
+        description = item.findtext("description") or ""
+        description = re.sub(r"<[^>]*>", " ", description)
+        description = re.sub(r"\s+", " ", html_lib.unescape(description)).strip()
+        if title and link.startswith("http"):
+            articles.append({
+                "title": html_lib.unescape(title)[:220],
+                "url": link, "published": published[:80],
+                "summary": description[:360],
+            })
+    return articles
+
+def _espn_research_summary(sport: str, event_id: str):
+    path = SPORTS_PATHS[sport].replace("/scoreboard", "/summary")
+    url = "https://site.api.espn.com/apis/site/v2/sports/" + path + "?" + urlencode({"event": event_id})
+    payload = _request_json(url)
+    header = payload.get("header") or {}
+    competition = (header.get("competitions") or [{}])[0]
+    status_block = competition.get("status") or {}
+    status_type = status_block.get("type") or {}
+    teams = []
+    for competitor in competition.get("competitors") or []:
+        team = competitor.get("team") or {}
+        teams.append({
+            "name": team.get("displayName") or team.get("name") or "Team",
+            "score": competitor.get("score"),
+            "home_away": competitor.get("homeAway"),
+            "record": (competitor.get("records") or [{}])[0].get("summary"),
+        })
+    injuries = []
+    injury_groups = payload.get("injuries") or []
+    if isinstance(injury_groups, dict):
+        injury_groups = injury_groups.get("items") or injury_groups.get("teams") or []
+    for group in injury_groups if isinstance(injury_groups, list) else []:
+        if not isinstance(group, dict):
+            continue
+        group_team = (group.get("team") or {}).get("displayName") or group.get("displayName") or ""
+        items = group.get("injuries") or group.get("items") or []
+        if isinstance(items, dict):
+            items = items.get("items") or []
+        for injury in items if isinstance(items, list) else []:
+            if not isinstance(injury, dict):
+                continue
+            athlete = injury.get("athlete") or injury.get("player") or {}
+            injuries.append({
+                "team": group_team,
+                "player": athlete.get("displayName") or athlete.get("fullName") or injury.get("name") or "Player",
+                "status": injury.get("status") or (injury.get("type") or {}).get("description") or "Status unavailable",
+                "detail": injury.get("shortComment") or injury.get("longComment") or injury.get("details") or "",
+            })
+    team_stats = []
+    boxscore = payload.get("boxscore") or {}
+    for team_row in (boxscore.get("teams") or [])[:4]:
+        team = (team_row.get("team") or {}).get("displayName") or "Team"
+        stats = []
+        for item in (team_row.get("statistics") or [])[:14]:
+            stats.append({
+                "name": item.get("label") or item.get("name") or "Stat",
+                "value": item.get("displayValue") or item.get("value") or "—",
+            })
+        if stats:
+            team_stats.append({"team": team, "statistics": stats})
+    leaders = []
+    for group in (payload.get("leaders") or [])[:8]:
+        for leader in (group.get("leaders") or [])[:3]:
+            athlete = leader.get("athlete") or {}
+            leaders.append({
+                "category": group.get("displayName") or group.get("name") or "Leader",
+                "player": athlete.get("displayName") or "Player",
+                "value": leader.get("displayValue") or leader.get("value") or "—",
+            })
+    espn_news = []
+    news_block = payload.get("news") or {}
+    for article in (news_block.get("articles") or [])[:5]:
+        links = article.get("links") or {}
+        web_link = links.get("web") or {}
+        href = web_link.get("href") if isinstance(web_link, dict) else None
+        if article.get("headline"):
+            espn_news.append({
+                "title": article.get("headline"),
+                "url": href or "",
+                "published": article.get("published") or "",
+                "summary": article.get("description") or article.get("description") or "",
+            })
+    return {
+        "event": header.get("name") or header.get("shortName") or "Game research",
+        "status": status_type.get("shortDetail") or status_type.get("description") or "Status unavailable",
+        "state": status_type.get("state") or "",
+        "period": status_block.get("period"),
+        "clock": status_block.get("displayClock") or "",
+        "teams": teams, "injuries": injuries[:30],
+        "team_stats": team_stats, "leaders": leaders[:16],
+        "espn_news": espn_news,
+    }
+
+@app.get("/api/v1/research")
+async def sports_research(sport: str = "nba", event_id: str = "", q: str = ""):
+    sport = sport.lower().strip()
+    event_id = event_id.strip()
+    query = re.sub(r"\s+", " ", q).strip()[:180]
+    if sport not in SPORTS_PATHS:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="Unsupported sport")
+    if event_id and not re.fullmatch(r"\d{1,20}", event_id):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="Invalid event identifier")
+    if not event_id and len(query) < 2:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="Enter a team, player, matchup or topic to research")
+    cache_key = "research:" + sport + ":" + event_id + ":" + query.lower()
+    def load_research():
+        event_data, espn_error = None, None
+        if event_id:
+            try:
+                event_data = _espn_research_summary(sport, event_id)
+            except Exception as exc:
+                espn_error = f"{type(exc).__name__}: {str(exc)[:140]}"
+        search_query = query
+        if not search_query and event_data:
+            search_query = " ".join(team.get("name", "") for team in event_data.get("teams", []))
+        if not search_query:
+            search_query = "sports news " + sport
+        if "injury" not in search_query.lower() and "injuries" not in search_query.lower():
+            search_query += " injury news team update"
+        articles, news_error = [], None
+        try:
+            articles = _google_news_research(search_query)
+        except Exception as exc:
+            news_error = f"{type(exc).__name__}: {str(exc)[:140]}"
+        sources = []
+        if event_data:
+            sources.append({"name": "ESPN event summary", "type": "official scoreboard / event data"})
+        if articles:
+            sources.append({"name": "Google News search", "type": "recent indexed reporting"})
+        return {
+            "ok": bool(event_data or articles), "sport": sport,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "event": event_data, "articles": articles, "sources": sources,
+            "errors": [x for x in (espn_error, news_error) if x],
+            "note": "Research context is source-linked and time-stamped. It is not a calibrated player projection or a guaranteed betting signal.",
+        }
+    try:
+        result, cached = await asyncio.to_thread(_cached_json, cache_key, 300, load_research)
+        result = dict(result)
+        result["cached"] = cached
+        return result
+    except Exception as exc:
+        return {
+            "ok": False, "sport": sport, "event": None, "articles": [],
+            "sources": [], "errors": [f"{type(exc).__name__}: {str(exc)[:160]}"],
+            "note": "Research sources are temporarily unavailable. No information has been invented.",
+        }
 
 @app.get("/api/v1/parlays/status")
 async def parlay_provider_status():
