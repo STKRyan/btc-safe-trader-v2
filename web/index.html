@@ -559,30 +559,45 @@ function isPastThirdQuarter(game){
  return (state==='in'||/\b(3rd|4th|third quarter|fourth quarter)\b/.test(status))&&(Number(game.period||0)>=3||/\b(3rd|4th|third quarter|fourth quarter)\b/.test(status));
 }
 function buildPracticeCandidates(events,games){
- const rows=[];
+ const rows=[],marketLabels={h2h:'Moneyline',spreads:'Spread',totals:'Total'};
  for(const event of events||[]){
   const game=matchScheduleGame(event,games);
   if(!game||isPastThirdQuarter(game))continue;
-  const books=[];
+  const groups=new Map();
   for(const book of event.bookmakers||[]){
-   const market=(book.markets||[]).find(m=>m.key==='h2h'),outs=market?.outcomes||[];
-   if(outs.length!==2)continue;
-   const implied=outs.map(o=>{const p=Number(o.price);return !Number.isFinite(p)||p===0?null:(p>0?100/(p+100):Math.abs(p)/(Math.abs(p)+100))});
-   if(implied.some(x=>x===null)||implied[0]+implied[1]<=0)continue;
-   const sum=implied[0]+implied[1];
-   books.push({name:book.title||book.key,key:book.key||book.title,outs,fair:implied.map(x=>x/sum)});
+   for(const market of book.markets||[]){
+    if(!marketLabels[market.key])continue;
+    const outcomes=market.outcomes||[];
+    if(outcomes.length!==2)continue;
+    const points=outcomes.map(o=>o.point===undefined||o.point===null?'':String(o.point)).sort();
+    const groupKey=market.key+':'+points.join('|');
+    const implied=outcomes.map(o=>{const p=Number(o.price);return !Number.isFinite(p)||p===0?null:(p>0?100/(p+100):Math.abs(p)/(Math.abs(p)+100))});
+    if(implied.some(x=>x===null)||implied[0]+implied[1]<=0)continue;
+    const sum=implied[0]+implied[1],fair=implied.map(x=>x/sum);
+    const group=groups.get(groupKey)||{key:market.key,books:[]};
+    group.books.push({name:book.title||book.key,key:book.key||book.title,outcomes,fair});
+    groups.set(groupKey,group);
+   }
   }
-  if(books.length<3)continue;
-  for(let side=0;side<2;side++){
-   let best=null;
-   for(const b of books){const price=Number(b.outs[side].price);const dec=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(dec)&&(!best||dec>best.decimal))best={book:b.name,price:b.outs[side].price,decimal:dec,key:b.key}}
-   if(!best)continue;
-   let peers=books.filter(b=>b.key!==best.key);if(peers.length<2)peers=books.filter(b=>b.name!==best.book);
-   if(peers.length<2)continue;
-   const fair=peers.reduce((v,b)=>v+b.fair[side],0)/peers.length;
-   const edge=(fair*best.decimal-1)*100;
-   if(edge<1.5)continue;
-   rows.push({eventId:event.id,researchEventId:game.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection:books[0].outs[side].name,market:'Moneyline',best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:books.length,consensus_books:peers.length,gameStatus:game.status,gameStart:game.start});
+  for(const group of groups.values()){
+   if(group.books.length<3)continue;
+   const selectionKey=o=>normTeam(o.name)+':'+(o.point===undefined||o.point===null?'':String(o.point));
+   const selections=[...new Set(group.books[0].outcomes.map(selectionKey))];
+   for(const key of selections){
+    const bookRows=group.books.map(b=>{const index=b.outcomes.findIndex(o=>selectionKey(o)===key);return index<0?null:{book:b.name,bookKey:b.key,outcome:b.outcomes[index],fair:b.fair[index]}}).filter(Boolean);
+    if(bookRows.length<3)continue;
+    let best=null;
+    for(const row of bookRows){const price=Number(row.outcome.price),decimal=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(decimal)&&(!best||decimal>best.decimal))best={book:row.book,bookKey:row.bookKey,price:row.outcome.price,decimal}}
+    if(!best)continue;
+    let peers=bookRows.filter(row=>row.bookKey!==best.bookKey);
+    if(peers.length<2)peers=bookRows.filter(row=>row.book!==best.book);
+    if(peers.length<2)continue;
+    const fair=peers.reduce((v,row)=>v+row.fair,0)/peers.length;
+    const edge=(fair*best.decimal-1)*100;
+    if(edge<1.5)continue;
+    const outcome=bookRows[0].outcome,selection=String(outcome.name||'Selection')+(outcome.point===undefined||outcome.point===null?'':' '+outcome.point);
+    rows.push({eventId:event.id,researchEventId:game.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection,market:marketLabels[group.key],best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:bookRows.length,consensus_books:peers.length,gameStatus:game.status,gameStart:game.start});
+   }
   }
  }
  return rows.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct);
