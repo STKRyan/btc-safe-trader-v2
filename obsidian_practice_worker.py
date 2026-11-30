@@ -164,11 +164,11 @@ def initialize(conn):
 
 def active_run(conn):
     row = conn.execute("""
-      SELECT run_id FROM obsidian_practice_runs
-      WHERE status = 'running' ORDER BY started_at DESC LIMIT 1
+      SELECT run_id,status FROM obsidian_practice_runs
+      ORDER BY started_at DESC LIMIT 1
     """).fetchone()
     if row:
-        return row[0]
+        return row[0] if row[1] == "running" else None
     run_id = str(uuid.uuid4())
     conn.execute("""
       INSERT INTO obsidian_practice_runs(run_id,status,mode,target_settled,max_calls)
@@ -230,6 +230,11 @@ def main():
             raise RuntimeError("Another Obsidian practice worker already holds the run lock")
         initialize(conn)
         run_id = active_run(conn)
+        if not run_id:
+            print("OBSIDIAN_PRACTICE_IDLE no unfinished run; refusing to auto-create another sample", flush=True)
+            while not STOP:
+                time.sleep(60)
+            return
         while not STOP:
             try:
                 settle_due(conn, run_id)
