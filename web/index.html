@@ -1698,7 +1698,7 @@ pre,code,.debug-output,.raw-json{display:none!important}
   const data=await response.json();
   byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianSecurityAccount').hidden=false;
   byId('obsidianSignedInAs').textContent='SIGNED IN · '+data.user.email;
-  byId('obsidianMfaState').textContent='Account session verified. Use the authenticator setup below to enable stronger sign-in protection.';
+  const mfaResponse=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});const mfaData=mfaResponse.ok?await mfaResponse.json():{enabled:false};byId('obsidianMfaState').textContent=mfaData.enabled?'MULTI-FACTOR AUTHENTICATION ENABLED':'MULTI-FACTOR AUTHENTICATION NOT ENABLED';byId('obsidianMfaStart').hidden=!!mfaData.enabled;
  }
  byId('obsidianSecurityLauncher').addEventListener('click',async()=>{panel.classList.add('open');panel.setAttribute('aria-hidden','false');status('');await refresh().catch(()=>status('Could not check account status.'))});
  byId('obsidianSecurityClose').addEventListener('click',()=>{panel.classList.remove('open');panel.setAttribute('aria-hidden','true')});
