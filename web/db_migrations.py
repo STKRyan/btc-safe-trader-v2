@@ -16,14 +16,14 @@ def apply_pending_migrations() -> list[str]:
         with conn.transaction():
             conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("obsidian_schema_migrations",))
             conn.execute("""
-                CREATE TABLE IF NOT EXISTS app_schema_migrations (
+                CREATE TABLE IF NOT EXISTS obsidian_web_schema_migrations (
                     filename TEXT PRIMARY KEY,
                     applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
                 )
             """)
             for path in sorted(migration_dir.glob("[0-9][0-9][0-9]_*.sql")):
                 exists = conn.execute(
-                    "SELECT 1 FROM app_schema_migrations WHERE filename=%s",
+                    "SELECT 1 FROM obsidian_web_schema_migrations WHERE filename=%s",
                     (path.name,),
                 ).fetchone()
                 if exists:
@@ -32,7 +32,7 @@ def apply_pending_migrations() -> list[str]:
                 # Migration files are trusted, version-controlled SQL with no user input.
                 conn.execute(sql, prepare=False)
                 conn.execute(
-                    "INSERT INTO app_schema_migrations(filename) VALUES(%s)",
+                    "INSERT INTO obsidian_web_schema_migrations(filename) VALUES(%s)",
                     (path.name,),
                 )
                 applied.append(path.name)
