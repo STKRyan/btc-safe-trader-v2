@@ -13,13 +13,14 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
+from urllib.parse import urlencode
 from cryptography.fernet import Fernet, InvalidToken
 
 import psycopg
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
@@ -656,4 +657,154 @@ def mfa_disable(body: TotpBody, request: FastAPIRequest, x_csrf_token: str | Non
     response = JSONResponse({"ok": True, "message": "Multi-factor authentication disabled. Sign in again."})
     response.delete_cookie(SESSION_COOKIE, path="/", secure=os.getenv("APP_ENV", "production").lower() != "development", httponly=True, samesite="lax")
     response.delete_cookie(CSRF_COOKIE, path="/", secure=os.getenv("APP_ENV", "production").lower() != "development", httponly=False, samesite="lax")
+    return response
+
+
+# Google OpenID Connect. Only verified Google email identities are accepted.
+GOOGLE_STATE_COOKIE = "obsidian_google_state"
+
+
+def _google_config():
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    client_secret = os.getenv("GOOGLE_CLIENT_SECRET", "").strip()
+    redirect_uri = os.getenv("GOOGLE_REDIRECT_URI", "").strip()
+    if not client_id or not client_secret or not redirect_uri:
+        raise HTTPException(status_code=503, detail="Google sign-in is not configured yet")
+    if not redirect_uri.startswith("https://") and not (
+        os.getenv("APP_ENV", "production").lower() == "development"
+        and redirect_uri.startswith("http://localhost")
+    ):
+        raise HTTPException(status_code=503, detail="Google sign-in requires a secure HTTPS callback")
+    return client_id, client_secret, redirect_uri
+
+
+@router.get("/google/start")
+def google_start():
+    client_id, _client_secret, redirect_uri = _google_config()
+    state = secrets.token_urlsafe(32)
+    nonce = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    secure = os.getenv("APP_ENV", "production").lower() != "development"
+    response = RedirectResponse(
+        "https://accounts.google.com/o/oauth2/v2/auth?" + urlencode({
+            "client_id": client_id,
+            "redirect_uri": redirect_uri,
+            "response_type": "code",
+            "scope": "openid email profile",
+            "state": state,
+            "nonce": nonce,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+            "prompt": "select_account",
+        }),
+        status_code=302,
+    )
+    response.set_cookie(
+        GOOGLE_STATE_COOKIE, state + "." + nonce + "." + verifier,
+        max_age=600, httponly=True, secure=secure, samesite="lax", path="/",
+    )
+    return response
+
+
+@router.get("/google/callback")
+def google_callback(request: FastAPIRequest, code: str = "", state: str = "", error: str = ""):
+    client_id, client_secret, redirect_uri = _google_config()
+    saved = request.cookies.get(GOOGLE_STATE_COOKIE, "")
+    parts = saved.split(".")
+    secure = os.getenv("APP_ENV", "production").lower() != "development"
+    if error or not code or len(parts) != 3 or not state or not hmac.compare_digest(parts[0], state):
+        response = RedirectResponse("/?auth_error=google_signin_failed", status_code=303)
+        response.delete_cookie(GOOGLE_STATE_COOKIE, path="/", secure=secure, httponly=True, samesite="lax")
+        return response
+    expected_state, expected_nonce, verifier = parts
+    try:
+        token_payload = urlencode({
+            "code": code,
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code",
+            "code_verifier": verifier,
+        }).encode()
+        token_request = Request(
+            "https://oauth2.googleapis.com/token",
+            data=token_payload,
+            headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"},
+            method="POST",
+        )
+        with urlopen(token_request, timeout=10) as token_response:
+            tokens = json.loads(token_response.read().decode("utf-8"))
+        id_token = str(tokens.get("id_token", ""))
+        if not id_token:
+            raise ValueError("Google did not return an identity token")
+        info_url = "https://oauth2.googleapis.com/tokeninfo?" + urlencode({"id_token": id_token})
+        with urlopen(Request(info_url, headers={"Accept": "application/json"}), timeout=10) as info_response:
+            claims = json.loads(info_response.read().decode("utf-8"))
+        if claims.get("aud") != client_id:
+            raise ValueError("Google token audience mismatch")
+        if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+            raise ValueError("Google token issuer mismatch")
+        if int(claims.get("exp", "0")) <= int(time.time()):
+            raise ValueError("Google token expired")
+        if claims.get("nonce") != expected_nonce or str(claims.get("email_verified", "")).lower() != "true":
+            raise ValueError("Google email or nonce could not be verified")
+        subject = str(claims.get("sub", "")).strip()
+        email = str(claims.get("email", "")).strip().lower()
+        if not subject or not EMAIL_RE.fullmatch(email):
+            raise ValueError("Google identity is incomplete")
+    except Exception:
+        response = RedirectResponse("/?auth_error=google_signin_failed", status_code=303)
+        response.delete_cookie(GOOGLE_STATE_COOKIE, path="/", secure=secure, httponly=True, samesite="lax")
+        return response
+
+    _pepper()
+    raw_session = None
+    challenge = None
+    with _db() as conn:
+        identity = conn.execute(
+            "SELECT u.id,u.email,u.mfa_enabled FROM app_auth_identities i JOIN app_users u ON u.id=i.user_id WHERE i.provider='google' AND i.provider_subject=%s AND u.status='active'",
+            (subject,),
+        ).fetchone()
+        if identity:
+            user_id, email, mfa_enabled = str(identity[0]), identity[1], bool(identity[2])
+        else:
+            existing = conn.execute(
+                "SELECT id,status,email_verified_at,mfa_enabled FROM app_users WHERE lower(email)=%s FOR UPDATE",
+                (email,),
+            ).fetchone()
+            if existing:
+                if existing[1] != "active" or existing[2] is None:
+                    response = RedirectResponse("/?auth_error=verify_email_first", status_code=303)
+                    response.delete_cookie(GOOGLE_STATE_COOKIE, path="/", secure=secure, httponly=True, samesite="lax")
+                    return response
+                user_id, mfa_enabled = str(existing[0]), bool(existing[3])
+            else:
+                user_id = str(uuid.uuid4())
+                random_password_hash = PASSWORDS.hash(secrets.token_urlsafe(48))
+                conn.execute(
+                    "INSERT INTO app_users(id,email,password_hash,status,email_verified_at) VALUES(%s,%s,%s,'active',now())",
+                    (user_id, email, random_password_hash),
+                )
+                mfa_enabled = False
+            conn.execute(
+                "INSERT INTO app_auth_identities(id,user_id,provider,provider_subject) VALUES(%s,%s,'google',%s) ON CONFLICT(provider,provider_subject) DO NOTHING",
+                (str(uuid.uuid4()), user_id, subject),
+            )
+        if mfa_enabled:
+            challenge = secrets.token_urlsafe(32)
+            conn.execute(
+                "INSERT INTO app_mfa_challenges(id,user_id,challenge_hash,expires_at) VALUES(%s,%s,%s,now()+interval '5 minutes')",
+                (str(uuid.uuid4()), user_id, _digest(challenge)),
+            )
+        else:
+            raw_session = _new_session(conn, user_id, email)
+        _audit(conn, "google_login", "success" if not mfa_enabled else "notice", email, {"mfa_required": bool(mfa_enabled)})
+
+    if challenge:
+        response = RedirectResponse("/#google_mfa=" + challenge, status_code=303)
+    else:
+        response = RedirectResponse("/", status_code=303)
+        _set_session(response, raw_session)
+    response.delete_cookie(GOOGLE_STATE_COOKIE, path="/", secure=secure, httponly=True, samesite="lax")
     return response
