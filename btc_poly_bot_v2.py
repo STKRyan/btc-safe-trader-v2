@@ -1715,6 +1715,41 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
         direction_fill = "⬜"
     strength_bar = color_meter(signal_strength, direction_fill, 18)
 
+    # BTC LIVE keeps its established layout. Crypto Radar gets the separate compact redesign.
+    # This prevents a Crypto Radar presentation change from altering the BTC Live channel.
+    if str(dashboard_name).upper() == "BTC LIVE":
+        btc_live_fields = [
+            {"name":f"{call_icon} LIVE STRENGTH","value":f"**{signal_strength}%**\\n{strength_bar}\\n*Signal strength, not a win chance.*","inline":False},
+            {"name":"🧒 WHAT DOES IT MEAN?","value":f"**{call_words}**\\n{plain_reason}\\n{position_line}","inline":False},
+            {"name":"📡 LATEST CALL NOTE","value":latest_call_note[:900],"inline":False},
+            {"name":"🩵 LIVE SNIPE METER","value":snipe_text[:900],"inline":False},
+            {"name":"📊 WINS · FLIPS · LOSSES","value":forecast_record[:900],"inline":False},
+            {"name":"🔥 WINS & STREAK","value":(perf_line+"\\n"+streak_line)[:900],"inline":True},
+            {"name":"🛡️ HOLD / FLIP","value":risk_text[:900],"inline":True},
+            {"name":"📚 ALL-TIME RECORDS","value":(all_time_forecast+"\\n"+all_time_snipe)[:1000],"inline":False},
+            {"name":"🧠 WHY THIS CALL?","value":why[:900],"inline":False},
+            {"name":"📉 LIVE UP / DOWN PRICE","value":odds[:900],"inline":False},
+            {"name":"📖 LOSS LESSONS","value":btc_loss_report_text(conn)[:700],"inline":False},
+        ]
+        btc_live_description = (
+            f"## {call_icon} **{call_words}**\\n"
+            f"### ₿ BTC **$PRICE_PLACEHOLDER**\\n"
+            f"**{minutes} MIN** · closes in **{countdown}**\\n"
+            f"{progress_bar} **{progress}%**\\n\\n"
+            f"**{call_words}**\\n"
+            f"*Updates live · paper signals only*"
+        ).replace("$PRICE_PLACEHOLDER", f"{price:,.2f}")
+        return {
+            "author":{"name":f"🟠 {dashboard_name} · {minutes}M LIVE","icon_url":"https://assets.coingecko.com/coins/images/1/large/bitcoin.png"},
+            "title":f"🟠 {dashboard_name} · BTC {minutes} MIN",
+            "description":btc_live_description,
+            "color":call_color,
+            "thumbnail":{"url":"https://assets.coingecko.com/coins/images/1/large/bitcoin.png"},
+            "fields":btc_live_fields,
+            "footer":{"text":"LIVE PAPER SIGNALS · NO LIVE ORDERS · ORANGE BARS = LIVE INDICATOR METERS"},
+            "timestamp":utc_now().isoformat(),
+        }
+
     # Compact, phone-first layout: one clear call, short paired metrics,
     # and the percentage bars kept together instead of many long sections.
     # Show actual outcome ask quotes next to the live implied-price meters.
