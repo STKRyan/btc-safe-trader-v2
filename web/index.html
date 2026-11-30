@@ -998,7 +998,7 @@ document.querySelectorAll('.nav-item').forEach(btn=>btn.addEventListener('click'
  el('view-radar').style.display=btn.dataset.view==='radar'?'block':'none';
  if(btn.dataset.view!=='radar')el('view-'+btn.dataset.view).classList.add('active');
  const activeLabel=btn.querySelector('span')?.textContent||btn.dataset.view.toUpperCase();const activeTarget=el('logsActiveTool');if(activeTarget)activeTarget.textContent=activeLabel.toUpperCase();recordActivity('Opened '+activeLabel,'Switched to the '+activeLabel+' workspace.');refreshLogsStatus();
- closeMenu();if(btn.dataset.view==='charts'){loadChartHistory(true);renderChart()}if(btn.dataset.view==='book')renderBook();if(btn.dataset.view==='parlays')loadSports();
+ closeMenu();if(btn.dataset.view==='charts'){loadChartHistory(true);renderChart()}if(btn.dataset.view==='book')renderBook();if(btn.dataset.view==='parlays')loadSports();if(btn.dataset.view==='portfolio')loadPortfolio();
 }));
 
 // Sports Parlay Builder. Never fabricate probability: without a connected projection+odds feed, it stays in research mode.
@@ -1420,6 +1420,30 @@ el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
 el('crazySpin').addEventListener('click',()=>spinParlay('crazy'));
 // Practice slips are settled automatically from final scoreboard results; manual win/loss controls are disabled.
 renderPracticeHistory();
+async function loadPortfolio(){
+ const status=el('portfolioStatus');status.textContent='Loading your private exchange balances…';
+ try{
+  const r=await fetch('/api/v1/portfolio',{credentials:'same-origin',cache:'no-store'}),d=await r.json();
+  if(!r.ok)throw new Error(d.detail||'Sign in to view your portfolio.');
+  const money=v=>v===null||v===undefined?'—':'$'+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const signed=v=>v===null||v===undefined?'—':(Number(v)>=0?'+$':'-$')+Math.abs(Number(v)).toFixed(2);
+  el('portfolioTotal').textContent=money(d.total_portfolio_value_usd);
+  el('portfolioAvailable').textContent=money(d.available_balance_usd);
+  el('portfolioAvailableNote').textContent=d.available_balance_note||'Reported by connected exchange accounts';
+  el('portfolioRealized').textContent=signed(d.realized_pnl_usd);
+  el('portfolioUnrealized').textContent=signed(d.unrealized_pnl_usd);
+  const byProvider=Object.fromEntries((d.accounts||[]).map(x=>[x.provider,x]));
+  ['polymarket','kalshi'].forEach(provider=>{const connected=!!byProvider[provider]?.connected,state=el(provider==='polymarket'?'polyConnectionState':'kalshiConnectionState');state.textContent=connected?'CONNECTED':'NOT CONNECTED';state.className='master-chip '+(connected?'':'muted');document.querySelectorAll('[data-disconnect="'+provider+'"]').forEach(b=>b.hidden=!connected);});
+  const positions=d.positions||[];el('portfolioPositionCount').textContent=positions.length+' POSITIONS';
+  el('portfolioPositionRows').innerHTML=positions.length?positions.map(p=>'<div class="portfolio-position"><div><b>'+escapeHtml(p.market)+'</b><small>'+escapeHtml(p.provider.toUpperCase())+' · '+escapeHtml(p.outcome||'Position')+' · SIZE '+escapeHtml(p.size??'—')+'</small></div><strong>'+(p.value_usd===null?'—':money(p.value_usd))+'</strong></div>').join(''):'<div class="empty">No open positions were returned by the connected accounts.</div>';
+  status.textContent=d.errors?.length?'Some account data could not refresh: '+d.errors.join(' · '):'Updated '+new Date(d.updated_at).toLocaleTimeString()+' · Private to your account.';
+ }catch(err){status.textContent=err.message;el('portfolioPositionRows').innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>';}
+}
+const portfolioCsrf=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
+el('portfolioRefresh').addEventListener('click',loadPortfolio);
+el('polyConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Verifying your Polymarket wallet…';try{const wallet=new FormData(e.currentTarget).get('wallet_address');const r=await fetch('/api/v1/portfolio/connect/polymarket',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify({wallet_address:wallet})});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Polymarket.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
+el('kalshiConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Kalshi read-only access and encrypting your key…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),private_key_pem:data.get('private_key_pem')};const r=await fetch('/api/v1/portfolio/connect/kalshi',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Kalshi.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
+document.querySelectorAll('[data-disconnect]').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Disconnect this exchange from your portfolio?'))return;try{const r=await fetch('/api/v1/portfolio/connections/'+button.dataset.disconnect,{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':portfolioCsrf()}});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not disconnect.');await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}}));
 function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
 function selectedSpot(){return el('chartAsset').value}
 function chartInterval(){return candleSeconds===15?15:candleSeconds/60}
