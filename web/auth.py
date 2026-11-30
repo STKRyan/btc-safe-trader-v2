@@ -352,7 +352,7 @@ def request_password_reset(body: EmailBody):
 @router.post("/password-reset/confirm")
 def confirm_password_reset(body: ResetBody):
     _pepper()
-    if not re.search(r"[A-Za-z]", password) or not re.search(r"\d", password):
+    if not re.search(r"[A-Za-z]", body.password) or not re.search(r"\d", body.password):
         raise HTTPException(status_code=400, detail="Password must be at least 12 characters and include letters and numbers")
     with _db() as conn:
         row = conn.execute(
