@@ -22,6 +22,20 @@ GETODDS_API_KEY = (os.getenv("GETODDS_API_KEY") or os.getenv("ODDS_API_KEY") or 
 STATYX_API_KEY = os.getenv("STATYX_API_KEY", "").strip()
 app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None)
 
+@app.on_event("startup")
+def apply_database_migrations():
+    if not DATABASE_URL:
+        return
+    from db_migrations import apply_pending_migrations
+    try:
+        applied = apply_pending_migrations()
+        if applied:
+            print("Database migrations applied: " + ", ".join(applied))
+    except Exception as exc:
+        # Fail startup closed rather than serve account routes against a partial schema.
+        print("Database migration failed: " + type(exc).__name__)
+        raise
+
 @app.middleware("http")
 async def enforce_auth_same_origin(request, call_next):
     # Reject cross-site browser POSTs to account endpoints, including login CSRF.
