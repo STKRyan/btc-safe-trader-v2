@@ -638,6 +638,30 @@ def practice_performance():
                 FROM obsidian_practice_calls WHERE run_id=%s
             """, (run_id,)).fetchone()
             settled,wins,losses,ties,open_calls = [int(v or 0) for v in stats]
+            breakdown_rows = conn.execute("""
+                SELECT CASE
+                         WHEN asset='BTC' AND timeframe_minutes=5 THEN 'BTC 5M'
+                         WHEN asset='BTC' AND timeframe_minutes=15 THEN 'BTC 15M'
+                         WHEN asset='GOLD_KALSHI' THEN 'GOLD KALSHI'
+                         ELSE asset || ' ' || timeframe_minutes::text || 'M'
+                       END AS market,
+                       count(*) FILTER (WHERE outcome IS NOT NULL) AS settled,
+                       count(*) FILTER (WHERE outcome='WIN') AS wins,
+                       count(*) FILTER (WHERE outcome='LOSS') AS losses,
+                       count(*) FILTER (WHERE outcome='TIE') AS ties,
+                       count(*) FILTER (WHERE outcome IS NULL) AS open_calls
+                FROM obsidian_practice_calls
+                WHERE run_id=%s
+                GROUP BY market
+                ORDER BY market
+            """, (run_id,)).fetchall()
+            breakdown = [{
+                "market": row[0], "settled": int(row[1] or 0),
+                "wins": int(row[2] or 0), "losses": int(row[3] or 0),
+                "ties": int(row[4] or 0), "open": int(row[5] or 0),
+                "win_rate": round((int(row[2] or 0) / (int(row[1] or 0) - int(row[4] or 0))) * 100, 1)
+                    if (int(row[1] or 0) - int(row[4] or 0)) > 0 else None,
+            } for row in breakdown_rows]
             rows = conn.execute("""
                 SELECT asset,timeframe_minutes,direction,entry_price,exit_price,
                        net_return_pct,outcome,created_at,settled_at
@@ -687,6 +711,7 @@ def practice_performance():
                     "started_at": started_at.isoformat() if started_at else None,
                     "finished_at": finished_at.isoformat() if finished_at else None,
                 },
+                "breakdown": breakdown,
                 "calls": history,
             }
     except Exception as exc:
