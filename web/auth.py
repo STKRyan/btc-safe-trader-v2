@@ -680,7 +680,10 @@ def _google_config():
 
 @router.get("/google/start")
 def google_start():
-    client_id, _client_secret, redirect_uri = _google_config()
+    try:
+        client_id, _client_secret, redirect_uri = _google_config()
+    except HTTPException:
+        return RedirectResponse("/?auth_error=google_not_configured", status_code=303)
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(48)
