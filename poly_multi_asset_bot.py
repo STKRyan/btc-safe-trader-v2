@@ -1058,9 +1058,15 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     record_chase=(global_best>0 and global_current>=max(0,global_best-2)) or (
         asset_best>0 and asset_current>=max(0,asset_best-2))
     required_strength=65
-    # 60% is a rolling paper-performance target, never a reason to force an entry.
-    target_guard=learn.get("sample",0)>=20 and learn.get("win_rate") is not None and float(learn.get("win_rate"))<60
+    # Aim to beat the user's current ~70% snipe performance. This is a
+    # rolling settled-paper target, not a promised win probability. Never
+    # lower the evidence bar when performance is above target.
+    target_win_rate=75.0
+    target_guard=(learn.get("sample",0)>=20 and learn.get("win_rate") is not None
+                  and float(learn.get("win_rate"))<target_win_rate)
     if target_guard: required_strength+=5
+    if learn.get("sample",0)>=20 and learn.get("win_rate") is not None and float(learn.get("win_rate"))<65:
+        required_strength+=5
     session_bucket=str(exchange.get("session_bucket","UNKNOWN")).upper()
     session_stats=learn.get("sessions",{}).get(session_bucket,{})
     session_guard=(int(session_stats.get("sample",0) or 0)>=6
@@ -1080,7 +1086,7 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
                  f" · next global record win {global_best+1}" if global_best else
                  " · first global snipe record target: 1 win")
     if target_guard:
-        streak_note += " · 60% rolling paper win-rate guard active (selectivity raised)"
+        streak_note += f" · {target_win_rate:.0f}% snipe target active; current settled rate {float(learn.get('win_rate')):.0f}%/{learn.get('sample')} · selectivity raised"
     if session_guard or session_pause:
         rate=session_stats.get("win_rate")
         streak_note += f" · {session_bucket} session record {float(rate):.0f}%/{session_stats.get('sample',0)} · session filter active"
