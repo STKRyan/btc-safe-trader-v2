@@ -573,9 +573,11 @@ function refreshParlayControls(){
 function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
 function matchScheduleGame(event,games){
  const names=[normTeam(event.home_team),normTeam(event.away_team)].filter(Boolean);
+ const matches=(name,variants)=>variants.some(t=>t.length>2&&(t.includes(name)||name.includes(t)));
  return (games||[]).find(g=>{
-  const teams=(g.teams||[]).map(t=>[t.name,t.short_name,t.location,t.abbreviation].map(normTeam).filter(v=>v.length>2));
-  return names.length===2&&teams.length>=2&&names.every(n=>teams.some(variants=>variants.some(t=>t.includes(n)||n.includes(t))));
+  const teams=(g.teams||[]).map(t=>[t.name,t.short_name,t.abbreviation].map(normTeam).filter(v=>v.length>2));
+  if(names.length!==2||teams.length<2)return false;
+  return (matches(names[0],teams[0])&&matches(names[1],teams[1]))||(matches(names[0],teams[1])&&matches(names[1],teams[0]));
  })||null;
 }
 function isPastThirdQuarter(game){
@@ -739,11 +741,7 @@ async function loadSports(){
   renderAvailableLegs();
   renderMarketInsights(d.market_insights||[],d.market_brains||{});
   const games=d.games||[], odds=d.odds_events||[];
-  function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
-  function oddsForGame(g){
-   const names=(g.teams||[]).map(t=>normTeam(t.name));
-   return odds.find(o=>names.length>=2&&names.some(n=>n&&normTeam(o.home_team).includes(n))&&names.some(n=>n&&normTeam(o.away_team).includes(n)));
-  }
+  function oddsForGame(g){return odds.find(o=>matchScheduleGame(o,[g]));}
   function priceLabel(v){const n=Number(v);return Number.isFinite(n)?(n>0?'+':'')+n:'—'}
   el('sportsSlate').innerHTML=games.length?games.map(g=>{
    const match=oddsForGame(g), books=(match?.bookmakers||[]).slice(0,5);
