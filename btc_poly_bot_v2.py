@@ -1715,27 +1715,56 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
         direction_fill = "⬜"
     strength_bar = color_meter(signal_strength, direction_fill, 18)
 
+    # Compact, phone-first layout: one clear call, short paired metrics,
+    # and the percentage bars kept together instead of many long sections.
+    market_line = (
+        f"**\${price:,.2f}** · {minutes}m · {countdown} left\n"
+        f"🟢 UP **{up_odds}%** {color_meter(up_odds, '🟩', 7)}  "
+        f"🔴 DOWN **{down_odds}%** {color_meter(down_odds, '🟥', 7)}\n"
+        f"Ask **\${float(live_odds.get('ask') or 0):.3f}** · "
+        f"Bid **\${float(live_odds.get('bid') or 0):.3f}**"
+        if up_odds is not None and down_odds is not None
+        else f"**\${price:,.2f}** · {minutes}m · {countdown} left\nLive contract prices loading"
+    )
+    call_summary = (
+        f"**{call_words}** · **{signal_strength}/100**\n"
+        f"{strength_bar}\n"
+        f"{abs(score)}/5 checks · Second brain **{'AGREES' if confirmed else 'WAIT / NO AGREEMENT'}**"
+    )
+    snipe_compact = (
+        f"**{snipe['status']}** · **{snipe['strength']}/100**\n"
+        f"{snipe_bar} · Move **{snipe_move}**\n"
+        f"Scalp **{'READY' if confirmed and abs(score)>=3 else 'WATCH'}**"
+    )
+    record_compact = (
+        f"**{fw}W · {ff}F · {fl}L** · Correct **{100.0*(fw+ff)/ftotal:.0f}%**"
+        if ftotal else f"**0W · 0F · 0L** · building sample"
+    ) + f"\nFlip windows **{flip_rate:.0f}%** · n={ftotal}"
+    paper_compact = (
+        f"Recent **{perf['wins']}W / {perf['losses']}L** · Win **{perf['win_rate']:.0f}%**\n"
+        f"Today **\${pnl:+.2f}** · Streak **{stats['current_win_streak']}** "
+        f"(best {stats['best_win_streak']})\n"
+        f"Open: {open_rows[0]['side'] if open_rows else 'none'}"
+    )
+    context_compact = (
+        f"Votes **{abs(score)}/5** · RSI **{rsi_now:.0f}**\n"
+        f"1m **{move1:+.2f}%** · 3m **{move3:+.2f}%** · 10m **{move10:+.2f}%**\n"
+        f"{'🧠 ' + plain_reason}"
+    )
     fields = [
-        {"name":f"{call_icon} LIVE STRENGTH","value":f"**{signal_strength}%**\n{strength_bar}\n*Signal strength, not a win chance.*","inline":False},
-        {"name":"🧒 WHAT DOES IT MEAN?","value":f"**{call_words}**\n{plain_reason}\n{position_line}","inline":False},
-        {"name":"📡 LATEST CALL NOTE","value":latest_call_note[:900],"inline":False},
-        {"name":"🩵 LIVE SNIPE METER","value":snipe_text[:900],"inline":False},
-        {"name":"📊 WINS · FLIPS · LOSSES","value":forecast_record[:900],"inline":False},
-        {"name":"🔥 WINS & STREAK","value":(perf_line+"\n"+streak_line)[:900],"inline":True},
+        {"name":f"{call_icon} CALL","value":call_summary[:900],"inline":False},
+        {"name":"📡 LIVE MARKET","value":market_line[:900],"inline":True},
         {"name":"🛡️ HOLD / FLIP","value":risk_text[:900],"inline":True},
-        {"name":"📚 ALL-TIME RECORDS","value":(all_time_forecast+"\n"+all_time_snipe)[:1000],"inline":False},
-        {"name":"🧠 WHY THIS CALL?","value":why[:900],"inline":False},
-        {"name":"📉 LIVE UP / DOWN PRICE","value":odds[:900],"inline":False},
-        {"name":"📖 LOSS LESSONS","value":btc_loss_report_text(conn)[:700],"inline":False},
+        {"name":"🎯 SNIPE","value":snipe_compact[:900],"inline":True},
+        {"name":"📊 RECORD","value":record_compact[:900],"inline":True},
+        {"name":"🔥 PAPER RESULTS","value":paper_compact[:900],"inline":True},
+        {"name":"🧠 CHECKS","value":context_compact[:900],"inline":False},
     ]
     description = (
         f"## {call_icon} **{call_words}**\n"
-        f"### ₿ BTC **$PRICE_PLACEHOLDER**\n"
-        f"**{minutes} MIN** · closes in **{countdown}**\n"
-        f"{progress_bar} **{progress}%**\n\n"
-        f"**{call_words}**\n"
-        f"*Updates live · paper signals only*"
-    ).replace("$PRICE_PLACEHOLDER", f"{price:,.2f}")
+        f"**₿ BTC \${price:,.2f}** · **{minutes}m** · closes **{countdown}**\n"
+        f"{progress_bar} **{progress}%** · live paper dashboard"
+    )
     return {
         "author":{"name":f"🟠 {dashboard_name} · {minutes}M LIVE","icon_url":"https://assets.coingecko.com/coins/images/1/large/bitcoin.png"},
         "title":f"🟠 {dashboard_name} · BTC {minutes} MIN",
