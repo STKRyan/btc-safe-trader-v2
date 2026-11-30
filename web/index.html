@@ -718,7 +718,7 @@ function handleResearchClick(event){
 }
 function gameIsFinal(game){
  const state=String(game?.state||'').toLowerCase(),status=String(game?.status||'').toLowerCase();
- return !!game&&(game.completed===true||state==='post'||/\b(final|final\\/ot|final\\/2ot|final\\/3ot)\\b/.test(status));
+ return !!game&&(game.completed===true||state==='post'||/\b(final|completed)\b/.test(status));
 }
 function findGameForLeg(leg,games){
  return (games||[]).find(g=>String(g.id)===String(leg.researchEventId))||null;
