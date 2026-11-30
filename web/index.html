@@ -545,9 +545,9 @@ function savePracticeHistory(){try{localStorage.setItem(PRACTICE_KEY,JSON.string
 function renderPracticeHistory(){
  const settled=practiceHistory.filter(x=>x.result==='WIN'||x.result==='LOSS'),wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
  const guard=getStreakGuard('safe');
- el('practiceStats').textContent=settled.length+' SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% USER-MARKED WIN RATE':'')+' · '+guard.winStreak+' WIN STREAK · 80% GOAL';
+ el('practiceStats').textContent=settled.length+' AUTO-SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% WIN RATE':'')+' · '+guard.winStreak+' WIN STREAK · PRACTICE MODE ON';
  const node=el('practiceHistory');if(!node)return;
- node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions">'+(x.result==='PENDING'?'<button data-practice-result="WIN" data-practice-id="'+x.id+'">WIN</button><button data-practice-result="LOSS" data-practice-id="'+x.id+'">LOSS</button>':'<b class="'+(x.result==='WIN'?'up':x.result==='VOID'?'amber':'down')+'">'+x.result+'</b>'+(x.voidReason?'<small>'+escapeHtml(x.voidReason)+'</small>':''))+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here.</div>';
+ node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions"><b class="'+(x.result==='WIN'?'up':x.result==='VOID'?'amber':x.result==='LOSS'?'down':'')+'">'+(x.result==='PENDING'?'AWAITING FINALS':x.result)+'</b>'+(x.settlementNote?'<small>'+escapeHtml(x.settlementNote)+'</small>':'')+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here. Both safe and risky slips are practice-only and automatically tracked.</div>';
 }
 function getStreakGuard(kind){
  const settled=practiceHistory.filter(x=>x.sport===activeSport&&x.kind===kind&&(x.result==='WIN'||x.result==='LOSS')).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
@@ -624,7 +624,7 @@ function buildPracticeCandidates(events,games){
     const edge=(fair*best.decimal-1)*100;
     if(edge<1.5)continue;
     const outcome=bookRows[0].outcome,selection=String(outcome.name||'Selection')+(outcome.point===undefined||outcome.point===null?'':' '+outcome.point);
-    rows.push({eventId:event.id,researchEventId:game.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection,market:marketLabels[group.key],best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:bookRows.length,consensus_books:peers.length,gameStatus:game.status,gameStart:game.start});
+    rows.push({eventId:event.id,researchEventId:game.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection,selectionName:outcome.name,market:marketLabels[group.key],marketKey:group.key,point:outcome.point===undefined?null:outcome.point,best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:bookRows.length,consensus_books:peers.length,gameStatus:game.status,gameStart:game.start});
    }
   }
  }
@@ -716,6 +716,77 @@ function handleResearchClick(event){
  runResearch(button.dataset.researchEvent||'',query);
  el('researchResults').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
+function gameIsFinal(game){
+ const state=String(game?.state||'').toLowerCase(),status=String(game?.status||'').toLowerCase();
+ return !!game&&(game.completed===true||state==='post'||/\\b(final|final\\/ot|final\\/2ot|final\\/3ot)\\b/.test(status));
+}
+function findGameForLeg(leg,games){
+ return (games||[]).find(g=>String(g.id)===String(leg.researchEventId))||null;
+}
+function outcomeForPracticeLeg(leg,game){
+ if(!gameIsFinal(game))return null;
+ const teams=game.teams||[];
+ if(teams.length<2)return null;
+ const scored=teams.map(t=>({team:t,score:Number(t.score)}));
+ if(scored.some(x=>!Number.isFinite(x.score)))return null;
+ const selected=String(leg.selectionName||leg.selection||'').toLowerCase();
+ const market=String(leg.marketKey||'').toLowerCase(),point=Number(leg.point);
+ if(market==='h2h'||market==='spreads'){
+  const picked=scored.find(x=>{
+   const variants=[x.team.name,x.team.short_name,x.team.abbreviation].map(normTeam).filter(Boolean);
+   const name=normTeam(selected);
+   return variants.some(v=>name===v||name.includes(v)||v.includes(name));
+  });
+  if(!picked)return null;
+  const other=scored.find(x=>x!==picked);if(!other)return null;
+  const margin=market==='spreads'&&Number.isFinite(point)?picked.score+point-other.score:picked.score-other.score;
+  return margin>0?'WIN':margin<0?'LOSS':'PUSH';
+ }
+ if(market==='totals'){
+  if(!Number.isFinite(point))return null;
+  const total=scored[0].score+scored[1].score,name=selected.replace(/\\s+/g,' ').trim();
+  if(/^over\\b/i.test(name))return total>point?'WIN':total<point?'LOSS':'PUSH';
+  if(/^under\\b/i.test(name))return total<point?'WIN':total>point?'LOSS':'PUSH';
+ }
+ return null;
+}
+async function fetchPendingSettlementGames(currentGames,currentDate){
+ const groups=new Map();
+ practiceHistory.filter(s=>s.result==='PENDING').forEach(s=>{
+  (s.legs||[]).forEach(leg=>{
+   const dateKey=String(leg.gameStart||s.createdAt||'').slice(0,10).replace(/-/g,'');
+   if(!dateKey)return;
+   const key=s.sport+'|'+dateKey;
+   if(!groups.has(key))groups.set(key,{sport:s.sport,date:dateKey});
+  });
+ });
+ const all=[...(currentGames||[])];
+ const jobs=[...groups.values()].filter(g=>!(g.sport===activeSport&&g.date===String(currentDate||'').replace(/-/g,'')));
+ const fetched=await Promise.all(jobs.map(async g=>{
+  try{
+   const response=await fetch('/api/v1/parlays/games?sport='+encodeURIComponent(g.sport)+'&date_key='+encodeURIComponent(g.date),{cache:'no-store'});
+   if(!response.ok)return [];
+   const data=await response.json();return Array.isArray(data.games)?data.games:[];
+  }catch(_){return []}
+ }));
+ fetched.forEach(rows=>all.push(...rows));
+ return all;
+}
+function autoSettlePracticeHistory(games){
+ let changed=false;
+ practiceHistory.forEach(slip=>{
+  if(slip.result!=='PENDING')return;
+  const outcomes=(slip.legs||[]).map(leg=>outcomeForPracticeLeg(leg,findGameForLeg(leg,games)));
+  if(outcomes.includes('LOSS')){
+   slip.result='LOSS';slip.settledAt=new Date().toISOString();slip.settlementNote='Auto-settled from official final score';slip.legResults=outcomes;changed=true;return;
+  }
+  if(outcomes.length&&outcomes.every(x=>x==='WIN'||x==='PUSH')){
+   slip.result=outcomes.includes('WIN')?'WIN':'VOID';
+   slip.settledAt=new Date().toISOString();slip.settlementNote='Auto-settled from official final scores';slip.legResults=outcomes;changed=true;
+  }
+ });
+ if(changed)savePracticeHistory();
+}
 async function loadSports(){
  el('sportsFeedTitle').textContent='LOADING '+sportNames[activeSport]+' DATA';
  el('sportsFeedDetail').textContent='Checking today’s schedule and available market prices.';
@@ -723,14 +794,8 @@ async function loadSports(){
   const r=await fetch('/api/v1/parlays/games?sport='+activeSport,{cache:'no-store'});
   const d=await r.json();if(!r.ok)throw new Error(d.detail||'sports feed unavailable');
   sportsPayload=d;qualifiedPicks=Array.isArray(d.qualified_picks)?d.qualified_picks:[];
-  const lockedGames=(d.games||[]).filter(g=>g.id&&isPastThirdQuarter(g)),lockedIds=new Set(lockedGames.map(g=>String(g.id)));
-  const legIsLocked=leg=>lockedIds.has(String(leg.researchEventId))||lockedGames.some(g=>{
-   const text=normTeam(leg.event),names=(g.teams||[]).flatMap(t=>[t.name,t.short_name].map(normTeam)).filter(x=>x.length>3);
-   return names.length>=2&&names.every(name=>text.includes(name));
-  });
-  let voidedHistory=false;
-  practiceHistory.forEach(slip=>{if(slip.result==='PENDING'&&(slip.legs||[]).some(legIsLocked)){slip.legs=slip.legs.filter(leg=>!legIsLocked(leg));slip.result='VOID';slip.voidReason='Game reached the third quarter or finished';voidedHistory=true;}});
-  if(voidedHistory)savePracticeHistory();
+  const settlementGames=await fetchPendingSettlementGames(d.games||[],d.date);
+  autoSettlePracticeHistory(settlementGames);
   practiceCandidates=buildPracticeCandidates(d.odds_events||[],d.games||[]);
   el('sportsGameCount').textContent=(d.games||[]).length;
   el('qualifiedCount').textContent=qualifiedPicks.length;
@@ -834,7 +899,7 @@ setInterval(()=>{if(el('view-parlays').classList.contains('active'))loadSports()
 el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
 el('realBuild').addEventListener('click',buildRealSlip);
 el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
-el('practiceHistory').addEventListener('click',e=>{const b=e.target.closest('button[data-practice-result]');if(!b)return;const item=practiceHistory.find(x=>x.id===b.dataset.practiceId);if(!item||item.result!=='PENDING')return;item.result=b.dataset.practiceResult;item.settledAt=new Date().toISOString();savePracticeHistory()});
+// Practice slips are settled automatically from final scoreboard results; manual win/loss controls are disabled.
 renderPracticeHistory();
 function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
 function selectedSpot(){return el('chartAsset').value}
