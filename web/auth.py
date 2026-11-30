@@ -313,7 +313,7 @@ def login(body: LoginBody):
                    VALUES(%s,%s,%s,now() + interval '5 minutes')""",
                 (str(uuid.uuid4()), str(row[0]), _digest(challenge)),
             )
-            _audit(conn, "auth_login_password", "notice", email, {"mfa_required": True})
+            _audit(conn, "auth_login", "notice", email, {"mfa_required": True})
         else:
             _audit(conn, "auth_login", "success", email)
             user_id = str(row[0])
@@ -429,12 +429,20 @@ def _totp(secret: bytes, at: int | None = None) -> str:
     return f"{number:06d}"
 
 
-def _verify_totp(secret: bytes, supplied: str) -> bool:
+def _matching_totp_step(secret: bytes, supplied: str) -> int | None:
     code = supplied.strip()
     if not re.fullmatch(r"\d{6}", code):
-        return False
+        return None
     now = int(time.time())
-    return any(hmac.compare_digest(_totp(secret, now + shift), code) for shift in (-30, 0, 30))
+    for shift in (-30, 0, 30):
+        step = (now + shift) // 30
+        if hmac.compare_digest(_totp(secret, now + shift), code):
+            return step
+    return None
+
+
+def _verify_totp(secret: bytes, supplied: str) -> bool:
+    return _matching_totp_step(secret, supplied) is not None
 
 
 def _new_session(conn, user_id: str, email: str):
@@ -514,7 +522,7 @@ def mfa_verify(body: MfaChallengeBody):
     email = ""
     with _db() as conn:
         row = conn.execute(
-            """SELECT c.id,c.user_id,c.attempts,u.email,u.mfa_secret_ciphertext
+            """SELECT c.id,c.user_id,c.attempts,u.email,u.mfa_secret_ciphertext,u.mfa_last_used_step
                FROM app_mfa_challenges c JOIN app_users u ON u.id=c.user_id
                WHERE c.challenge_hash=%s AND c.consumed_at IS NULL
                  AND c.expires_at > now() AND c.attempts < 5
@@ -531,7 +539,13 @@ def mfa_verify(body: MfaChallengeBody):
         if re.fullmatch(r"\d{6}", code):
             try:
                 secret = cipher.decrypt(bytes(row[4]))
-                valid = _verify_totp(secret, code)
+                matched_step = _matching_totp_step(secret, code)
+                if matched_step is not None and (row[5] is None or matched_step > int(row[5])):
+                    updated = conn.execute(
+                        "UPDATE app_users SET mfa_last_used_step=%s WHERE id=%s AND (mfa_last_used_step IS NULL OR mfa_last_used_step < %s)",
+                        (matched_step, row[1], matched_step),
+                    ).rowcount
+                    valid = updated == 1
             except (InvalidToken, ValueError):
                 valid = False
         if not valid and re.fullmatch(r"[A-Za-z0-9_-]{10,32}", code):
