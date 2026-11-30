@@ -732,6 +732,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 <div class="parlay-grid">
 <article class="panel parlay-card"><div class="parlay-head"><div><span class="eyebrow">LOWER VARIANCE</span><h3>SAFE SPIN</h3><p>Builds up to 4 qualified legs</p></div><span class="parlay-chip">4 LEGS MAX</span></div><div class="wheel-stage" id="safeWheel"><div class="wheel-center">✦<small>READY</small></div></div><div class="parlay-picks" id="safePicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="safeSpin" disabled>↻ 4-MAN PRACTICE</button><button id="realBuild" disabled>BUILD REVIEW SLIP</button></div><label class="real-stake-label">PAPER REVIEW STAKE ($) <input id="realStake" type="number" min="1" step="0.01" value="10"></label><div id="realSlip" class="empty">Paper review slip preview. No wager is placed.</div><small class="parlay-note" id="safeNote">Practice and real are separate: practice records results; real only builds a review slip.</small></article>
 <article class="panel parlay-card risky"><div class="parlay-head"><div><span class="eyebrow">HIGHER VARIANCE</span><h3>RISKY SPIN</h3><p>Explore combinations of up to 6 legs</p></div><span class="parlay-chip">6 LEGS MAX</span></div><div class="wheel-stage risky-wheel" id="riskyWheel"><div class="wheel-center">⚡<small>READY</small></div></div><div class="parlay-picks" id="riskyPicks"><div class="empty">No qualified picks yet.</div></div><div class="parlay-actions"><button id="riskySpin" disabled>⚡ SPIN RISKY PARLAY</button></div><small class="parlay-note" id="riskyNote">Riskier does not mean stronger; every leg still needs evidence.</small></article>
+<article class="panel parlay-card crazy"><div class="parlay-head"><div><span class="eyebrow">HIGH COMBINED RISK</span><h3>CRAZY MAN’S SLIP</h3><p>10 individually safer picks · 10-leg combined risk</p></div><span class="parlay-chip">10 LEGS</span></div><div class="wheel-stage crazy-wheel" id="crazyWheel"><div class="wheel-center">☠<small>READY</small></div></div><div class="parlay-picks" id="crazyPicks"><div class="empty">Waiting for 10 distinct qualified games.</div></div><div class="parlay-actions"><button id="crazySpin" disabled>☠ BUILD 10-LEG SLIP</button></div><small class="parlay-note" id="crazyNote">Selects from the safer available individual-leg pool. Ten legs still create substantial combined risk.</small></article>
 </div>
 
 <div class="research-desk panel"><div class="research-desk-head"><div><span class="eyebrow">MULTI-SOURCE RESEARCH</span><h3>RESEARCH DESK</h3><p>Search players, teams, injuries, matchups and breaking updates</p></div><span class="research-badge">ESPN + NEWS BACKUP</span></div><div class="research-search"><input id="researchQuery" type="search" maxlength="180" placeholder="Search a player, team, matchup or injury report"><button id="researchRun">SEARCH SOURCES</button></div><div id="researchStatus" class="research-status">Research runs on demand and shows source links and update times.</div><div id="researchResults" class="research-results"><div class="empty">Choose RESEARCH on a matchup or search for a player or team.</div></div></div>
@@ -1025,13 +1026,17 @@ function getStreakGuard(kind){
 }
 function refreshParlayControls(){
  if(!el('safeSpin'))return;
- const safe=getStreakGuard('safe'),risky=getStreakGuard('risky');
- const safePool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=safe.minEdge),riskyPool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=risky.minEdge);
- const safeReady=new Set(safePool.map(p=>p.eventId)).size>=2,riskyReady=new Set(riskyPool.map(p=>p.eventId)).size>=2;
- el('safeSpin').disabled=!safeReady;el('riskySpin').disabled=!riskyReady;
+ const safe=getStreakGuard('safe'),risky=getStreakGuard('risky'),crazy=getStreakGuard('crazy');
+ const distinct=(pool)=>new Set(pool.map(p=>p.eventId)).size;
+ const safePool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=safe.minEdge);
+ const riskyPool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=risky.minEdge);
+ const crazyPool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=crazy.minEdge);
+ const safeReady=distinct(safePool)>=4,riskyReady=distinct(riskyPool)>=5,crazyReady=distinct(crazyPool)>=10;
+ el('safeSpin').disabled=!safeReady;el('riskySpin').disabled=!riskyReady;el('crazySpin').disabled=!crazyReady;
  el('realBuild').disabled=!safeReady;
- el('safeSpin').textContent=safeReady?'↻ 4-MAN PRACTICE':'SIT OUT · WAIT FOR EDGE';
- el('riskySpin').textContent=riskyReady?'⚡ SPIN RISKY PRACTICE':'SIT OUT · WAIT FOR EDGE';
+ el('safeSpin').textContent=safeReady?'↻ BUILD 4 SAFE PICKS':'NEED 4 QUALIFIED GAMES';
+ el('riskySpin').textContent=riskyReady?'⚡ BUILD 5–6 RISKY PICKS':'NEED 5 QUALIFIED GAMES';
+ el('crazySpin').textContent=crazyReady?'☠ BUILD 10-LEG SLIP':'NEED 10 QUALIFIED GAMES';
 }
 function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
 function matchScheduleGame(event,games){
@@ -1318,40 +1323,69 @@ function renderTodayGames(d){
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderParlay(kind,legs){
  const node=el(kind+'Picks'),note=el(kind+'Note');
- if(!legs||!legs.length){node.innerHTML='<div class="empty">Waiting for at least two live markets with three-book consensus.</div>';return}
- node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small>'+escapeHtml(p.market||'Market')+' · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · +'+Number(p.market_price_gap_pct||0).toFixed(2)+'% edge</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
+ if(!legs||!legs.length){node.innerHTML='<div class="empty">No slip generated. Not enough qualified, distinct games.</div>';return}
+ node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small>'+escapeHtml(p.market||'Market')+' · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · +'+Number(p.market_price_gap_pct||0).toFixed(2)+'% edge'+(p.edgeTier?' · '+escapeHtml(p.edgeTier):'')+'</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
  const product=legs.reduce((v,p)=>v*Number(p.market_fair_probability||0),1);
- note.textContent='PRACTICE ONLY · Market-consensus estimate (not a model prediction). Rough combined estimate if independent: '+(product*100).toFixed(2)+'%. Correlation and bookmaker margin can change this.';
+ const label=kind==='safe'?'4-LEG SAFE SLIP':kind==='risky'?'5–6 LEG RISKY SLIP':'10-LEG CRAZY MAN SLIP';
+ note.textContent=label+' · PRACTICE ONLY · Market-consensus estimates, not guarantees. Rough combined estimate if independent: '+(product*100).toFixed(3)+'%. A 10-leg slip remains high risk even when each leg is individually selected from the safer pool.';
 }
 function spinParlay(kind){
- const count=kind==='safe'?4:6,guard=getStreakGuard(kind);
  if(window.obsidianSpinBusy)return;
- const eligibleCandidates=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=guard.minEdge);
- if(eligibleCandidates.length<2){el(kind+'Note').textContent='SIT OUT · '+guard.minEdge.toFixed(1)+'% MIN EDGE REQUIRED TO PROTECT THE PRACTICE STREAK. No picks were forced.';refreshParlayControls();return}
- const wheel=el(kind+'Wheel'),button=el(kind==='safe'?'safeSpin':'riskySpin');
+ const guard=getStreakGuard(kind),pool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=guard.minEdge&&Number(p.market_fair_probability)>0);
+ const distinctCount=new Set(pool.map(p=>p.eventId)).size;
+ const minNeeded=kind==='safe'?4:kind==='risky'?5:10;
+ if(distinctCount<minNeeded){el(kind+'Note').textContent='SIT OUT · Need '+minNeeded+' distinct games with verified market evidence. No picks were forced.';refreshParlayControls();return}
+ const wheel=el(kind+'Wheel'),button=el(kind==='safe'?'safeSpin':kind==='risky'?'riskySpin':'crazySpin'),center=wheel.querySelector('.wheel-center');
  window.obsidianSpinBusy=true;button.disabled=true;
  wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
  const signature=legs=>legs.map(p=>p.eventId+'|'+p.selection).sort().join('~');
  const recent=practiceHistory.filter(x=>x.kind===kind&&x.sport===activeSport).slice(0,12).map(x=>x.signature||signature(x.legs));
- function makeSet(){
-  const pool=[...eligibleCandidates],legs=[],usedEvents=new Set();
-  while(pool.length&&legs.length<count){
-   const eligible=pool.filter(p=>!usedEvents.has(p.eventId));if(!eligible.length)break;
-   const weights=eligible.map(p=>{const edge=Number(p.market_price_gap_pct)||0,odds=Number(p.best_odds),decimal=odds>0?1+odds/100:1+100/Math.max(1,Math.abs(odds)),quality=Math.max(.05,edge+2);return kind==='risky'?quality*Math.max(1,decimal):quality/Math.max(1,decimal)});
-   const total=weights.reduce((a,b)=>a+b,0);let r=Math.random()*total,pick=eligible[0];
-   for(let i=0;i<eligible.length;i++){r-=weights[i];if(r<=0){pick=eligible[i];break}}
-   legs.push(pick);usedEvents.add(pick.eventId);const idx=pool.findIndex(p=>p.eventId===pick.eventId&&p.selection===pick.selection);if(idx>=0)pool.splice(idx,1);
-  }
-  return legs;
+ const chooseDistinct=(source,count,sorter)=>{
+  const sorted=[...source].sort(sorter),chosen=[],seen=new Set();
+  for(const p of sorted){if(seen.has(p.eventId))continue;chosen.push(p);seen.add(p.eventId);if(chosen.length===count)break}
+  return chosen;
+ };
+ let legs=[];
+ if(kind==='safe'){
+  legs=chooseDistinct(pool,4,(a,b)=>Number(b.market_fair_probability)-Number(a.market_fair_probability)||Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
+  legs.forEach(p=>p.edgeTier='SAFE POOL');
+ }else if(kind==='crazy'){
+  legs=chooseDistinct(pool,10,(a,b)=>Number(b.market_fair_probability)-Number(a.market_fair_probability)||Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
+  legs.forEach(p=>p.edgeTier='SAFER INDIVIDUAL LEG');
+ }else{
+  const edgePool=pool.filter(p=>Number(p.market_price_gap_pct)>=Math.max(3,guard.minEdge));
+  const edgeLegs=chooseDistinct(edgePool,2,(a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
+  const rest=pool.filter(p=>!edgeLegs.some(x=>x.eventId===p.eventId));
+  const fill=chooseDistinct(rest,6-edgeLegs.length,(a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
+  legs=[...edgeLegs,...fill].slice(0,6);
+  legs.forEach((p,i)=>p.edgeTier=i<edgeLegs.length?'EDGE PICK':'RISKY PICK');
+  if(legs.length<5)legs=chooseDistinct(pool,5,(a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
  }
- let legs=makeSet();for(let attempt=0;attempt<15&&legs.length>0&&recent.includes(signature(legs));attempt++)legs=makeSet();
- const spinSignature=signature(legs);
+ const expected=kind==='safe'?4:kind==='crazy'?10:legs.length;
+ const spinCandidates=[...pool].sort((a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
+ let tick=0;
+ const wheelTimer=setInterval(()=>{
+  if(!center)return;
+  const p=spinCandidates[tick%Math.max(1,spinCandidates.length)];
+  center.innerHTML=p?'<strong>'+escapeHtml(p.selection)+'</strong><small>CHECKING PICK '+(tick%Math.max(1,spinCandidates.length)+1)+'</small>':'<strong>SCANNING</strong><small>LIVE ODDS</small>';
+  tick++;
+ },125);
+ let sig=signature(legs);
+ if(legs.length===expected){for(let attempt=0;attempt<8&&recent.includes(sig);attempt++){legs=legs.slice().reverse();sig=signature(legs);}}
  setTimeout(()=>{
-  renderParlay(kind,legs);el(kind+'Note').textContent+=' · STREAK GUARD '+guard.minEdge.toFixed(1)+'% MIN EDGE';wheel.classList.remove('spinning');
-  if(legs.length>=2){practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs,signature:spinSignature});savePracticeHistory()}
-  else el(kind+'Note').textContent='Not enough distinct games for this slip. No picks were forced.';
+  clearInterval(wheelTimer);wheel.classList.remove('spinning');
+  if(center)center.innerHTML=legs.length===expected?'<strong>'+legs.length+'/'+expected+'</strong><small>SLIP READY</small>':'<strong>NO BET</strong><small>NOT ENOUGH DATA</small>';
+  if(legs.length===expected){
+   renderParlay(kind,legs);
+   el(kind+'Note').textContent+=' · STREAK GUARD '+guard.minEdge.toFixed(1)+'% MIN EDGE · NOT A GUARANTEE';
+   practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs,signature:sig});
+   savePracticeHistory();
+  }else{
+   el(kind+'Picks').innerHTML='<div class="empty">Only '+legs.length+' qualified distinct games are available. This slip requires '+expected+'. No picks were invented.</div>';
+   el(kind+'Note').textContent='WAITING FOR MORE VERIFIED MARKETS · No slip was generated.';
+  }
   window.obsidianSpinBusy=false;refreshParlayControls();
- },1100);
+ },1500);
 }
 el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
 el('refreshSports').addEventListener('click',loadSports);
@@ -1365,6 +1399,7 @@ setInterval(()=>{if(el('view-parlays').classList.contains('active'))loadSports()
 el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
 el('realBuild').addEventListener('click',buildRealSlip);
 el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
+el('crazySpin').addEventListener('click',()=>spinParlay('crazy'));
 // Practice slips are settled automatically from final scoreboard results; manual win/loss controls are disabled.
 renderPracticeHistory();
 function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
@@ -1856,4 +1891,12 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
 })();
 </script>
 
-</body></html>
+<style>
+.parlay-card.crazy{border-color:#78519a;background:linear-gradient(145deg,#21172e,#0b101a)}
+.crazy-wheel{background:conic-gradient(#244e60 0 20%,#285a4d 20% 40%,#3d356e 40% 60%,#71462c 60% 80%,#5c2942 80%);box-shadow:0 0 0 2px #78519a,0 0 28px #a66cff22}
+.wheel-center{max-width:78px;overflow:hidden;padding:5px}
+.wheel-center strong{font-size:11px;line-height:1.15;overflow-wrap:anywhere;max-height:42px;overflow:hidden}
+.wheel-center small{display:block;margin-top:4px}
+.parlay-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:700px){.parlay-grid{grid-template-columns:1fr}}
+</style></body></html>
