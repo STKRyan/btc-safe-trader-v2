@@ -1717,14 +1717,23 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
 
     # Compact, phone-first layout: one clear call, short paired metrics,
     # and the percentage bars kept together instead of many long sections.
+    # Show actual outcome ask quotes next to the live implied-price meters.
+    # The feed does not provide a combined top-level bid/ask, so do not fake one.
+    raw_odds = live_odds.get("raw") or {}
+    up_ask = raw_odds.get("up")
+    down_ask = raw_odds.get("down")
+    quote_line = (
+        f"UP ask **{float(up_ask):.3f}** · DOWN ask **{float(down_ask):.3f}**"
+        if up_ask is not None and down_ask is not None
+        else "Contract asks loading"
+    )
     market_line = (
-        f"**\${price:,.2f}** · {minutes}m · {countdown} left\n"
-        f"🟢 UP **{up_odds}%** {color_meter(up_odds, '🟩', 7)}  "
-        f"🔴 DOWN **{down_odds}%** {color_meter(down_odds, '🟥', 7)}\n"
-        f"Ask **\${float(live_odds.get('ask') or 0):.3f}** · "
-        f"Bid **\${float(live_odds.get('bid') or 0):.3f}**"
+        f"**${price:,.2f}** · {minutes}m · {countdown} left\\n"
+        f"🟢 **UP {up_odds}%** {color_meter(up_odds, '🟩', 8)}\\n"
+        f"🔴 **DOWN {down_odds}%** {color_meter(down_odds, '🟥', 8)}\\n"
+        f"{quote_line}"
         if up_odds is not None and down_odds is not None
-        else f"**\${price:,.2f}** · {minutes}m · {countdown} left\nLive contract prices loading"
+        else f"**${price:,.2f}** · {minutes}m · {countdown} left\\n{quote_line}"
     )
     call_summary = (
         f"**{call_words}** · **{signal_strength}/100**\n"
