@@ -1622,4 +1622,124 @@ pre,code,.debug-output,.raw-json{display:none!important}
 @media(max-width:1000px){.available-leg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.sports-picks{grid-template-columns:repeat(2,minmax(0,1fr))}.sports-book-grid{grid-template-columns:1fr}.available-leg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.available-leg{padding:9px}.available-leg>strong{font-size:12px}.available-leg-meta{font-size:7px}.parlay-grid{grid-template-columns:1fr}.parlay-picks{grid-template-columns:repeat(2,minmax(0,1fr))}.research-results{grid-template-columns:1fr}.research-desk{padding:12px}.research-desk-head{align-items:flex-start}.research-badge{font-size:7px}.research-search{flex-wrap:wrap}.research-search input{flex-basis:100%}.research-search button{width:100%}.three-brain-grid{grid-template-columns:1fr}.sports-summary{gap:7px}.sports-summary .panel{padding:9px}.sports-summary b{font-size:16px}.practice-record{align-items:flex-start}.research-items{grid-template-columns:1fr}}
 </style>
-<style id="obsidian-brain-visuals">.brain-pill strong{font-size:8px;color:#eaf3ff;margin-left:3px}.intel-live-value{display:block;margin-top:12px;padding:8px 9px;border:1px solid #2d4359;border-radius:8px;background:#091522;color:#a7bdd3;font-size:9px;letter-spacing:.08em}.intel-live-value.up{color:#57f3b0;border-color:#287c5b;background:#0c241d}.intel-live-value.down{color:#ff8198;border-color:#824053;background:#28131d}.intel-live-value.wait{color:#ffc36b;border-color:#6c5631;background:#211b11}</style><style id="market-research-style">.market-research-desk .research-search select{min-width:85px;padding:10px;border:1px solid #3b4966;border-radius:9px;background:#0b1522;color:#dcecff;font-size:10px}.market-ticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.market-ticker-grid>div{padding:8px;border:1px solid #273c52;border-radius:8px;background:#101d2c}.market-ticker-grid span,.market-ticker-grid b{display:block}.market-ticker-grid span{font-size:7px;color:#8ea3bb;letter-spacing:.08em}.market-ticker-grid b{font-size:12px;color:#eef6ff;margin-top:4px;overflow-wrap:anywhere}@media(max-width:650px){.market-ticker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}</style></body></html>
+<style id="obsidian-brain-visuals">.brain-pill strong{font-size:8px;color:#eaf3ff;margin-left:3px}.intel-live-value{display:block;margin-top:12px;padding:8px 9px;border:1px solid #2d4359;border-radius:8px;background:#091522;color:#a7bdd3;font-size:9px;letter-spacing:.08em}.intel-live-value.up{color:#57f3b0;border-color:#287c5b;background:#0c241d}.intel-live-value.down{color:#ff8198;border-color:#824053;background:#28131d}.intel-live-value.wait{color:#ffc36b;border-color:#6c5631;background:#211b11}</style><style id="market-research-style">.market-research-desk .research-search select{min-width:85px;padding:10px;border:1px solid #3b4966;border-radius:9px;background:#0b1522;color:#dcecff;font-size:10px}.market-ticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.market-ticker-grid>div{padding:8px;border:1px solid #273c52;border-radius:8px;background:#101d2c}.market-ticker-grid span,.market-ticker-grid b{display:block}.market-ticker-grid span{font-size:7px;color:#8ea3bb;letter-spacing:.08em}.market-ticker-grid b{font-size:12px;color:#eef6ff;margin-top:4px;overflow-wrap:anywhere}@media(max-width:650px){.market-ticker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}</style>
+<!-- Obsidian account security center -->
+<style>
+#obsidianSecurityLauncher{position:fixed;right:16px;bottom:18px;z-index:9998;border:1px solid #56dff4;background:linear-gradient(120deg,#102a3b,#17243a);color:#bdf5ff;border-radius:999px;padding:12px 16px;font:800 10px system-ui;letter-spacing:.12em;box-shadow:0 8px 28px #0009}
+#obsidianSecurityCenter{display:none;position:fixed;inset:0;z-index:9999;background:#02060bd9;backdrop-filter:blur(8px);padding:16px;overflow:auto;align-items:center;justify-content:center}
+#obsidianSecurityCenter.open{display:flex}
+#obsidianSecurityCenter .security-card{width:min(520px,100%);max-height:92vh;overflow:auto;border:1px solid #34516b;border-radius:18px;background:linear-gradient(155deg,#101e2e,#080e17);padding:20px;color:#eaf4ff;box-shadow:0 24px 90px #000b}
+#obsidianSecurityCenter h2{font-size:21px;margin:0 0 6px}
+#obsidianSecurityCenter p{color:#9aafc5;font-size:12px;line-height:1.55}
+#obsidianSecurityCenter label{display:block;color:#a9c0d6;font-size:10px;font-weight:800;letter-spacing:.08em;margin:12px 0 5px}
+#obsidianSecurityCenter input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #344b63;border-radius:9px;background:#07111d;color:white;font-size:14px}
+#obsidianSecurityCenter button{border:1px solid #3e7893;border-radius:9px;background:#12364a;color:#d9f8ff;padding:10px 13px;font-size:10px;font-weight:850;letter-spacing:.06em;margin:8px 6px 0 0}
+#obsidianSecurityCenter button.primary{background:linear-gradient(100deg,#087d69,#176d91);border-color:#4ddbbf}
+#obsidianSecurityCenter button.close{float:right;background:#1a2430;border-color:#3a4a5b}
+#obsidianSecurityCenter .security-note{padding:10px;border:1px solid #31475c;border-radius:9px;background:#0a1622;overflow-wrap:anywhere}
+#obsidianSecurityCenter .security-status{font-size:11px;color:#7eeac0;min-height:18px;margin-top:10px}
+#obsidianSecurityCenter .security-codes{white-space:pre-wrap;font:12px ui-monospace,monospace;color:#ffe1a3;user-select:all}
+</style>
+<button id="obsidianSecurityLauncher" type="button">ACCOUNT SECURITY</button>
+<div id="obsidianSecurityCenter" aria-hidden="true">
+ <section class="security-card" role="dialog" aria-modal="true" aria-labelledby="obsidianSecurityTitle">
+  <button class="close" id="obsidianSecurityClose" type="button">CLOSE</button>
+  <div style="font-size:9px;letter-spacing:.18em;color:#65dff4;font-weight:900;margin-bottom:8px">OBSIDIAN · PRIVATE ACCOUNT</div>
+  <h2 id="obsidianSecurityTitle">Account security</h2>
+  <p>Sign in to manage your account protections. Authenticator secrets are encrypted before they are stored. Recovery codes are displayed only once.</p>
+  <div id="obsidianSecurityLogin">
+   <label for="obsidianLoginEmail">EMAIL</label><input id="obsidianLoginEmail" type="email" autocomplete="username" placeholder="you@example.com">
+   <label for="obsidianLoginPassword">PASSWORD</label><input id="obsidianLoginPassword" type="password" autocomplete="current-password" placeholder="Your password">
+   <button class="primary" id="obsidianLoginButton" type="button">SIGN IN</button>
+  </div>
+  <div id="obsidianSecurityChallenge" hidden>
+   <label for="obsidianMfaLoginCode">AUTHENTICATOR OR RECOVERY CODE</label><input id="obsidianMfaLoginCode" autocomplete="one-time-code" inputmode="numeric" placeholder="6-digit code">
+   <button class="primary" id="obsidianMfaLoginButton" type="button">VERIFY & SIGN IN</button>
+  </div>
+  <div id="obsidianSecurityAccount" hidden>
+   <div class="security-note" id="obsidianSignedInAs"></div>
+   <div id="obsidianMfaState" class="security-note" style="margin-top:10px">Checking multi-factor status…</div>
+   <button class="primary" id="obsidianMfaStart" type="button">SET UP AUTHENTICATOR 2FA</button>
+   <div id="obsidianMfaEnrollment" hidden>
+    <p>In your authenticator app, add an account manually using this secret. It expires after 10 minutes.</p>
+    <div class="security-note"><b>Setup secret</b><div id="obsidianMfaSecret" style="font:12px ui-monospace,monospace;overflow-wrap:anywhere;margin-top:7px"></div></div>
+    <button id="obsidianCopyMfaSecret" type="button">COPY SETUP SECRET</button>
+    <label for="obsidianMfaConfirmCode">ENTER THE CURRENT 6-DIGIT CODE</label><input id="obsidianMfaConfirmCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+    <button class="primary" id="obsidianMfaConfirm" type="button">CONFIRM & ENABLE 2FA</button>
+   </div>
+   <div id="obsidianRecoveryCodes" class="security-note" hidden>
+    <b>Save these recovery codes somewhere private. They will not be shown again.</b>
+    <div id="obsidianRecoveryCodeList" class="security-codes"></div>
+   </div>
+   <button id="obsidianLogout" type="button">SIGN OUT</button>
+  </div>
+  <div id="obsidianSecurityMessage" class="security-status" role="status" aria-live="polite"></div>
+ </section>
+</div>
+<script>
+(()=> {
+ const byId=id=>document.getElementById(id);
+ const panel=byId('obsidianSecurityCenter');
+ let challenge='';
+ let pendingSecret='';
+ const status=msg=>{byId('obsidianSecurityMessage').textContent=msg||''};
+ const csrf=()=>{const m=document.cookie.match(/(?:^|; )obsidian_csrf=([^;]+)/);return m?decodeURIComponent(m[1]):''};
+ async function api(path,body={},needsCsrf=false){
+  const headers={'Content-Type':'application/json'};
+  if(needsCsrf) headers['X-CSRF-Token']=csrf();
+  const response=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',headers,body:JSON.stringify(body)});
+  let data={};try{data=await response.json()}catch(e){}
+  if(!response.ok) throw new Error(data.detail||'Request could not be completed');
+  return data;
+ }
+ async function refresh(){
+  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin'});
+  if(!response.ok){byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;return}
+  const data=await response.json();
+  byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianSecurityAccount').hidden=false;
+  byId('obsidianSignedInAs').textContent='SIGNED IN · '+data.user.email;
+  byId('obsidianMfaState').textContent='Account session verified. Use the authenticator setup below to enable stronger sign-in protection.';
+ }
+ byId('obsidianSecurityLauncher').addEventListener('click',async()=>{panel.classList.add('open');panel.setAttribute('aria-hidden','false');status('');await refresh().catch(()=>status('Could not check account status.'))});
+ byId('obsidianSecurityClose').addEventListener('click',()=>{panel.classList.remove('open');panel.setAttribute('aria-hidden','true')});
+ panel.addEventListener('click',e=>{if(e.target===panel){panel.classList.remove('open');panel.setAttribute('aria-hidden','true')}});
+ byId('obsidianLoginButton').addEventListener('click',async()=>{
+  status('Signing in securely…');
+  try{
+   const data=await api('login',{email:byId('obsidianLoginEmail').value,password:byId('obsidianLoginPassword').value});
+   if(data.mfa_required){challenge=data.challenge;byId('obsidianSecurityChallenge').hidden=false;byId('obsidianSecurityLogin').hidden=true;status('Enter your authenticator code to finish signing in.')}
+   else{await refresh();status('Signed in.')}
+  }catch(e){status(e.message)}
+ });
+ byId('obsidianMfaLoginButton').addEventListener('click',async()=>{
+  status('Verifying your code…');
+  try{await api('mfa/verify',{challenge,code:byId('obsidianMfaLoginCode').value});challenge='';await refresh();status('Sign-in verified.')}
+  catch(e){status(e.message)}
+ });
+ byId('obsidianMfaStart').addEventListener('click',async()=>{
+  status('Preparing encrypted authenticator setup…');
+  try{
+   const data=await api('mfa/enroll/start',{},true);pendingSecret=data.secret;byId('obsidianMfaSecret').textContent=pendingSecret;byId('obsidianMfaEnrollment').hidden=false;status('Add the secret to your authenticator app, then enter its current code.');
+  }catch(e){status(e.message)}
+ });
+ byId('obsidianCopyMfaSecret').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(pendingSecret);status('Setup secret copied. Keep it private.')}catch(e){status('Copy is unavailable. You can select the secret manually.')}
+ });
+ byId('obsidianMfaConfirm').addEventListener('click',async()=>{
+  status('Confirming authenticator…');
+  try{
+   const data=await api('mfa/enroll/confirm',{code:byId('obsidianMfaConfirmCode').value},true);
+   byId('obsidianMfaEnrollment').hidden=true;byId('obsidianMfaStart').hidden=true;
+   byId('obsidianRecoveryCodeList').textContent=data.recovery_codes.join('\n');byId('obsidianRecoveryCodes').hidden=false;
+   byId('obsidianMfaState').textContent='MULTI-FACTOR AUTHENTICATION ENABLED';
+   status('2FA is enabled. Save the recovery codes now; they will only be shown once.');
+  }catch(e){status(e.message)}
+ });
+ byId('obsidianLogout').addEventListener('click',async()=>{
+  try{await api('logout',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianMfaStart').hidden=false;byId('obsidianMfaEnrollment').hidden=true;byId('obsidianRecoveryCodes').hidden=true;status('You are signed out.')}
+  catch(e){status(e.message)}
+ });
+})();
+</script>
+
+</body></html>
