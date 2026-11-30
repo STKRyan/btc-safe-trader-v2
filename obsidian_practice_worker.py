@@ -307,7 +307,7 @@ def main():
     register_coinbase_assets(ASSETS)
     with psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=8) as conn:
         # A session-level lock prevents two copies from recording the same run.
-        if not conn.execute("SELECT pg_try_advisory_lock(781204992)").fetchone()[0]:
+        if not conn.execute("SELECT pg_try_advisory_lock(781204993)").fetchone()[0]:
             raise RuntimeError("Another Obsidian practice worker already holds the run lock")
         initialize(conn)
         # Archive a prior run before this new test token; later restarts keep the current token.
