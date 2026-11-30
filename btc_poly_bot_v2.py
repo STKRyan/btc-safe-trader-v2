@@ -1574,13 +1574,10 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
     perf = recent_paper_performance(conn, 20, timeframe)
     stats = btc_trade_tracker(conn, timeframe=timeframe, limit=1000000)
     scalp_stats = btc_trade_tracker(conn, timeframe=5, trade_type="SCALP", limit=1000000)
-    gold_spot = _gold_spot_snapshot()
 
     side = str(tech.get("side", "NEUTRAL")).upper()
     confirmed = bool(opinions.get("agrees")) and side in ("UP", "DOWN")
-    # Show the primary directional call independently from the paper-entry gate.
-    # A second-brain disagreement blocks entry, but should not hide an UP/DOWN call.
-    safe_call = side if side in ("UP", "DOWN") else "WAIT"
+    safe_call = side if confirmed else "WAIT"
     score = int(tech.get("score", 0))
     move1 = float(tech.get("move1", 0.0))
     move3 = float(tech.get("move3", 0.0))
@@ -1593,7 +1590,6 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
     live_odds = _live_market_odds(minutes)
     up_odds, down_odds = live_odds.get("up"), live_odds.get("down")
     snipe = btc_snipe_meter(conn, minutes, side, live_odds, confirmed, flip)
-    snipe_direction = side if side in ("UP", "DOWN") else "WAIT"
     snipe_move = "—" if snipe["move"] is None else f"{snipe['move']:+.2f}%"
 
     momentum_aligned = move1 * move3 > 0
@@ -1636,18 +1632,10 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
         position_line = "📂 OPEN PAPER: **No open position**"
 
     odds = (
-        f"🟢 **UP {up_odds}%**  {color_meter(up_odds, '🟩', 10)}\n"
-        f"🔴 **DOWN {down_odds}%**  {color_meter(down_odds, '🟥', 10)}"
+        f"🟢 **UP {up_odds}%**  {color_meter(up_odds, '🟩', 8)}\n"
+        f"🔴 **DOWN {down_odds}%**  {color_meter(down_odds, '🟥', 8)}"
         if up_odds is not None and down_odds is not None
         else "Waiting for live contract prices."
-    )
-    up_odds_display = (
-        f"🟢 **UP {up_odds}% implied**\n{color_meter(up_odds, '🟩', 10)}"
-        if up_odds is not None else "🟢 UP implied odds: waiting for live quote"
-    )
-    down_odds_display = (
-        f"🔴 **DOWN {down_odds}% implied**\n{color_meter(down_odds, '🟥', 10)}"
-        if down_odds is not None else "🔴 DOWN implied odds: waiting for live quote"
     )
 
     why = (
@@ -1693,7 +1681,7 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
     all_time_forecast = btc_forecast_score_text(conn)
     all_time_snipe = btc_snipe_score_text(conn)
     snipe_text = (
-        f"**SNIPE SIDE: {snipe_direction}** · **{snipe['status']}**\n"
+        f"**{snipe['status']}**\n"
         f"**{snipe['strength']} / 100**  {snipe_bar}\n"
         f"Contract move: **{snipe_move}**"
     )
@@ -1704,8 +1692,7 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
     )
 
     note_row = conn.execute(
-        "SELECT state_value FROM bot_state WHERE state_key=?",
-        (f"live_call_note_{timeframe}m",),
+        "SELECT state_value FROM bot_state WHERE state_key='live_call_note_5m'"
     ).fetchone()
     latest_call_note = str(note_row["state_value"])[:900] if note_row else (
         f"**{call_words}**\n{plain_reason}"
@@ -1728,83 +1715,37 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
         direction_fill = "⬜"
     strength_bar = color_meter(signal_strength, direction_fill, 18)
 
-    note_compact = re.sub(r"\s+", " ", latest_call_note).strip()[:180]
-    why_compact = re.sub(r"\s+", " ", why).strip()[:180]
-    # Keep the directional forecast separate from the paper entry decision.
-    direct_signal = safe_call if safe_call in ("UP", "DOWN") else "WAIT"
-    if "ENTRY FILTERS PASS" in latest_call_note:
-        paper_action = "PAPER ENTRY ELIGIBLE"
-    elif "NO ENTRY" in latest_call_note or not confirmed:
-        paper_action = "WAIT · NO ENTRY"
-    else:
-        paper_action = "WAIT · ENTRY STATUS NOT CONFIRMED"
-    snipe_direction = side if side in ("UP", "DOWN") else "WAIT"
-    if dashboard_name == "BTC LIVE":
-        # BTC Live is the higher-tier executive terminal; Crypto Radar remains
-        # the compact brief. Keep the primary call unmistakable on mobile.
-        live_badge = "🟢  LONG BIAS" if direct_signal == "UP" else "🔴  SHORT BIAS" if direct_signal == "DOWN" else "⚪  NO TRADE BIAS"
-        fields = [
-            {"name": "◈  EXECUTIVE CALL", "value": f"**BTC {minutes}M  /  {direct_signal}**\n**PAPER DECISION:** {paper_action}\n**SCORE:** {signal_strength}/100\n{strength_bar}\n\n{note_compact}", "inline": False},
-            {"name": "01  /  LIVE MARKET · IMPLIED ODDS", "value": f"**BTC/USD**  ${price:,.2f}\n\n{up_odds_display}\n{down_odds_display}\n\n**MOMENTUM**\n1m {move1:+.2f}% · 3m {move3:+.2f}%\n10m {move10:+.2f}% · RSI {rsi_now:.0f}", "inline": True},
-            {"name": "02  /  POSITION COMMAND", "value": f"**{position_line}**\n\n**EXIT PLAN**\n+4%  →  sell half\n+10%  →  exit remainder\n−5%  →  protective stop\n\nSnipe meter is secondary monitoring only.", "inline": True},
-            {"name": "03  /  DESK PERFORMANCE", "value": f"**PAPER P&L TODAY**  ${pnl:+.2f}\n{perf_line}\n\n**FORECAST RECORD ({minutes}M)**\n{forecast_record}\n\nStreak {stats['current_win_streak']}  ·  best {stats['best_win_streak']}", "inline": False},
-            {"name": "04  /  INTELLIGENCE BRIEF", "value": f"{why_compact}\n\n**MODEL CONTEXT**\n{all_time_forecast}\n\n**LOSS REVIEW**\n{btc_loss_report_text(conn)}", "inline": False},
-        ]
-    else:
-        # Crypto Radar premium brief: bold signal hierarchy, quiet secondary
-        # metrics, matched 5m/15m cards, and concise mobile-first sections.
-        call_badge = "🟢  UP CALL" if direct_signal == "UP" else "🔴  DOWN CALL" if direct_signal == "DOWN" else "⚪  WAIT"
-        fields = [
-            {"name": "01  /  LIVE MARKET · IMPLIED ODDS", "value": f"{up_odds_display}\n{down_odds_display}\n\n**BTC/USD**  ${price:,.2f}", "inline": True},
-            {"name": "02  /  MOMENTUM", "value": f"**1m** {move1:+.2f}%\n**3m** {move3:+.2f}%\n**10m** {move10:+.2f}%  ·  **RSI** {rsi_now:.0f}", "inline": True},
-            {"name": "03  /  PAPER DESK", "value": f"**{paper_action}**\n{position_line}\n\n**EXIT RULES**  +4% half  ·  +10% rest  ·  −5% stop", "inline": False},
-            {"name": "04  /  PERFORMANCE", "value": f"{perf_line}\n\n**FORECAST**  {fw}W  ·  {ff}F  ·  {fl}L  ·  {ftotal} resolved\n**STREAK**  {stats['current_win_streak']} current  /  {stats['best_win_streak']} best", "inline": False},
-            {"name": "05  /  SIGNAL NOTES", "value": f"{abs(score)}/5 checks lean **{side if side in ('UP','DOWN') else 'NEUTRAL'}**  ·  second check **{'CONFIRMS' if confirmed else 'CAUTION'}**\nSnipe monitor: **{snipe['status']} · {snipe['strength']}/100** (secondary only)", "inline": False},
-        ]
-    fields.append({"name": "GOLD SPOT RADAR · XAU/USD", "value": _gold_spot_card_text(gold_spot), "inline": False})
-    if dashboard_name == "BTC LIVE":
-        description = (
-            f"**{live_badge}**  ·  **BTC {minutes}M EXECUTIVE TERMINAL**\n"
-            f"\n"
-            f"## {direct_signal}\n"
-            f"**PRIMARY CALL  /  {signal_strength} of 100**\n"
-            f"{strength_bar}\n"
-            f"\n**PAPER STATUS**  ·  {paper_action}\n"
-            f"**BTC/USD**  ${price:,.2f}  ·  **CANDLE CLOSE**  {countdown}\n"
-            f"{progress_bar}  {progress}% elapsed\n"
-            f"\n*BTC Live  /  Executive Paper Trading Desk*"
-        )
-    elif dashboard_name == "CRYPTO RADAR":
-        description = (
-            f"**{call_badge}**  ·  **BTC {minutes} MIN**\n"
-            f"\n"
-            f"### {direct_signal}\n"
-            f"**CALL STRENGTH  {signal_strength} / 100**\n"
-            f"{strength_bar}\n"
-            f"\n**PAPER STATUS**  ·  {paper_action}\n"
-            f"**BTC/USD**  ${price:,.2f}  ·  **CLOSES IN**  {countdown}\n"
-            f"{progress_bar}  {progress}% of window\n"
-            f"\n*Private Market Desk  /  Live paper signal brief*"
-        )
-    else:
-        description = (
-            f"📣 **BTC {minutes}m SIGNAL: {direct_signal}** · {call_icon} **{call_words}**\n"
-            f"🧾 **PAPER ACTION: {paper_action}**\n"
-            f"₿ BTC **USD {price:,.2f}** · **{minutes} MIN** · closes **{countdown}**\n"
-            f"{progress_bar} **{progress}%**\n"
-            "*Paper signals · live market pulse*"
-        )
+    fields = [
+        {"name":f"{call_icon} LIVE STRENGTH","value":f"**{signal_strength}%**\n{strength_bar}\n*Signal strength, not a win chance.*","inline":False},
+        {"name":"🧒 WHAT DOES IT MEAN?","value":f"**{call_words}**\n{plain_reason}\n{position_line}","inline":False},
+        {"name":"📡 LATEST CALL NOTE","value":latest_call_note[:900],"inline":False},
+        {"name":"🩵 LIVE SNIPE METER","value":snipe_text[:900],"inline":False},
+        {"name":"📊 WINS · FLIPS · LOSSES","value":forecast_record[:900],"inline":False},
+        {"name":"🔥 WINS & STREAK","value":(perf_line+"\n"+streak_line)[:900],"inline":True},
+        {"name":"🛡️ HOLD / FLIP","value":risk_text[:900],"inline":True},
+        {"name":"📚 ALL-TIME RECORDS","value":(all_time_forecast+"\n"+all_time_snipe)[:1000],"inline":False},
+        {"name":"🧠 WHY THIS CALL?","value":why[:900],"inline":False},
+        {"name":"📉 LIVE UP / DOWN PRICE","value":odds[:900],"inline":False},
+        {"name":"📖 LOSS LESSONS","value":btc_loss_report_text(conn)[:700],"inline":False},
+    ]
+    description = (
+        f"## {call_icon} **{call_words}**\n"
+        f"### ₿ BTC **$PRICE_PLACEHOLDER**\n"
+        f"**{minutes} MIN** · closes in **{countdown}**\n"
+        f"{progress_bar} **{progress}%**\n\n"
+        f"**{call_words}**\n"
+        f"*Updates live · paper signals only*"
+    ).replace("$PRICE_PLACEHOLDER", f"{price:,.2f}")
     return {
-        "author":{"name":f"◈  {dashboard_name}  /  {'PRIVATE MARKET DESK' if dashboard_name == 'CRYPTO RADAR' else f'{minutes}M PAPER TERMINAL'}","icon_url":"https://assets.coingecko.com/coins/images/1/large/bitcoin.png"},
-        "title":f"{'SIGNAL BRIEF' if dashboard_name == 'CRYPTO RADAR' else dashboard_name}  ·  BTC {minutes} MIN",
+        "author":{"name":f"🟠 {dashboard_name} · {minutes}M LIVE","icon_url":"https://assets.coingecko.com/coins/images/1/large/bitcoin.png"},
+        "title":f"🟠 {dashboard_name} · BTC {minutes} MIN",
         "description":description,
-        "color":call_color if dashboard_name != "CRYPTO RADAR" else (0x16A34A if direct_signal == "UP" else 0xDC2626 if direct_signal == "DOWN" else 0x64748B),
+        "color":call_color,
         "thumbnail":{"url":"https://assets.coingecko.com/coins/images/1/large/bitcoin.png"},
         "fields":fields,
-        "footer":{"text":("BTC LIVE  •  EXECUTIVE PAPER TERMINAL  •  AUTO-REFRESH ~5s" if dashboard_name == "BTC LIVE" else "CRYPTO RADAR  •  MEMBER BRIEF  •  PAPER ONLY  •  AUTO-REFRESH ~5s" if dashboard_name == "CRYPTO RADAR" else "PAPER SIGNALS · NO LIVE ORDERS · DASHBOARD REFRESH ~5s")},
+        "footer":{"text":"LIVE PAPER SIGNALS · NO LIVE ORDERS · ORANGE BARS = LIVE INDICATOR METERS"},
         "timestamp":utc_now().isoformat(),
     }
-
 
 def fit_discord_embed(embed: dict, max_total: int = 5700) -> dict:
     """Keep rich dashboard embeds safely inside Discord's character limits."""
@@ -1873,11 +1814,7 @@ def update_dashboard(conn: sqlite3.Connection, tech: dict, opinions: dict, opini
         return
     row = conn.execute("SELECT state_value FROM bot_state WHERE state_key='dashboard_message_id'").fetchone()
     message_id = row["state_value"] if row else ""
-    # Crypto Radar displays matching 5m and 15m cards side by side in one message.
-    # Each card reads its own timeframe-specific saved call note and paper record.
-    radar_5m = fit_discord_embed(_dashboard_embed(conn, tech, opinions, minutes=5, dashboard_name="CRYPTO RADAR"))
-    radar_15m = fit_discord_embed(_dashboard_embed(conn, tech, opinions_15 or opinions, minutes=15, dashboard_name="CRYPTO RADAR"))
-    payload = {"embeds":[radar_5m, radar_15m],"allowed_mentions":{"parse":[]}}
+    payload = {"embeds":[fit_discord_embed(_dashboard_embed(conn, tech, opinions))],"allowed_mentions":{"parse":[]}}
     # Record the attempt time too, so a Discord rate-limit/error cannot cause
     # repeated requests on every 1-second scanner cycle.
     conn.execute(
@@ -1890,8 +1827,8 @@ def update_dashboard(conn: sqlite3.Connection, tech: dict, opinions: dict, opini
         if message_id:
             url = webhook.rstrip("/") + "/messages/" + message_id
             response = SESSION.patch(url, json=payload, timeout=HTTP_TIMEOUT)
-            if response.status_code == 404:
-                print("Discord dashboard message was not found; creating a replacement.")
+            if response.status_code in (404, 500):
+                print(f"Discord dashboard edit returned HTTP {response.status_code}; creating a replacement message.")
                 message_id = ""
             else:
                 response.raise_for_status()
@@ -1920,7 +1857,6 @@ def update_dashboard(conn: sqlite3.Connection, tech: dict, opinions: dict, opini
             print("Discord dashboard POST succeeded, but Discord returned no message ID.")
     except Exception as exc:
         print(f"Discord dashboard update failed: {type(exc).__name__}: {exc}")
-
 
 def update_btc_channel_message(conn: sqlite3.Connection, webhook_env: str, state_prefix: str, embed: dict, interval: int) -> None:
     """Create a channel message once, then edit it at a controlled cadence."""
@@ -1969,12 +1905,13 @@ def update_btc_channel_message(conn: sqlite3.Connection, webhook_env: str, state
         if message_id:
             response = SESSION.patch(webhook.rstrip("/") + "/messages/" + message_id,
                                     json=payload, timeout=HTTP_TIMEOUT)
-            if response.status_code != 404:
+            if response.status_code not in (404, 500):
                 if not response.ok:
                     print(f"{state_prefix} Discord rejected update: HTTP {response.status_code} · {response.text[:800]}")
                 response.raise_for_status()
                 print(f"{state_prefix} Discord message updated.")
                 return
+            print(f"{state_prefix} Discord edit returned HTTP {response.status_code}; creating a replacement message.")
         response = SESSION.post(webhook.rstrip("/") + "?wait=true", json=payload, timeout=HTTP_TIMEOUT)
         if not response.ok:
             print(f"{state_prefix} Discord rejected post: HTTP {response.status_code} · {response.text[:800]}")
@@ -1990,7 +1927,6 @@ def update_btc_channel_message(conn: sqlite3.Connection, webhook_env: str, state
             print(f"{state_prefix} Discord message created; ID saved.")
     except Exception as exc:
         print(f"{state_prefix} Discord update failed: {type(exc).__name__}: {exc}")
-
 
 def update_btc_live_channel(conn: sqlite3.Connection, tech: dict, opinions: dict) -> None:
     """Mirror the existing 5-minute BTC terminal into its Discord message."""
