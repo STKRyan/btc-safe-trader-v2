@@ -456,6 +456,13 @@ def _new_session(conn, user_id: str, email: str):
     return raw_session
 
 
+@router.get("/mfa/status")
+def mfa_status(request: FastAPIRequest):
+    user = _current_user(request)
+    with _db() as conn:
+        row = conn.execute("SELECT mfa_enabled FROM app_users WHERE id=%s", (user["id"],)).fetchone()
+    return {"ok": True, "enabled": bool(row and row[0])}
+
 @router.post("/mfa/enroll/start")
 def mfa_enroll_start(request: FastAPIRequest, x_csrf_token: str | None = Header(default=None)):
     _require_csrf(request, x_csrf_token)
