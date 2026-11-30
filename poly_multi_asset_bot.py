@@ -618,15 +618,31 @@ def record_forecast(c, market, asset, tf, side, features, flip_reason="", immedi
     try: history=json.loads(row["side_history"] or "[]")
     except Exception: history=[]
     pending=str(row["pending_side"] or ""); pending_count=int(row["pending_count"] or 0)
-    note="STABLE"
+    note="STABLE · holding current call"
     if side!=current:
-        # A new directional verdict replaces the old call on this scan.
-        # Entry approval remains a separate risk gate; do not keep publishing a
-        # stale direction merely to debounce the forecast.
-        pending=""; pending_count=0
-        history.append({"side":side,"at":iso(),"reason":flip_reason or "direction changed","confirmed":"same-scan directional update"})
-        flips+=1
-        note=f"FAST FLIP {current} → {side} · {flip_reason}"
+        # Never flip on a single scan. A genuinely strong, fresh adaptive reversal
+        # may switch immediately; all other reversals must persist across two scans.
+        strong_reversal=bool(immediate and "FAST REVERSAL" in str(flip_reason).upper())
+        if strong_reversal:
+            pending=""; pending_count=0
+            history.append({"side":side,"at":iso(),"reason":flip_reason or "confirmed reversal","confirmed":"fresh multi-source reversal"})
+            flips+=1
+            current=side
+            note=f"CONFIRMED FAST REVERSAL {history[-1]['side']} · {flip_reason}"
+        else:
+            if pending==side:
+                pending_count+=1
+            else:
+                pending=side
+                pending_count=1
+            if pending_count>=2:
+                history.append({"side":side,"at":iso(),"reason":flip_reason or "persistent opposing evidence","confirmed":"same opposite side persisted across two scans"})
+                flips+=1
+                current=side
+                pending=""; pending_count=0
+                note=f"REVERSAL CONFIRMED AFTER 2 SCANS · {current}"
+            else:
+                note=f"HOLDING {current} · opposite {side} appeared once; waiting for confirmation"
     else:
         pending=""; pending_count=0
         if flip_reason and "holding prior" in flip_reason:
@@ -1001,7 +1017,7 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     ex_flow_conflict=ex_fresh and ex_n>=4 and ex_net_aligned<=-15
     ex_book_conflict=ex_fresh and ex_book_aligned<=-0.10
     ex_chart_conflict=ex_c1 is not None and ex_c5 is not None and float(ex_c1)*sign<0 and float(ex_c5)*sign<0
-    brain_ok=bool(brain.get("agrees")) and int(brain.get("flip_risk",95))<65
+    brain_ok=bool(brain.get("agrees")) and int(brain.get("flip_risk",95))<60
     # A confirmed snipe requires several independent, fresh sources and a minimum evidence score.
     evidence_count=sum((move_support,book_ok,brain_ok,flow_confirm,ex_flow_confirm,ex_book_confirm,ex_move_confirm,chart_confirm,large_buyer_confirm,stack_confirm))
     external_confirmations=sum((ex_flow_confirm,ex_book_confirm,ex_move_confirm,chart_confirm,large_buyer_confirm,stack_confirm))
@@ -1030,7 +1046,7 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
     streak_protect=max(global_current,asset_current)>=2
     record_chase=(global_best>0 and global_current>=max(0,global_best-2)) or (
         asset_best>0 and asset_current>=max(0,asset_best-2))
-    required_strength=60
+    required_strength=65
     # 60% is a rolling paper-performance target, never a reason to force an entry.
     target_guard=learn.get("sample",0)>=20 and learn.get("win_rate") is not None and float(learn.get("win_rate"))<60
     if target_guard: required_strength+=5
@@ -1059,7 +1075,7 @@ def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=No
         streak_note += f" · {session_bucket} session record {float(rate):.0f}%/{session_stats.get('sample',0)} · session filter active"
     if streak_protect or record_chase:
         review_level=f"🏆 STREAK PROTECTION · evidence threshold {required_strength}/100"
-    confirmed=confirmed and strength>=required_strength and evidence_count>=7 and not flip_chance and not learning_pause
+    confirmed=confirmed and strength>=max(65,required_strength) and evidence_count>=7 and flip_risk_value<60 and not learning_pause
     if learning_pause:
         status=f"SNIPE PAUSED · recent snipe learning safety stop (loss streak {learn.get('loss_streak',0)})"
     elif not tape_live or not quote_fresh:
@@ -1242,7 +1258,19 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     rank={"CONFIRMED":3,"RISKY":2,"NONE":1}
     best=max((result["up"],result["down"]),key=lambda x:(rank[x["status"]],x["votes"],x["confidence"],-x["flip_risk"]))
     selected_side="UP" if best is result["up"] else "DOWN"
-    result["selected_side"]=selected_side if best["status"] in ("CONFIRMED","RISKY") else None
+    # Anchor snipe direction to the active forecast. Do not bounce between two
+    # merely-RISKY sides; switching requires a genuinely confirmed opposing snipe.
+    prior=c.execute("SELECT current_side FROM forecast_journal WHERE market_id=? AND timeframe=?",
+                    (str(market.get("id","")),tf)).fetchone()
+    prior_side=str(prior["current_side"] or "").upper() if prior else ""
+    if prior_side in ("UP","DOWN") and selected_side!=prior_side:
+        held=result[prior_side.lower()]
+        challenger=result[selected_side.lower()]
+        if held["status"] in ("CONFIRMED","RISKY") and not (
+            challenger["status"]=="CONFIRMED" and challenger["votes"]>=2 and challenger["flip_risk"]<60
+        ):
+            selected_side=prior_side
+    result["selected_side"]=selected_side if result[selected_side.lower()]["status"] in ("CONFIRMED","RISKY") else None
     result["overall"]=best["label"] if best["status"] in ("CONFIRMED","RISKY") else "NO ACTIVE SNIPE · WAIT"
     result["evidence_is_probability"]=False
     return result
