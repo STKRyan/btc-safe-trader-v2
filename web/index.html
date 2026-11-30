@@ -610,6 +610,24 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 @media(max-width:650px){.logs-summary{grid-template-columns:1fr 1fr}.logs-stat:last-child{grid-column:1/-1}.logs-panel{padding:13px}.activity-item{grid-template-columns:8px minmax(0,1fr);gap:9px}.activity-item time{grid-column:2}.footer{line-height:1.7}}
 @media(prefers-reduced-motion:no-preference){.brand .mark{animation:obsidianGlow 4s ease-in-out infinite alternate}@keyframes obsidianGlow{from{box-shadow:0 0 15px #49eaff44}to{box-shadow:0 0 32px #b477ff77}}}
 </style>
+
+<style>
+.strategy-studio{grid-column:1/-1}.strategy-intro{color:#a9bacb;font-size:12px;line-height:1.6;margin:0 0 14px}
+.strategy-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.strategy-mode{appearance:none;text-align:left;border:1px solid #314459;border-radius:12px;padding:13px;background:linear-gradient(145deg,#111e2c,#0b111b);color:#e8f1fb;cursor:pointer;min-height:122px}
+.strategy-mode b,.strategy-mode span,.strategy-mode small{display:block}.strategy-mode b{font-size:12px;letter-spacing:.05em}.strategy-mode span{font-size:11px;line-height:1.5;color:#aab9c9;margin:9px 0}.strategy-mode small{font-size:9px;letter-spacing:.08em;color:#64dfc2;font-weight:900}
+.strategy-mode.active{border-color:#51dfc4;box-shadow:inset 0 0 0 1px #51dfc455,0 0 20px #51dfc41a;background:linear-gradient(145deg,#102b2a,#0c1721)}
+.strategy-mode.risk-mode.active{border-color:#ffad55;box-shadow:inset 0 0 0 1px #ffad5544,0 0 20px #ffad5517}
+.strategy-columns{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}.strategy-category-box,.strategy-rules-box{border:1px solid #26384a;border-radius:12px;padding:13px;background:#0a121c}
+.strategy-subhead{font-size:10px;font-weight:900;letter-spacing:.13em;color:#70d9d1;margin-bottom:10px}
+.strategy-category-box label{display:flex;align-items:center;gap:9px;padding:9px 0;border-bottom:1px solid #ffffff12;cursor:pointer}.strategy-category-box label:last-child{border-bottom:0}
+.strategy-category-box input{width:17px;height:17px;accent-color:#48d8bc;flex:0 0 auto}.strategy-category-box label span{flex:1;min-width:0}.strategy-category-box label b,.strategy-category-box label small{display:block}.strategy-category-box label b{font-size:11px;color:#e8f2ff}.strategy-category-box label small{font-size:10px;color:#91a4b8;margin-top:3px}.strategy-category-box label em{font-style:normal;font-size:8px;font-weight:900;letter-spacing:.06em;color:#ffb66c;white-space:nowrap}
+.strategy-rule{display:flex;gap:9px;margin:11px 0}.strategy-rule i{font-style:normal;color:#53e0b5;font-weight:900}.strategy-rule b,.strategy-rule small{display:block}.strategy-rule b{font-size:11px;color:#e6f1fc}.strategy-rule small{font-size:10px;line-height:1.45;color:#93a7ba;margin-top:3px}
+.strategy-threshold{border:1px solid #80562c;background:#281c10;border-radius:9px;padding:10px;margin-top:13px}.strategy-threshold b,.strategy-threshold span{display:block}.strategy-threshold b{font-size:10px;color:#ffc47d;letter-spacing:.08em}.strategy-threshold span{font-size:10px;line-height:1.5;color:#e3c7a3;margin-top:5px}
+.strategy-preview{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:13px;padding:12px;border-radius:10px;background:#101d2a;border:1px solid #30485b}.strategy-preview small,.strategy-preview b,.strategy-preview span{display:block}.strategy-preview small{font-size:8px;color:#91a8bb;letter-spacing:.12em}.strategy-preview b{font-size:13px;color:#66e4c5;margin:4px 0}.strategy-preview div>span{font-size:10px;color:#a9b8c8}.strategy-preview-state{font-size:9px;font-weight:900;color:#ffc47d;letter-spacing:.08em;white-space:nowrap}
+.strategy-footnote{font-size:10px;line-height:1.5;color:#8194a8;margin:9px 0 0}
+@media(max-width:720px){.strategy-modes{grid-template-columns:1fr}.strategy-mode{min-height:0}.strategy-columns{grid-template-columns:1fr}.strategy-preview{align-items:flex-start;flex-direction:column}}
+</style>
 </head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" aria-label="Open navigation">☰</button><div class="mark">◈</div><div><h1>OBSIDIAN</h1><p>LIVE SIGNAL ENGINE</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <div class="account-modal" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle"><section class="account-card"><div class="account-head"><h2 id="accountTitle">OBSIDIAN ACCOUNT</h2><button class="account-close" id="accountClose" type="button" aria-label="Close">✕</button></div><p class="account-hint">Secure customer access. Registration remains closed until email delivery and security configuration are completed.</p><div class="account-tabs"><button type="button" class="active" data-account-tab="login">Sign in</button><button type="button" data-account-tab="signup">Create account</button><button type="button" data-account-tab="reset">Reset password</button><button type="button" data-account-tab="verify">Verify email</button></div><form class="account-form" id="accountLogin"><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="account-submit" type="submit">Sign in securely</button></form><form class="account-form" id="accountSignup" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><small>Use at least 12 characters, including letters and numbers. Email verification will be required.</small><button class="account-submit" type="submit">Create account</button></form><form class="account-form" id="accountReset" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><button class="account-submit" type="submit">Send reset instructions</button><label>Reset code<input name="token" type="text" autocomplete="one-time-code"></label><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128"></label><button class="account-submit" type="button" id="accountResetConfirm">Confirm password reset</button></form><form class="account-form" id="accountVerify" hidden><label>Email verification code<input name="token" type="text" autocomplete="one-time-code" required></label><button class="account-submit" type="submit">Verify email</button></form><button class="account-submit" id="accountLogout" type="button" hidden>Sign out</button><p class="account-message" id="accountMessage" role="status" aria-live="polite"></p></section></div>
@@ -656,6 +674,35 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
    <div class="safety-list"><div><i>✓</i><span>Separate customer balances, positions, and trade history</span></div><div><i>✓</i><span>Encrypted credential vault with restricted decryption access</span></div><div><i>✓</i><span>Two-factor authentication and access auditing</span></div><div><i>✓</i><span>Per-user exposure limits and daily loss circuit breakers</span></div><div><i>✓</i><span>Emergency stop, duplicate-order protection, and stale-data pause</span></div></div>
   </article>
  </div>
+
+ <article class="master-panel strategy-studio" id="strategyStudio">
+  <div class="master-panel-head"><div><small>MASTER TRADER · STRATEGY STUDIO</small><h3>Choose how the engine approaches markets</h3></div><span class="master-chip">STANDARD + PREMIUM</span></div>
+  <p class="strategy-intro">Both plans can choose a cautious or aggressive style. Premium adds deeper validation and analysis—not permission to ignore risk rules.</p>
+  <div class="strategy-modes" role="group" aria-label="Trading risk profile">
+   <button type="button" class="strategy-mode active" data-risk-mode="safe"><b>🛡️ SAFE / SELECTIVE</b><span>Patient entries, strict confirmation, and more time sitting out when evidence is weak.</span><small>NO-TRADE IS A VALID DECISION</small></button>
+   <button type="button" class="strategy-mode" data-risk-mode="balanced"><b>⚖️ BALANCED</b><span>Mixes qualified short-term opportunities with intraday and longer holds.</span><small>QUALITY BEFORE FREQUENCY</small></button>
+   <button type="button" class="strategy-mode risk-mode" data-risk-mode="aggressive"><b>⚡ HIGHER RISK</b><span>Allows eligible snipe and scalp setups, with tighter exposure limits and explicit risk warnings.</span><small>MORE VOLATILE · NOT MORE CERTAIN</small></button>
+  </div>
+  <div class="strategy-columns">
+   <div class="strategy-category-box"><div class="strategy-subhead">STRATEGY CATEGORIES</div>
+    <label><input type="checkbox" data-strategy="snipes"><span><b>🎯 Snipes</b><small>Fast, narrow entry windows · high risk</small></span><em>HIGH RISK</em></label>
+    <label><input type="checkbox" data-strategy="scalps"><span><b>⚡ Scalps</b><small>Short-duration moves · high risk</small></span><em>HIGH RISK</em></label>
+    <label><input type="checkbox" data-strategy="intraday" checked><span><b>📈 Intraday</b><small>Trade within the session when evidence aligns</small></span><em>MEDIUM</em></label>
+    <label><input type="checkbox" data-strategy="holds" checked><span><b>🧭 Holds / Swing</b><small>Wait for stronger setups and hold through a planned move</small></span><em>VARIABLE</em></label>
+    <label><input type="checkbox" data-strategy="prediction"><span><b>◆ Prediction markets</b><small>Polymarket / Kalshi · contract and liquidity checks</small></span><em>VARIABLE</em></label>
+    <label><input type="checkbox" data-strategy="spot" checked><span><b>₿ Crypto spot</b><small>Major crypto markets and trend setups</small></span><em>VARIABLE</em></label>
+   </div>
+   <div class="strategy-rules-box"><div class="strategy-subhead">NON-NEGOTIABLE ENTRY RULES</div>
+    <div class="strategy-rule"><i>✓</i><span><b>Evidence first</b><small>Fresh market data, usable liquidity, and a defined entry/exit plan.</small></span></div>
+    <div class="strategy-rule"><i>✓</i><span><b>Independent challenge</b><small>Second Brain can veto; disagreement or missing inputs means WAIT.</small></span></div>
+    <div class="strategy-rule"><i>✓</i><span><b>No forced trades</b><small>No call just to stay active. A full session with no valid entry is acceptable.</small></span></div>
+    <div class="strategy-rule"><i>✓</i><span><b>Risk limits stay in force</b><small>Position caps, loss limits, stale-data pause, and emergency stop override every style.</small></span></div>
+    <div class="strategy-threshold"><b>70% EVIDENCE THRESHOLD</b><span>High-risk snipe/scalp setups must clear at least a 70% model-confidence gate before they can be considered. This is <strong>not</strong> a promise of a 70% win rate. Real hit rates must come from audited, settled results.</span></div>
+   </div>
+  </div>
+  <div class="strategy-preview"><div><small>SELECTED PROFILE</small><b id="strategySelected">SAFE / SELECTIVE</b><span id="strategySummary">Patient mode · intraday, holds, and spot enabled</span></div><span class="strategy-preview-state" id="strategyPreviewState">PREVIEW ONLY</span></div>
+  <p class="strategy-footnote">Your choices preview the intended profile in this dashboard. They are not yet saved to your customer account or connected to live order execution. Live trading remains disabled until the secure account, billing, risk, and execution systems are completed and tested.</p>
+ </article>
  <div class="master-disclaimer">Trading involves risk. No strategy can guarantee profits or prevent losses. Live execution will only be enabled after customer authorization, exchange approval, secure account isolation, and end-to-end testing.</div>
 </section>
 <div id="view-radar"><section class="hero"><div><div class="eyebrow">LIVE MARKET RADAR</div><h2>MARKET RADAR</h2><p></p></div><div class="hero-right">ENGINE REFRESH TARGET<strong>LIVE SIGNAL ENGINE</strong><span id="updatedAt">WAITING FOR LIVE EVENTS</span></div></section>
@@ -1418,6 +1465,29 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
  async function checkMe(){try{const r=await fetch('/api/v1/auth/me',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;document.getElementById('accountOpen').textContent='Account';document.getElementById('accountLogout').hidden=false;}catch(_){}}
  document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;say('You are signed out.');}catch(err){say(err.message,true)}});
  checkMe();
+
+ // Strategy studio is an honest UI preview; it does not submit or execute orders.
+ (function(){
+  const root=document.getElementById('strategyStudio');if(!root)return;
+  let mode='safe';
+  const names={safe:'SAFE / SELECTIVE',balanced:'BALANCED',aggressive:'HIGHER RISK'};
+  const summaries={
+   safe:'Patient mode · waits for strong evidence and accepts no-trade sessions',
+   balanced:'Balanced mode · qualified intraday, hold, and selected short-term setups',
+   aggressive:'Higher-risk mode · snipe/scalp categories may be considered only after strict checks'
+  };
+  const update=()=>{
+   const chosen=[...root.querySelectorAll('[data-strategy]:checked')].map(x=>x.dataset.strategy);
+   document.getElementById('strategySelected').textContent=names[mode];
+   document.getElementById('strategySummary').textContent=summaries[mode]+' · '+(chosen.length?chosen.join(', '):'no categories selected');
+   root.querySelectorAll('[data-risk-mode]').forEach(b=>b.classList.toggle('active',b.dataset.riskMode===mode));
+   document.getElementById('strategyPreviewState').textContent='PREVIEW ONLY';
+  };
+  root.querySelectorAll('[data-risk-mode]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.riskMode;update()}));
+  root.querySelectorAll('[data-strategy]').forEach(b=>b.addEventListener('change',update));
+  update();
+ })();
+
 })();
 </script><style>.real-builder{margin:14px 0;padding:14px;border:1px solid #8a612d;background:#17140f;border-radius:12px}.real-builder>b{color:#ffcb70;letter-spacing:.1em}.real-builder p{color:#aebbd0;font-size:10px}.real-builder label{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:9px}.real-builder input{width:90px;padding:8px;background:#080e16;color:white;border:1px solid #536070;border-radius:7px}.real-builder button{padding:9px 13px;background:#82521b;color:white;border:1px solid #bd873c;border-radius:8px;font-weight:800}.real-builder button:disabled{opacity:.4}.real-builder #realSlip{margin-top:12px}.real-builder #realSlip p{border-bottom:1px solid #ffffff18;padding:6px 0}</style><style>.real-stake-label{display:flex;align-items:center;gap:9px;margin:10px 0;color:#91a4b9;font-size:9px;font-weight:800;letter-spacing:.1em}.real-stake-label input{width:110px;min-width:0;padding:8px;border:1px solid #35536b;border-radius:7px;background:#08111a;color:#f1f5fb}.parlay-actions{display:flex;gap:8px;flex-wrap:wrap}.parlay-actions button{flex:1;min-width:130px}.parlay-card #realSlip{margin-top:9px;text-align:left;font-size:10px;line-height:1.5}.parlay-card #realSlip p{margin:6px 0}.parlay-card #realSlip b{color:#e9f3ff}</style><style>
 .chart-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}.indicator-controls button{font-size:9px;padding:7px 10px}.indicator-controls button.active{border-color:#c5a1ff88;color:#d9caff;background:#211a32}.chart-panel{background:linear-gradient(160deg,#0c1520,#080d15);border-color:#2b4057}.chart-readout{font:10px ui-monospace,monospace;color:#8fa3ba;margin-top:8px;letter-spacing:.04em}.chart-signal-row{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:9px 0 3px;padding:8px 10px;border:1px solid #29394d;border-radius:8px;background:#09121d}.chart-signal-row strong{font-size:10px;letter-spacing:.1em;color:#ffca76}.chart-signal-row strong.up{color:#35ff9a}.chart-signal-row strong.down{color:#ff718b}.chart-signal-row span{font-size:8px;color:#8093a9;letter-spacing:.06em}#priceChart{height:clamp(390px,62vh,590px);touch-action:pan-y;cursor:crosshair}.chart-legend{gap:12px;flex-wrap:wrap}.legend-up,.legend-down{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 4px 0 9px;background:#35ff9a}.legend-down{background:#ff3f62}.chart-footnote{font-size:9px;color:#71839a;margin-top:8px;line-height:1.5}
