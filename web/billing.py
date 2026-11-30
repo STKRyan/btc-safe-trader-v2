@@ -1,0 +1,232 @@
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import os
+import time
+from datetime import datetime, timezone
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
+
+import psycopg
+from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+
+from auth import _current_user, _require_csrf, _db
+
+router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
+PLANS = {
+    "standard": {"amount": 1500, "name": "Obsidian Standard"},
+    "premium": {"amount": 2500, "name": "Obsidian Premium"},
+}
+
+
+class CheckoutBody(BaseModel):
+    plan: str
+
+
+def _stripe_secret() -> str:
+    value = os.getenv("STRIPE_SECRET_KEY", "").strip()
+    if not value.startswith("sk_"):
+        raise HTTPException(status_code=503, detail="Subscription checkout is not configured yet")
+    return value
+
+
+def _base_url() -> str:
+    value = os.getenv("APP_BASE_URL", "https://obsidian-live-market-intelligence.onrender.com").strip().rstrip("/")
+    if not value.startswith("https://"):
+        raise HTTPException(status_code=503, detail="Secure billing return URL is not configured")
+    return value
+
+
+def _stripe_post(path: str, fields: dict) -> dict:
+    payload = urlencode(fields).encode("utf-8")
+    request = Request(
+        "https://api.stripe.com/v1/" + path.lstrip("/"),
+        data=payload,
+        headers={
+            "Authorization": "Bearer " + _stripe_secret(),
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=15) as response:
+            data = json.loads(response.read().decode("utf-8"))
+            if not isinstance(data, dict):
+                raise RuntimeError("Unexpected Stripe response")
+            return data
+    except HTTPError as exc:
+        # Do not expose provider response bodies, which can contain customer details.
+        raise HTTPException(status_code=502, detail="The payment provider could not complete that request") from None
+    except (URLError, TimeoutError, ValueError):
+        raise HTTPException(status_code=502, detail="The payment provider is temporarily unavailable") from None
+
+
+@router.post("/checkout")
+def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    plan = body.plan.strip().lower()
+    if plan not in PLANS:
+        raise HTTPException(status_code=400, detail="Choose Standard or Premium")
+    secret = _stripe_secret()
+    base = _base_url()
+    with _db() as conn:
+        current = conn.execute(
+            "SELECT status FROM app_billing_accounts WHERE user_id=%s",
+            (user["id"],),
+        ).fetchone()
+        if current and current[0] in ("active", "trialing", "past_due"):
+            raise HTTPException(status_code=409, detail="A subscription already exists. Open billing management instead.")
+        account = conn.execute(
+            "SELECT stripe_customer_id FROM app_billing_accounts WHERE user_id=%s",
+            (user["id"],),
+        ).fetchone()
+    product = PLANS[plan]
+    fields = {
+        "mode": "subscription",
+        "line_items[0][price_data][currency]": "usd",
+        "line_items[0][price_data][unit_amount]": str(product["amount"]),
+        "line_items[0][price_data][product_data][name]": product["name"],
+        "line_items[0][price_data][recurring][interval]": "month",
+        "line_items[0][quantity]": "1",
+        "subscription_data[trial_period_days]": "1",
+        "subscription_data[metadata][user_id]": user["id"],
+        "subscription_data[metadata][plan]": plan,
+        "metadata[user_id]": user["id"],
+        "metadata[plan]": plan,
+        "client_reference_id": user["id"],
+        "success_url": base + "/?billing=success",
+        "cancel_url": base + "/?billing=cancelled",
+        "allow_promotion_codes": "true",
+    }
+    if account and account[0]:
+        fields["customer"] = account[0]
+    else:
+        fields["customer_email"] = user["email"]
+    data = _stripe_post("checkout/sessions", fields)
+    if not data.get("url"):
+        raise HTTPException(status_code=502, detail="The payment provider did not return a checkout link")
+    return {"ok": True, "url": data["url"], "checkout_id": data.get("id")}
+
+
+@router.post("/portal")
+def billing_portal(request: FastAPIRequest, x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    base = _base_url()
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT stripe_customer_id FROM app_billing_accounts WHERE user_id=%s",
+            (user["id"],),
+        ).fetchone()
+    if not row or not row[0]:
+        raise HTTPException(status_code=404, detail="No billing account is connected yet")
+    data = _stripe_post("billing_portal/sessions", {
+        "customer": row[0],
+        "return_url": base + "/",
+    })
+    if not data.get("url"):
+        raise HTTPException(status_code=502, detail="The payment provider did not return a billing link")
+    return {"ok": True, "url": data["url"]}
+
+
+def _verify_signature(payload: bytes, header: str, secret: str) -> bool:
+    parts = {}
+    for item in (header or "").split(","):
+        if "=" in item:
+            key, value = item.split("=", 1)
+            parts.setdefault(key.strip(), []).append(value.strip())
+    try:
+        timestamp = int(parts.get("t", [""])[0])
+    except (ValueError, IndexError):
+        return False
+    if abs(int(time.time()) - timestamp) > 300:
+        return False
+    signed = str(timestamp).encode() + b"." + payload
+    expected = hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(expected, signature) for signature in parts.get("v1", []))
+
+
+@router.post("/webhook")
+async def stripe_webhook(request: FastAPIRequest, stripe_signature: str | None = Header(default=None)):
+    webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+    if not webhook_secret:
+        raise HTTPException(status_code=503, detail="Billing webhook is not configured")
+    payload = await request.body()
+    if not stripe_signature or not _verify_signature(payload, stripe_signature, webhook_secret):
+        raise HTTPException(status_code=400, detail="Invalid webhook signature")
+    try:
+        event = json.loads(payload.decode("utf-8"))
+        event_id = str(event["id"])
+        event_type = str(event["type"])
+        obj = event["data"]["object"]
+    except (ValueError, KeyError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid webhook payload") from None
+
+    with _db() as conn:
+        inserted = conn.execute(
+            "INSERT INTO app_stripe_webhook_events(event_id,event_type) VALUES(%s,%s) ON CONFLICT(event_id) DO NOTHING RETURNING event_id",
+            (event_id, event_type),
+        ).fetchone()
+        if not inserted:
+            return {"ok": True, "duplicate": True}
+
+        if event_type == "checkout.session.completed":
+            metadata = obj.get("metadata") or {}
+            user_id = str(metadata.get("user_id") or obj.get("client_reference_id") or "")
+            customer = obj.get("customer")
+            subscription = obj.get("subscription")
+            plan = str(metadata.get("plan") or "").lower()
+            if user_id and customer:
+                conn.execute(
+                    """INSERT INTO app_billing_accounts(user_id,stripe_customer_id,stripe_subscription_id,plan,status,updated_at)
+                       VALUES(%s,%s,%s,%s,'trialing',now())
+                       ON CONFLICT(user_id) DO UPDATE SET stripe_customer_id=EXCLUDED.stripe_customer_id,
+                         stripe_subscription_id=EXCLUDED.stripe_subscription_id,plan=EXCLUDED.plan,status='trialing',updated_at=now()""",
+                    (user_id, customer, subscription, plan if plan in PLANS else None),
+                )
+
+        elif event_type in ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"):
+            metadata = obj.get("metadata") or {}
+            user_id = str(metadata.get("user_id") or "")
+            customer = obj.get("customer")
+            subscription = obj.get("id")
+            status = str(obj.get("status") or "inactive")
+            if event_type.endswith(".deleted"):
+                status = "canceled"
+            plan = str(metadata.get("plan") or "").lower()
+            period = obj.get("current_period_end")
+            trial = obj.get("trial_end")
+            period_at = datetime.fromtimestamp(int(period), timezone.utc) if period else None
+            trial_at = datetime.fromtimestamp(int(trial), timezone.utc) if trial else None
+            if user_id:
+                conn.execute(
+                    """INSERT INTO app_billing_accounts(user_id,stripe_customer_id,stripe_subscription_id,plan,status,current_period_end,trial_end,updated_at)
+                       VALUES(%s,%s,%s,%s,%s,%s,%s,now())
+                       ON CONFLICT(user_id) DO UPDATE SET stripe_customer_id=COALESCE(EXCLUDED.stripe_customer_id,app_billing_accounts.stripe_customer_id),
+                         stripe_subscription_id=EXCLUDED.stripe_subscription_id,plan=COALESCE(EXCLUDED.plan,app_billing_accounts.plan),
+                         status=EXCLUDED.status,current_period_end=EXCLUDED.current_period_end,trial_end=EXCLUDED.trial_end,updated_at=now()""",
+                    (user_id, customer, subscription, plan if plan in PLANS else None, status, period_at, trial_at),
+                )
+            elif customer:
+                conn.execute(
+                    "UPDATE app_billing_accounts SET status=%s,current_period_end=%s,trial_end=%s,updated_at=now() WHERE stripe_customer_id=%s",
+                    (status, period_at, trial_at, customer),
+                )
+
+        elif event_type == "invoice.paid":
+            customer = obj.get("customer")
+            if customer:
+                conn.execute("UPDATE app_billing_accounts SET status='active',updated_at=now() WHERE stripe_customer_id=%s", (customer,))
+        elif event_type == "invoice.payment_failed":
+            customer = obj.get("customer")
+            if customer:
+                conn.execute("UPDATE app_billing_accounts SET status='past_due',updated_at=now() WHERE stripe_customer_id=%s", (customer,))
+
+    return {"ok": True}
