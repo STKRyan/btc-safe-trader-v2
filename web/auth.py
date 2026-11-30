@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import html
 import json
 import os
 import re
@@ -18,6 +17,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from psycopg.types.json import Jsonb
 
 router = APIRouter(prefix="/api/v1/auth", tags=["account"])
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
@@ -85,7 +85,7 @@ def _audit(conn, event: str, outcome: str, email: str, metadata: dict | None = N
     conn.execute(
         """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
            VALUES(NULL,%s,%s,%s)""",
-        (event, outcome, json.dumps(safe)),
+        (event, outcome, Jsonb(safe)),
     )
 
 
