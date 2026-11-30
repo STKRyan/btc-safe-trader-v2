@@ -324,7 +324,7 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <div class="sports-tabs" id="sportsTabs"><button class="active" data-sport="nba">NBA</button><button data-sport="nfl">NFL</button><button data-sport="ncaaf">COLLEGE FOOTBALL</button></div>
 <div class="sports-status panel"><span class="sports-live-dot"></span><div><b id="sportsFeedTitle">CONNECTING SPORTS DATA</b><small id="sportsFeedDetail">Loading today's games and available market lines.</small></div><span id="sportsUpdated">—</span></div>
 <div class="sports-summary"><div class="panel"><small>TODAY'S GAMES</small><b id="sportsGameCount">—</b></div><div class="panel"><small>QUALIFIED PICKS</small><b id="qualifiedCount">0</b></div><div class="panel"><small>WIN-RATE GOAL</small><b>80%+</b><em class="goal-note">UNVERIFIED · NOT PROMISED</em></div></div>
-<div class="sports-section-head"><div><h3>TODAY'S SLATE</h3><p>LIVE SCHEDULE · UPCOMING MATCHUPS</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head available-head"><div><h3>AVAILABLE LEGS</h3><p>PRE-GAME ONLY · 3-BOOK CONSENSUS · MINIMUM 1.5% PRICE EDGE</p></div><span id="availableLegCount">0 OPTIONS</span></div><div id="availableLegs" class="available-leg-grid"><div class="empty">Waiting for verified pre-game markets.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>MODEL PICKS · DISABLED UNTIL VALIDATED</p></div></div>
+<div class="sports-section-head available-head"><div><h3>AVAILABLE LEGS · START HERE</h3><p>PRE-GAME ONLY · 3-BOOK CONSENSUS · MINIMUM 1.5% PRICE EDGE</p></div><span id="availableLegCount">0 OPTIONS</span></div><div id="availableLegs" class="available-leg-grid"><div class="empty">Waiting for verified pre-game markets.</div></div><div class="sports-section-head"><div><h3>FULL SPORTS SLATE</h3><p>LIVE SCHEDULE · MATCHUPS · BOOK PRICES · RESEARCH</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>MODEL PICKS · DISABLED UNTIL VALIDATED</p></div></div>
 <div id="todayPicks" class="sports-picks"><div class="empty">Waiting for verified player/team projections and sportsbook prices. No sample picks are shown.</div></div>
 <div class="sports-section-head"><div><h3>FREE MARKET BRAIN · PRICE WATCHLIST</h3><p>CROSS-BOOK CONSENSUS · NOT PREDICTIVE PICKS</p></div></div>
 <div id="marketInsights" class="sports-picks"><div class="empty">Waiting for market comparisons.</div></div>
@@ -554,8 +554,9 @@ function matchScheduleGame(event,games){
 }
 function isPastThirdQuarter(game){
  if(!game)return true;
- if(game.completed||String(game.state||'').toLowerCase()==='post')return true;
- return String(game.state||'').toLowerCase()==='in'&&Number(game.period||0)>=3;
+ const state=String(game.state||'').toLowerCase(),status=String(game.status||'').toLowerCase();
+ if(game.completed||state==='post'||/\b(final|completed|overtime|ot)\b/.test(status))return true;
+ return (state==='in'||/\b(3rd|4th|third quarter|fourth quarter)\b/.test(status))&&(Number(game.period||0)>=3||/\b(3rd|4th|third quarter|fourth quarter)\b/.test(status));
 }
 function buildPracticeCandidates(events,games){
  const rows=[];
