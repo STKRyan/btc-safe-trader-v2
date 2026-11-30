@@ -358,9 +358,241 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 .master-disclaimer{margin-top:14px;padding:12px 14px;border:1px solid #2a3c50;border-radius:12px;background:#0a111a;color:#8195aa;font-size:9px;line-height:1.7}
 @media(max-width:850px){.master-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.master-grid{grid-template-columns:1fr}}
 @media(max-width:580px){.master-heading{align-items:flex-start;flex-direction:column}.master-live-pill{font-size:8px}.master-status-banner{align-items:flex-start;flex-wrap:wrap;padding:13px}.master-status-banner>strong{margin-left:56px}.master-kpis{gap:7px}.master-kpi{padding:12px}.master-kpi>b{font-size:22px}.master-panel{padding:13px}.master-panel-head{flex-wrap:wrap}.plan-grid{grid-template-columns:1fr 1fr}.plan-card{padding:11px}.plan-card p{min-height:92px}}
-</style></head><body><main class="shell">
+</style><style>
+.trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
+.trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
+.trade-plan span,.snipe-dual span{font-size:7px;letter-spacing:.12em;color:#8196ad;font-weight:850}
+.trade-plan b{font-size:13px;color:#f2f7ff;white-space:nowrap}
+.trade-plan small,.snipe-dual small{font-size:7px;color:#71869c;line-height:1.35}
+.trade-plan.waiting b{font-size:10px;color:#ffbd58}
+.snipe-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+.snipe-dual>div{padding:8px;background:#110f1d;border:1px solid #4a3768;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
+.snipe-dual b{font-size:12px;color:#d8c4ff}
+.snipe-dual i{grid-column:1/-1;height:5px;border-radius:9px;background:#2b2439;overflow:hidden}
+.snipe-dual i em{display:block;height:100%;background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 9px #b68aff88;transition:width .35s ease}
+.snipe-dual small{grid-column:1/-1;text-transform:uppercase}
+@media(max-width:430px){.trade-plan{gap:4px;padding:7px}.trade-plan b{font-size:11px}.trade-plan small{font-size:6px}}
+</style>
+<style>
+/* Mobile trade-plan: prevent long labels and prices from colliding. */
+.trade-plan{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.trade-plan>div{min-width:0;overflow:hidden}
+.trade-plan span{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.trade-plan b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-variant-numeric:tabular-nums}
+.trade-plan small{display:block;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:650px){
+ .trade-plan{grid-template-columns:1fr;gap:0;padding:7px 10px}
+ .trade-plan>div{display:grid;grid-template-columns:82px minmax(0,1fr) minmax(78px,auto);align-items:center;column-gap:7px;padding:7px 0;border-bottom:1px solid #ffffff10}
+ .trade-plan>div:last-child{border-bottom:0}
+ .trade-plan span{font-size:8px;letter-spacing:.09em}
+ .trade-plan b,.trade-plan.waiting b{font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
+ .trade-plan small{font-size:7px;text-align:right;line-height:1.25}
+}
+@media(max-width:360px){
+ .trade-plan>div{grid-template-columns:72px minmax(0,1fr) minmax(66px,auto);column-gap:5px}
+ .trade-plan span{font-size:7px}
+ .trade-plan b,.trade-plan.waiting b{font-size:11px}
+ .trade-plan small{font-size:6px}
+}
+</style>
+<style>.sports-book-grid{display:grid;gap:6px;margin-top:9px}.sports-book{display:block;padding:7px 9px;border:1px solid #25394c;border-radius:8px;background:#08111a;color:#d7e4f2;font-size:10px;line-height:1.5}.sports-book>b{color:#45dfff;margin-right:6px;letter-spacing:.06em}.sports-book small{display:block;color:#71869c;font-size:8px;margin-top:2px}.sports-no-odds{display:block;color:#8b9bb0;margin-top:7px}</style>
+<style>
+.practice-banner{margin:12px 0;padding:12px 14px;border:1px solid #23785c;background:linear-gradient(110deg,#09251f,#0b1721);display:grid;gap:6px}
+.practice-banner>b{color:#61f2b2;font-size:11px;letter-spacing:.12em}
+.practice-banner>span{color:#a9bacb;font-size:11px;line-height:1.5}
+.practice-stats{font-size:10px;color:#6de8b1;font-weight:800;letter-spacing:.08em}
+.practice-history{margin-top:14px;padding:12px}
+.practice-record{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #25394c}
+.practice-record>div:first-child{display:grid;gap:4px;min-width:0}
+.practice-record small{font-size:9px;color:#91a4b9;overflow-wrap:anywhere}
+.practice-record-actions{display:flex;gap:5px;align-items:center;flex-shrink:0}
+.practice-record-actions button{border:1px solid #35536b;background:#102333;color:#dceeff;border-radius:7px;padding:7px 9px;font-size:9px;font-weight:800}
+.practice-record-actions button:first-child{border-color:#23785c;color:#6de8b1}
+.practice-record-actions button:last-child{border-color:#7c3449;color:#ff829a}
+.parlay-leg small{display:block;color:#91a4b9;font-size:8px;font-weight:500;margin-top:3px}
+</style>
+<style>
+
+/* OBSIDIAN PRISTINE REDESIGN — presentation layer only; existing features and data logic remain intact */
+:root{
+ --bg:#05080d;--panel:#0b121c;--panel2:#101b28;--line:#203247;--muted:#8b9caf;
+ --text:#edf5ff;--cyan:#5ee7ff;--mint:#48f2a0;--red:#ff5575;--amber:#ffc36b;
+ --violet:#bda1ff;--gold:#f3d18a;--radius:18px;
+}
+html{scroll-behavior:smooth;background:var(--bg)}
+body{
+ background:
+ radial-gradient(ellipse at 12% -8%,#1a476044,transparent 34%),
+ radial-gradient(ellipse at 92% 8%,#174c3c30,transparent 30%),
+ linear-gradient(180deg,#070c13 0%,#05080d 65%,#070b12 100%);
+ color:var(--text);letter-spacing:.005em;
+}
+.shell{max-width:1740px;padding:18px clamp(12px,2.6vw,40px) 48px}
+.topbar{position:sticky;top:0;z-index:30;margin:0 -1px;padding:12px 2px 14px;background:#070c13eF;backdrop-filter:blur(18px);border-bottom:1px solid #8db9d51b}
+.brand{gap:14px}.mark{border-radius:15px;border-color:#5ee7ff70;background:linear-gradient(145deg,#14354a,#0b1724);box-shadow:0 0 34px #35cfff25,inset 0 1px #ffffff22}
+.brand h1{font-size:18px;letter-spacing:.25em;font-weight:950}.brand p{letter-spacing:.19em;color:#8ea6bc}
+.pill{border-color:#31475d;background:#0d1722;color:#b9c9da;box-shadow:inset 0 1px #ffffff08}
+.menu-trigger{border-color:#41627b;background:linear-gradient(145deg,#14283a,#0a121c);color:#75eaff;transition:.2s}
+.menu-trigger:hover,.nav-item:hover{border-color:#5ee7ff;transform:translateY(-1px)}
+.drawer{background:linear-gradient(165deg,#122235,#080d15 78%);border-right-color:#34506a}
+.nav-item{border:1px solid transparent;border-radius:12px;background:#0b1520;color:#bdcbd9;padding:13px 14px;margin:4px 0;font-weight:750;transition:.2s}
+.nav-item.active{background:linear-gradient(100deg,#123b39,#102238);border-color:#3be5ae66;color:#79ffc0;box-shadow:inset 3px 0 #48f2a0,0 8px 25px #0004}
+.hero{padding:27px 0 18px}.hero h2{font-size:clamp(30px,4vw,52px);letter-spacing:-.06em;font-weight:950}
+.eyebrow{color:#73eaff;letter-spacing:.2em}
+.stats{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:12px 0 22px}
+.stat,.panel,.book-summary,.flow-panel,.chart-panel,.research-desk,.parlay-card,.sports-method{
+ background:linear-gradient(145deg,#101b29f5,#0a111b 78%);border:1px solid #2b4056;border-radius:var(--radius);
+ box-shadow:0 18px 44px #0005,inset 0 1px #ffffff09;
+}
+.stat{position:relative;overflow:hidden;padding:17px 18px;min-height:104px}
+.stat:after{content:"";position:absolute;inset:auto -15% -70% 35%;height:100px;background:radial-gradient(ellipse,#48d9ff17,transparent 68%);pointer-events:none}
+.stat label{font-size:9px;letter-spacing:.17em;color:#91a8bd}
+.stat strong{font-size:clamp(22px,2.4vw,32px);font-weight:950;letter-spacing:-.045em}
+.stat small{display:block;color:#7e92a8;font-size:10px;margin-top:4px}
+.up,.profit,.positive{color:var(--mint)!important}.down,.loss,.negative{color:var(--red)!important}
+.section-head{display:flex!important;margin:25px 2px 12px}
+.section-head h3,.view-heading h2,.sports-section-head h3{font-weight:900;letter-spacing:.12em}
+.section-head p{display:block;color:#8196ab}
+.layout{display:grid!important;grid-template-columns:minmax(0,1.65fr) minmax(290px,.8fr)!important;gap:14px}
+.layout>section.panel{padding:16px;background:linear-gradient(145deg,#101b29,#0a111a);border:1px solid #2b4056}
+.panel{padding:17px}.panel-title{margin-bottom:15px}.panel-title h4{color:#b7c8d9;letter-spacing:.16em}
+.asset-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.asset{border:1px solid #2b4056;border-radius:15px;padding:15px;background:linear-gradient(145deg,#142235,#0a121c);box-shadow:inset 0 1px #ffffff0a;transition:transform .22s,border-color .22s,box-shadow .22s}
+.asset:hover{transform:translateY(-3px);border-color:#5b829f;box-shadow:0 14px 28px #0005}
+.asset.buy,.asset.up{border-color:#48f2a078;box-shadow:inset 0 0 36px #48f2a00c,0 0 22px #48f2a00c}
+.asset.sell,.asset.down{border-color:#ff557578;box-shadow:inset 0 0 36px #ff55750c}
+.asset-name{font-size:18px;font-weight:950}.asset-meta{font-size:9px;color:#8da2b8}
+.direction{border-radius:8px;padding:7px 11px;font-weight:950}
+.radar{width:104px;height:104px;flex-basis:104px}
+.signal{font-weight:950;letter-spacing:-.05em}
+.asset-foot{gap:7px}.micro{background:#08111a;border-color:#293e53;border-radius:9px;padding:9px}
+.micro span{color:#8197ad}.micro b{font-size:12px}
+.contract-line{border-color:#ffffff14}.contract-line b{color:#e2edf8}
+.side-stack{display:grid!important;grid-template-columns:1fr;gap:12px}
+.big-call{border-radius:15px;padding:17px;background:radial-gradient(circle at 100% 0,#2460802c,transparent 48%),linear-gradient(145deg,#122337,#0a111b)}
+.big-call h3{font-weight:950;letter-spacing:-.045em}
+.big-call.buy,.big-call.up{border-color:#48f2a0a0;box-shadow:0 0 28px #48f2a018,inset 0 0 35px #48f2a010}
+.big-call.sell,.big-call.down{border-color:#ff5575a0;box-shadow:0 0 28px #ff557518}
+.big-call.hold{border-color:#ffc36b88}
+.brain-list{display:grid!important;gap:7px}.brain{border-radius:10px;padding:10px;background:#09131e;border-color:#2a4055}
+.snipe{border-color:#6b56a0;background:linear-gradient(145deg,#211a35,#0b111d)}
+.platforms{gap:10px}.platform{border-radius:12px;background:#0b1520;border-color:#2d4359;padding:15px}
+.table-wrap{border-radius:12px}table{min-width:650px}th{color:#91a7bc}td{border-bottom-color:#ffffff12;padding:13px 11px}
+.empty{border:1px dashed #3b5066;border-radius:13px;background:#0a121c;color:#94a8bd;padding:24px}
+.extra-view{padding-top:24px}.view-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:10px 0 18px}
+.view-heading h2{font-size:clamp(24px,3vw,38px);letter-spacing:-.045em;margin:4px 0}
+.asset-select,.chart-controls button,.research-search input,.research-search button,.parlay-actions button{
+ border:1px solid #34516a;border-radius:10px;background:#0b1723;color:#e6f1fc;padding:10px 13px
+}
+.chart-toolbar,.chart-controls{gap:8px}.chart-controls button{font-size:10px;font-weight:850;letter-spacing:.08em}
+.chart-controls button.active{background:#123b48;border-color:#55dff5;color:#8aeeff;box-shadow:0 0 18px #45dfff18}
+.chart-panel{padding:18px}.chart-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.chart-top strong{font-size:clamp(23px,3vw,36px);font-weight:950}
+.chart-readout,.chart-footnote,.data-note{color:#8499ae}
+.book-summary,.flow-panel,.book-side,.tape-panel,.contract-book{border-radius:15px;padding:16px}
+.book-columns{gap:13px}.depth-list{gap:6px}
+.recent-trades{max-height:400px;overflow:auto}
+.intel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.intel-grid>.panel{padding:18px}.intel-live-value{font-size:clamp(22px,3vw,34px);font-weight:950;color:#7ceaff}
+.parlay-grid,.parlay-layout{gap:14px}.parlay-card{padding:18px}.parlay-card h3{font-weight:950}
+.parlay-actions button,.research-search button{background:linear-gradient(110deg,#126d58,#0e4860);border-color:#47e4b0;color:#eafff6;font-weight:900;letter-spacing:.08em}
+.parlay-actions button:disabled{opacity:.45;filter:saturate(.4)}
+.research-desk{padding:18px}.research-search{display:flex;gap:9px}.research-search input{flex:1;min-width:0}
+.practice-banner{border-radius:13px;background:linear-gradient(110deg,#09271f,#0d1d2a);border-color:#48f2a066}
+.practice-history{border-radius:14px}.practice-record{border-color:#ffffff12}
+.footer{color:#8194a9;border-color:#ffffff18;padding-top:16px}
+.toast{border-radius:10px}
+button,select,input{transition:background .18s,border-color .18s,transform .18s,box-shadow .18s}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #5ee7ff;outline-offset:2px}
+button:hover:not(:disabled){filter:brightness(1.12)}
+/* Profit and result states are unmistakable, without implying unverified gains. */
+.win,.won,.result-win,.profit-positive{color:#5dffad!important;text-shadow:0 0 18px #48f2a033}
+.loss,.lost,.result-loss,.profit-negative{color:#ff6680!important}
+@keyframes profitShimmer{0%,100%{box-shadow:0 0 18px #48f2a018,inset 0 0 28px #48f2a00b}50%{box-shadow:0 0 32px #48f2a033,inset 0 0 38px #48f2a014}}
+.asset.buy,.asset.up,.big-call.buy,.big-call.up{animation:profitShimmer 3.8s ease-in-out infinite}
+@media(max-width:1050px){
+ .layout{grid-template-columns:1fr!important}.side-stack{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .intel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:680px){
+ .shell{padding:8px 10px 28px}.topbar{position:relative;gap:8px;align-items:center}
+ .brand{gap:9px}.brand h1{font-size:15px}.brand p{font-size:7px}.mark{width:39px;height:39px}
+ .topright{gap:6px}.pill{font-size:8px;padding:6px 8px}
+ .hero{padding:18px 0 12px}.hero h2{font-size:31px}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .stat{min-height:76px;padding:11px;border-radius:13px}.stat strong{font-size:22px}
+ .layout{grid-template-columns:1fr!important}.layout>section.panel{padding:10px}
+ .asset-grid{grid-template-columns:1fr;gap:9px}.asset{padding:12px}
+ .radar{width:88px;height:88px;flex-basis:88px}
+ .side-stack{grid-template-columns:1fr 1fr;gap:8px}.big-call{padding:12px}
+ .big-call h3{font-size:20px}.brain-list{display:grid!important}
+ .section-head{margin:19px 2px 9px}.panel{padding:12px;border-radius:14px}
+ .view-heading{align-items:flex-start;flex-direction:column}.view-heading h2{font-size:27px}
+ .chart-panel{padding:10px}.chart-toolbar{overflow-x:auto}
+ .intel-grid{grid-template-columns:1fr 1fr}.research-search{flex-direction:column}
+ .platforms{grid-template-columns:1fr 1fr}.footer{line-height:1.8}
+}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
+
+</style>
+
+<style id="obsidian-arcade-finish">
+:root{--arc-cyan:#49eaff;--arc-blue:#5e8bff;--arc-purple:#b477ff;--arc-pink:#ff6bc6;--arc-lime:#9cff65;--arc-gold:#ffd36b}
+body{background:radial-gradient(ellipse at 10% 0%,#164d7655,transparent 34%),radial-gradient(ellipse at 90% 12%,#602b8c33,transparent 30%),radial-gradient(ellipse at 50% 100%,#0d5b5140,transparent 40%),#060914}
+.shell{max-width:1800px}
+.topbar{border-bottom:1px solid #5eeaff28}
+.brand .mark{background:linear-gradient(135deg,#35d8ff,#7558ff 55%,#ff62c9);color:#fff;border:0;box-shadow:0 0 25px #6a80ff66}
+.nav-item{border-radius:14px;background:linear-gradient(120deg,#121d31,#0c1424);border:1px solid #273b59}
+.nav-item.active{background:linear-gradient(110deg,#173f52,#30204d 60%,#351d42);border-color:#63eaff;box-shadow:0 0 22px #4adfff25,inset 3px 0 #63eaff;color:#fff}
+.hero h2,.view-heading h2{background:linear-gradient(95deg,#fff 8%,#8deeff 48%,#c69bff 82%,#ff9bd9);-webkit-background-clip:text;background-clip:text;color:transparent}
+.eyebrow{color:#78eaff}
+.stat,.panel,.master-panel,.parlay-card,.chart-panel,.book-summary,.flow-panel,.logs-panel{border-color:#354b70;background:linear-gradient(145deg,#121e34ed,#0a1020f5 75%);box-shadow:0 16px 40px #0006,inset 0 1px #ffffff10}
+.stat{border-radius:19px}
+.stat:nth-child(5n+1){border-top:2px solid #49eaff}.stat:nth-child(5n+2){border-top:2px solid #a879ff}.stat:nth-child(5n+3){border-top:2px solid #ff75c8}.stat:nth-child(5n+4){border-top:2px solid #9cff65}.stat:nth-child(5n){border-top:2px solid #ffd36b}
+.asset,.platform,.brain,.sports-status,.sports-summary .panel,.practice-banner{border-radius:16px;border-color:#354c70;background:linear-gradient(145deg,#172642,#0b1425)}
+.asset:hover,.parlay-card:hover,.platform:hover{transform:translateY(-3px);border-color:#71eaff;box-shadow:0 16px 36px #0007,0 0 22px #49dfff20}
+button,.nav-item,.asset,.platform,.parlay-card{transition:all .2s ease}
+button:not(:disabled){cursor:pointer}
+button:active{transform:translateY(1px) scale(.985)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--arc-cyan);outline-offset:3px}
+.parlay-card,.master-panel{position:relative;overflow:hidden}
+.parlay-card:before,.master-panel:before{content:"";position:absolute;inset:0 0 auto;height:2px;background:linear-gradient(90deg,#49eaff,#a879ff,#ff75c8,#9cff65);opacity:.9}
+.sports-tabs button,.chart-controls button,.parlay-actions button,.refresh-sports{border-radius:12px}
+.sports-tabs button.active,.chart-controls button.active{background:linear-gradient(110deg,#154a66,#39245d);border-color:#65eaff;color:#fff;box-shadow:0 0 18px #49dfff25}
+.parlay-actions button,.research-search button,.refresh-sports{background:linear-gradient(110deg,#176b65,#2456a0 55%,#663c91);border:1px solid #67eaff;color:white;box-shadow:0 8px 22px #1d8cba2a}
+.practice-banner{border-color:#43e6b0;background:linear-gradient(115deg,#103b36,#122342 58%,#291b43)}
+.master-live-pill,.logs-live-pill{border:1px solid #5deaff55;background:#10273b;color:#8cefff;border-radius:999px;padding:9px 13px;font-size:9px;font-weight:900;letter-spacing:.1em}
+.master-kpi{background:linear-gradient(145deg,#152743,#0b1424);border:1px solid #3c5478;border-radius:16px}
+.master-kpi:nth-child(1){border-top:2px solid #49eaff}.master-kpi:nth-child(2){border-top:2px solid #b477ff}.master-kpi:nth-child(3){border-top:2px solid #9cff65}.master-kpi:nth-child(4){border-top:2px solid #ffd36b}
+.win,.won,.result-win,.profit-positive,.up,.positive{color:#8cffb2!important;text-shadow:0 0 16px #62ffab38}
+.loss,.lost,.result-loss,.profit-negative,.down,.negative{color:#ff718f!important;text-shadow:0 0 14px #ff55752b}
+.logs-view{max-width:1120px;margin:0 auto}
+.logs-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.logs-stat{padding:17px;border:1px solid #3a5075;border-radius:17px;background:linear-gradient(145deg,#172541,#0b1424);display:grid;gap:7px}
+.logs-stat small,.logs-panel-head small{font-size:9px;letter-spacing:.15em;color:#8ca8c7;font-weight:900}
+.logs-stat b{font-size:clamp(18px,3vw,25px);color:#8cefff;overflow-wrap:anywhere}
+.logs-stat span{font-size:10px;color:#91a4bd}
+.logs-panel{padding:18px;border-radius:18px}
+.logs-panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.logs-panel-head h3{margin:5px 0 0;font-size:19px}
+.logs-panel-head>span{font-size:8px;letter-spacing:.14em;color:#8da6c3}
+.activity-feed{display:grid;gap:0}
+.activity-item{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 4px;border-bottom:1px solid #ffffff12}
+.activity-item>i{width:8px;height:8px;border-radius:50%;background:#5ceaff;box-shadow:0 0 12px #5ceaff99}
+.activity-item>div{display:grid;gap:4px;min-width:0}
+.activity-item b{font-size:11px;color:#edf6ff}
+.activity-item span{font-size:10px;color:#91a5be;line-height:1.45}
+.activity-item time{font-size:9px;color:#7f94ae;font-variant-numeric:tabular-nums}
+.activity-empty{padding:24px;text-align:center;color:#91a5be;font-size:11px}
+.logs-note{font-size:10px;line-height:1.6;color:#8196b1;margin:13px 3px}
+.footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;color:#7891ad;font-size:9px;letter-spacing:.08em;border-top:1px solid #ffffff13;margin-top:28px}
+@media(max-width:650px){.logs-summary{grid-template-columns:1fr 1fr}.logs-stat:last-child{grid-column:1/-1}.logs-panel{padding:13px}.activity-item{grid-template-columns:8px minmax(0,1fr);gap:9px}.activity-item time{grid-column:2}.footer{line-height:1.7}}
+@media(prefers-reduced-motion:no-preference){.brand .mark{animation:obsidianGlow 4s ease-in-out infinite alternate}@keyframes obsidianGlow{from{box-shadow:0 0 15px #49eaff44}to{box-shadow:0 0 32px #b477ff77}}}
+</style>
+</head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" aria-label="Open navigation">☰</button><div class="mark">◈</div><div><h1>OBSIDIAN</h1><p>LIVE SIGNAL ENGINE</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div></div></header>
-<div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><button class="nav-item" data-view="parlays">✦ <span>Parlay Builder</span></button><button class="nav-item" data-view="master">◆ <span>Master Trader</span></button><div class="drawer-foot">LIVE MARKET DATA · PAPER MODE</div></nav>
+<div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><button class="nav-item" data-view="parlays">✦ <span>Parlay Builder</span></button><button class="nav-item" data-view="master">◆ <span>Live Money Trader</span></button><button class="nav-item" data-view="logs">▣ <span>Activity &amp; Logs</span></button><div class="drawer-foot">LIVE MARKET DATA · PAPER MODE</div></nav>
 
 <section class="extra-view master-view" id="view-master">
  <div class="view-heading master-heading">
@@ -438,7 +670,18 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 <div class="panel practice-history"><div class="sports-section-head"><div><h3>PRACTICE SPIN HISTORY</h3><p>MARK EACH COMPLETED SLIP WIN OR LOSS TO TRACK THE RECORD</p></div></div><div id="practiceHistory"><div class="empty">Your practice spins will appear here.</div></div></div>
 <div class="panel sports-method"><h3>THREE-BRAIN REVIEW · NO FORCED PICKS</h3><div class="three-brain-grid"><div><b>01 · MARKET BRAIN</b><span>De-vig consensus, best price, spread and cross-book disagreement.</span></div><div><b>02 · RESEARCH BRAIN</b><span>ESPN event context, injury/status notes and recent source-linked reporting.</span></div><div><b>03 · RISK BRAIN</b><span>Game phase, stale data, correlated legs, edge quality and stop/go discipline.</span></div></div><div class="sports-disclaimer">80%+ is an aspiration, not a verified result or guarantee. No calibrated player-projection model is currently connected, so the engine will not invent player probabilities or force a parlay.</div></div>
 </section>
-<footer class="footer"><span>OBSIDIAN · PREMIUM PAPER INTELLIGENCE</span><span>PAPER MODE · NO LIVE ORDERS</span><span id="latency">FEED LATENCY —</span></footer></main>
+
+<section class="extra-view logs-view" id="view-logs">
+ <div class="view-heading"><div><div class="eyebrow">OBSIDIAN · SESSION CENTER</div><h2>ACTIVITY &amp; LOGS</h2><p>Your system status and recent navigation in one quiet place. Technical details stay out of your trading screens.</p></div><span class="logs-live-pill">✦ CLEAN WORKSPACE</span></div>
+ <div class="logs-summary">
+  <article class="logs-stat"><small>MARKET FEED</small><b id="logsFeedState">CHECKING</b><span>Connection status</span></article>
+  <article class="logs-stat"><small>ACTIVE TOOL</small><b id="logsActiveTool">MARKET RADAR</b><span>Current screen</span></article>
+  <article class="logs-stat"><small>SESSION EVENTS</small><b id="logsEventCount">0</b><span>This browser session</span></article>
+ </div>
+ <section class="logs-panel"><div class="logs-panel-head"><div><small>RECENT ACTIVITY</small><h3>Session timeline</h3></div><span>NEWEST FIRST</span></div><div id="activityFeed" class="activity-feed"><div class="activity-empty">Your recent activity will appear here as you move between tools.</div></div></section>
+ <p class="logs-note">This page is for helpful status and session activity—not raw source code, API payloads, or private account credentials.</p>
+</section>
+<footer class="footer"><span>OBSIDIAN · MARKET PLAYGROUND</span><span>LIVE DATA · EXECUTION STATUS SHOWN PER TOOL</span></footer></main>
 <script>
 /* Keep shared links clean: remove external campaign attribution from the address bar. */
 (function(){
@@ -611,11 +854,26 @@ setInterval(()=>{
 function closeMenu(){document.body.classList.remove('menu-open')}
 el('menuToggle').addEventListener('click',()=>document.body.classList.add('menu-open'));
 el('menuClose').addEventListener('click',closeMenu);el('drawerShade').addEventListener('click',closeMenu);
+const activityItems=[];
+function recordActivity(title,detail){
+ const item={title,detail,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})};
+ activityItems.unshift(item);activityItems.splice(24);
+ const feed=el('activityFeed');
+ if(feed)feed.innerHTML=activityItems.map(x=>'<article class="activity-item"><i></i><div><b>'+x.title+'</b><span>'+x.detail+'</span></div><time>'+x.time+'</time></article>').join('');
+ const count=el('logsEventCount');if(count)count.textContent=String(activityItems.length);
+}
+function refreshLogsStatus(){
+ const state=el('feedStatus')?.textContent||'CHECKING';
+ const target=el('logsFeedState');if(target)target.textContent=state;
+}
+recordActivity('Obsidian session started','Dashboard opened successfully.');
+setInterval(refreshLogsStatus,2500);
 document.querySelectorAll('.nav-item').forEach(btn=>btn.addEventListener('click',()=>{
  document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===btn));
  document.querySelectorAll('.extra-view').forEach(x=>x.classList.remove('active'));
  el('view-radar').style.display=btn.dataset.view==='radar'?'block':'none';
  if(btn.dataset.view!=='radar')el('view-'+btn.dataset.view).classList.add('active');
+ const activeLabel=btn.querySelector('span')?.textContent||btn.dataset.view.toUpperCase();const activeTarget=el('logsActiveTool');if(activeTarget)activeTarget.textContent=activeLabel.toUpperCase();recordActivity('Opened '+activeLabel,'Switched to the '+activeLabel+' workspace.');refreshLogsStatus();
  closeMenu();if(btn.dataset.view==='charts'){loadChartHistory(true);renderChart()}if(btn.dataset.view==='book')renderBook();if(btn.dataset.view==='parlays')loadSports();
 }));
 
@@ -1248,851 +1506,3 @@ pre,code,.debug-output,.raw-json{display:none!important}
 @media(max-width:650px){.sports-picks{grid-template-columns:repeat(2,minmax(0,1fr))}.sports-book-grid{grid-template-columns:1fr}.available-leg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.available-leg{padding:9px}.available-leg>strong{font-size:12px}.available-leg-meta{font-size:7px}.parlay-grid{grid-template-columns:1fr}.parlay-picks{grid-template-columns:repeat(2,minmax(0,1fr))}.research-results{grid-template-columns:1fr}.research-desk{padding:12px}.research-desk-head{align-items:flex-start}.research-badge{font-size:7px}.research-search{flex-wrap:wrap}.research-search input{flex-basis:100%}.research-search button{width:100%}.three-brain-grid{grid-template-columns:1fr}.sports-summary{gap:7px}.sports-summary .panel{padding:9px}.sports-summary b{font-size:16px}.practice-record{align-items:flex-start}.research-items{grid-template-columns:1fr}}
 </style>
 <style id="obsidian-brain-visuals">.brain-pill strong{font-size:8px;color:#eaf3ff;margin-left:3px}.intel-live-value{display:block;margin-top:12px;padding:8px 9px;border:1px solid #2d4359;border-radius:8px;background:#091522;color:#a7bdd3;font-size:9px;letter-spacing:.08em}.intel-live-value.up{color:#57f3b0;border-color:#287c5b;background:#0c241d}.intel-live-value.down{color:#ff8198;border-color:#824053;background:#28131d}.intel-live-value.wait{color:#ffc36b;border-color:#6c5631;background:#211b11}</style><style id="market-research-style">.market-research-desk .research-search select{min-width:85px;padding:10px;border:1px solid #3b4966;border-radius:9px;background:#0b1522;color:#dcecff;font-size:10px}.market-ticker-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.market-ticker-grid>div{padding:8px;border:1px solid #273c52;border-radius:8px;background:#101d2c}.market-ticker-grid span,.market-ticker-grid b{display:block}.market-ticker-grid span{font-size:7px;color:#8ea3bb;letter-spacing:.08em}.market-ticker-grid b{font-size:12px;color:#eef6ff;margin-top:4px;overflow-wrap:anywhere}@media(max-width:650px){.market-ticker-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}</style></body></html>
-<style>
-.trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
-.trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
-.trade-plan span,.snipe-dual span{font-size:7px;letter-spacing:.12em;color:#8196ad;font-weight:850}
-.trade-plan b{font-size:13px;color:#f2f7ff;white-space:nowrap}
-.trade-plan small,.snipe-dual small{font-size:7px;color:#71869c;line-height:1.35}
-.trade-plan.waiting b{font-size:10px;color:#ffbd58}
-.snipe-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.snipe-dual>div{padding:8px;background:#110f1d;border:1px solid #4a3768;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
-.snipe-dual b{font-size:12px;color:#d8c4ff}
-.snipe-dual i{grid-column:1/-1;height:5px;border-radius:9px;background:#2b2439;overflow:hidden}
-.snipe-dual i em{display:block;height:100%;background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 9px #b68aff88;transition:width .35s ease}
-.snipe-dual small{grid-column:1/-1;text-transform:uppercase}
-@media(max-width:430px){.trade-plan{gap:4px;padding:7px}.trade-plan b{font-size:11px}.trade-plan small{font-size:6px}}
-</style>
-
-<style>
-/* Mobile trade-plan: prevent long labels and prices from colliding. */
-.trade-plan{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
-.trade-plan>div{min-width:0;overflow:hidden}
-.trade-plan span{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
-.trade-plan b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-variant-numeric:tabular-nums}
-.trade-plan small{display:block;white-space:normal;overflow-wrap:anywhere}
-@media(max-width:650px){
- .trade-plan{grid-template-columns:1fr;gap:0;padding:7px 10px}
- .trade-plan>div{display:grid;grid-template-columns:82px minmax(0,1fr) minmax(78px,auto);align-items:center;column-gap:7px;padding:7px 0;border-bottom:1px solid #ffffff10}
- .trade-plan>div:last-child{border-bottom:0}
- .trade-plan span{font-size:8px;letter-spacing:.09em}
- .trade-plan b,.trade-plan.waiting b{font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
- .trade-plan small{font-size:7px;text-align:right;line-height:1.25}
-}
-@media(max-width:360px){
- .trade-plan>div{grid-template-columns:72px minmax(0,1fr) minmax(66px,auto);column-gap:5px}
- .trade-plan span{font-size:7px}
- .trade-plan b,.trade-plan.waiting b{font-size:11px}
- .trade-plan small{font-size:6px}
-}
-</style>
-
-<style>.sports-book-grid{display:grid;gap:6px;margin-top:9px}.sports-book{display:block;padding:7px 9px;border:1px solid #25394c;border-radius:8px;background:#08111a;color:#d7e4f2;font-size:10px;line-height:1.5}.sports-book>b{color:#45dfff;margin-right:6px;letter-spacing:.06em}.sports-book small{display:block;color:#71869c;font-size:8px;margin-top:2px}.sports-no-odds{display:block;color:#8b9bb0;margin-top:7px}</style>
-
-<style>
-.practice-banner{margin:12px 0;padding:12px 14px;border:1px solid #23785c;background:linear-gradient(110deg,#09251f,#0b1721);display:grid;gap:6px}
-.practice-banner>b{color:#61f2b2;font-size:11px;letter-spacing:.12em}
-.practice-banner>span{color:#a9bacb;font-size:11px;line-height:1.5}
-.practice-stats{font-size:10px;color:#6de8b1;font-weight:800;letter-spacing:.08em}
-.practice-history{margin-top:14px;padding:12px}
-.practice-record{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #25394c}
-.practice-record>div:first-child{display:grid;gap:4px;min-width:0}
-.practice-record small{font-size:9px;color:#91a4b9;overflow-wrap:anywhere}
-.practice-record-actions{display:flex;gap:5px;align-items:center;flex-shrink:0}
-.practice-record-actions button{border:1px solid #35536b;background:#102333;color:#dceeff;border-radius:7px;padding:7px 9px;font-size:9px;font-weight:800}
-.practice-record-actions button:first-child{border-color:#23785c;color:#6de8b1}
-.practice-record-actions button:last-child{border-color:#7c3449;color:#ff829a}
-.parlay-leg small{display:block;color:#91a4b9;font-size:8px;font-weight:500;margin-top:3px}
-</style>
-+stake.toFixed(2)+' · Est. return: 
-const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
-function readPracticeHistory(){try{return JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]')}catch(_){return []}}
-let practiceHistory=readPracticeHistory();
-function savePracticeHistory(){try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)))}catch(_){}renderPracticeHistory()}
-function renderPracticeHistory(){
- const settled=practiceHistory.filter(x=>x.result==='WIN'||x.result==='LOSS'),wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
- el('practiceStats').textContent=settled.length+' SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% WIN RATE':'');
- const node=el('practiceHistory');if(!node)return;
- node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions">'+(x.result==='PENDING'?'<button data-practice-result="WIN" data-practice-id="'+x.id+'">WIN</button><button data-practice-result="LOSS" data-practice-id="'+x.id+'">LOSS</button>':'<b class="'+(x.result==='WIN'?'up':'down')+'">'+x.result+'</b>')+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here.</div>';
-}
-function buildPracticeCandidates(events){
- const rows=[];
- for(const event of events||[]){
-  const books=[];
-  for(const book of event.bookmakers||[]){
-   const market=(book.markets||[]).find(m=>m.key==='h2h'),outs=market?.outcomes||[];
-   if(outs.length!==2)continue;
-   const implied=outs.map(o=>{const p=Number(o.price);return !Number.isFinite(p)||p===0?null:(p>0?100/(p+100):Math.abs(p)/(Math.abs(p)+100))});
-   if(implied.some(x=>x===null)||implied[0]+implied[1]<=0)continue;
-   const sum=implied[0]+implied[1];
-   books.push({name:book.title||book.key,key:book.key,outs,fair:implied.map(x=>x/sum)});
-  }
-  if(books.length<3)continue;
-  for(let side=0;side<2;side++){
-   let best=null;
-   for(const b of books){const price=Number(b.outs[side].price);const dec=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(dec)&&(!best||dec>best.decimal))best={book:b.name,price:b.outs[side].price,decimal:dec,key:b.key}}
-   if(!best)continue;
-   let peers=books.filter(b=>b.key!==best.key);if(peers.length<2)peers=books.filter(b=>b.name!==best.book);
-   if(peers.length<2)continue;
-   const fair=peers.reduce((v,b)=>v+b.fair[side],0)/peers.length;
-   const edge=(fair*best.decimal-1)*100;
-   rows.push({eventId:event.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection:books[0].outs[side].name,market:'Moneyline',best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:books.length,consensus_books:peers.length});
-  }
- }
- return rows.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct);
-}
-async function loadSports(){
- el('sportsFeedTitle').textContent='LOADING '+sportNames[activeSport]+' DATA';
- el('sportsFeedDetail').textContent='Checking today’s schedule and available market prices.';
- try{
-  const r=await fetch('/api/v1/parlays/games?sport='+activeSport,{cache:'no-store'});
-  const d=await r.json();if(!r.ok)throw new Error(d.detail||'sports feed unavailable');
-  sportsPayload=d;qualifiedPicks=Array.isArray(d.qualified_picks)?d.qualified_picks:[];
-  practiceCandidates=buildPracticeCandidates(d.odds_events||[]);
-  el('sportsGameCount').textContent=(d.games||[]).length;
-  el('qualifiedCount').textContent=qualifiedPicks.length;
-  el('sportsUpdated').textContent=new Date().toLocaleTimeString();
-  el('sportsFeedTitle').textContent=d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED');
-  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'');
-  renderTodayGames(d);
-  renderMarketInsights(d.market_insights||[],d.market_brains||{});
-  const games=d.games||[], odds=d.odds_events||[];
-  function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
-  function oddsForGame(g){
-   const names=(g.teams||[]).map(t=>normTeam(t.name));
-   return odds.find(o=>names.length>=2&&names.some(n=>n&&normTeam(o.home_team).includes(n))&&names.some(n=>n&&normTeam(o.away_team).includes(n)));
-  }
-  function priceLabel(v){const n=Number(v);return Number.isFinite(n)?(n>0?'+':'')+n:'—'}
-  el('sportsSlate').innerHTML=games.length?games.map(g=>{
-   const match=oddsForGame(g), books=(match?.bookmakers||[]).slice(0,5);
-   const prices=books.map(book=>{
-    const markets=(book.markets||[]).map(m=>{
-     const label=m.key==='h2h'?'ML':m.key==='spreads'?'SPREAD':m.key==='totals'?'TOTAL':String(m.key||'').toUpperCase();
-     return label+': '+m.outcomes.map(o=>escapeHtml(o.name)+(o.point!==undefined?' '+o.point:'')+' '+priceLabel(o.price)).join(' / ');
-    }).join(' · ');
-    return '<span class="sports-book"><b>'+escapeHtml(book.title)+'</b> '+markets+' <small>'+(book.last_update?'Updated '+new Date(book.last_update).toLocaleTimeString():'Update time unavailable')+'</small></span>';
-   }).join('');
-   return '<article class="sports-pick"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><small>'+escapeHtml(g.status||'Scheduled')+' · '+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small>'+(prices?'<div class="sports-book-grid">'+prices+'</div>':'<small class="sports-no-odds">No matching current odds returned for this game.</small>')+'</article>';
-  }).join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
-  renderParlay('safe',null);renderParlay('risky',null);
-  el('safeSpin').disabled=practiceCandidates.length<2;
-  el('riskySpin').disabled=practiceCandidates.length<2;
-  el('safeSpin').textContent=practiceCandidates.length>=2?'↻ SPIN SAFE PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
-  el('riskySpin').textContent=practiceCandidates.length>=2?'⚡ SPIN RISKY PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
- }catch(err){
-  el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
-  el('sportsFeedDetail').textContent=String(err.message||err);
-  el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
- }
-}
-function renderMarketInsights(rows,brains){
- const node=el('marketInsights');
- if(!node)return;
- if(!rows.length){
-  node.innerHTML='<div class="empty">No qualifying cross-book price gaps right now. This is normal; the engine will not force a signal.</div>';
-  return;
- }
- node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
-}
-function renderTodayGames(d){
- const picks=qualifiedPicks;
- if(picks.length){
-  el('todayPicks').innerHTML=picks.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection||p.name||'Qualified pick')+'</b><small>'+escapeHtml(p.event||'')+' · '+escapeHtml(p.market||'')+'</small><div class="pick-prob">'+Number(p.model_probability*100).toFixed(1)+'%</div><div class="pick-reason">'+escapeHtml(p.reason||'Projection and price checks passed')+'</div></article>').join('');
- }else{
-  const games=d.games||[];
-  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No pick has passed the model probability, price-edge and Second Brain checks yet.':'No games found for this sport today.')+'</div>';
- }
-}
-function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function renderParlay(kind,legs){
- const node=el(kind+'Picks'),note=el(kind+'Note');
- if(!legs||!legs.length){node.innerHTML='<div class="empty">Waiting for at least two live markets with three-book consensus.</div>';return}
- node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small> · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
- const product=legs.reduce((v,p)=>v*Number(p.market_fair_probability||0),1);
- note.textContent='PRACTICE ONLY · Market-consensus estimate (not a model prediction). Rough combined estimate if independent: '+(product*100).toFixed(2)+'%. Correlation and bookmaker margin can change this.';
-}
-function spinParlay(kind){
- const count=kind==='safe'?4:6;
- if(practiceCandidates.length<2)return;
- const wheel=el(kind+'Wheel');wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
- const pool=[...practiceCandidates],legs=[],usedEvents=new Set();
- while(pool.length&&legs.length<count){
-  let eligible=pool.filter(p=>!usedEvents.has(p.eventId));
-  if(!eligible.length)break;
-  let pick;
-  if(kind==='safe')pick=eligible.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct)[0];
-  else {const weights=eligible.map(p=>Math.max(.05,p.market_price_gap_pct+1));const total=weights.reduce((a,b)=>a+b,0);let r=Math.random()*total;pick=eligible[0];for(let i=0;i<eligible.length;i++){r-=weights[i];if(r<=0){pick=eligible[i];break}}}
-  legs.push(pick);usedEvents.add(pick.eventId);
-  const idx=pool.findIndex(p=>p.eventId===pick.eventId&&p.selection===pick.selection);if(idx>=0)pool.splice(idx,1);
- }
- setTimeout(()=>{
-  renderParlay(kind,legs);wheel.classList.remove('spinning');
-  if(legs.length){practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs});savePracticeHistory()}
- },1100);
-}
-el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
-el('refreshSports').addEventListener('click',loadSports);
-el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
-el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
-el('practiceHistory').addEventListener('click',e=>{const b=e.target.closest('button[data-practice-result]');if(!b)return;const item=practiceHistory.find(x=>x.id===b.dataset.practiceId);if(!item||item.result!=='PENDING')return;item.result=b.dataset.practiceResult;item.settledAt=new Date().toISOString();savePracticeHistory()});
-renderPracticeHistory();
-function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
-function selectedSpot(){return el('chartAsset').value}
-el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));renderChart()});
-function renderChart(){
- const symbol=selectedSpot(),rows=priceHistory[symbol]||[],canvas=el('priceChart');if(!canvas)return;
- el('chartSymbol').textContent=symbol;const latest=rows.length?rows[rows.length-1].p:liveSpot[symbol]?.price;
- el('chartPrice').textContent=fmtPrice(latest);el('chartFresh').textContent=rows.length?'LIVE · '+rows.length+' TICKS':'WAITING FOR LIVE TRADES';
- const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(300,rect.width),h=Math.max(220,rect.height);
- canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
- ctx.strokeStyle='#26364a';ctx.lineWidth=1;for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
- const now=Date.now()/1000,cutoff=now-Math.max(3600,candleSeconds*120);
- const ticks=rows.filter(x=>x.t>=cutoff&&Number.isFinite(x.p));
- if(ticks.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Waiting for live trades to form candles',18,h/2);return}
- const buckets=new Map();for(const t of ticks){const k=Math.floor(t.t/candleSeconds)*candleSeconds;const c=buckets.get(k);if(!c)buckets.set(k,{t:k,o:t.p,h:t.p,l:t.p,c:t.p});else{c.h=Math.max(c.h,t.p);c.l=Math.min(c.l,t.p);c.c=t.p}}
- const data=[...buckets.values()].sort((a,b)=>a.t-b.t).slice(-90),vals=data.flatMap(c=>[c.h,c.l]),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(1,max*.0001),pad=18;
- const y=v=>h-pad-(v-min)/range*(h-2*pad),slot=(w-2*pad)/data.length,cw=Math.max(2,Math.min(12,slot*.62));
- data.forEach((c,i)=>{const x=pad+(i+.5)*slot,up=c.c>=c.o;ctx.strokeStyle=up?'#35ff9a':'#ff3f62';ctx.fillStyle=up?'#35ff9a':'#ff3f62';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();const top=y(Math.max(c.o,c.c)),bottom=y(Math.min(c.o,c.c));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top))});
- ctx.fillStyle='#9aacc0';ctx.font='10px system-ui';ctx.fillText(fmtPrice(max),pad,12);ctx.fillText(fmtPrice(min),pad,h-4);
-}
-function renderBook(){
- const symbol=el('bookAsset').value,book=liveSpot[symbol],now=Date.now()/1000,age=book?.received_ts?Math.max(0,now-book.received_ts):null;
- el('bookBid').textContent=fmtPrice(book?.bids?.[0]?.[0]??book?.bid);el('bookAsk').textContent=fmtPrice(book?.asks?.[0]?.[0]??book?.ask);
- const bid=Number(book?.bid),ask=Number(book?.ask);el('bookSpread').textContent=Number.isFinite(bid)&&Number.isFinite(ask)?fmtPrice(ask-bid):'—';
- el('bookAge').textContent=age===null?'—':age.toFixed(1)+'s';
- const fresh=age!==null&&age<=8,levels=(side)=>Array.isArray(book?.[side])?book[side].slice(0,10):[];
- function rows(side){const list=levels(side),max=Math.max(1,...list.map(x=>Number(x[1]||0)));return list.length?'<div class="depth-head"><span>PRICE</span><span>SIZE</span><span>NOTIONAL</span></div>'+list.map(x=>'<div class="depth-row"><i style="width:'+Math.min(100,Number(x[1])/max*100)+'%"></i><span>'+fmtPrice(x[0])+'</span><span>'+Number(x[1]).toFixed(4)+'</span><span>'+fmtPrice(Number(x[0])*Number(x[1]))+'</span></div>').join(''):'<div class="empty">No depth levels received.</div>'}
- el('asksList').innerHTML=rows('asks');el('bidsList').innerHTML=rows('bids');
- if(!fresh){el('asksList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>');el('bidsList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>')}
- const cq=contractQuotes[symbol.replace('USDT','')];if(cq){const depth=(side)=>Array.isArray(cq[side])?cq[side].slice(0,10):[];const block=(side)=>{const arr=depth(side);return arr.length?'<div class="contract-depth-head"><span>PRICE</span><span>SIZE</span></div>'+arr.map(x=>'<div class="contract-depth-row"><span>'+fmtPrice(x[0])+'</span><b>'+Number(x[1]).toFixed(2)+'</b></div>').join(''):'<div class="data-note">No depth levels in latest event.</div>'};el('contractQuote').innerHTML='<div class="contract-quote-top">POLYMARKET CLOB · TOKEN '+String(cq.token_id||'').slice(0,12)+' · BID '+fmtPrice(cq.bid)+' · ASK '+fmtPrice(cq.ask)+'</div><div class="contract-depth-grid"><div><h4>ASK DEPTH</h4>'+block('asks')+'</div><div><h4>BID DEPTH</h4>'+block('bids')+'</div></div>';}else{el('contractQuote').textContent='No fresh Polymarket contract book for this asset.'}
-}
-el('chartAsset').addEventListener('change',renderChart);el('bookAsset').addEventListener('change',renderBook);
-window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
-setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1000);
-</script></body></html>
-<style>
-.trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
-.trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
-.trade-plan span,.snipe-dual span{font-size:7px;letter-spacing:.12em;color:#8196ad;font-weight:850}
-.trade-plan b{font-size:13px;color:#f2f7ff;white-space:nowrap}
-.trade-plan small,.snipe-dual small{font-size:7px;color:#71869c;line-height:1.35}
-.trade-plan.waiting b{font-size:10px;color:#ffbd58}
-.snipe-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.snipe-dual>div{padding:8px;background:#110f1d;border:1px solid #4a3768;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
-.snipe-dual b{font-size:12px;color:#d8c4ff}
-.snipe-dual i{grid-column:1/-1;height:5px;border-radius:9px;background:#2b2439;overflow:hidden}
-.snipe-dual i em{display:block;height:100%;background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 9px #b68aff88;transition:width .35s ease}
-.snipe-dual small{grid-column:1/-1;text-transform:uppercase}
-@media(max-width:430px){.trade-plan{gap:4px;padding:7px}.trade-plan b{font-size:11px}.trade-plan small{font-size:6px}}
-</style>
-
-<style>
-/* Mobile trade-plan: prevent long labels and prices from colliding. */
-.trade-plan{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
-.trade-plan>div{min-width:0;overflow:hidden}
-.trade-plan span{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
-.trade-plan b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-variant-numeric:tabular-nums}
-.trade-plan small{display:block;white-space:normal;overflow-wrap:anywhere}
-@media(max-width:650px){
- .trade-plan{grid-template-columns:1fr;gap:0;padding:7px 10px}
- .trade-plan>div{display:grid;grid-template-columns:82px minmax(0,1fr) minmax(78px,auto);align-items:center;column-gap:7px;padding:7px 0;border-bottom:1px solid #ffffff10}
- .trade-plan>div:last-child{border-bottom:0}
- .trade-plan span{font-size:8px;letter-spacing:.09em}
- .trade-plan b,.trade-plan.waiting b{font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
- .trade-plan small{font-size:7px;text-align:right;line-height:1.25}
-}
-@media(max-width:360px){
- .trade-plan>div{grid-template-columns:72px minmax(0,1fr) minmax(66px,auto);column-gap:5px}
- .trade-plan span{font-size:7px}
- .trade-plan b,.trade-plan.waiting b{font-size:11px}
- .trade-plan small{font-size:6px}
-}
-</style>
-
-<style>.sports-book-grid{display:grid;gap:6px;margin-top:9px}.sports-book{display:block;padding:7px 9px;border:1px solid #25394c;border-radius:8px;background:#08111a;color:#d7e4f2;font-size:10px;line-height:1.5}.sports-book>b{color:#45dfff;margin-right:6px;letter-spacing:.06em}.sports-book small{display:block;color:#71869c;font-size:8px;margin-top:2px}.sports-no-odds{display:block;color:#8b9bb0;margin-top:7px}</style>
-
-<style>
-.practice-banner{margin:12px 0;padding:12px 14px;border:1px solid #23785c;background:linear-gradient(110deg,#09251f,#0b1721);display:grid;gap:6px}
-.practice-banner>b{color:#61f2b2;font-size:11px;letter-spacing:.12em}
-.practice-banner>span{color:#a9bacb;font-size:11px;line-height:1.5}
-.practice-stats{font-size:10px;color:#6de8b1;font-weight:800;letter-spacing:.08em}
-.practice-history{margin-top:14px;padding:12px}
-.practice-record{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #25394c}
-.practice-record>div:first-child{display:grid;gap:4px;min-width:0}
-.practice-record small{font-size:9px;color:#91a4b9;overflow-wrap:anywhere}
-.practice-record-actions{display:flex;gap:5px;align-items:center;flex-shrink:0}
-.practice-record-actions button{border:1px solid #35536b;background:#102333;color:#dceeff;border-radius:7px;padding:7px 9px;font-size:9px;font-weight:800}
-.practice-record-actions button:first-child{border-color:#23785c;color:#6de8b1}
-.practice-record-actions button:last-child{border-color:#7c3449;color:#ff829a}
-.parlay-leg small{display:block;color:#91a4b9;font-size:8px;font-weight:500;margin-top:3px}
-</style>
-+ret.toFixed(2)+' · Est. profit: 
-const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
-function readPracticeHistory(){try{return JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]')}catch(_){return []}}
-let practiceHistory=readPracticeHistory();
-function savePracticeHistory(){try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)))}catch(_){}renderPracticeHistory()}
-function renderPracticeHistory(){
- const settled=practiceHistory.filter(x=>x.result==='WIN'||x.result==='LOSS'),wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
- el('practiceStats').textContent=settled.length+' SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% WIN RATE':'');
- const node=el('practiceHistory');if(!node)return;
- node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions">'+(x.result==='PENDING'?'<button data-practice-result="WIN" data-practice-id="'+x.id+'">WIN</button><button data-practice-result="LOSS" data-practice-id="'+x.id+'">LOSS</button>':'<b class="'+(x.result==='WIN'?'up':'down')+'">'+x.result+'</b>')+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here.</div>';
-}
-function buildPracticeCandidates(events){
- const rows=[];
- for(const event of events||[]){
-  const books=[];
-  for(const book of event.bookmakers||[]){
-   const market=(book.markets||[]).find(m=>m.key==='h2h'),outs=market?.outcomes||[];
-   if(outs.length!==2)continue;
-   const implied=outs.map(o=>{const p=Number(o.price);return !Number.isFinite(p)||p===0?null:(p>0?100/(p+100):Math.abs(p)/(Math.abs(p)+100))});
-   if(implied.some(x=>x===null)||implied[0]+implied[1]<=0)continue;
-   const sum=implied[0]+implied[1];
-   books.push({name:book.title||book.key,key:book.key,outs,fair:implied.map(x=>x/sum)});
-  }
-  if(books.length<3)continue;
-  for(let side=0;side<2;side++){
-   let best=null;
-   for(const b of books){const price=Number(b.outs[side].price);const dec=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(dec)&&(!best||dec>best.decimal))best={book:b.name,price:b.outs[side].price,decimal:dec,key:b.key}}
-   if(!best)continue;
-   let peers=books.filter(b=>b.key!==best.key);if(peers.length<2)peers=books.filter(b=>b.name!==best.book);
-   if(peers.length<2)continue;
-   const fair=peers.reduce((v,b)=>v+b.fair[side],0)/peers.length;
-   const edge=(fair*best.decimal-1)*100;
-   rows.push({eventId:event.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection:books[0].outs[side].name,market:'Moneyline',best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:books.length,consensus_books:peers.length});
-  }
- }
- return rows.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct);
-}
-async function loadSports(){
- el('sportsFeedTitle').textContent='LOADING '+sportNames[activeSport]+' DATA';
- el('sportsFeedDetail').textContent='Checking today’s schedule and available market prices.';
- try{
-  const r=await fetch('/api/v1/parlays/games?sport='+activeSport,{cache:'no-store'});
-  const d=await r.json();if(!r.ok)throw new Error(d.detail||'sports feed unavailable');
-  sportsPayload=d;qualifiedPicks=Array.isArray(d.qualified_picks)?d.qualified_picks:[];
-  practiceCandidates=buildPracticeCandidates(d.odds_events||[]);
-  el('sportsGameCount').textContent=(d.games||[]).length;
-  el('qualifiedCount').textContent=qualifiedPicks.length;
-  el('sportsUpdated').textContent=new Date().toLocaleTimeString();
-  el('sportsFeedTitle').textContent=d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED');
-  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'');
-  renderTodayGames(d);
-  renderMarketInsights(d.market_insights||[],d.market_brains||{});
-  const games=d.games||[], odds=d.odds_events||[];
-  function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
-  function oddsForGame(g){
-   const names=(g.teams||[]).map(t=>normTeam(t.name));
-   return odds.find(o=>names.length>=2&&names.some(n=>n&&normTeam(o.home_team).includes(n))&&names.some(n=>n&&normTeam(o.away_team).includes(n)));
-  }
-  function priceLabel(v){const n=Number(v);return Number.isFinite(n)?(n>0?'+':'')+n:'—'}
-  el('sportsSlate').innerHTML=games.length?games.map(g=>{
-   const match=oddsForGame(g), books=(match?.bookmakers||[]).slice(0,5);
-   const prices=books.map(book=>{
-    const markets=(book.markets||[]).map(m=>{
-     const label=m.key==='h2h'?'ML':m.key==='spreads'?'SPREAD':m.key==='totals'?'TOTAL':String(m.key||'').toUpperCase();
-     return label+': '+m.outcomes.map(o=>escapeHtml(o.name)+(o.point!==undefined?' '+o.point:'')+' '+priceLabel(o.price)).join(' / ');
-    }).join(' · ');
-    return '<span class="sports-book"><b>'+escapeHtml(book.title)+'</b> '+markets+' <small>'+(book.last_update?'Updated '+new Date(book.last_update).toLocaleTimeString():'Update time unavailable')+'</small></span>';
-   }).join('');
-   return '<article class="sports-pick"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><small>'+escapeHtml(g.status||'Scheduled')+' · '+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small>'+(prices?'<div class="sports-book-grid">'+prices+'</div>':'<small class="sports-no-odds">No matching current odds returned for this game.</small>')+'</article>';
-  }).join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
-  renderParlay('safe',null);renderParlay('risky',null);
-  el('safeSpin').disabled=practiceCandidates.length<2;
-  el('riskySpin').disabled=practiceCandidates.length<2;
-  el('safeSpin').textContent=practiceCandidates.length>=2?'↻ SPIN SAFE PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
-  el('riskySpin').textContent=practiceCandidates.length>=2?'⚡ SPIN RISKY PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
- }catch(err){
-  el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
-  el('sportsFeedDetail').textContent=String(err.message||err);
-  el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
- }
-}
-function renderMarketInsights(rows,brains){
- const node=el('marketInsights');
- if(!node)return;
- if(!rows.length){
-  node.innerHTML='<div class="empty">No qualifying cross-book price gaps right now. This is normal; the engine will not force a signal.</div>';
-  return;
- }
- node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
-}
-function renderTodayGames(d){
- const picks=qualifiedPicks;
- if(picks.length){
-  el('todayPicks').innerHTML=picks.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection||p.name||'Qualified pick')+'</b><small>'+escapeHtml(p.event||'')+' · '+escapeHtml(p.market||'')+'</small><div class="pick-prob">'+Number(p.model_probability*100).toFixed(1)+'%</div><div class="pick-reason">'+escapeHtml(p.reason||'Projection and price checks passed')+'</div></article>').join('');
- }else{
-  const games=d.games||[];
-  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No pick has passed the model probability, price-edge and Second Brain checks yet.':'No games found for this sport today.')+'</div>';
- }
-}
-function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function renderParlay(kind,legs){
- const node=el(kind+'Picks'),note=el(kind+'Note');
- if(!legs||!legs.length){node.innerHTML='<div class="empty">Waiting for at least two live markets with three-book consensus.</div>';return}
- node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small> · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
- const product=legs.reduce((v,p)=>v*Number(p.market_fair_probability||0),1);
- note.textContent='PRACTICE ONLY · Market-consensus estimate (not a model prediction). Rough combined estimate if independent: '+(product*100).toFixed(2)+'%. Correlation and bookmaker margin can change this.';
-}
-function spinParlay(kind){
- const count=kind==='safe'?4:6;
- if(practiceCandidates.length<2)return;
- const wheel=el(kind+'Wheel');wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
- const pool=[...practiceCandidates],legs=[],usedEvents=new Set();
- while(pool.length&&legs.length<count){
-  let eligible=pool.filter(p=>!usedEvents.has(p.eventId));
-  if(!eligible.length)break;
-  let pick;
-  if(kind==='safe')pick=eligible.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct)[0];
-  else {const weights=eligible.map(p=>Math.max(.05,p.market_price_gap_pct+1));const total=weights.reduce((a,b)=>a+b,0);let r=Math.random()*total;pick=eligible[0];for(let i=0;i<eligible.length;i++){r-=weights[i];if(r<=0){pick=eligible[i];break}}}
-  legs.push(pick);usedEvents.add(pick.eventId);
-  const idx=pool.findIndex(p=>p.eventId===pick.eventId&&p.selection===pick.selection);if(idx>=0)pool.splice(idx,1);
- }
- setTimeout(()=>{
-  renderParlay(kind,legs);wheel.classList.remove('spinning');
-  if(legs.length){practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs});savePracticeHistory()}
- },1100);
-}
-el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
-el('refreshSports').addEventListener('click',loadSports);
-el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
-el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
-el('practiceHistory').addEventListener('click',e=>{const b=e.target.closest('button[data-practice-result]');if(!b)return;const item=practiceHistory.find(x=>x.id===b.dataset.practiceId);if(!item||item.result!=='PENDING')return;item.result=b.dataset.practiceResult;item.settledAt=new Date().toISOString();savePracticeHistory()});
-renderPracticeHistory();
-function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
-function selectedSpot(){return el('chartAsset').value}
-el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));renderChart()});
-function renderChart(){
- const symbol=selectedSpot(),rows=priceHistory[symbol]||[],canvas=el('priceChart');if(!canvas)return;
- el('chartSymbol').textContent=symbol;const latest=rows.length?rows[rows.length-1].p:liveSpot[symbol]?.price;
- el('chartPrice').textContent=fmtPrice(latest);el('chartFresh').textContent=rows.length?'LIVE · '+rows.length+' TICKS':'WAITING FOR LIVE TRADES';
- const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(300,rect.width),h=Math.max(220,rect.height);
- canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
- ctx.strokeStyle='#26364a';ctx.lineWidth=1;for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
- const now=Date.now()/1000,cutoff=now-Math.max(3600,candleSeconds*120);
- const ticks=rows.filter(x=>x.t>=cutoff&&Number.isFinite(x.p));
- if(ticks.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Waiting for live trades to form candles',18,h/2);return}
- const buckets=new Map();for(const t of ticks){const k=Math.floor(t.t/candleSeconds)*candleSeconds;const c=buckets.get(k);if(!c)buckets.set(k,{t:k,o:t.p,h:t.p,l:t.p,c:t.p});else{c.h=Math.max(c.h,t.p);c.l=Math.min(c.l,t.p);c.c=t.p}}
- const data=[...buckets.values()].sort((a,b)=>a.t-b.t).slice(-90),vals=data.flatMap(c=>[c.h,c.l]),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(1,max*.0001),pad=18;
- const y=v=>h-pad-(v-min)/range*(h-2*pad),slot=(w-2*pad)/data.length,cw=Math.max(2,Math.min(12,slot*.62));
- data.forEach((c,i)=>{const x=pad+(i+.5)*slot,up=c.c>=c.o;ctx.strokeStyle=up?'#35ff9a':'#ff3f62';ctx.fillStyle=up?'#35ff9a':'#ff3f62';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();const top=y(Math.max(c.o,c.c)),bottom=y(Math.min(c.o,c.c));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top))});
- ctx.fillStyle='#9aacc0';ctx.font='10px system-ui';ctx.fillText(fmtPrice(max),pad,12);ctx.fillText(fmtPrice(min),pad,h-4);
-}
-function renderBook(){
- const symbol=el('bookAsset').value,book=liveSpot[symbol],now=Date.now()/1000,age=book?.received_ts?Math.max(0,now-book.received_ts):null;
- el('bookBid').textContent=fmtPrice(book?.bids?.[0]?.[0]??book?.bid);el('bookAsk').textContent=fmtPrice(book?.asks?.[0]?.[0]??book?.ask);
- const bid=Number(book?.bid),ask=Number(book?.ask);el('bookSpread').textContent=Number.isFinite(bid)&&Number.isFinite(ask)?fmtPrice(ask-bid):'—';
- el('bookAge').textContent=age===null?'—':age.toFixed(1)+'s';
- const fresh=age!==null&&age<=8,levels=(side)=>Array.isArray(book?.[side])?book[side].slice(0,10):[];
- function rows(side){const list=levels(side),max=Math.max(1,...list.map(x=>Number(x[1]||0)));return list.length?'<div class="depth-head"><span>PRICE</span><span>SIZE</span><span>NOTIONAL</span></div>'+list.map(x=>'<div class="depth-row"><i style="width:'+Math.min(100,Number(x[1])/max*100)+'%"></i><span>'+fmtPrice(x[0])+'</span><span>'+Number(x[1]).toFixed(4)+'</span><span>'+fmtPrice(Number(x[0])*Number(x[1]))+'</span></div>').join(''):'<div class="empty">No depth levels received.</div>'}
- el('asksList').innerHTML=rows('asks');el('bidsList').innerHTML=rows('bids');
- if(!fresh){el('asksList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>');el('bidsList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>')}
- const cq=contractQuotes[symbol.replace('USDT','')];if(cq){const depth=(side)=>Array.isArray(cq[side])?cq[side].slice(0,10):[];const block=(side)=>{const arr=depth(side);return arr.length?'<div class="contract-depth-head"><span>PRICE</span><span>SIZE</span></div>'+arr.map(x=>'<div class="contract-depth-row"><span>'+fmtPrice(x[0])+'</span><b>'+Number(x[1]).toFixed(2)+'</b></div>').join(''):'<div class="data-note">No depth levels in latest event.</div>'};el('contractQuote').innerHTML='<div class="contract-quote-top">POLYMARKET CLOB · TOKEN '+String(cq.token_id||'').slice(0,12)+' · BID '+fmtPrice(cq.bid)+' · ASK '+fmtPrice(cq.ask)+'</div><div class="contract-depth-grid"><div><h4>ASK DEPTH</h4>'+block('asks')+'</div><div><h4>BID DEPTH</h4>'+block('bids')+'</div></div>';}else{el('contractQuote').textContent='No fresh Polymarket contract book for this asset.'}
-}
-el('chartAsset').addEventListener('change',renderChart);el('bookAsset').addEventListener('change',renderBook);
-window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
-setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1000);
-</script></body></html>
-<style>
-.trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
-.trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
-.trade-plan span,.snipe-dual span{font-size:7px;letter-spacing:.12em;color:#8196ad;font-weight:850}
-.trade-plan b{font-size:13px;color:#f2f7ff;white-space:nowrap}
-.trade-plan small,.snipe-dual small{font-size:7px;color:#71869c;line-height:1.35}
-.trade-plan.waiting b{font-size:10px;color:#ffbd58}
-.snipe-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.snipe-dual>div{padding:8px;background:#110f1d;border:1px solid #4a3768;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
-.snipe-dual b{font-size:12px;color:#d8c4ff}
-.snipe-dual i{grid-column:1/-1;height:5px;border-radius:9px;background:#2b2439;overflow:hidden}
-.snipe-dual i em{display:block;height:100%;background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 9px #b68aff88;transition:width .35s ease}
-.snipe-dual small{grid-column:1/-1;text-transform:uppercase}
-@media(max-width:430px){.trade-plan{gap:4px;padding:7px}.trade-plan b{font-size:11px}.trade-plan small{font-size:6px}}
-</style>
-
-<style>
-/* Mobile trade-plan: prevent long labels and prices from colliding. */
-.trade-plan{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
-.trade-plan>div{min-width:0;overflow:hidden}
-.trade-plan span{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
-.trade-plan b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-variant-numeric:tabular-nums}
-.trade-plan small{display:block;white-space:normal;overflow-wrap:anywhere}
-@media(max-width:650px){
- .trade-plan{grid-template-columns:1fr;gap:0;padding:7px 10px}
- .trade-plan>div{display:grid;grid-template-columns:82px minmax(0,1fr) minmax(78px,auto);align-items:center;column-gap:7px;padding:7px 0;border-bottom:1px solid #ffffff10}
- .trade-plan>div:last-child{border-bottom:0}
- .trade-plan span{font-size:8px;letter-spacing:.09em}
- .trade-plan b,.trade-plan.waiting b{font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
- .trade-plan small{font-size:7px;text-align:right;line-height:1.25}
-}
-@media(max-width:360px){
- .trade-plan>div{grid-template-columns:72px minmax(0,1fr) minmax(66px,auto);column-gap:5px}
- .trade-plan span{font-size:7px}
- .trade-plan b,.trade-plan.waiting b{font-size:11px}
- .trade-plan small{font-size:6px}
-}
-</style>
-
-<style>.sports-book-grid{display:grid;gap:6px;margin-top:9px}.sports-book{display:block;padding:7px 9px;border:1px solid #25394c;border-radius:8px;background:#08111a;color:#d7e4f2;font-size:10px;line-height:1.5}.sports-book>b{color:#45dfff;margin-right:6px;letter-spacing:.06em}.sports-book small{display:block;color:#71869c;font-size:8px;margin-top:2px}.sports-no-odds{display:block;color:#8b9bb0;margin-top:7px}</style>
-
-<style>
-.practice-banner{margin:12px 0;padding:12px 14px;border:1px solid #23785c;background:linear-gradient(110deg,#09251f,#0b1721);display:grid;gap:6px}
-.practice-banner>b{color:#61f2b2;font-size:11px;letter-spacing:.12em}
-.practice-banner>span{color:#a9bacb;font-size:11px;line-height:1.5}
-.practice-stats{font-size:10px;color:#6de8b1;font-weight:800;letter-spacing:.08em}
-.practice-history{margin-top:14px;padding:12px}
-.practice-record{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #25394c}
-.practice-record>div:first-child{display:grid;gap:4px;min-width:0}
-.practice-record small{font-size:9px;color:#91a4b9;overflow-wrap:anywhere}
-.practice-record-actions{display:flex;gap:5px;align-items:center;flex-shrink:0}
-.practice-record-actions button{border:1px solid #35536b;background:#102333;color:#dceeff;border-radius:7px;padding:7px 9px;font-size:9px;font-weight:800}
-.practice-record-actions button:first-child{border-color:#23785c;color:#6de8b1}
-.practice-record-actions button:last-child{border-color:#7c3449;color:#ff829a}
-.parlay-leg small{display:block;color:#91a4b9;font-size:8px;font-weight:500;margin-top:3px}
-</style>
-+(ret-stake).toFixed(2)+'</b><p>Market-derived estimate only, not a validated prediction. Verify current odds and availability. NOT PLACED.</p>'}
-const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
-function readPracticeHistory(){try{return JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]')}catch(_){return []}}
-let practiceHistory=readPracticeHistory();
-function savePracticeHistory(){try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)))}catch(_){}renderPracticeHistory()}
-function renderPracticeHistory(){
- const settled=practiceHistory.filter(x=>x.result==='WIN'||x.result==='LOSS'),wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
- el('practiceStats').textContent=settled.length+' SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% WIN RATE':'');
- const node=el('practiceHistory');if(!node)return;
- node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions">'+(x.result==='PENDING'?'<button data-practice-result="WIN" data-practice-id="'+x.id+'">WIN</button><button data-practice-result="LOSS" data-practice-id="'+x.id+'">LOSS</button>':'<b class="'+(x.result==='WIN'?'up':'down')+'">'+x.result+'</b>')+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here.</div>';
-}
-function buildPracticeCandidates(events){
- const rows=[];
- for(const event of events||[]){
-  const books=[];
-  for(const book of event.bookmakers||[]){
-   const market=(book.markets||[]).find(m=>m.key==='h2h'),outs=market?.outcomes||[];
-   if(outs.length!==2)continue;
-   const implied=outs.map(o=>{const p=Number(o.price);return !Number.isFinite(p)||p===0?null:(p>0?100/(p+100):Math.abs(p)/(Math.abs(p)+100))});
-   if(implied.some(x=>x===null)||implied[0]+implied[1]<=0)continue;
-   const sum=implied[0]+implied[1];
-   books.push({name:book.title||book.key,key:book.key,outs,fair:implied.map(x=>x/sum)});
-  }
-  if(books.length<3)continue;
-  for(let side=0;side<2;side++){
-   let best=null;
-   for(const b of books){const price=Number(b.outs[side].price);const dec=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(dec)&&(!best||dec>best.decimal))best={book:b.name,price:b.outs[side].price,decimal:dec,key:b.key}}
-   if(!best)continue;
-   let peers=books.filter(b=>b.key!==best.key);if(peers.length<2)peers=books.filter(b=>b.name!==best.book);
-   if(peers.length<2)continue;
-   const fair=peers.reduce((v,b)=>v+b.fair[side],0)/peers.length;
-   const edge=(fair*best.decimal-1)*100;
-   rows.push({eventId:event.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection:books[0].outs[side].name,market:'Moneyline',best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:books.length,consensus_books:peers.length});
-  }
- }
- return rows.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct);
-}
-async function loadSports(){
- el('sportsFeedTitle').textContent='LOADING '+sportNames[activeSport]+' DATA';
- el('sportsFeedDetail').textContent='Checking today’s schedule and available market prices.';
- try{
-  const r=await fetch('/api/v1/parlays/games?sport='+activeSport,{cache:'no-store'});
-  const d=await r.json();if(!r.ok)throw new Error(d.detail||'sports feed unavailable');
-  sportsPayload=d;qualifiedPicks=Array.isArray(d.qualified_picks)?d.qualified_picks:[];
-  practiceCandidates=buildPracticeCandidates(d.odds_events||[]);
-  el('sportsGameCount').textContent=(d.games||[]).length;
-  el('qualifiedCount').textContent=qualifiedPicks.length;
-  el('sportsUpdated').textContent=new Date().toLocaleTimeString();
-  el('sportsFeedTitle').textContent=d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED');
-  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'');
-  renderTodayGames(d);
-  renderMarketInsights(d.market_insights||[],d.market_brains||{});
-  const games=d.games||[], odds=d.odds_events||[];
-  function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
-  function oddsForGame(g){
-   const names=(g.teams||[]).map(t=>normTeam(t.name));
-   return odds.find(o=>names.length>=2&&names.some(n=>n&&normTeam(o.home_team).includes(n))&&names.some(n=>n&&normTeam(o.away_team).includes(n)));
-  }
-  function priceLabel(v){const n=Number(v);return Number.isFinite(n)?(n>0?'+':'')+n:'—'}
-  el('sportsSlate').innerHTML=games.length?games.map(g=>{
-   const match=oddsForGame(g), books=(match?.bookmakers||[]).slice(0,5);
-   const prices=books.map(book=>{
-    const markets=(book.markets||[]).map(m=>{
-     const label=m.key==='h2h'?'ML':m.key==='spreads'?'SPREAD':m.key==='totals'?'TOTAL':String(m.key||'').toUpperCase();
-     return label+': '+m.outcomes.map(o=>escapeHtml(o.name)+(o.point!==undefined?' '+o.point:'')+' '+priceLabel(o.price)).join(' / ');
-    }).join(' · ');
-    return '<span class="sports-book"><b>'+escapeHtml(book.title)+'</b> '+markets+' <small>'+(book.last_update?'Updated '+new Date(book.last_update).toLocaleTimeString():'Update time unavailable')+'</small></span>';
-   }).join('');
-   return '<article class="sports-pick"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><small>'+escapeHtml(g.status||'Scheduled')+' · '+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small>'+(prices?'<div class="sports-book-grid">'+prices+'</div>':'<small class="sports-no-odds">No matching current odds returned for this game.</small>')+'</article>';
-  }).join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
-  renderParlay('safe',null);renderParlay('risky',null);
-  el('safeSpin').disabled=practiceCandidates.length<2;
-  el('riskySpin').disabled=practiceCandidates.length<2;
-  el('safeSpin').textContent=practiceCandidates.length>=2?'↻ SPIN SAFE PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
-  el('riskySpin').textContent=practiceCandidates.length>=2?'⚡ SPIN RISKY PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
- }catch(err){
-  el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
-  el('sportsFeedDetail').textContent=String(err.message||err);
-  el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
- }
-}
-function renderMarketInsights(rows,brains){
- const node=el('marketInsights');
- if(!node)return;
- if(!rows.length){
-  node.innerHTML='<div class="empty">No qualifying cross-book price gaps right now. This is normal; the engine will not force a signal.</div>';
-  return;
- }
- node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
-}
-function renderTodayGames(d){
- const picks=qualifiedPicks;
- if(picks.length){
-  el('todayPicks').innerHTML=picks.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection||p.name||'Qualified pick')+'</b><small>'+escapeHtml(p.event||'')+' · '+escapeHtml(p.market||'')+'</small><div class="pick-prob">'+Number(p.model_probability*100).toFixed(1)+'%</div><div class="pick-reason">'+escapeHtml(p.reason||'Projection and price checks passed')+'</div></article>').join('');
- }else{
-  const games=d.games||[];
-  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No pick has passed the model probability, price-edge and Second Brain checks yet.':'No games found for this sport today.')+'</div>';
- }
-}
-function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function renderParlay(kind,legs){
- const node=el(kind+'Picks'),note=el(kind+'Note');
- if(!legs||!legs.length){node.innerHTML='<div class="empty">Waiting for at least two live markets with three-book consensus.</div>';return}
- node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small> · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
- const product=legs.reduce((v,p)=>v*Number(p.market_fair_probability||0),1);
- note.textContent='PRACTICE ONLY · Market-consensus estimate (not a model prediction). Rough combined estimate if independent: '+(product*100).toFixed(2)+'%. Correlation and bookmaker margin can change this.';
-}
-function spinParlay(kind){
- const count=kind==='safe'?4:6;
- if(practiceCandidates.length<2)return;
- const wheel=el(kind+'Wheel');wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
- const pool=[...practiceCandidates],legs=[],usedEvents=new Set();
- while(pool.length&&legs.length<count){
-  let eligible=pool.filter(p=>!usedEvents.has(p.eventId));
-  if(!eligible.length)break;
-  let pick;
-  if(kind==='safe')pick=eligible.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct)[0];
-  else {const weights=eligible.map(p=>Math.max(.05,p.market_price_gap_pct+1));const total=weights.reduce((a,b)=>a+b,0);let r=Math.random()*total;pick=eligible[0];for(let i=0;i<eligible.length;i++){r-=weights[i];if(r<=0){pick=eligible[i];break}}}
-  legs.push(pick);usedEvents.add(pick.eventId);
-  const idx=pool.findIndex(p=>p.eventId===pick.eventId&&p.selection===pick.selection);if(idx>=0)pool.splice(idx,1);
- }
- setTimeout(()=>{
-  renderParlay(kind,legs);wheel.classList.remove('spinning');
-  if(legs.length){practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs});savePracticeHistory()}
- },1100);
-}
-el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
-el('refreshSports').addEventListener('click',loadSports);
-el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
-el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
-el('practiceHistory').addEventListener('click',e=>{const b=e.target.closest('button[data-practice-result]');if(!b)return;const item=practiceHistory.find(x=>x.id===b.dataset.practiceId);if(!item||item.result!=='PENDING')return;item.result=b.dataset.practiceResult;item.settledAt=new Date().toISOString();savePracticeHistory()});
-renderPracticeHistory();
-function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
-function selectedSpot(){return el('chartAsset').value}
-el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));renderChart()});
-function renderChart(){
- const symbol=selectedSpot(),rows=priceHistory[symbol]||[],canvas=el('priceChart');if(!canvas)return;
- el('chartSymbol').textContent=symbol;const latest=rows.length?rows[rows.length-1].p:liveSpot[symbol]?.price;
- el('chartPrice').textContent=fmtPrice(latest);el('chartFresh').textContent=rows.length?'LIVE · '+rows.length+' TICKS':'WAITING FOR LIVE TRADES';
- const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(300,rect.width),h=Math.max(220,rect.height);
- canvas.width=w*dpr;canvas.height=h*dpr;const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
- ctx.strokeStyle='#26364a';ctx.lineWidth=1;for(let i=1;i<5;i++){const y=h*i/5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
- const now=Date.now()/1000,cutoff=now-Math.max(3600,candleSeconds*120);
- const ticks=rows.filter(x=>x.t>=cutoff&&Number.isFinite(x.p));
- if(ticks.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Waiting for live trades to form candles',18,h/2);return}
- const buckets=new Map();for(const t of ticks){const k=Math.floor(t.t/candleSeconds)*candleSeconds;const c=buckets.get(k);if(!c)buckets.set(k,{t:k,o:t.p,h:t.p,l:t.p,c:t.p});else{c.h=Math.max(c.h,t.p);c.l=Math.min(c.l,t.p);c.c=t.p}}
- const data=[...buckets.values()].sort((a,b)=>a.t-b.t).slice(-90),vals=data.flatMap(c=>[c.h,c.l]),min=Math.min(...vals),max=Math.max(...vals),range=max-min||Math.max(1,max*.0001),pad=18;
- const y=v=>h-pad-(v-min)/range*(h-2*pad),slot=(w-2*pad)/data.length,cw=Math.max(2,Math.min(12,slot*.62));
- data.forEach((c,i)=>{const x=pad+(i+.5)*slot,up=c.c>=c.o;ctx.strokeStyle=up?'#35ff9a':'#ff3f62';ctx.fillStyle=up?'#35ff9a':'#ff3f62';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();const top=y(Math.max(c.o,c.c)),bottom=y(Math.min(c.o,c.c));ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top))});
- ctx.fillStyle='#9aacc0';ctx.font='10px system-ui';ctx.fillText(fmtPrice(max),pad,12);ctx.fillText(fmtPrice(min),pad,h-4);
-}
-function renderBook(){
- const symbol=el('bookAsset').value,book=liveSpot[symbol],now=Date.now()/1000,age=book?.received_ts?Math.max(0,now-book.received_ts):null;
- el('bookBid').textContent=fmtPrice(book?.bids?.[0]?.[0]??book?.bid);el('bookAsk').textContent=fmtPrice(book?.asks?.[0]?.[0]??book?.ask);
- const bid=Number(book?.bid),ask=Number(book?.ask);el('bookSpread').textContent=Number.isFinite(bid)&&Number.isFinite(ask)?fmtPrice(ask-bid):'—';
- el('bookAge').textContent=age===null?'—':age.toFixed(1)+'s';
- const fresh=age!==null&&age<=8,levels=(side)=>Array.isArray(book?.[side])?book[side].slice(0,10):[];
- function rows(side){const list=levels(side),max=Math.max(1,...list.map(x=>Number(x[1]||0)));return list.length?'<div class="depth-head"><span>PRICE</span><span>SIZE</span><span>NOTIONAL</span></div>'+list.map(x=>'<div class="depth-row"><i style="width:'+Math.min(100,Number(x[1])/max*100)+'%"></i><span>'+fmtPrice(x[0])+'</span><span>'+Number(x[1]).toFixed(4)+'</span><span>'+fmtPrice(Number(x[0])*Number(x[1]))+'</span></div>').join(''):'<div class="empty">No depth levels received.</div>'}
- el('asksList').innerHTML=rows('asks');el('bidsList').innerHTML=rows('bids');
- if(!fresh){el('asksList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>');el('bidsList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>')}
- const cq=contractQuotes[symbol.replace('USDT','')];if(cq){const depth=(side)=>Array.isArray(cq[side])?cq[side].slice(0,10):[];const block=(side)=>{const arr=depth(side);return arr.length?'<div class="contract-depth-head"><span>PRICE</span><span>SIZE</span></div>'+arr.map(x=>'<div class="contract-depth-row"><span>'+fmtPrice(x[0])+'</span><b>'+Number(x[1]).toFixed(2)+'</b></div>').join(''):'<div class="data-note">No depth levels in latest event.</div>'};el('contractQuote').innerHTML='<div class="contract-quote-top">POLYMARKET CLOB · TOKEN '+String(cq.token_id||'').slice(0,12)+' · BID '+fmtPrice(cq.bid)+' · ASK '+fmtPrice(cq.ask)+'</div><div class="contract-depth-grid"><div><h4>ASK DEPTH</h4>'+block('asks')+'</div><div><h4>BID DEPTH</h4>'+block('bids')+'</div></div>';}else{el('contractQuote').textContent='No fresh Polymarket contract book for this asset.'}
-}
-el('chartAsset').addEventListener('change',renderChart);el('bookAsset').addEventListener('change',renderBook);
-window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
-setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook()},1000);
-</script></body></html>
-<style>
-.trade-plan{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:9px;padding:8px;background:#09131d;border:1px solid #294157;border-radius:9px}
-.trade-plan>div{min-width:0;display:flex;flex-direction:column;gap:3px}
-.trade-plan span,.snipe-dual span{font-size:7px;letter-spacing:.12em;color:#8196ad;font-weight:850}
-.trade-plan b{font-size:13px;color:#f2f7ff;white-space:nowrap}
-.trade-plan small,.snipe-dual small{font-size:7px;color:#71869c;line-height:1.35}
-.trade-plan.waiting b{font-size:10px;color:#ffbd58}
-.snipe-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
-.snipe-dual>div{padding:8px;background:#110f1d;border:1px solid #4a3768;border-radius:8px;display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center}
-.snipe-dual b{font-size:12px;color:#d8c4ff}
-.snipe-dual i{grid-column:1/-1;height:5px;border-radius:9px;background:#2b2439;overflow:hidden}
-.snipe-dual i em{display:block;height:100%;background:linear-gradient(90deg,#7546d7,#c5a1ff);box-shadow:0 0 9px #b68aff88;transition:width .35s ease}
-.snipe-dual small{grid-column:1/-1;text-transform:uppercase}
-@media(max-width:430px){.trade-plan{gap:4px;padding:7px}.trade-plan b{font-size:11px}.trade-plan small{font-size:6px}}
-</style>
-
-<style>
-/* Mobile trade-plan: prevent long labels and prices from colliding. */
-.trade-plan{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
-.trade-plan>div{min-width:0;overflow:hidden}
-.trade-plan span{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
-.trade-plan b{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.2;font-variant-numeric:tabular-nums}
-.trade-plan small{display:block;white-space:normal;overflow-wrap:anywhere}
-@media(max-width:650px){
- .trade-plan{grid-template-columns:1fr;gap:0;padding:7px 10px}
- .trade-plan>div{display:grid;grid-template-columns:82px minmax(0,1fr) minmax(78px,auto);align-items:center;column-gap:7px;padding:7px 0;border-bottom:1px solid #ffffff10}
- .trade-plan>div:last-child{border-bottom:0}
- .trade-plan span{font-size:8px;letter-spacing:.09em}
- .trade-plan b,.trade-plan.waiting b{font-size:12px;line-height:1.2;white-space:normal;overflow-wrap:anywhere}
- .trade-plan small{font-size:7px;text-align:right;line-height:1.25}
-}
-@media(max-width:360px){
- .trade-plan>div{grid-template-columns:72px minmax(0,1fr) minmax(66px,auto);column-gap:5px}
- .trade-plan span{font-size:7px}
- .trade-plan b,.trade-plan.waiting b{font-size:11px}
- .trade-plan small{font-size:6px}
-}
-</style>
-
-<style>.sports-book-grid{display:grid;gap:6px;margin-top:9px}.sports-book{display:block;padding:7px 9px;border:1px solid #25394c;border-radius:8px;background:#08111a;color:#d7e4f2;font-size:10px;line-height:1.5}.sports-book>b{color:#45dfff;margin-right:6px;letter-spacing:.06em}.sports-book small{display:block;color:#71869c;font-size:8px;margin-top:2px}.sports-no-odds{display:block;color:#8b9bb0;margin-top:7px}</style>
-
-<style>
-.practice-banner{margin:12px 0;padding:12px 14px;border:1px solid #23785c;background:linear-gradient(110deg,#09251f,#0b1721);display:grid;gap:6px}
-.practice-banner>b{color:#61f2b2;font-size:11px;letter-spacing:.12em}
-.practice-banner>span{color:#a9bacb;font-size:11px;line-height:1.5}
-.practice-stats{font-size:10px;color:#6de8b1;font-weight:800;letter-spacing:.08em}
-.practice-history{margin-top:14px;padding:12px}
-.practice-record{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid #25394c}
-.practice-record>div:first-child{display:grid;gap:4px;min-width:0}
-.practice-record small{font-size:9px;color:#91a4b9;overflow-wrap:anywhere}
-.practice-record-actions{display:flex;gap:5px;align-items:center;flex-shrink:0}
-.practice-record-actions button{border:1px solid #35536b;background:#102333;color:#dceeff;border-radius:7px;padding:7px 9px;font-size:9px;font-weight:800}
-.practice-record-actions button:first-child{border-color:#23785c;color:#6de8b1}
-.practice-record-actions button:last-child{border-color:#7c3449;color:#ff829a}
-.parlay-leg small{display:block;color:#91a4b9;font-size:8px;font-weight:500;margin-top:3px}
-</style>
-
-<style>
-
-/* OBSIDIAN PRISTINE REDESIGN — presentation layer only; existing features and data logic remain intact */
-:root{
- --bg:#05080d;--panel:#0b121c;--panel2:#101b28;--line:#203247;--muted:#8b9caf;
- --text:#edf5ff;--cyan:#5ee7ff;--mint:#48f2a0;--red:#ff5575;--amber:#ffc36b;
- --violet:#bda1ff;--gold:#f3d18a;--radius:18px;
-}
-html{scroll-behavior:smooth;background:var(--bg)}
-body{
- background:
- radial-gradient(ellipse at 12% -8%,#1a476044,transparent 34%),
- radial-gradient(ellipse at 92% 8%,#174c3c30,transparent 30%),
- linear-gradient(180deg,#070c13 0%,#05080d 65%,#070b12 100%);
- color:var(--text);letter-spacing:.005em;
-}
-.shell{max-width:1740px;padding:18px clamp(12px,2.6vw,40px) 48px}
-.topbar{position:sticky;top:0;z-index:30;margin:0 -1px;padding:12px 2px 14px;background:#070c13eF;backdrop-filter:blur(18px);border-bottom:1px solid #8db9d51b}
-.brand{gap:14px}.mark{border-radius:15px;border-color:#5ee7ff70;background:linear-gradient(145deg,#14354a,#0b1724);box-shadow:0 0 34px #35cfff25,inset 0 1px #ffffff22}
-.brand h1{font-size:18px;letter-spacing:.25em;font-weight:950}.brand p{letter-spacing:.19em;color:#8ea6bc}
-.pill{border-color:#31475d;background:#0d1722;color:#b9c9da;box-shadow:inset 0 1px #ffffff08}
-.menu-trigger{border-color:#41627b;background:linear-gradient(145deg,#14283a,#0a121c);color:#75eaff;transition:.2s}
-.menu-trigger:hover,.nav-item:hover{border-color:#5ee7ff;transform:translateY(-1px)}
-.drawer{background:linear-gradient(165deg,#122235,#080d15 78%);border-right-color:#34506a}
-.nav-item{border:1px solid transparent;border-radius:12px;background:#0b1520;color:#bdcbd9;padding:13px 14px;margin:4px 0;font-weight:750;transition:.2s}
-.nav-item.active{background:linear-gradient(100deg,#123b39,#102238);border-color:#3be5ae66;color:#79ffc0;box-shadow:inset 3px 0 #48f2a0,0 8px 25px #0004}
-.hero{padding:27px 0 18px}.hero h2{font-size:clamp(30px,4vw,52px);letter-spacing:-.06em;font-weight:950}
-.eyebrow{color:#73eaff;letter-spacing:.2em}
-.stats{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:12px 0 22px}
-.stat,.panel,.book-summary,.flow-panel,.chart-panel,.research-desk,.parlay-card,.sports-method{
- background:linear-gradient(145deg,#101b29f5,#0a111b 78%);border:1px solid #2b4056;border-radius:var(--radius);
- box-shadow:0 18px 44px #0005,inset 0 1px #ffffff09;
-}
-.stat{position:relative;overflow:hidden;padding:17px 18px;min-height:104px}
-.stat:after{content:"";position:absolute;inset:auto -15% -70% 35%;height:100px;background:radial-gradient(ellipse,#48d9ff17,transparent 68%);pointer-events:none}
-.stat label{font-size:9px;letter-spacing:.17em;color:#91a8bd}
-.stat strong{font-size:clamp(22px,2.4vw,32px);font-weight:950;letter-spacing:-.045em}
-.stat small{display:block;color:#7e92a8;font-size:10px;margin-top:4px}
-.up,.profit,.positive{color:var(--mint)!important}.down,.loss,.negative{color:var(--red)!important}
-.section-head{display:flex!important;margin:25px 2px 12px}
-.section-head h3,.view-heading h2,.sports-section-head h3{font-weight:900;letter-spacing:.12em}
-.section-head p{display:block;color:#8196ab}
-.layout{display:grid!important;grid-template-columns:minmax(0,1.65fr) minmax(290px,.8fr)!important;gap:14px}
-.layout>section.panel{padding:16px;background:linear-gradient(145deg,#101b29,#0a111a);border:1px solid #2b4056}
-.panel{padding:17px}.panel-title{margin-bottom:15px}.panel-title h4{color:#b7c8d9;letter-spacing:.16em}
-.asset-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.asset{border:1px solid #2b4056;border-radius:15px;padding:15px;background:linear-gradient(145deg,#142235,#0a121c);box-shadow:inset 0 1px #ffffff0a;transition:transform .22s,border-color .22s,box-shadow .22s}
-.asset:hover{transform:translateY(-3px);border-color:#5b829f;box-shadow:0 14px 28px #0005}
-.asset.buy,.asset.up{border-color:#48f2a078;box-shadow:inset 0 0 36px #48f2a00c,0 0 22px #48f2a00c}
-.asset.sell,.asset.down{border-color:#ff557578;box-shadow:inset 0 0 36px #ff55750c}
-.asset-name{font-size:18px;font-weight:950}.asset-meta{font-size:9px;color:#8da2b8}
-.direction{border-radius:8px;padding:7px 11px;font-weight:950}
-.radar{width:104px;height:104px;flex-basis:104px}
-.signal{font-weight:950;letter-spacing:-.05em}
-.asset-foot{gap:7px}.micro{background:#08111a;border-color:#293e53;border-radius:9px;padding:9px}
-.micro span{color:#8197ad}.micro b{font-size:12px}
-.contract-line{border-color:#ffffff14}.contract-line b{color:#e2edf8}
-.side-stack{display:grid!important;grid-template-columns:1fr;gap:12px}
-.big-call{border-radius:15px;padding:17px;background:radial-gradient(circle at 100% 0,#2460802c,transparent 48%),linear-gradient(145deg,#122337,#0a111b)}
-.big-call h3{font-weight:950;letter-spacing:-.045em}
-.big-call.buy,.big-call.up{border-color:#48f2a0a0;box-shadow:0 0 28px #48f2a018,inset 0 0 35px #48f2a010}
-.big-call.sell,.big-call.down{border-color:#ff5575a0;box-shadow:0 0 28px #ff557518}
-.big-call.hold{border-color:#ffc36b88}
-.brain-list{display:grid!important;gap:7px}.brain{border-radius:10px;padding:10px;background:#09131e;border-color:#2a4055}
-.snipe{border-color:#6b56a0;background:linear-gradient(145deg,#211a35,#0b111d)}
-.platforms{gap:10px}.platform{border-radius:12px;background:#0b1520;border-color:#2d4359;padding:15px}
-.table-wrap{border-radius:12px}table{min-width:650px}th{color:#91a7bc}td{border-bottom-color:#ffffff12;padding:13px 11px}
-.empty{border:1px dashed #3b5066;border-radius:13px;background:#0a121c;color:#94a8bd;padding:24px}
-.extra-view{padding-top:24px}.view-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:10px 0 18px}
-.view-heading h2{font-size:clamp(24px,3vw,38px);letter-spacing:-.045em;margin:4px 0}
-.asset-select,.chart-controls button,.research-search input,.research-search button,.parlay-actions button{
- border:1px solid #34516a;border-radius:10px;background:#0b1723;color:#e6f1fc;padding:10px 13px
-}
-.chart-toolbar,.chart-controls{gap:8px}.chart-controls button{font-size:10px;font-weight:850;letter-spacing:.08em}
-.chart-controls button.active{background:#123b48;border-color:#55dff5;color:#8aeeff;box-shadow:0 0 18px #45dfff18}
-.chart-panel{padding:18px}.chart-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.chart-top strong{font-size:clamp(23px,3vw,36px);font-weight:950}
-.chart-readout,.chart-footnote,.data-note{color:#8499ae}
-.book-summary,.flow-panel,.book-side,.tape-panel,.contract-book{border-radius:15px;padding:16px}
-.book-columns{gap:13px}.depth-list{gap:6px}
-.recent-trades{max-height:400px;overflow:auto}
-.intel-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.intel-grid>.panel{padding:18px}.intel-live-value{font-size:clamp(22px,3vw,34px);font-weight:950;color:#7ceaff}
-.parlay-grid,.parlay-layout{gap:14px}.parlay-card{padding:18px}.parlay-card h3{font-weight:950}
-.parlay-actions button,.research-search button{background:linear-gradient(110deg,#126d58,#0e4860);border-color:#47e4b0;color:#eafff6;font-weight:900;letter-spacing:.08em}
-.parlay-actions button:disabled{opacity:.45;filter:saturate(.4)}
-.research-desk{padding:18px}.research-search{display:flex;gap:9px}.research-search input{flex:1;min-width:0}
-.practice-banner{border-radius:13px;background:linear-gradient(110deg,#09271f,#0d1d2a);border-color:#48f2a066}
-.practice-history{border-radius:14px}.practice-record{border-color:#ffffff12}
-.footer{color:#8194a9;border-color:#ffffff18;padding-top:16px}
-.toast{border-radius:10px}
-button,select,input{transition:background .18s,border-color .18s,transform .18s,box-shadow .18s}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #5ee7ff;outline-offset:2px}
-button:hover:not(:disabled){filter:brightness(1.12)}
-/* Profit and result states are unmistakable, without implying unverified gains. */
-.win,.won,.result-win,.profit-positive{color:#5dffad!important;text-shadow:0 0 18px #48f2a033}
-.loss,.lost,.result-loss,.profit-negative{color:#ff6680!important}
-@keyframes profitShimmer{0%,100%{box-shadow:0 0 18px #48f2a018,inset 0 0 28px #48f2a00b}50%{box-shadow:0 0 32px #48f2a033,inset 0 0 38px #48f2a014}}
-.asset.buy,.asset.up,.big-call.buy,.big-call.up{animation:profitShimmer 3.8s ease-in-out infinite}
-@media(max-width:1050px){
- .layout{grid-template-columns:1fr!important}.side-stack{grid-template-columns:repeat(2,minmax(0,1fr))}
- .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
- .intel-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
-@media(max-width:680px){
- .shell{padding:8px 10px 28px}.topbar{position:relative;gap:8px;align-items:center}
- .brand{gap:9px}.brand h1{font-size:15px}.brand p{font-size:7px}.mark{width:39px;height:39px}
- .topright{gap:6px}.pill{font-size:8px;padding:6px 8px}
- .hero{padding:18px 0 12px}.hero h2{font-size:31px}
- .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
- .stat{min-height:76px;padding:11px;border-radius:13px}.stat strong{font-size:22px}
- .layout{grid-template-columns:1fr!important}.layout>section.panel{padding:10px}
- .asset-grid{grid-template-columns:1fr;gap:9px}.asset{padding:12px}
- .radar{width:88px;height:88px;flex-basis:88px}
- .side-stack{grid-template-columns:1fr 1fr;gap:8px}.big-call{padding:12px}
- .big-call h3{font-size:20px}.brain-list{display:grid!important}
- .section-head{margin:19px 2px 9px}.panel{padding:12px;border-radius:14px}
- .view-heading{align-items:flex-start;flex-direction:column}.view-heading h2{font-size:27px}
- .chart-panel{padding:10px}.chart-toolbar{overflow-x:auto}
- .intel-grid{grid-template-columns:1fr 1fr}.research-search{flex-direction:column}
- .platforms{grid-template-columns:1fr 1fr}.footer{line-height:1.8}
-}
-@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
-
-</style>
