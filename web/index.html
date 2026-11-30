@@ -745,8 +745,8 @@ function outcomeForPracticeLeg(leg,game){
  if(market==='totals'){
   if(!Number.isFinite(point))return null;
   const total=scored[0].score+scored[1].score,name=selected.replace(/\s+/g,' ').trim();
-  if(/^over\\b/i.test(name))return total>point?'WIN':total<point?'LOSS':'PUSH';
-  if(/^under\\b/i.test(name))return total<point?'WIN':total>point?'LOSS':'PUSH';
+  if(/^over\b/i.test(name))return total>point?'WIN':total<point?'LOSS':'PUSH';
+  if(/^under\b/i.test(name))return total<point?'WIN':total>point?'LOSS':'PUSH';
  }
  return null;
 }
