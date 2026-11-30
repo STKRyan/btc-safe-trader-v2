@@ -660,6 +660,23 @@ def mfa_disable(body: TotpBody, request: FastAPIRequest, x_csrf_token: str | Non
     return response
 
 
+@router.get("/config-status")
+def account_config_status():
+    try:
+        _mfa_cipher()
+        mfa_ready = True
+    except HTTPException:
+        mfa_ready = False
+    return {
+        "registration_enabled": os.getenv("AUTH_REGISTRATION_ENABLED", "false").lower() == "true",
+        "password_protection_ready": len(os.getenv("AUTH_TOKEN_PEPPER", "").strip()) >= 32,
+        "csrf_protection_ready": len(os.getenv("AUTH_CSRF_SECRET", "").strip()) >= 32,
+        "email_verification_ready": bool(os.getenv("RESEND_API_KEY", "").strip() and os.getenv("AUTH_FROM_EMAIL", "").strip()),
+        "authenticator_encryption_ready": mfa_ready,
+        "google_signin_ready": bool(os.getenv("GOOGLE_CLIENT_ID", "").strip() and os.getenv("GOOGLE_CLIENT_SECRET", "").strip() and os.getenv("GOOGLE_REDIRECT_URI", "").strip()),
+    }
+
+
 # Google OpenID Connect. Only verified Google email identities are accepted.
 GOOGLE_STATE_COOKIE = "obsidian_google_state"
 
