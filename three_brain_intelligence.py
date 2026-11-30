@@ -199,16 +199,21 @@ def adjudicate_initial_call(tech: Dict[str, Any], exchange: Optional[Dict[str, A
     except (TypeError, ValueError):
         exchange_fresh = False
     net = float(exchange.get("net_flow_pct", 0) or 0)
-    imbalance = float(exchange.get("imbalance", 0) or 0)
+    imbalance = float(exchange.get("validated_imbalance", exchange.get("imbalance", 0)) or 0)
     binance_side = ("UP" if net >= 12 and imbalance >= 0.04 else
                     "DOWN" if net <= -12 and imbalance <= -0.04 else None)
+    spoof_side = _side(exchange.get("spoof_side"))
+    spoof_risk = _number(exchange.get("spoof_risk", 0), 0.0)
     if not exchange_fresh:
+        binance_side = None
+    elif spoof_side == binance_side and spoof_risk >= 65:
         binance_side = None
     binance_report = {
         "available": exchange_fresh, "fresh": exchange_fresh, "side": binance_side,
         "confidence": min(95.0, 60.0 + min(20.0, abs(net) * 0.35)
                           + min(15.0, abs(imbalance) * 100.0)) if binance_side else 0.0,
-        "reasons": [f"Binance spot flow {net:+.1f}% · book imbalance {imbalance:+.2f}"],
+        "reasons": [f"Binance spot flow {net:+.1f}% · validated book imbalance {imbalance:+.2f}"
+                    + (f" · spoof guard rejected {spoof_side} wall ({spoof_risk:.0f}/100)" if spoof_side == ("UP" if net >= 12 else "DOWN") and spoof_risk >= 65 else "")],
     }
 
     snipe_brains = {str(item.get("name", "")).upper(): item
