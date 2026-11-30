@@ -166,16 +166,35 @@ def two_brain_decision(asset):
     coinbase = challenge_brain(asset, brain1)
     okx = okx_flow_snapshot(asset, brain1["price"])
     brain2 = chart_brain(asset)
-    confirmations = {
-        "coinbase": coinbase.get("decision"),
-        "okx": okx.get("direction") if okx.get("available") else "VETO",
-        "chart": brain2.get("decision"),
-    }
     expected = brain1["direction"]
-    if any(value != expected for value in confirmations.values()):
-        print(f"OBSIDIAN_VETO asset={asset} brain1={expected} checks={confirmations} reasons=coinbase:{coinbase.get('reason','ok')};okx:{okx.get('reason','ok')};chart:{brain2.get('reason','ok')}", flush=True)
+    chart_direction = brain2.get("decision")
+    coinbase_direction = coinbase.get("decision")
+    okx_direction = okx.get("direction") if okx.get("available") else None
+
+    # Brain 1 (exchange flow/book) and Brain 2 (5m/15m chart confluence)
+    # are the two decision-making brains. Coinbase and OKX are independent
+    # venue checks, not extra mandatory votes: missing/neutral venue data must
+    # not suppress every trade. Veto only when both venues actively oppose
+    # the two brains in the same scan.
+    venue_directions = [value for value in (coinbase_direction, okx_direction)
+                        if value in ("UP", "DOWN")]
+    both_venues_oppose = (
+        len(venue_directions) == 2
+        and all(value != expected for value in venue_directions)
+    )
+    if chart_direction != expected or both_venues_oppose:
+        confirmations = {
+            "brain1": expected,
+            "chart_brain2": chart_direction,
+            "coinbase": coinbase_direction or "NO_CONFIRMATION",
+            "okx": okx_direction or "NO_CONFIRMATION",
+        }
+        print(f"OBSIDIAN_VETO asset={asset} checks={confirmations} reasons=chart:{brain2.get('reason','ok')};both_venues_oppose:{both_venues_oppose}", flush=True)
         return None
-    quality = min(brain1["evidence_quality"], coinbase.get("evidence_quality", 0), brain2.get("evidence_quality", 0))
+
+    # Only calibrated-independent evidence filters from the two decision
+    # brains are combined; this score is a quality filter, not win probability.
+    quality = min(brain1["evidence_quality"], brain2.get("evidence_quality", 0))
     if quality < 80.0:
         return None
     return {
