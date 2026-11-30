@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import base64
+import struct
+import time
 import hmac
 import json
 import os
@@ -10,6 +13,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
+from cryptography.fernet import Fernet, InvalidToken
 
 import psycopg
 from argon2 import PasswordHasher
@@ -48,6 +52,15 @@ class LoginBody(BaseModel):
 
 class ResetBody(TokenBody):
     password: str = Field(min_length=12, max_length=128)
+
+
+class TotpBody(BaseModel):
+    code: str = Field(min_length=6, max_length=8)
+
+
+class MfaChallengeBody(BaseModel):
+    challenge: str = Field(min_length=20, max_length=256)
+    code: str = Field(min_length=6, max_length=32)
 
 
 def _pepper() -> bytes:
@@ -272,15 +285,15 @@ def login(body: LoginBody):
     if not EMAIL_RE.fullmatch(email):
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     _pepper()
-    _csrf_secret()
     login_failed = False
     raw_session = None
     user_id = None
+    challenge = None
     with _db() as conn:
         if _rate_limited(conn, "auth_login", email):
             raise HTTPException(status_code=429, detail="Too many attempts. Please wait and try again.")
         row = conn.execute(
-            "SELECT id,password_hash,status,email_verified_at FROM app_users WHERE lower(email)=%s",
+            "SELECT id,password_hash,status,email_verified_at,mfa_enabled FROM app_users WHERE lower(email)=%s",
             (email,),
         ).fetchone()
         valid = False
@@ -290,26 +303,36 @@ def login(body: LoginBody):
             except (VerifyMismatchError, VerificationError, InvalidHashError):
                 valid = False
         accepted = bool(valid and row and row[2] == "active" and row[3] is not None)
-        _audit(conn, "auth_login", "success" if accepted else "failure", email)
         if not accepted:
-            # Exit normally so the failed-attempt audit row commits before returning 401.
+            _audit(conn, "auth_login", "failure", email)
             login_failed = True
+        elif row[4]:
+            challenge = secrets.token_urlsafe(32)
+            conn.execute(
+                """INSERT INTO app_mfa_challenges(id,user_id,challenge_hash,expires_at)
+                   VALUES(%s,%s,%s,now() + interval '5 minutes')""",
+                (str(uuid.uuid4()), str(row[0]), _digest(challenge)),
+            )
+            _audit(conn, "auth_login_password", "notice", email, {"mfa_required": True})
         else:
+            _audit(conn, "auth_login", "success", email)
             user_id = str(row[0])
             raw_session = secrets.token_urlsafe(48)
-            session_id = str(uuid.uuid4())
             conn.execute(
                 """INSERT INTO app_sessions(id,user_id,token_hash,expires_at)
                    VALUES(%s,%s,%s,now() + interval '7 days')""",
-                (session_id, user_id, _digest(raw_session)),
+                (str(uuid.uuid4()), user_id, _digest(raw_session)),
             )
             conn.execute("UPDATE app_users SET last_login_at=now(),updated_at=now() WHERE id=%s", (user_id,))
-    if login_failed or raw_session is None or user_id is None:
+    if login_failed:
+        raise HTTPException(status_code=401, detail="Email or password is incorrect")
+    if challenge:
+        return {"ok": True, "mfa_required": True, "challenge": challenge, "expires_in": 300}
+    if raw_session is None or user_id is None:
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     response = JSONResponse({"ok": True, "user": {"id": user_id, "email": email}})
     _set_session(response, raw_session)
     return response
-
 
 @router.get("/me")
 def me(request: FastAPIRequest):
@@ -383,3 +406,186 @@ def confirm_password_reset(body: ResetBody):
             (row[1],),
         )
     return {"ok": True, "message": "Password updated. Please sign in again."}
+
+
+
+def _mfa_cipher():
+    raw = os.getenv("AUTH_MFA_ENCRYPTION_KEY", "").strip()
+    if not raw:
+        raise HTTPException(status_code=503, detail="Multi-factor security is not configured")
+    try:
+        key = raw.encode("ascii")
+        Fernet(key)
+        return Fernet(key)
+    except Exception:
+        raise HTTPException(status_code=503, detail="Multi-factor security is not configured") from None
+
+
+def _totp(secret: bytes, at: int | None = None) -> str:
+    counter = int((at if at is not None else time.time()) // 30)
+    digest = hmac.new(secret, struct.pack(">Q", counter), hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    number = (struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1000000
+    return f"{number:06d}"
+
+
+def _verify_totp(secret: bytes, supplied: str) -> bool:
+    code = supplied.strip()
+    if not re.fullmatch(r"\d{6}", code):
+        return False
+    now = int(time.time())
+    return any(hmac.compare_digest(_totp(secret, now + shift), code) for shift in (-30, 0, 30))
+
+
+def _new_session(conn, user_id: str, email: str):
+    raw_session = secrets.token_urlsafe(48)
+    conn.execute(
+        """INSERT INTO app_sessions(id,user_id,token_hash,expires_at)
+           VALUES(%s,%s,%s,now() + interval '7 days')""",
+        (str(uuid.uuid4()), user_id, _digest(raw_session)),
+    )
+    conn.execute("UPDATE app_users SET last_login_at=now(),updated_at=now() WHERE id=%s", (user_id,))
+    return raw_session
+
+
+@router.post("/mfa/enroll/start")
+def mfa_enroll_start(request: FastAPIRequest, x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    cipher = _mfa_cipher()
+    secret = secrets.token_bytes(20)
+    encrypted = cipher.encrypt(secret)
+    with _db() as conn:
+        conn.execute(
+            """INSERT INTO app_mfa_pending_enrollment(user_id,secret_ciphertext,key_version,expires_at)
+               VALUES(%s,%s,'v1',now() + interval '10 minutes')
+               ON CONFLICT(user_id) DO UPDATE SET secret_ciphertext=EXCLUDED.secret_ciphertext,
+                 key_version='v1',created_at=now(),expires_at=EXCLUDED.expires_at""",
+            (user["id"], encrypted),
+        )
+        _audit(conn, "mfa_enrollment_started", "notice", user["email"])
+    encoded = base64.b32encode(secret).decode("ascii").rstrip("=")
+    uri = "otpauth://totp/Obsidian:" + user["email"] + "?secret=" + encoded + "&issuer=Obsidian&algorithm=SHA1&digits=6&period=30"
+    return {"ok": True, "secret": encoded, "otpauth_uri": uri, "expires_in": 600}
+
+
+@router.post("/mfa/enroll/confirm")
+def mfa_enroll_confirm(body: TotpBody, request: FastAPIRequest, x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    cipher = _mfa_cipher()
+    with _db() as conn:
+        row = conn.execute(
+            """SELECT secret_ciphertext FROM app_mfa_pending_enrollment
+               WHERE user_id=%s AND expires_at > now() FOR UPDATE""",
+            (user["id"],),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=400, detail="MFA setup expired. Start again.")
+        try:
+            secret = cipher.decrypt(bytes(row[0]))
+        except (InvalidToken, ValueError):
+            raise HTTPException(status_code=503, detail="MFA setup could not be verified") from None
+        if not _verify_totp(secret, body.code):
+            _audit(conn, "mfa_enrollment_confirm", "failure", user["email"])
+            raise HTTPException(status_code=400, detail="That code is not valid. Try the current code in your authenticator app.")
+        conn.execute(
+            """UPDATE app_users SET mfa_enabled=TRUE,mfa_secret_ciphertext=%s,
+               mfa_secret_key_version='v1',updated_at=now() WHERE id=%s""",
+            (cipher.encrypt(secret), user["id"]),
+        )
+        conn.execute("DELETE FROM app_mfa_pending_enrollment WHERE user_id=%s", (user["id"],))
+        conn.execute("DELETE FROM app_mfa_recovery_codes WHERE user_id=%s", (user["id"],))
+        recovery = [secrets.token_urlsafe(9) for _ in range(10)]
+        for code in recovery:
+            conn.execute(
+                "INSERT INTO app_mfa_recovery_codes(id,user_id,code_hash) VALUES(%s,%s,%s)",
+                (str(uuid.uuid4()), user["id"], _digest(code)),
+            )
+        _audit(conn, "mfa_enabled", "success", user["email"])
+    return {"ok": True, "recovery_codes": recovery, "message": "Save these recovery codes now. They are shown only once."}
+
+
+@router.post("/mfa/verify")
+def mfa_verify(body: MfaChallengeBody):
+    _pepper()
+    cipher = _mfa_cipher()
+    raw_session = None
+    email = ""
+    with _db() as conn:
+        row = conn.execute(
+            """SELECT c.id,c.user_id,c.attempts,u.email,u.mfa_secret_ciphertext
+               FROM app_mfa_challenges c JOIN app_users u ON u.id=c.user_id
+               WHERE c.challenge_hash=%s AND c.consumed_at IS NULL
+                 AND c.expires_at > now() AND c.attempts < 5
+                 AND u.status='active' AND u.mfa_enabled=TRUE
+               FOR UPDATE OF c""",
+            (_digest(body.challenge),),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=401, detail="Verification challenge expired or invalid")
+        email = row[3]
+        conn.execute("UPDATE app_mfa_challenges SET attempts=attempts+1 WHERE id=%s", (row[0],))
+        code = body.code.strip()
+        valid = False
+        if re.fullmatch(r"\d{6}", code):
+            try:
+                secret = cipher.decrypt(bytes(row[4]))
+                valid = _verify_totp(secret, code)
+            except (InvalidToken, ValueError):
+                valid = False
+        if not valid and re.fullmatch(r"[A-Za-z0-9_-]{10,32}", code):
+            recovery_row = conn.execute(
+                """SELECT id FROM app_mfa_recovery_codes
+                   WHERE user_id=%s AND code_hash=%s AND used_at IS NULL FOR UPDATE""",
+                (row[1], _digest(code)),
+            ).fetchone()
+            if recovery_row:
+                conn.execute("UPDATE app_mfa_recovery_codes SET used_at=now() WHERE id=%s", (recovery_row[0],))
+                valid = True
+        if not valid:
+            _audit(conn, "mfa_login", "failure", email)
+            if int(row[2]) + 1 >= 5:
+                conn.execute("UPDATE app_mfa_challenges SET consumed_at=now() WHERE id=%s", (row[0],))
+        else:
+            conn.execute("UPDATE app_mfa_challenges SET consumed_at=now() WHERE id=%s", (row[0],))
+            _audit(conn, "mfa_login", "success", email)
+            raw_session = _new_session(conn, str(row[1]), email)
+    if raw_session is None:
+        raise HTTPException(status_code=401, detail="Verification code is incorrect")
+    response = JSONResponse({"ok": True, "user": {"email": email}})
+    _set_session(response, raw_session)
+    return response
+
+
+@router.post("/mfa/disable")
+def mfa_disable(body: TotpBody, request: FastAPIRequest, x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    cipher = _mfa_cipher()
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT mfa_secret_ciphertext FROM app_users WHERE id=%s AND mfa_enabled=TRUE FOR UPDATE",
+            (user["id"],),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=400, detail="Multi-factor authentication is not enabled")
+        try:
+            secret = cipher.decrypt(bytes(row[0]))
+        except (InvalidToken, ValueError):
+            raise HTTPException(status_code=503, detail="MFA could not be verified") from None
+        if not _verify_totp(secret, body.code):
+            _audit(conn, "mfa_disable", "failure", user["email"])
+            raise HTTPException(status_code=401, detail="Authenticator code is incorrect")
+        conn.execute(
+            """UPDATE app_users SET mfa_enabled=FALSE,mfa_secret_ciphertext=NULL,
+               mfa_secret_key_version=NULL,updated_at=now() WHERE id=%s""",
+            (user["id"],),
+        )
+        conn.execute("DELETE FROM app_mfa_recovery_codes WHERE user_id=%s", (user["id"],))
+        conn.execute("UPDATE app_sessions SET revoked_at=now() WHERE user_id=%s", (user["id"],))
+        _audit(conn, "mfa_disabled", "success", user["email"])
+    response = JSONResponse({"ok": True, "message": "Multi-factor authentication disabled. Sign in again."})
+    response.delete_cookie(SESSION_COOKIE, path="/", secure=os.getenv("APP_ENV", "production").lower() != "development", httponly=True, samesite="lax")
+    response.delete_cookie(CSRF_COOKIE, path="/", secure=os.getenv("APP_ENV", "production").lower() != "development", httponly=False, samesite="lax")
+    return response
