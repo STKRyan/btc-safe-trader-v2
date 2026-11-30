@@ -1671,6 +1671,10 @@ pre,code,.debug-output,.raw-json{display:none!important}
     <b>Save these recovery codes somewhere private. They will not be shown again.</b>
     <div id="obsidianRecoveryCodeList" class="security-codes"></div>
    </div>
+   <div id="obsidianMfaDisablePanel" class="security-note" style="margin-top:10px" hidden>
+    <label for="obsidianMfaDisableCode">AUTHENTICATOR CODE TO TURN OFF 2FA</label><input id="obsidianMfaDisableCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+    <button id="obsidianMfaDisable" type="button">DISABLE 2FA</button>
+   </div>
    <button id="obsidianLogout" type="button">SIGN OUT</button>
   </div>
   <div id="obsidianSecurityMessage" class="security-status" role="status" aria-live="polite"></div>
@@ -1698,7 +1702,7 @@ pre,code,.debug-output,.raw-json{display:none!important}
   const data=await response.json();
   byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianSecurityAccount').hidden=false;
   byId('obsidianSignedInAs').textContent='SIGNED IN · '+data.user.email;
-  const mfaResponse=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});const mfaData=mfaResponse.ok?await mfaResponse.json():{enabled:false};byId('obsidianMfaState').textContent=mfaData.enabled?'MULTI-FACTOR AUTHENTICATION ENABLED':'MULTI-FACTOR AUTHENTICATION NOT ENABLED';byId('obsidianMfaStart').hidden=!!mfaData.enabled;
+  const mfaResponse=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});const mfaData=mfaResponse.ok?await mfaResponse.json():{enabled:false};byId('obsidianMfaState').textContent=mfaData.enabled?'MULTI-FACTOR AUTHENTICATION ENABLED':'MULTI-FACTOR AUTHENTICATION NOT ENABLED';byId('obsidianMfaStart').hidden=!!mfaData.enabled;byId('obsidianMfaDisablePanel').hidden=!mfaData.enabled;
  }
  byId('obsidianSecurityLauncher').addEventListener('click',async()=>{panel.classList.add('open');panel.setAttribute('aria-hidden','false');status('');await refresh().catch(()=>status('Could not check account status.'))});
  byId('obsidianSecurityClose').addEventListener('click',()=>{panel.classList.remove('open');panel.setAttribute('aria-hidden','true')});
@@ -1735,6 +1739,7 @@ pre,code,.debug-output,.raw-json{display:none!important}
    status('2FA is enabled. Save the recovery codes now; they will only be shown once.');
   }catch(e){status(e.message)}
  });
+ byId('obsidianMfaDisable').addEventListener('click',async()=>{status('Verifying before disabling 2FA…');try{await api('mfa/disable',{code:byId('obsidianMfaDisableCode').value},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianMfaDisablePanel').hidden=true;status('2FA disabled. All sessions were signed out. Sign in again.')}catch(e){status(e.message)}});
  byId('obsidianLogout').addEventListener('click',async()=>{
   try{await api('logout',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianMfaStart').hidden=false;byId('obsidianMfaEnrollment').hidden=true;byId('obsidianRecoveryCodes').hidden=true;status('You are signed out.')}
   catch(e){status(e.message)}
