@@ -849,4 +849,6 @@ app.mount("/assets", StaticFiles(directory=str(ROOT)), name="assets")
 
 # Account routes are isolated from the existing market and trading endpoints.
 from auth import router as auth_router
+from billing import router as billing_router
 app.include_router(auth_router)
+app.include_router(billing_router)
