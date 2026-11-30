@@ -281,14 +281,19 @@ def _market_brain_analysis(events: list):
     }
 
 @app.get("/api/v1/parlays/games")
-async def parlay_games(sport: str = "nba"):
+async def parlay_games(sport: str = "nba", date_key: str = ""):
     sport = sport.lower().strip()
     if sport not in SPORTS_PATHS:
         return {"ok": False, "detail": "sport must be nba, nfl, or ncaaf"}
     today_iso = date.today().isoformat()
     today = date.today().strftime("%Y%m%d")
+    requested_date = date_key.strip() or today
+    if not re.fullmatch(r"\\d{8}", requested_date):
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="date must use YYYYMMDD")
+    historical_lookup = requested_date != today
     try:
-        games = await asyncio.to_thread(_espn_games, sport, today)
+        games = await asyncio.to_thread(_espn_games, sport, requested_date)
     except Exception as exc:
         games = []
         schedule_error = f"{type(exc).__name__}: {str(exc)[:180]}"
@@ -296,7 +301,7 @@ async def parlay_games(sport: str = "nba"):
         schedule_error = None
 
     odds_events, odds_cached, odds_error = [], False, None
-    if GETODDS_API_KEY:
+    if not historical_lookup and GETODDS_API_KEY:
         try:
             odds_events, odds_cached = await asyncio.to_thread(
                 _cached_json, f"getodds:{sport}:{today_iso}", GETODDS_CACHE_SECONDS,
@@ -308,7 +313,7 @@ async def parlay_games(sport: str = "nba"):
         odds_error = "GETODDS_API_KEY is not configured"
 
     statyx_ok, statyx_cached, statyx_error = False, False, None
-    if STATYX_API_KEY:
+    if not historical_lookup and STATYX_API_KEY:
         try:
             _, statyx_cached = await asyncio.to_thread(
                 _cached_json, f"statyx:{sport}:{today_iso}", STATYX_CACHE_SECONDS,
@@ -324,7 +329,7 @@ async def parlay_games(sport: str = "nba"):
     # No probability picks are emitted until a calibrated projection source is connected.
     return {
         "ok": not schedule_error,
-        "sport": sport, "date": today, "games": games,
+        "sport": sport, "date": requested_date, "games": games,
         "odds_connected": bool(odds_events),
         "odds_cached": odds_cached,
         "odds_events": odds_events,
