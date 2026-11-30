@@ -22,6 +22,33 @@ GETODDS_API_KEY = (os.getenv("GETODDS_API_KEY") or os.getenv("ODDS_API_KEY") or 
 STATYX_API_KEY = os.getenv("STATYX_API_KEY", "").strip()
 app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None)
 
+def _valid_member_session(raw_session: str) -> bool:
+    if not raw_session or not DATABASE_URL:
+        return False
+    try:
+        import psycopg
+        from auth import _digest
+        with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+            row = conn.execute(
+                "SELECT 1 FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status='active' AND u.email_verified_at IS NOT NULL LIMIT 1",
+                (_digest(raw_session),),
+            ).fetchone()
+        return bool(row)
+    except Exception:
+        return False
+
+@app.middleware("http")
+async def require_member_for_market_data(request, call_next):
+    path = request.url.path
+    if path.startswith("/api/v1/") and not (
+        path.startswith("/api/v1/auth/") or path == "/api/v1/health"
+    ):
+        if not _valid_member_session(request.cookies.get("obsidian_session", "")):
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "Sign in or create a free account to access Obsidian."}, status_code=401)
+    return await call_next(request)
+
+
 @app.on_event("startup")
 def apply_database_migrations():
     if not DATABASE_URL:
@@ -821,6 +848,9 @@ async def ingest(websocket: WebSocket):
 
 @app.websocket("/api/v1/stream")
 async def stream(websocket: WebSocket):
+    if not _valid_member_session(websocket.cookies.get("obsidian_session", "")):
+        await websocket.close(code=4401)
+        return
     await websocket.accept()
     viewers.add(websocket)
     try:
