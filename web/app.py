@@ -341,6 +341,45 @@ def health():
         "database_configured": bool(DATABASE_URL), "publisher_configured": bool(FEED_TOKEN)
     }
 
+# Short-lived cache for historical chart candles; live updates continue over the WebSocket.
+_market_history_cache: dict[str, tuple[float, list[dict]]] = {}
+_MARKET_HISTORY_SYMBOLS = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "BNBUSDT", "HYPEUSDT"}
+
+@app.get("/api/v1/market/history")
+async def market_history(symbol: str = "BTCUSDT", limit: int = 500):
+    symbol = symbol.upper().strip()
+    if symbol not in _MARKET_HISTORY_SYMBOLS:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=400, detail="Unsupported market symbol")
+    limit = max(50, min(500, int(limit)))
+    cached = _market_history_cache.get(symbol)
+    if cached and time.time() - cached[0] < 15:
+        return {"ok": True, "symbol": symbol, "interval": "1m", "candles": cached[1], "cached": True}
+    query = urlencode({"symbol": symbol, "interval": "1m", "limit": limit})
+    url = "https://data-api.binance.vision/api/v3/klines?" + query
+    try:
+        raw = await asyncio.to_thread(_request_json, url)
+        now_ms = int(time.time() * 1000)
+        candles = []
+        for row in raw if isinstance(raw, list) else []:
+            if not isinstance(row, list) or len(row) < 7:
+                continue
+            candle = {
+                "open_time": int(row[0]), "open": float(row[1]),
+                "high": float(row[2]), "low": float(row[3]),
+                "close": float(row[4]), "volume": float(row[5]),
+                "close_time": int(row[6]), "closed": int(row[6]) < now_ms,
+            }
+            if candle["open"] > 0 and candle["close"] > 0:
+                candles.append(candle)
+        if not candles:
+            raise ValueError("No valid candle rows")
+        _market_history_cache[symbol] = (time.time(), candles)
+        return {"ok": True, "symbol": symbol, "interval": "1m", "candles": candles, "cached": False}
+    except Exception:
+        from fastapi import HTTPException
+        raise HTTPException(status_code=502, detail="Historical market candles are temporarily unavailable")
+
 @app.get("/api/v1/snapshot")
 def snapshot():
     return {
