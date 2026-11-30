@@ -131,6 +131,8 @@ def _espn_games(sport: str, today: str):
             team = competitor.get("team") or {}
             teams.append({
                 "name": team.get("displayName") or team.get("name") or "TBD",
+                "short_name": team.get("shortDisplayName") or team.get("name") or "",
+                "location": team.get("location") or "",
                 "abbreviation": team.get("abbreviation"),
                 "home_away": competitor.get("homeAway"),
                 "score": competitor.get("score"),
