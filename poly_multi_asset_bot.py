@@ -2198,20 +2198,25 @@ def paper_trade_stats(c, asset=None, mode=None):
             "current_streak":current,"best_streak":best}
 
 
-def asset_paper_stats(c, asset, snipe=False):
-    """Per-asset settled forecast outcomes: WIN, FLIP, LOSS, independent streak."""
+def asset_paper_stats(c, asset, snipe=False, timeframe=None):
+    """Settled outcomes and independent streak for one asset, optionally one timeframe."""
+    params=[asset]
+    tf_clause=""
+    if timeframe is not None:
+        tf_clause=" AND timeframe=?"
+        params.append(int(timeframe))
     if snipe:
         rows=c.execute(
             "SELECT result AS outcome,resolved_at FROM snipe_journal "
-            "WHERE asset=? AND status='RESOLVED' ORDER BY resolved_at ASC,id ASC",(asset,)).fetchall()
-        key=f"asset_snipe_best_streak_{asset}"
+            "WHERE asset=? AND status='RESOLVED'"+tf_clause+" ORDER BY resolved_at ASC,id ASC",tuple(params)).fetchall()
+        key=f"asset_snipe_best_streak_{asset}_{timeframe if timeframe is not None else 'ALL'}"
         positive=("WIN",)
     else:
         rows=c.execute(
             "SELECT outcome,resolved_at FROM forecast_journal "
-            "WHERE asset=? AND status='RESOLVED' AND outcome IN ('WIN','FLIP','LOSS') "
-            "ORDER BY resolved_at ASC,market_id ASC,timeframe ASC",(asset,)).fetchall()
-        key=f"asset_forecast_best_streak_{asset}"
+            "WHERE asset=? AND status='RESOLVED' AND outcome IN ('WIN','FLIP','LOSS')"+tf_clause+" "
+            "ORDER BY resolved_at ASC,market_id ASC,timeframe ASC",tuple(params)).fetchall()
+        key=f"asset_forecast_best_streak_{asset}_{timeframe if timeframe is not None else 'ALL'}"
         positive=("WIN","FLIP")
     wins=sum(r["outcome"]=="WIN" for r in rows)
     flips=sum(r["outcome"]=="FLIP" for r in rows)
@@ -2689,8 +2694,9 @@ def cycle(c):
                     decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
                     decision_tech["adaptive_flip"]=forecast_note
                 action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True)
-                forecast_record=asset_paper_stats(c,asset,False)
-                snipe_record=asset_paper_stats(c,asset,True)
+                # Each live card gets its own settled record for this exact asset + timeframe.
+                forecast_record=asset_paper_stats(c,asset,False,tf)
+                snipe_record=asset_paper_stats(c,asset,True,tf)
                 # Push a fresh per-contract decision as an event; live tape ticks
                 # are streamed independently from live_market_tape.py.
                 snipe_up=two_sided.get("up",{}) if isinstance(two_sided,dict) else {}
