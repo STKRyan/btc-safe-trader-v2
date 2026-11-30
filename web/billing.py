@@ -94,6 +94,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "line_items[0][price_data][unit_amount]": str(product["amount"]),
         "line_items[0][price_data][product_data][name]": product["name"],
         "line_items[0][price_data][recurring][interval]": "month",
+        "line_items[0][price_data][recurring][interval_count]": "2",
         "line_items[0][quantity]": "1",
         "line_items[1][price_data][currency]": "usd",
         "line_items[1][price_data][unit_amount]": "100",
