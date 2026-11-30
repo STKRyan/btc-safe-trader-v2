@@ -729,8 +729,11 @@ function outcomeForPracticeLeg(leg,game){
  if(teams.length<2)return null;
  const scored=teams.map(t=>({team:t,score:Number(t.score)}));
  if(scored.some(x=>!Number.isFinite(x.score)))return null;
- const selected=String(leg.selectionName||leg.selection||'').toLowerCase();
- const market=String(leg.marketKey||'').toLowerCase(),point=Number(leg.point);
+ const rawSelection=String(leg.selectionName||leg.selection||'');
+ const market=String(leg.marketKey||({Moneyline:'h2h',Spread:'spreads',Total:'totals'}[leg.market]||'')).toLowerCase();
+ const trailingPoint=rawSelection.match(/\\s([+-]?\\d+(?:\\.\\d+)?)\\s*$/);
+ const point=leg.point!==undefined&&leg.point!==null?Number(leg.point):(trailingPoint?Number(trailingPoint[1]):NaN);
+ const selected=(leg.selectionName||(trailingPoint?rawSelection.slice(0,trailingPoint.index):rawSelection)).toLowerCase();
  if(market==='h2h'||market==='spreads'){
   const picked=scored.find(x=>{
    const variants=[x.team.name,x.team.short_name,x.team.abbreviation].map(normTeam).filter(Boolean);
