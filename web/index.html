@@ -416,7 +416,7 @@ function onEvent(event){
    renderMarkets();if(el('view-charts').classList.contains('active'))renderChart();if(el('view-book').classList.contains('active'))renderBook();
  }else if(event.type==='spot_candle'){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
-   if(event.candle){const rows=historyCandles[event.symbol]||(historyCandles[event.symbol]=[]);const c=event.candle;const idx=rows.findIndex(x=>Number(x.open_time)===Number(c.open_time));if(idx>=0)rows[idx]=c;else rows.push(c);rows.sort((a,b)=>Number(a.open_time)-Number(b.open_time));if(rows.length>700)rows.splice(0,rows.length-700)}
+   if(event.candle){const historyKey=String(event.symbol)+':1m',rows=historyCandles[historyKey]||(historyCandles[historyKey]=[]);const c=event.candle;const idx=rows.findIndex(x=>Number(x.open_time)===Number(c.open_time));if(idx>=0)rows[idx]=c;else rows.push(c);rows.sort((a,b)=>Number(a.open_time)-Number(b.open_time));if(rows.length>700)rows.splice(0,rows.length-700)}
    renderMarkets();if(el('view-charts').classList.contains('active'))renderChart();
  }else if(event.type==='spot_book'){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event,{book_received_ts:Number(event.received_ts||Date.now()/1000)});renderMarkets();if(el('view-book').classList.contains('active'))renderBook();
@@ -659,17 +659,18 @@ function aggregateCandles(rows,seconds){
  return [...grouped.values()].sort((a,b)=>a.open_time-b.open_time);
 }
 async function loadChartHistory(force=false){
- const symbol=selectedSpot();if(chartHistoryLoading&&!force)return;
- const cached=historyCandles[symbol];if(cached?.length&&!force){renderChart();return}
- chartHistoryLoading=true;el('chartFresh').textContent='LOADING EXCHANGE HISTORY';
- try{const r=await fetch('/api/v1/market/history?symbol='+encodeURIComponent(symbol)+'&limit=500',{cache:'no-store'});if(!r.ok)throw new Error('history unavailable');const d=await r.json();if(d.ok&&Array.isArray(d.candles)){historyCandles[symbol]=d.candles;el('chartFresh').textContent='BINANCE HISTORY · LIVE UPDATES';}}
+ const symbol=selectedSpot(),interval=candleSeconds===15||candleSeconds===60?'1m':candleSeconds===300?'5m':candleSeconds===900?'15m':'1h',key=symbol+':'+interval;
+ if(chartHistoryLoading&&!force)return;
+ const cached=historyCandles[key];if(cached?.length&&!force){renderChart();return}
+ chartHistoryLoading=true;el('chartFresh').textContent='LOADING '+interval.toUpperCase()+' EXCHANGE HISTORY';
+ try{const r=await fetch('/api/v1/market/history?symbol='+encodeURIComponent(symbol)+'&interval='+interval+'&limit=500',{cache:'no-store'});if(!r.ok)throw new Error('history unavailable');const d=await r.json();if(d.ok&&Array.isArray(d.candles)){historyCandles[key]=d.candles;el('chartFresh').textContent='BINANCE '+interval.toUpperCase()+' HISTORY · LIVE TICKS';}}
  catch(e){el('chartFresh').textContent='HISTORY UNAVAILABLE · LIVE TICKS ONLY'}
  finally{chartHistoryLoading=false;renderChart()}
 }
 function ema(values,period){const out=[],k=2/(period+1);let prev=null;for(const v of values){prev=prev===null?v:v*k+prev*(1-k);out.push(prev)}return out}
 function rsi(values,period=14){const out=Array(values.length).fill(null);if(values.length<=period)return out;let gain=0,loss=0;for(let i=1;i<=period;i++){const d=values[i]-values[i-1];gain+=Math.max(0,d);loss+=Math.max(0,-d)}let ag=gain/period,al=loss/period;out[period]=al===0?100:100-100/(1+ag/al);for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];ag=(ag*(period-1)+Math.max(0,d))/period;al=(al*(period-1)+Math.max(0,-d))/period;out[i]=al===0?100:100-100/(1+ag/al)}return out}
 function getChartCandles(symbol){
- const base=historyCandles[symbol]||[],ticks=priceHistory[symbol]||[],bucketMs=candleSeconds*1000,grouped=new Map(),baseBuckets=new Set();
+ const interval=candleSeconds===15||candleSeconds===60?'1m':candleSeconds===300?'5m':candleSeconds===900?'15m':'1h',base=historyCandles[symbol+':'+interval]||[],ticks=priceHistory[symbol]||[],bucketMs=candleSeconds*1000,grouped=new Map(),baseBuckets=new Set();
  if(candleSeconds!==15){
   aggregateCandles(base,candleSeconds).forEach(c=>{const key=Number(c.open_time);grouped.set(key,Object.assign({},c));baseBuckets.add(key)});
  }
@@ -753,7 +754,7 @@ function renderBook(){
 }
 el('chartAsset').addEventListener('change',()=>{chartCrosshair=null;loadChartHistory(true)});
 el('bookAsset').addEventListener('change',renderBook);
-el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));chartCrosshair=null;renderChart()});
+el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));chartCrosshair=null;loadChartHistory(true)});
 el('indicatorControls').addEventListener('click',e=>{const b=e.target.closest('button[data-indicator]');if(!b)return;const k=b.dataset.indicator;chartIndicators[k]=!chartIndicators[k];b.classList.toggle('active',chartIndicators[k]);renderChart()});
 el('priceChart').addEventListener('pointermove',e=>{const r=el('priceChart').getBoundingClientRect();chartCrosshair={x:e.clientX-r.left,y:e.clientY-r.top};renderChart()});
 el('priceChart').addEventListener('pointerleave',()=>{chartCrosshair=null;renderChart()});
