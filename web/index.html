@@ -545,14 +545,14 @@ function renderPracticeHistory(){
  const settled=practiceHistory.filter(x=>x.result==='WIN'||x.result==='LOSS'),wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
  el('practiceStats').textContent=settled.length+' SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% WIN RATE':'');
  const node=el('practiceHistory');if(!node)return;
- node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions">'+(x.result==='PENDING'?'<button data-practice-result="WIN" data-practice-id="'+x.id+'">WIN</button><button data-practice-result="LOSS" data-practice-id="'+x.id+'">LOSS</button>':'<b class="'+(x.result==='WIN'?'up':'down')+'">'+x.result+'</b>')+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here.</div>';
+ node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions">'+(x.result==='PENDING'?'<button data-practice-result="WIN" data-practice-id="'+x.id+'">WIN</button><button data-practice-result="LOSS" data-practice-id="'+x.id+'">LOSS</button>':'<b class="'+(x.result==='WIN'?'up':x.result==='VOID'?'amber':'down')+'">'+x.result+'</b>'+(x.voidReason?'<small>'+escapeHtml(x.voidReason)+'</small>':''))+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here.</div>';
 }
 function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
 function matchScheduleGame(event,games){
  const names=[normTeam(event.home_team),normTeam(event.away_team)].filter(Boolean);
  return (games||[]).find(g=>{
-  const teams=(g.teams||[]).map(t=>normTeam(t.name)).filter(Boolean);
-  return names.length===2&&teams.length>=2&&names.every(n=>teams.some(t=>t.includes(n)||n.includes(t)));
+  const teams=(g.teams||[]).map(t=>[t.name,t.short_name,t.location,t.abbreviation].map(normTeam).filter(v=>v.length>2));
+  return names.length===2&&teams.length>=2&&names.every(n=>teams.some(variants=>variants.some(t=>t.includes(n)||n.includes(t))));
  })||null;
 }
 function isPastThirdQuarter(game){
@@ -607,7 +607,7 @@ function buildPracticeCandidates(events,games){
 }
 function renderAvailableLegs(){
  const node=el('availableLegs');if(!node)return;
- el('availableLegCount').textContent=practiceCandidates.length+' QUALIFIED OPTIONS';
+ el('availableLegCount').textContent=practiceCandidates.length+' MARKET EDGE OPTIONS';
  node.innerHTML=practiceCandidates.length?practiceCandidates.map((p,i)=>'<article class="available-leg"><div class="available-leg-top"><span>LEG '+(i+1)+' · '+escapeHtml(p.market)+'</span><b class="edge-pill">+'+Number(p.market_price_gap_pct).toFixed(2)+'% EDGE</b></div><strong>'+escapeHtml(p.selection)+'</strong><small>'+escapeHtml(p.event)+'</small><div class="available-leg-meta"><span>'+Number(p.market_fair_probability*100).toFixed(1)+'% market fair</span><b>'+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · '+escapeHtml(p.best_book)+'</b></div><div class="available-leg-bottom"><span>'+p.books_compared+' books · '+escapeHtml(p.gameStatus||'Pre-game')+'</span><button data-research-event="'+escapeHtml(p.researchEventId||'')+'" data-research-query="'+escapeHtml(p.event+' '+p.selection)+'">RESEARCH</button></div></article>').join(''):'<div class="empty">No pre-game selections currently clear the three-book consensus and 1.5% price-edge filter. No legs are forced.</div>';
 }
 function renderMarketResearchResults(data){
@@ -737,6 +737,10 @@ async function loadSports(){
   el('safeSpin').textContent=practiceCandidates.length>=2?'↻ 4-MAN PRACTICE':'WAITING FOR 2+ MARKETS';
   el('riskySpin').textContent=practiceCandidates.length>=2?'⚡ SPIN RISKY PRACTICE SLIP':'WAITING FOR 2+ MARKETS';
  }catch(err){
+  practiceCandidates=[];renderAvailableLegs();
+  el('safeSpin').disabled=true;el('riskySpin').disabled=true;el('realBuild').disabled=true;
+  el('sportsSlate').innerHTML='<div class="empty">Live schedule is unavailable. New legs are paused until fresh game status returns.</div>';
+  el('marketInsights').innerHTML='<div class="empty">Market comparisons are unavailable.</div>';
   el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
   el('sportsFeedDetail').textContent=String(err.message||err);
   el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
