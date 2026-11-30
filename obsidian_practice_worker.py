@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 import psycopg
 from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
+from obsidian_signal_brains import chart_brain, okx_flow_snapshot
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
@@ -25,6 +26,7 @@ PRACTICE_MODE = os.getenv("PRACTICE_MODE", "paper").strip().lower()
 TARGET_SETTLED = max(30, min(100, int(os.getenv("PRACTICE_TARGET_SETTLED", "30"))))
 MAX_CALLS = max(TARGET_SETTLED, min(100, int(os.getenv("PRACTICE_MAX_CALLS", "100"))))
 LAUNCH_TOKEN = os.getenv("PRACTICE_LAUNCH_TOKEN", "").strip()
+FRESH_RUN = os.getenv("PRACTICE_FRESH_RUN", "false").strip().lower() == "true"
 SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "20")))
 BASE = "https://data-api.binance.vision/api/v3/"
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
@@ -157,23 +159,32 @@ def challenge_brain(asset, market):
 
 
 def two_brain_decision(asset):
+    """Two independent brains, cross-checked by three public exchange venues."""
     brain1 = market_brain(asset)
     if not brain1:
         return None
-    brain2 = challenge_brain(asset, brain1)
-    if brain2.get("decision") != brain1["direction"]:
-        print(f"OBSIDIAN_VETO asset={asset} brain1={brain1['direction']} brain2={brain2.get('decision')} reason={brain2.get('reason', 'direction disagreement')}", flush=True)
+    coinbase = challenge_brain(asset, brain1)
+    okx = okx_flow_snapshot(asset, brain1["price"])
+    brain2 = chart_brain(asset)
+    confirmations = {
+        "coinbase": coinbase.get("decision"),
+        "okx": okx.get("direction") if okx.get("available") else "VETO",
+        "chart": brain2.get("decision"),
+    }
+    expected = brain1["direction"]
+    if any(value != expected for value in confirmations.values()):
+        print(f"OBSIDIAN_VETO asset={asset} brain1={expected} checks={confirmations} reasons=coinbase:{coinbase.get('reason','ok')};okx:{okx.get('reason','ok')};chart:{brain2.get('reason','ok')}", flush=True)
         return None
-    if min(brain1["evidence_quality"], brain2["evidence_quality"]) < 75.0:
+    quality = min(brain1["evidence_quality"], coinbase.get("evidence_quality", 0), brain2.get("evidence_quality", 0))
+    if quality < 80.0:
         return None
     return {
         "symbol": brain1["symbol"], "price": brain1["price"],
-        "direction": brain1["direction"],
-        "evidence_score": round(min(brain1["evidence_quality"], brain2["evidence_quality"]), 1),
-        "brain1": brain1, "brain2": brain2,
+        "direction": expected, "evidence_score": round(quality, 1),
+        "brain1": brain1, "brain2": brain2, "coinbase": coinbase, "okx": okx,
+        "snipe_candidate": bool(brain2.get("snipe_candidate")),
         "observed_at": utcnow().isoformat(),
     }
-
 
 def initialize(conn):
     conn.execute("""
@@ -244,7 +255,7 @@ def active_run(conn):
       INSERT INTO obsidian_practice_runs(run_id,status,mode,target_settled,max_calls)
       VALUES(%s,'running','paper',%s,%s)
     """, (run_id, TARGET_SETTLED, MAX_CALLS))
-    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=2 target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
+    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=2 venues=3 target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
     return run_id
 
 def settle_due(conn, run_id):
@@ -299,6 +310,19 @@ def main():
         if not conn.execute("SELECT pg_try_advisory_lock(781204992)").fetchone()[0]:
             raise RuntimeError("Another Obsidian practice worker already holds the run lock")
         initialize(conn)
+        # Archive a prior run before this new test token; later restarts keep the current token.
+        if FRESH_RUN and LAUNCH_TOKEN:
+            previous = conn.execute("""
+              SELECT r.run_id FROM obsidian_practice_runs r
+              WHERE r.status='running' AND NOT EXISTS (
+                SELECT 1 FROM obsidian_practice_launches l
+                WHERE l.run_id=r.run_id AND l.launch_token=%s
+              ) ORDER BY r.started_at DESC LIMIT 1
+            """, (LAUNCH_TOKEN,)).fetchone()
+            if previous:
+                settle_due(conn, previous[0])
+                conn.execute("UPDATE obsidian_practice_runs SET status='paused',finished_at=now() WHERE run_id=%s", (previous[0],))
+                print(f"OBSIDIAN_BASELINE_PAUSED run_id={previous[0]} reason=fresh_upgraded_test", flush=True)
         run_id = active_run(conn)
         if not run_id:
             print("OBSIDIAN_PRACTICE_IDLE no unfinished run; refusing to auto-create another sample", flush=True)
@@ -328,11 +352,13 @@ def main():
                     settled, pending, wins, losses, ties, total = counts(conn, run_id)
                     if total >= MAX_CALLS:
                         break
-                    # One active 5-minute call per asset prevents overlapping entries.
+                    # Alternate 5m and 15m horizons; prevent duplicate open calls per asset and horizon.
+                    timeframe = 5 if total % 2 == 0 else 15
                     active = conn.execute("""
                       SELECT 1 FROM obsidian_practice_calls
-                      WHERE run_id=%s AND asset=%s AND outcome IS NULL LIMIT 1
-                    """, (run_id, asset)).fetchone()
+                      WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s
+                        AND outcome IS NULL LIMIT 1
+                    """, (run_id, asset, timeframe)).fetchone()
                     if active:
                         continue
                     try:
@@ -340,17 +366,18 @@ def main():
                         if not evidence:
                             continue
                         now = utcnow()
-                        settle_at = now.timestamp() + 300
+                        settle_at = now.timestamp() + timeframe * 60
+                        strategy = "snipe" if evidence.get("snipe_candidate") else "scalp"
                         conn.execute("""
                           INSERT INTO obsidian_practice_calls
                           (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
                            evidence_score,entry_price,entry_at,settle_at,evidence)
-                          VALUES(%s,%s,%s,5,'scalp','Premium',%s,%s,%s,%s,
+                          VALUES(%s,%s,%s,%s,%s,'Premium',%s,%s,%s,%s,
                                  to_timestamp(%s),%s)
-                        """, (run_id, asset, evidence["symbol"], evidence["direction"],
-                              evidence["evidence_score"], evidence["price"], now,
-                              settle_at, Jsonb(evidence)))
-                        print(f"OBSIDIAN_PRACTICE_CALL asset={asset} side={evidence['direction']} quality={evidence['evidence_score']} brain1={evidence['brain1']['direction']} brain2={evidence['brain2']['direction']}", flush=True)
+                        """, (run_id, asset, evidence["symbol"], timeframe, strategy,
+                              evidence["direction"], evidence["evidence_score"],
+                              evidence["price"], now, settle_at, Jsonb(evidence)))
+                        print(f"OBSIDIAN_PRACTICE_CALL asset={asset} tf={timeframe}m strategy={strategy} side={evidence['direction']} quality={evidence['evidence_score']} chart={evidence['brain2']['decision']} OKX={evidence['okx']['direction']}", flush=True)
                     except Exception as exc:
                         conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
                         print(f"SCAN_RETRY asset={asset} error={type(exc).__name__}", flush=True)
