@@ -83,7 +83,7 @@ const { chromium } = require('playwright');
     // The mobile drawer and its navigation must respond to taps.
     await page.locator('#menuToggle').click();
     await page.waitForFunction(() => document.body.classList.contains('menu-open'));
-    await page.locator('.nav-item[data-view="parlays"]').click();
+    await page.locator('.nav-item[data-view="parlays"]').first().click();
     await page.waitForFunction(() => document.querySelector('#view-parlays')?.classList.contains('active'));
 
     // The parlay workspace must load and keep manual entry usable without a live slate.
