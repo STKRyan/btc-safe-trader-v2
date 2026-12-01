@@ -10,6 +10,7 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, date
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request as FastAPIRequest, HTTPException
+from research_auth import internal_research_authorized
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from urllib.request import Request, urlopen
@@ -42,9 +43,12 @@ def _valid_member_session(raw_session: str) -> bool:
 @app.middleware("http")
 async def require_member_for_market_data(request, call_next):
     path = request.url.path
+    internal_research = internal_research_authorized(
+        path, request.headers.get("x-obsidian-research-token", "")
+    )
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health"
-        or path == "/api/v1/ingest/gold"
+        or path == "/api/v1/ingest/gold" or internal_research
     ):
         if not _valid_member_session(request.cookies.get("obsidian_session", "")):
             from fastapi.responses import JSONResponse

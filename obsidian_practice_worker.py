@@ -22,6 +22,7 @@ from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
+from research_auth import internal_research_headers
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
@@ -56,7 +57,11 @@ def utcnow():
 def _fetch_market_research(asset):
     try:
         url = RESEARCH_URL + "?" + urlencode({"asset": asset})
-        req = Request(url, headers={"User-Agent": "Obsidian-Practice/1.0", "Accept": "application/json"})
+        headers = {"User-Agent": "Obsidian-Practice/1.0", "Accept": "application/json"}
+        headers.update(internal_research_headers())
+        if "X-Obsidian-Research-Token" not in headers:
+            raise RuntimeError("OBSIDIAN_RESEARCH_TOKEN is not configured")
+        req = Request(url, headers=headers)
         with urlopen(req, timeout=6) as response:
             payload = json.loads(response.read().decode("utf-8"))
         if not isinstance(payload, dict):
