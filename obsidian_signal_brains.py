@@ -78,8 +78,11 @@ def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
             continue
         if age < 0 or age > max_age_seconds:
             continue
+        raw_timeframe = payload.get("timeframe", payload.get("timeframe_minutes", timeframe))
+        if isinstance(raw_timeframe, str) and raw_timeframe.strip().lower().endswith("m"):
+            raw_timeframe = raw_timeframe.strip().lower()[:-1]
         try:
-            event_tf = int(payload.get("timeframe", payload.get("timeframe_minutes", timeframe)))
+            event_tf = int(raw_timeframe)
         except (TypeError, ValueError):
             continue
         if event_tf != timeframe:
@@ -87,7 +90,7 @@ def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
         source = str(
             payload.get("source") or payload.get("bot_name") or
             payload.get("bot") or payload.get("publisher") or
-            payload.get("strategy") or "unspecified"
+            payload.get("strategy") or payload.get("name") or "unspecified"
         ).strip().lower()
         if source in latest_by_source:
             continue
