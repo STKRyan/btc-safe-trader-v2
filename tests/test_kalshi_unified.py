@@ -75,7 +75,7 @@ class KalshiCoreTests(unittest.TestCase):
         self.assertEqual(confirmed["side"], "YES")
         self.assertTrue(confirmed["entry_eligible"])
         self.assertEqual(confirmed["votes"], 3)
-        self.assertGreaterEqual(confirmed["strength"], 75)
+        self.assertGreaterEqual(confirmed["strength"], 60)
 
     def test_gold_snipe_waits_when_horizons_are_uncertain(self):
         quote = {
@@ -87,7 +87,19 @@ class KalshiCoreTests(unittest.TestCase):
             {"5s": 0.12, "15s": 0.22, "30s": None}, quote)
         self.assertEqual(uncertain["side"], "YES")
         self.assertFalse(uncertain["entry_eligible"])
-        self.assertIn("WATCH ONLY", uncertain["status"])
+        self.assertIn("below 60", uncertain["status"])
+
+    def test_gold_snipe_below_60_is_not_a_trade(self):
+        quote = {
+            "yes_bid": Decimal("0.47"), "yes_ask": Decimal("0.50"),
+            "yes_spread": Decimal("0.03"), "no_bid": Decimal("0.50"),
+            "no_ask": Decimal("0.53"), "no_spread": Decimal("0.03"),
+        }
+        weak = core.gold_snipe_decision(
+            {"5s": 0.06, "15s": 0.11, "30s": 0.151}, quote)
+        self.assertLess(weak["strength"], 60)
+        self.assertFalse(weak["entry_eligible"])
+        self.assertIn("below 60", weak["status"])
 
     def test_gold_snipe_rejects_wide_spread_and_primary_disagreement(self):
         wide = {
