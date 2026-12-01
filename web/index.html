@@ -2212,7 +2212,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
  }
  const authQuery=new URLSearchParams(window.location.search);
  if(authQuery.has('auth_error')){
-  show();say(authQuery.get('auth_error')==='verify_email_first'?'Verify your existing email account before linking Google.':authQuery.get('auth_error')==='google_not_configured'?'Google sign-in is added but needs your Google OAuth client ID and secret in secure Render settings.':'Google sign-in could not be completed. Please try again.',true);
+  show();say(authQuery.get('auth_error')==='verify_email_first'?'Verify your existing email account before linking Google.':authQuery.get('auth_error')==='google_not_configured'?'Google sign-in needs its client ID, client secret, and callback URL in secure Render settings.':authQuery.get('auth_error')==='registration_closed'?'New account registration is currently closed. Please contact Obsidian support.':'Google sign-in could not be completed. Please try again.',true);
   window.history.replaceState(window.history.state,'',window.location.pathname);
  }
 
