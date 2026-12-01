@@ -15,6 +15,7 @@ import requests
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot, set_live_event_sink
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from three_brain_intelligence import adjudicate_snipes, adjudicate_initial_call, settled_brain_score
+from btc_live_snipe_layer import btc_live_second_opinion, btc_live_streak_guard
 
 GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
@@ -837,6 +838,15 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
         row=c.execute("SELECT flip_count FROM forecast_journal WHERE market_id=? AND timeframe=?",
                       (str(market_id),tf)).fetchone()
         current_flips=int(row["flip_count"] or 0) if row else 0
+    btc_live=btc_live_second_opinion(
+        tech,stats,side,current_flips,memory.get("flip_rate",0),
+        bool(memory.get("pause") or snipe_memory.get("pause")),snipe_memory)
+    if btc_live["agrees"]:
+        support.append(f"BTC Live momentum/book challenge confirms ({btc_live['score']:+d})")
+    else:
+        objections.append(f"BTC Live challenge does not confirm ({btc_live['side']} {btc_live['score']:+d})")
+    for pattern in btc_live.get("loss_patterns",[]):
+        objections.append("BTC Live learned loss pattern: "+pattern)
     if current_flips>=2: objections.append(f"this market has flipped {current_flips} times · choppy")
     if memory["sample"]>=8 and memory["flip_rate"]>=0.35:
         objections.append(f"resolved {tf}m windows flip often ({memory['flip_rate']*100:.0f}%)")
@@ -863,10 +873,11 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     score=len(support)-len(objections)
     required_score=3 if current_flips>=2 or memory["caution"] or snipe_memory["caution"] else 2
     agrees=(score>=required_score and len(support)>=3 and not memory["pause"] and
-            not snipe_memory["pause"] and current_flips<3)
+            not snipe_memory["pause"] and current_flips<3 and btc_live["agrees"])
     risk=flip_risk(tech,side,float(stats.get("imbalance",0)))
     risk=min(95,risk+min(24,current_flips*8)+int(memory["flip_rate"]*20)+
              min(20,snipe_memory["loss_streak"]*5)+(8 if snipe_memory["caution"] else 0))
+    risk=max(risk,int(btc_live["flip_risk"]))
     verdict="DEFENSE WINS · CONFIRMED" if agrees else "PROSECUTION WINS · WAIT"
     snipe_wr=f"{snipe_memory['win_rate']:.0f}%" if snipe_memory["win_rate"] is not None else "—"
     cb_summary=(f"COINBASE: fresh · {cb_n} prints · net {float(cb_net):+.0f}%"
@@ -882,7 +893,31 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
             f"CURRENT WINDOW: {current_flips} flips | VERDICT: {verdict}")
     return {"agrees":agrees,"label":"CONFIRMS" if agrees else "DISAGREES · SIT OUT",
             "score":score,"flip_risk":risk,"market_flips":current_flips,
-            "memory":memory,"snipe_memory":snipe_memory,"exchange":exchange,"coinbase":coinbase,"debate":debate}
+            "memory":memory,"snipe_memory":snipe_memory,"btc_live":btc_live,
+            "exchange":exchange,"coinbase":coinbase,"debate":debate}
+
+def btc_live_snipe_streaks(c, asset, tf):
+    """Read recent settled snipe/forecast streaks for BTC Live-style protection."""
+    snipe_rows=c.execute(
+        "SELECT result FROM snipe_journal WHERE asset=? AND timeframe=? "
+        "AND status='RESOLVED' AND result IN ('WIN','LOSS') "
+        "ORDER BY resolved_at DESC,id DESC LIMIT 10",(asset,tf)
+    ).fetchall()
+    win_streak=0
+    for row in snipe_rows:
+        if row["result"]=="WIN": win_streak+=1
+        else: break
+    forecast_rows=c.execute(
+        "SELECT outcome FROM forecast_journal WHERE asset=? AND timeframe=? "
+        "AND status='RESOLVED' AND outcome IN ('WIN','LOSS') "
+        "ORDER BY resolved_at DESC LIMIT 10",(asset,tf)
+    ).fetchall()
+    recovery_wins=0
+    for row in forecast_rows:
+        if row["outcome"]=="WIN": recovery_wins+=1
+        else: break
+    return {"win_streak":win_streak,"recovery_wins":recovery_wins}
+
 
 def scalp_call(c, asset, tf, market, tech):
     """Readable 5m scalp idea only when momentum and live liquidity align."""
@@ -907,6 +942,13 @@ def scalp_call(c, asset, tf, market, tech):
     coinbase=coinbase_snapshot(asset,seconds=10)
     brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=market.get('id'),flow=flow,exchange=exchange,coinbase=coinbase)
     if not brain["agrees"]: return "SCALP: SIT OUT · second brain does not confirm"
+    streaks=btc_live_snipe_streaks(c,asset,tf)
+    guard=btc_live_streak_guard(
+        loss_streak=brain.get("snipe_memory",{}).get("loss_streak",0),
+        win_streak=streaks["win_streak"],recovery_wins=streaks["recovery_wins"],
+        score=tech.get("score",0),flip_risk=brain.get("flip_risk",100),ask=stats["ask"])
+    if guard["blocked"]:
+        return "SCALP: SIT OUT · "+"; ".join(guard["reasons"])
     # Reject paper scalp calls without fresh, direction-aligned contract and exchange evidence.
     flow_age=flow.get("trade_age"); q_age=flow.get("quote_age"); tape_move=flow.get("trade_move_pct")
     if not flow.get("stream_connected") or flow_age is None or float(flow_age)>3 or q_age is None or float(q_age)>5 or int(flow.get("trade_count",0) or 0)<3:
@@ -1168,6 +1210,11 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     exchange=exchange or exchange_snapshot(asset,seconds=5)
     coinbase=coinbase or coinbase_snapshot(asset,seconds=10)
     learning=learning_adjustment(c,asset,tf)
+    snipe_memory=snipe_learning_adjustment(c,asset,tf)
+    streaks=btc_live_snipe_streaks(c,asset,tf)
+    market_row=c.execute("SELECT flip_count FROM forecast_journal WHERE market_id=? AND timeframe=?",
+                         (str(market.get("id","")),tf)).fetchone()
+    current_market_flips=int(market_row["flip_count"] or 0) if market_row else 0
     confidence=entry_confidence(c,asset,tf,"SCALP" if tf==5 else "HOLD")
     daily_block=daily_paper_pnl(c)<=-DAILY_LOSS_LIMIT
     open_n=c.execute("SELECT COUNT(*) n FROM calls WHERE status='OPEN'").fetchone()["n"]
@@ -1208,14 +1255,23 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         side_stats[side]=stats or {}
         token_flows[side]=flow or {}
         imbalance=float((stats or {}).get("top3_imbalance",(stats or {}).get("imbalance",0)) or 0)
-        side_risks[side]=flip_risk(tech,side,imbalance)
+        btc_live=btc_live_second_opinion(
+            tech,stats or {},side,current_market_flips,learning.get("flip_rate",0),
+            bool(learning.get("pause") or snipe_memory.get("pause")),snipe_memory)
+        side_risks[side]=max(flip_risk(tech,side,imbalance),int(btc_live["flip_risk"]))
+        streak_guard=btc_live_streak_guard(
+            loss_streak=snipe_memory.get("loss_streak",0),
+            win_streak=streaks["win_streak"],recovery_wins=streaks["recovery_wins"],
+            score=tech.get("score",0),flip_risk=side_risks[side],
+            ask=(stats or {}).get("ask",1.0))
         quote_age=flow.get("quote_age")
         contracts[side.lower()]={"bid":(stats or {}).get("bid"),"ask":(stats or {}).get("ask"),
             "depth_usd":(stats or {}).get("depth",0),"quote_age_seconds":quote_age if quote_age is not None else 999999,
             "min_depth_usd":MIN_DEPTH,"max_spread_pct":MAX_SPREAD*100,"max_quote_age_seconds":5}
         # Snipe confirmation uses its three independent live evidence sources below.
         # The separate Snipe Second Brain has been removed; the primary trade brain remains.
-        side_brains[side]={"label":"three-source snipe evidence"}
+        side_brains[side]={"label":"BTC Live + three-source snipe evidence",
+                          "btc_live":btc_live,"streak_guard":streak_guard}
         directional_votes=up_votes if side=="UP" else down_votes
         momentum_ok=(float(tech.get("move1",0))* (1 if side=="UP" else -1)>0
                      and float(tech.get("move3",0))* (1 if side=="UP" else -1)>0)
@@ -1231,6 +1287,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
             and side_risks[side]<65 and float(stats.get("top3_imbalance",stats.get("imbalance",0)) or 0)>=-0.10
             and float(stats.get("spread",1))<=MAX_SPREAD and float(stats.get("depth",0))>=MIN_DEPTH
             and MIN_ASK<=float(stats.get("ask",0) or 0)<=MAX_ASK and not learning.get("pause")
+            and btc_live["agrees"] and not streak_guard["blocked"]
             and capacity_ok and contract_flow_ok and contract_buying)
         side_brains[side]["legacy_gate_passed"]=legacy_ok
     # Brain 3 independently judges the relative UP/DOWN contract tape. It abstains
