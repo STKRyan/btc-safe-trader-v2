@@ -836,6 +836,16 @@ body[data-theme="violet"]{background:radial-gradient(ellipse at 50% -15%,#37215d
 @media(max-width:420px){.profile-form-row{grid-template-columns:1fr}.profile-private{display:none}}
 </style>
 
+<style id="obsidian-menu-slip-composer-fix">
+@media(max-width:900px){#menuToggle.menu-trigger{display:grid!important;place-items:center!important;position:relative!important;z-index:65!important;min-width:42px!important;min-height:42px!important;touch-action:manipulation;pointer-events:auto!important}#drawer.drawer{z-index:64!important}#drawerShade.drawer-shade{z-index:63!important}body.menu-open #drawer{transform:translateX(0)!important}}
+.manual-slip-builder{margin:14px 0 18px;border:1px solid #8b6ab7!important;background:radial-gradient(ellipse at 95% 0%,#8753b32b,transparent 44%),linear-gradient(145deg,#211832,#100c1d)!important}
+.manual-slip-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.manual-slip-head h3{font-size:18px;margin:4px 0;color:#f5eaff}.manual-slip-head p{font-size:10px;margin:0;color:#b8a8cc}.manual-slip-count{padding:8px 10px;border:1px solid #9b7ac1;border-radius:999px;color:#e4d1ff;font-size:9px;font-weight:900;white-space:nowrap}
+.manual-slip-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}.manual-slip-controls label{display:grid;gap:5px;color:#bca9d5;font-size:8px;font-weight:900;letter-spacing:.1em}.manual-slip-controls select,.manual-slip-controls input{width:100%;min-width:0;padding:10px;background:#100c1e;color:#f5efff;border:1px solid #594477;border-radius:9px}
+.manual-slip-selected{display:grid;gap:6px;margin:10px 0}.manual-slip-leg{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border:1px solid #55406f;border-radius:9px;background:#120d20}.manual-slip-leg b,.manual-slip-leg small{display:block}.manual-slip-leg b{font-size:10px}.manual-slip-leg small{font-size:8px;color:#ad9fc1;margin-top:3px}
+.manual-slip-leg button,.manual-slip-actions button{padding:9px 12px;border:1px solid #73589a;border-radius:9px;background:#211634;color:#e9dcff;font-size:8px;font-weight:950}.manual-slip-actions{display:flex;justify-content:flex-end;gap:8px;margin:10px 0}.manual-slip-actions #buildManualSlip{background:linear-gradient(110deg,#287b67,#58418b);border-color:#7ee7c2;color:#fff}.manual-slip-actions button:disabled{opacity:.4;cursor:not-allowed}.manual-slip-note{font-size:9px;line-height:1.5;color:#9f91b4}
+.available-leg-bottom{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.available-leg-bottom button{padding:6px 8px;font-size:7px;border:1px solid #795ca0;border-radius:7px;background:#211634;color:#e9dcff;font-weight:900}.available-leg-bottom button:disabled{opacity:.5}
+@media(max-width:600px){.manual-slip-controls{grid-template-columns:1fr 1fr}.manual-slip-controls label:last-child{grid-column:1/-1}.manual-slip-head{align-items:flex-start;flex-direction:column}.manual-slip-actions button{flex:1}.manual-slip-leg small{max-width:220px;line-height:1.4}}
+</style>
 </head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" aria-label="Open navigation">☰</button><div class="mark">◈</div><div><h1>OBSIDIAN MASTER TRADER</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <div class="account-modal" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle"><section class="account-card"><div class="account-head"><h2 id="accountTitle">OBSIDIAN ACCOUNT</h2><button class="account-close" id="accountClose" type="button" aria-label="Close">✕</button></div><p class="account-hint">Create a free account to enter Obsidian. No card or subscription is required. After signing in, choose Free paper trading, Standard, or Premium.</p><div class="account-tabs"><button type="button" class="active" data-account-tab="login">Sign in</button><button type="button" data-account-tab="signup">Create account</button><button type="button" data-account-tab="reset">Reset password</button><button type="button" data-account-tab="verify">Verify email</button></div><button class="account-google" id="googleSignIn" type="button">Continue with Google</button><form method="post" action="/" class="account-form" id="accountLogin"><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="account-submit" type="submit">Sign in securely</button></form><form method="post" action="/" class="account-form" id="accountSignup" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><small>Use at least 12 characters, including letters and numbers. Email verification will be required.</small><button class="account-submit" type="submit">Create account</button></form><form method="post" action="/" class="account-form" id="accountReset" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><button class="account-submit" type="submit">Send reset instructions</button><label>Reset code<input name="token" type="text" autocomplete="one-time-code"></label><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128"></label><button class="account-submit" type="button" id="accountResetConfirm">Confirm password reset</button></form><form method="post" action="/" class="account-form" id="accountVerify" hidden><label>Email address<input name="email" type="email" autocomplete="email" maxlength="320" required></label><button class="account-submit" id="resendVerification" type="button">Resend verification email</button><label>Email verification code<input name="token" type="text" autocomplete="one-time-code" required></label><button class="account-submit" type="submit">Verify email</button></form><form method="post" action="/" class="account-form" id="accountMfa" hidden><label>Authenticator or recovery code<input name="code" type="text" autocomplete="one-time-code" inputmode="numeric" minlength="6" maxlength="32" required></label><small>Enter the current code from your authenticator app, or one unused recovery code.</small><button class="account-submit" type="submit">Verify and sign in</button><div class="mfa-email-recovery" style="border-top:1px solid #26384a;margin-top:14px;padding-top:12px"><p style="font-size:12px;color:#ffcf82">Never set up an authenticator? Reset it using your verified email.</p><label>Email address<input id="mfaRecoveryEmail" type="email" autocomplete="email" maxlength="320"></label><label>Account password<input id="mfaRecoveryPassword" type="password" autocomplete="current-password" maxlength="128"></label><button class="account-submit" id="mfaRecoveryRequest" type="button">Email me a reset code</button><label style="margin-top:10px">Email reset code<input id="mfaRecoveryToken" type="text" autocomplete="one-time-code" maxlength="256"></label><button class="account-submit" id="mfaRecoveryConfirm" type="button">Reset authenticator</button></div></form><section class="account-security" id="accountSecurity" hidden><h3>ACCOUNT SECURITY</h3><p id="mfaStatus">Checking authenticator protection…</p><button class="account-submit" id="mfaStart" type="button">Set up authenticator 2FA</button><div id="mfaDisable" hidden><label>Current authenticator code<input id="mfaDisableCode" type="text" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6"></label><button class="account-submit" id="mfaDisableButton" type="button">Turn off authenticator 2FA</button></div><div id="mfaSetup" hidden><p>Save this authenticator key in your app:</p><code id="mfaSecret"></code><form id="mfaConfirm" class="account-form"><label>6-digit authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button class="account-submit" type="submit">Confirm and enable 2FA</button></form></div><p id="mfaRecovery" class="mfa-recovery" hidden></p></section><button class="account-submit" id="accountLogout" type="button" hidden>Sign out</button><p class="account-message" id="accountMessage" role="status" aria-live="polite"></p></section></div>
@@ -989,7 +999,20 @@ body[data-theme="violet"]{background:radial-gradient(ellipse at 50% -15%,#37215d
 <div class="sports-tabs" id="sportsTabs"><button class="active" data-sport="nba">NBA</button><button data-sport="nfl">NFL</button><button data-sport="ncaaf">COLLEGE FOOTBALL</button></div>
 <div class="sports-status panel"><span class="sports-live-dot"></span><div><b id="sportsFeedTitle">CONNECTING SPORTS DATA</b><small id="sportsFeedDetail">Loading today's games and available market lines.</small></div><span id="sportsUpdated">—</span></div>
 <div class="sports-summary"><div class="panel"><small>TODAY'S GAMES</small><b id="sportsGameCount">—</b></div><div class="panel"><small>QUALIFIED PICKS</small><b id="qualifiedCount">0</b></div><div class="panel"><small>WIN-RATE GOAL</small><b>80%+</b><em class="goal-note">UNVERIFIED · NOT PROMISED</em></div></div>
-<div class="sports-section-head available-head"><div><h3>AVAILABLE LEGS · START HERE</h3><p>PRE-GAME ONLY · 3-BOOK CONSENSUS · MINIMUM 1.5% PRICE EDGE</p></div><span id="availableLegCount">0 OPTIONS</span></div><div id="availableLegs" class="available-leg-grid"><div class="empty">Waiting for verified pre-game markets.</div></div><div class="sports-section-head"><div><h3>FULL SPORTS SLATE</h3><p>LIVE SCHEDULE · MATCHUPS · BOOK PRICES · RESEARCH</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>MODEL PICKS · DISABLED UNTIL VALIDATED</p></div></div>
+<div class="sports-section-head available-head"><div><h3>AVAILABLE LEGS · START HERE</h3><p>PRE-GAME ONLY · 3-BOOK CONSENSUS · MINIMUM 1.5% PRICE EDGE</p></div><span id="availableLegCount">0 OPTIONS</span></div><div id="availableLegs" class="available-leg-grid"><div class="empty">Waiting for verified pre-game markets.</div></div>
+<section class="manual-slip-builder panel" aria-label="Custom slip builder">
+ <div class="manual-slip-head"><div><span class="eyebrow">CUSTOM SLIP COMPOSER</span><h3>Build a slip your way</h3><p>Filter the available market categories, add individual legs, and build a 1–10 leg paper slip.</p></div><span id="manualSlipCount" class="manual-slip-count">0 LEGS SELECTED</span></div>
+ <div class="manual-slip-controls">
+  <label>MARKET CATEGORY<select id="slipMarketFilter"><option value="all">All available markets</option><option value="Moneyline">Moneyline</option><option value="Spread">Spread</option><option value="Total">Game total</option></select></label>
+  <label>SLIP SIZE<select id="slipSize"><option value="1">Single · 1 leg</option><option value="2">2-leg parlay</option><option value="3">3-leg parlay</option><option value="4" selected>4-leg parlay</option><option value="5">5-leg parlay</option><option value="6">6-leg parlay</option><option value="7">7-leg parlay</option><option value="8">8-leg parlay</option><option value="9">9-leg parlay</option><option value="10">10-leg parlay</option></select></label>
+  <label>STAKE FOR ESTIMATE ($)<input id="manualSlipStake" type="number" min="1" step="0.01" value="10"></label>
+ </div>
+ <div id="manualSlipSelected" class="manual-slip-selected"><div class="empty">Add legs from the available markets above to start your slip.</div></div>
+ <div class="manual-slip-actions"><button id="clearManualSlip" type="button">CLEAR LEGS</button><button id="buildManualSlip" type="button" disabled>BUILD PAPER SLIP</button></div>
+ <div id="manualSlipPreview" class="empty">Your combined odds and estimated return will appear here. No wager is placed.</div>
+ <p class="manual-slip-note">Available categories depend on the sport and sportsbook data returned. Same-game combinations are kept out until correlation checks are available. Paper review only—no wager is submitted.</p>
+</section>
+<div class="sports-section-head"><div><h3>FULL SPORTS SLATE</h3><p>LIVE SCHEDULE · MATCHUPS · BOOK PRICES · RESEARCH</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>MODEL PICKS · DISABLED UNTIL VALIDATED</p></div></div>
 <div id="todayPicks" class="sports-picks"><div class="empty">Waiting for verified player/team projections and sportsbook prices. No sample picks are shown.</div></div>
 <div class="sports-section-head"><div><h3>FREE MARKET BRAIN · PRICE WATCHLIST</h3><p>CROSS-BOOK CONSENSUS · NOT PREDICTIVE PICKS</p></div></div>
 <div id="marketInsights" class="sports-picks"><div class="empty">Waiting for market comparisons.</div></div>
@@ -1251,10 +1274,24 @@ setInterval(()=>{
  }
 },1000);
 
-// Drawer navigation: each tool has its own uncluttered screen.
-function closeMenu(){document.body.classList.remove('menu-open')}
-el('menuToggle').addEventListener('click',()=>document.body.classList.add('menu-open'));
+// Drawer navigation: delegated clicks work for all navigation entry points.
+function activateObsidianView(view,btn){
+ if(!view)return;const target=el('view-'+view);if(!target)return;
+ document.querySelectorAll('.nav-item[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===view));
+ document.querySelectorAll('.extra-view').forEach(x=>x.classList.remove('active'));
+ el('view-radar').style.display=(view==='radar'||view==='charts')?'block':'none';
+ if(view!=='radar')target.classList.add('active');
+ if(view==='charts')el('view-charts').scrollIntoView({behavior:'smooth',block:'start'});
+ const label=btn?.querySelector('span')?.textContent||view.toUpperCase(),active=el('logsActiveTool');
+ if(active)active.textContent=label.toUpperCase();
+ recordActivity('Opened '+label,'Switched to the '+label+' workspace.');refreshLogsStatus();closeMenu();
+ if(view==='charts'){loadChartHistory(true);renderChart()}if(view==='book')renderBook();if(view==='parlays')loadSports();if(view==='portfolio')loadPortfolio();
+}
+function closeMenu(){document.body.classList.remove('menu-open');const t=el('menuToggle');if(t)t.setAttribute('aria-expanded','false')}
+el('menuToggle').setAttribute('aria-expanded','false');
+el('menuToggle').addEventListener('click',()=>{const open=document.body.classList.toggle('menu-open');el('menuToggle').setAttribute('aria-expanded',String(open))});
 el('menuClose').addEventListener('click',closeMenu);el('drawerShade').addEventListener('click',closeMenu);
+document.addEventListener('click',event=>{const btn=event.target.closest('.nav-item[data-view],.parlay-launch-button,.premium-compare-link');if(!btn)return;event.preventDefault();activateObsidianView(btn.dataset.view,btn)});
 const activityItems=[];
 function recordActivity(title,detail){
  const item={title,detail,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})};
@@ -1395,10 +1432,25 @@ function buildPracticeCandidates(events,games){
  }
  return rows.sort((a,b)=>b.market_price_gap_pct-a.market_price_gap_pct);
 }
+let manualSelectedLegs=[];
+function slipLegKey(p){return [p.eventId,p.marketKey,p.selectionName||p.selection,p.point??''].join('|')}
+function renderManualSlip(){
+ const box=el('manualSlipSelected');if(!box)return;
+ const size=Number(el('slipSize').value||4),stake=Number(el('manualSlipStake').value||0);
+ el('manualSlipCount').textContent=manualSelectedLegs.length+' / '+size+' LEGS SELECTED';
+ box.innerHTML=manualSelectedLegs.length?manualSelectedLegs.map((p,i)=>'<div class="manual-slip-leg"><span><b>'+String(i+1)+'. '+escapeHtml(p.selection)+'</b><small>'+escapeHtml(p.market)+' · '+escapeHtml(p.event)+' · '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</small></span><button type="button" data-remove-slip-leg="'+escapeHtml(slipLegKey(p))+'">REMOVE</button></div>').join(''):'<div class="empty">Add legs from the available markets above to start your slip.</div>';
+ el('buildManualSlip').disabled=manualSelectedLegs.length!==size||!Number.isFinite(stake)||stake<=0;
+ el('manualSlipPreview').textContent=manualSelectedLegs.length?'Selected '+manualSelectedLegs.length+' of '+size+' legs. Build when the count is complete.':'Your combined odds and estimated return will appear here. No wager is placed.';
+}
 function renderAvailableLegs(){
  const node=el('availableLegs');if(!node)return;
- el('availableLegCount').textContent=practiceCandidates.length+' MARKET EDGE OPTIONS';
- node.innerHTML=practiceCandidates.length?practiceCandidates.map((p,i)=>'<article class="available-leg"><div class="available-leg-top"><span>LEG '+(i+1)+' · '+escapeHtml(p.market)+'</span><b class="edge-pill">+'+Number(p.market_price_gap_pct).toFixed(2)+'% EDGE</b></div><strong>'+escapeHtml(p.selection)+'</strong><small>'+escapeHtml(p.event)+'</small><div class="available-leg-meta"><span>'+Number(p.market_fair_probability*100).toFixed(1)+'% market fair</span><b>'+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · '+escapeHtml(p.best_book)+'</b></div><div class="available-leg-bottom"><span>'+p.books_compared+' books · '+escapeHtml(p.gameStatus||'Pre-game')+'</span><button data-research-event="'+escapeHtml(p.researchEventId||'')+'" data-research-query="'+escapeHtml(p.event+' '+p.selection)+'">RESEARCH</button></div></article>').join(''):'<div class="empty">No pre-game selections currently clear the three-book consensus and 1.5% price-edge filter. No legs are forced.</div>';
+ const filter=el('slipMarketFilter')?.value||'all',rows=practiceCandidates.filter(p=>filter==='all'||p.market===filter);
+ el('availableLegCount').textContent=rows.length+' MARKET OPTIONS';
+ node.innerHTML=rows.length?rows.map((p,i)=>{
+  const selected=manualSelectedLegs.some(x=>slipLegKey(x)===slipLegKey(p)),sameGame=manualSelectedLegs.some(x=>x.eventId===p.eventId&&!selected);
+  return '<article class="available-leg"><div class="available-leg-top"><span>LEG '+(i+1)+' · '+escapeHtml(p.market)+'</span><b class="edge-pill">+'+Number(p.market_price_gap_pct).toFixed(2)+'% EDGE</b></div><strong>'+escapeHtml(p.selection)+'</strong><small>'+escapeHtml(p.event)+'</small><div class="available-leg-meta"><span>'+Number(p.market_fair_probability*100).toFixed(1)+'% market fair</span><b>'+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · '+escapeHtml(p.best_book)+'</b></div><div class="available-leg-bottom"><span>'+p.books_compared+' books · '+escapeHtml(p.gameStatus||'Pre-game')+'</span><button type="button" data-add-slip-leg="'+escapeHtml(slipLegKey(p))+'" '+(selected||sameGame?'disabled':'')+'>'+(selected?'ADDED':sameGame?'ONE LEG PER GAME':'ADD LEG')+'</button><button type="button" data-research-event="'+escapeHtml(p.researchEventId||'')+'" data-research-query="'+escapeHtml(p.event+' '+p.selection)+'">RESEARCH</button></div></article>';
+ }).join(''):'<div class="empty">No selections in this category currently clear the three-book consensus and 1.5% price-edge filter.</div>';
+ renderManualSlip();
 }
 function renderMarketResearchResults(data){
  const node=el('marketResearchResults'),parts=[],market=data.market||{};
@@ -1692,6 +1744,29 @@ el('marketResearchQuery').addEventListener('keydown',e=>{if(e.key==='Enter')runM
 el('researchQuery').addEventListener('keydown',e=>{if(e.key==='Enter')runResearch('',el('researchQuery').value)});
 el('sportsSlate').addEventListener('click',handleResearchClick);
 el('availableLegs').addEventListener('click',handleResearchClick);
+el('availableLegs').addEventListener('click',event=>{
+ const add=event.target.closest('[data-add-slip-leg]');if(!add)return;
+ const leg=practiceCandidates.find(p=>slipLegKey(p)===add.dataset.addSlipLeg);
+ if(leg&&!manualSelectedLegs.some(p=>p.eventId===leg.eventId)){manualSelectedLegs.push(leg);renderAvailableLegs()}
+});
+el('manualSlipSelected').addEventListener('click',event=>{
+ const remove=event.target.closest('[data-remove-slip-leg]');if(!remove)return;
+ manualSelectedLegs=manualSelectedLegs.filter(p=>slipLegKey(p)!==remove.dataset.removeSlipLeg);renderAvailableLegs();
+});
+el('slipMarketFilter').addEventListener('change',renderAvailableLegs);
+el('slipSize').addEventListener('change',renderManualSlip);
+el('manualSlipStake').addEventListener('input',renderManualSlip);
+el('clearManualSlip').addEventListener('click',()=>{manualSelectedLegs=[];renderAvailableLegs()});
+el('buildManualSlip').addEventListener('click',()=>{
+ const size=Number(el('slipSize').value),stake=Number(el('manualSlipStake').value),legs=manualSelectedLegs.slice();
+ if(legs.length!==size||!Number.isFinite(stake)||stake<=0)return;
+ const decimal=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));
+ const combined=legs.reduce((v,p)=>v*decimal(p),1),estimatedReturn=stake*combined,signature=legs.map(slipLegKey).sort().join('~');
+ practiceHistory.unshift({id:'c'+Date.now(),kind:size===1?'single':'custom',sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs,signature,stake,combined,estimatedReturn});
+ savePracticeHistory();
+ el('manualSlipPreview').innerHTML='<b>'+(size===1?'SINGLE':'CUSTOM '+size+'-LEG PARLAY')+' READY · PAPER ONLY</b><p>Combined odds: '+combined.toFixed(2)+'x · Stake: $'+stake.toFixed(2)+' · Estimated return: $'+estimatedReturn.toFixed(2)+' · Estimated profit: $'+(estimatedReturn-stake).toFixed(2)+'</p><small>Saved to practice history. Not placed with a sportsbook.</small>';
+ manualSelectedLegs=[];renderAvailableLegs();
+});
 setInterval(()=>{if(el('view-parlays').classList.contains('active'))loadSports()},90000);
 el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
 el('realBuild').addEventListener('click',buildRealSlip);
