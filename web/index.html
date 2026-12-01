@@ -1216,11 +1216,13 @@ function refreshParlayControls(){
  const riskyPool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=risky.minEdge);
  const crazyPool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=crazy.minEdge);
  const safeReady=distinct(safePool)>=4,riskyReady=distinct(riskyPool)>=5,crazyReady=distinct(crazyPool)>=10;
- el('safeSpin').disabled=!safeReady;el('riskySpin').disabled=!riskyReady;el('crazySpin').disabled=!crazyReady;
- el('realBuild').disabled=!safeReady;
- el('safeSpin').textContent=safeReady?'↻ BUILD 4 SAFE PICKS':'NEED 4 QUALIFIED GAMES';
- el('riskySpin').textContent=riskyReady?'⚡ BUILD 5–6 RISKY PICKS':'NEED 5 QUALIFIED GAMES';
- el('crazySpin').textContent=crazyReady?'☠ BUILD 10-LEG SLIP':'NEED 10 QUALIFIED GAMES';
+ // Keep controls tappable on mobile even when the live slate is thin.
+ // The click handlers explain the evidence threshold and never invent picks.
+ el('safeSpin').disabled=false;el('riskySpin').disabled=false;el('crazySpin').disabled=false;
+ el('realBuild').disabled=false;
+ el('safeSpin').textContent=safeReady?'↻ BUILD 4 SAFE PICKS':'↻ CHECK SAFE · NEED 4 GAMES';
+ el('riskySpin').textContent=riskyReady?'⚡ BUILD 5–6 RISKY PICKS':'⚡ CHECK RISKY · NEED 5 GAMES';
+ el('crazySpin').textContent=crazyReady?'☠ BUILD 10-LEG SLIP':'☠ CHECK CRAZY · NEED 10 GAMES';
 }
 function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
 function matchScheduleGame(event,games){
