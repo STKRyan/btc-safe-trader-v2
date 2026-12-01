@@ -19,6 +19,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
+from website_three_brain import build_context_brain, adjudicate_three_brains
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
@@ -180,8 +181,8 @@ def bot_brain_snapshot(conn, asset, timeframe):
     return adjudicate_bot_signals(rows, timeframe, max_age_seconds=90.0)
 
 
-def two_brain_decision(asset, timeframe_minutes=15, conn=None):
-    """Two independent brains, independently evaluated for the requested horizon."""
+def three_brain_decision(asset, timeframe_minutes=15, conn=None):
+    """Three decision brains share one evidence packet for each 5m/15m call."""
     timeframe = 5 if int(timeframe_minutes) == 5 else 15
     brain1 = market_brain(asset, timeframe)
     if not brain1:
@@ -189,50 +190,103 @@ def two_brain_decision(asset, timeframe_minutes=15, conn=None):
     coinbase = challenge_brain(asset, brain1)
     okx = okx_flow_snapshot(asset, brain1["price"])
     brain2 = chart_brain(asset, timeframe)
-    bot_brain = bot_brain_snapshot(conn, asset, timeframe) if conn is not None else {"available": False, "side": None, "source_count": 0}
-    expected = brain1["direction"]
-    chart_direction = brain2.get("decision")
-    coinbase_direction = coinbase.get("decision")
-    okx_direction = okx.get("direction") if okx.get("available") else None
+    bot_brain = bot_brain_snapshot(conn, asset, timeframe) if conn is not None else {
+        "available": False, "side": None, "source_count": 0
+    }
 
-    # Brain 1 (exchange flow/book) and Brain 2 (5m/15m chart confluence)
-    # are the two decision-making brains. Coinbase and OKX are independent
-    # venue checks, not extra mandatory votes: missing/neutral venue data must
-    # not suppress every trade. Veto only when both venues actively oppose
-    # the two brains in the same scan.
-    venue_directions = [value for value in (coinbase_direction, okx_direction)
-                        if value in ("UP", "DOWN")]
-    both_venues_oppose = (
-        len(venue_directions) == 2
-        and all(value != expected for value in venue_directions)
-    )
-    bot_conflict = bool(bot_brain.get("conflict"))
-    bot_opposes = bool(bot_brain.get("available") and bot_brain.get("side") in ("UP", "DOWN")
-                       and bot_brain.get("side") != expected)
-    if chart_direction != expected or both_venues_oppose or bot_conflict or bot_opposes:
-        confirmations = {
-            "brain1": expected,
-            "chart_brain2": chart_direction,
-            "coinbase": coinbase_direction or "NO_CONFIRMATION",
-            "okx": okx_direction or "NO_CONFIRMATION",
-            "existing_bots": bot_brain.get("side") or ("CONFLICT" if bot_conflict else "NO_FRESH_SIGNAL"),
-        }
-        print(f"OBSIDIAN_VETO asset={asset} checks={confirmations} reasons=chart:{brain2.get('reason','ok')};both_venues_oppose:{both_venues_oppose};bot_conflict:{bot_conflict};bot_opposes:{bot_opposes}", flush=True)
+    # Every brain receives the same timestamped evidence packet. Each applies
+    # a different analysis method; source scores are not win probabilities.
+    shared_evidence = {
+        "asset": asset,
+        "timeframe_minutes": timeframe,
+        "observed_at": utcnow().isoformat(),
+        "binance_flow": {
+            "direction": brain1.get("direction"),
+            "evidence_quality": brain1.get("evidence_quality"),
+            "flow_imbalance": brain1.get("flow_imbalance"),
+            "book_imbalance": brain1.get("book_imbalance"),
+            "volume_ratio": brain1.get("volume_ratio"),
+        },
+        "chart": {
+            "decision": brain2.get("decision"),
+            "evidence_quality": brain2.get("evidence_quality"),
+            "checks": brain2.get("checks"),
+            "rsi": brain2.get("rsi"),
+            "macd": brain2.get("macd"),
+            "vwap": brain2.get("vwap"),
+            "sweep": brain2.get("sweep"),
+        },
+        "coinbase": coinbase,
+        "okx": okx,
+        "existing_bot_consensus": bot_brain,
+    }
+
+    brain1_report = {
+        "name": "BINANCE ORDER FLOW",
+        "available": brain1.get("direction") in ("UP", "DOWN"),
+        "fresh": True,
+        "side": brain1.get("direction"),
+        "confidence": float(brain1.get("evidence_quality") or 0),
+        "evidence_quality": float(brain1.get("evidence_quality") or 0),
+        "shared_evidence": shared_evidence,
+    }
+    brain2_report = {
+        "name": "MULTI-TIMEFRAME CHART",
+        "available": brain2.get("decision") in ("UP", "DOWN"),
+        "fresh": bool(brain2.get("observed_at")),
+        "side": brain2.get("decision") if brain2.get("decision") in ("UP", "DOWN") else None,
+        "confidence": float(brain2.get("evidence_quality") or 0),
+        "evidence_quality": float(brain2.get("evidence_quality") or 0),
+        "shared_evidence": shared_evidence,
+    }
+    brain3_report = build_context_brain(coinbase, okx, bot_brain)
+    brain3_report["shared_evidence"] = shared_evidence
+
+    consensus = adjudicate_three_brains(brain1_report, brain2_report, brain3_report)
+    if not consensus["confirmed"]:
+        print(
+            f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m "
+            f"reason={consensus['reason']} context={brain3_report.get('reason')}",
+            flush=True,
+        )
         return None
 
-    # Only calibrated-independent evidence filters from the two decision
-    # brains are combined; this score is a quality filter, not win probability.
-    quality = min(brain1["evidence_quality"], brain2.get("evidence_quality", 0))
+    expected = consensus["direction"]
+    if bot_brain.get("conflict"):
+        print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=existing bot sources conflict", flush=True)
+        return None
+    quality = float(consensus["evidence_score"])
     if quality < 80.0:
         return None
+
+    venue_confirmations = sum(
+        1 for value in (coinbase.get("decision"), okx.get("direction"))
+        if value == expected
+    )
     return {
-        "symbol": brain1["symbol"], "price": brain1["price"],
-        "timeframe_minutes": timeframe, "direction": expected, "evidence_score": round(quality, 1),
-        "brain1": brain1, "brain2": brain2, "coinbase": coinbase, "okx": okx,
+        "symbol": brain1["symbol"],
+        "price": brain1["price"],
+        "timeframe_minutes": timeframe,
+        "direction": expected,
+        "evidence_score": round(quality, 1),
+        "brain1": brain1_report,
+        "brain2": brain2_report,
+        "brain3": brain3_report,
+        "brain_consensus": consensus,
+        "coinbase": coinbase,
+        "okx": okx,
         "bot_brain": bot_brain,
+        "venue_confirmations": venue_confirmations,
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
         "observed_at": utcnow().isoformat(),
+        "evidence_is_probability": False,
     }
+
+
+# Retain the old callable name for any existing worker-side imports.
+def two_brain_decision(asset, timeframe_minutes=15, conn=None):
+    return three_brain_decision(asset, timeframe_minutes, conn)
+
 
 def initialize(conn):
     conn.execute("""
@@ -405,7 +459,7 @@ def scan_timeframe(conn, run_id, timeframe):
         if active:
             continue
         try:
-            evidence = two_brain_decision(asset, timeframe, conn)
+            evidence = three_brain_decision(asset, timeframe, conn)
             if not evidence:
                 continue
             allowed, learning_sample, learning_rate = learned_pattern_gate(
@@ -414,14 +468,10 @@ def scan_timeframe(conn, run_id, timeframe):
             if not allowed:
                 print(f"OBSIDIAN_LEARNING_VETO asset={asset} tf={timeframe}m side={evidence['direction']} sample={learning_sample} prior_win_rate={learning_rate}% threshold=65%", flush=True)
                 continue
-            venue_confirmations = sum(
-                1 for value in (
-                    evidence["coinbase"].get("decision"),
-                    evidence["okx"].get("direction"),
-                ) if value == evidence["direction"]
-            )
+            venue_confirmations = int(evidence.get("venue_confirmations", 0) or 0)
             bot_confirmations = int(evidence.get("bot_brain", {}).get("support_count", 0) or 0)
-            candidates.append((bot_confirmations, venue_confirmations, evidence["evidence_score"], asset, evidence))
+            brain_votes = int(evidence.get("brain_consensus", {}).get("votes", 0) or 0)
+            candidates.append((brain_votes, bot_confirmations, venue_confirmations, evidence["evidence_score"], asset, evidence))
         except Exception as exc:
             conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
             print(f"SCAN_RETRY asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
@@ -429,8 +479,8 @@ def scan_timeframe(conn, run_id, timeframe):
     if not candidates or STOP:
         print(f"OBSIDIAN_NO_QUALIFIED_MARKET tf={timeframe}m scanned={len(ASSETS)}; sitting out", flush=True)
         return
-    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
-    best_bot_sources, best_venues, best_quality, best_asset, evidence = candidates[0]
+    candidates.sort(key=lambda item: (item[0], item[1], item[2], item[3]), reverse=True)
+    best_brain_votes, best_bot_sources, best_venues, best_quality, best_asset, evidence = candidates[0]
     now = utcnow()
     settle_at = now.timestamp() + timeframe * 60
     strategy = "primary"
@@ -446,7 +496,7 @@ def scan_timeframe(conn, run_id, timeframe):
     print(
         f"OBSIDIAN_MARKET_SELECTED asset={best_asset} tf={timeframe}m "
         f"side={evidence['direction']} quality={best_quality} "
-        f"bot_confirmations={best_bot_sources} venue_confirmations={best_venues} candidates={len(candidates)} "
+        f"brain_votes={best_brain_votes}/3 bot_confirmations={best_bot_sources} venue_confirmations={best_venues} candidates={len(candidates)} "
         f"snipe_secondary={bool(evidence.get('snipe_candidate'))}",
         flush=True,
     )
