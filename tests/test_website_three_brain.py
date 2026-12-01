@@ -34,6 +34,19 @@ class WebsiteThreeBrainTests(unittest.TestCase):
         self.assertFalse(result["available"])
         self.assertIsNone(result["side"])
 
+    def test_stale_web_headline_is_ignored(self):
+        result = build_context_brain(
+            {"available": True, "decision": "UP", "evidence_quality": 86},
+            {"available": True, "direction": "UP", "flow_pct": 8, "book_imbalance": 0.08},
+            {"available": False},
+            {"ok": True, "articles": [{
+                "title": "Old exchange hack report",
+                "published": "Mon, 01 Jan 2001 00:00:00 GMT"
+            }]},
+        )
+        self.assertFalse(result["high_impact_news_risk"])
+        self.assertTrue(result["available"])
+
     def test_macro_headline_reduces_context_quality_without_forcing_direction(self):
         result = build_context_brain(
             {"available": True, "decision": "UP", "evidence_quality": 86},
