@@ -12,20 +12,20 @@ HTML = ROOT / 'web' / 'index.html'
 class DashboardHtmlTests(unittest.TestCase):
     def test_single_complete_document(self):
         source = HTML.read_text(encoding='utf-8')
-        self.assertEqual(len(re.findall(r'</body\\s*>', source, re.I)), 1)
-        self.assertEqual(len(re.findall(r'</html\\s*>', source, re.I)), 1)
-        self.assertEqual(len(re.findall(r'<html\\b', source, re.I)), 1)
+        self.assertEqual(len(re.findall(r'</body\s*>', source, re.I)), 1)
+        self.assertEqual(len(re.findall(r'</html\s*>', source, re.I)), 1)
+        self.assertEqual(len(re.findall(r'<html\b', source, re.I)), 1)
         self.assertTrue(source.rstrip().endswith('</html>'))
 
     def test_every_inline_script_parses_and_controls_exist(self):
         source = HTML.read_text(encoding='utf-8')
-        scripts = re.findall(r'<script\\b[^>]*>([\\s\\S]*?)</script\\s*>', source, re.I)
+        scripts = re.findall(r'<script\b[^>]*>([\s\S]*?)</script\s*>', source, re.I)
         self.assertEqual(len(scripts), 3)
-        ids = set(re.findall(r\"\\bid=['\\\"]([^'\\\"]+)['\\\"]\", source, re.I))
-        bound = re.findall(r\"el\\(['\\\"]([^'\\\"]+)['\\\"]\\)\\.addEventListener\", scripts[0])
+        ids = set(re.findall(r"\bid=[\"']([^\"']+)[\"']", source, re.I))
+        bound = re.findall(r"el\([\"']([^\"']+)[\"']\)\.addEventListener", scripts[0])
         self.assertEqual(sorted(set(bound) - ids), [])
         self.assertIn('Player Prop</option>', source)
-        self.assertIn(\"'player_props'\", scripts[0])
+        self.assertIn("'player_props'", scripts[0])
         for index, script in enumerate(scripts, start=1):
             with tempfile.NamedTemporaryFile('w', suffix=f'-{index}.js', encoding='utf-8') as handle:
                 handle.write(script)
