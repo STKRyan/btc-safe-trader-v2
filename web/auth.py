@@ -116,26 +116,47 @@ def _rate_limited(conn, event: str, email: str) -> bool:
 
 
 def _send_email(to_email: str, subject: str, text_body: str):
-    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    brevo_key = os.getenv("BREVO_API_KEY", "").strip()
+    resend_key = os.getenv("RESEND_API_KEY", "").strip()
     from_email = os.getenv("AUTH_FROM_EMAIL", "").strip()
-    if not api_key or not from_email:
+    if not from_email or not (brevo_key or resend_key):
         raise RuntimeError("Email delivery is not configured")
-    payload = json.dumps({
-        "from": from_email,
-        "to": [to_email],
-        "subject": subject,
-        "text": text_body,
-    }).encode("utf-8")
-    request = Request(
-        "https://api.resend.com/emails",
-        data=payload,
-        headers={
-            "Authorization": "Bearer " + api_key,
-            "Content-Type": "application/json",
-            "User-Agent": "Obsidian-Account-Service/1.0",
-        },
-        method="POST",
-    )
+
+    if brevo_key:
+        payload = json.dumps({
+            "sender": {"name": "Obsidian", "email": from_email},
+            "to": [{"email": to_email}],
+            "subject": subject,
+            "textContent": text_body,
+        }).encode("utf-8")
+        request = Request(
+            "https://api.brevo.com/v3/smtp/email",
+            data=payload,
+            headers={
+                "api-key": brevo_key,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "Obsidian-Account-Service/1.0",
+            },
+            method="POST",
+        )
+    else:
+        payload = json.dumps({
+            "from": from_email,
+            "to": [to_email],
+            "subject": subject,
+            "text": text_body,
+        }).encode("utf-8")
+        request = Request(
+            "https://api.resend.com/emails",
+            data=payload,
+            headers={
+                "Authorization": "Bearer " + resend_key,
+                "Content-Type": "application/json",
+                "User-Agent": "Obsidian-Account-Service/1.0",
+            },
+            method="POST",
+        )
     try:
         with urlopen(request, timeout=10) as response:
             if response.status < 200 or response.status >= 300:
@@ -206,7 +227,7 @@ def signup(body: SignupBody):
         raise HTTPException(status_code=400, detail="Enter a valid email address")
     _pepper()
     _csrf_secret()
-    if not os.getenv("RESEND_API_KEY") or not os.getenv("AUTH_FROM_EMAIL"):
+    if not (os.getenv("BREVO_API_KEY", "").strip() or os.getenv("RESEND_API_KEY", "").strip()) or not os.getenv("AUTH_FROM_EMAIL", "").strip():
         raise HTTPException(status_code=503, detail="Email verification is not configured")
     if len(body.password) < 12 or not re.search(r"[A-Za-z]", body.password) or not re.search(r"\d", body.password):
         raise HTTPException(status_code=400, detail="Password must be at least 12 characters and include letters and numbers")
@@ -671,7 +692,7 @@ def account_config_status():
         "registration_enabled": os.getenv("AUTH_REGISTRATION_ENABLED", "false").lower() == "true",
         "password_protection_ready": len(os.getenv("AUTH_TOKEN_PEPPER", "").strip()) >= 32,
         "csrf_protection_ready": len(os.getenv("AUTH_CSRF_SECRET", "").strip()) >= 32,
-        "email_verification_ready": bool(os.getenv("RESEND_API_KEY", "").strip() and os.getenv("AUTH_FROM_EMAIL", "").strip()),
+        "email_verification_ready": bool((os.getenv("BREVO_API_KEY", "").strip() or os.getenv("RESEND_API_KEY", "").strip()) and os.getenv("AUTH_FROM_EMAIL", "").strip()),
         "authenticator_encryption_ready": mfa_ready,
         "google_signin_ready": bool(os.getenv("GOOGLE_CLIENT_ID", "").strip() and os.getenv("GOOGLE_CLIENT_SECRET", "").strip() and os.getenv("GOOGLE_REDIRECT_URI", "").strip()),
     }
