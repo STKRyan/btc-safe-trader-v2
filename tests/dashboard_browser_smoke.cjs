@@ -67,9 +67,29 @@ const { chromium } = require('playwright');
         qualified_picks: [],
         market_insights: [],
         market_brains: {},
+        player_props_connected: true,
+        player_props_error: null,
+        player_props: [{
+          game_id: 'statyx-game-1',
+          home_team: 'New York Knicks',
+          away_team: 'Boston Celtics',
+          player_name: 'Jayson Tatum',
+          market: 'player_points',
+          line: 26.5,
+          over_odds: -110,
+          over_book: 'DraftKings',
+          under_odds: -110,
+          under_book: 'FanDuel',
+          books_compared: 2,
+          consensus_books: 0,
+          over_fair_probability: null,
+          under_fair_probability: null,
+          over_price_gap_pct: null,
+          under_price_gap_pct: null
+        }],
         odds_connected: false,
         statyx_connected: true,
-        message: 'Browser smoke test: live odds intentionally mocked as empty.'
+        message: 'Browser smoke test: player-prop feed mocked; no model picks.'
       };
     } else if (path === '/api/v1/health') {
       body = { ok: true };
@@ -100,6 +120,12 @@ const { chromium } = require('playwright');
       const debug = await page.evaluate(() => ({ bodyClass: document.body.className, viewClass: document.querySelector('#view-parlays')?.className, feedTitle: document.querySelector('#sportsFeedTitle')?.textContent, feedDetail: document.querySelector('#sportsFeedDetail')?.textContent, availableHtml: document.querySelector('#availableLegs')?.innerHTML?.slice(0, 1800), loadSportsType: typeof window.loadSports }));
       throw new Error('Manual entry form did not render. API calls=' + parlayApiCalls + ', before=' + callsBeforeRefresh + ', debug=' + JSON.stringify(debug) + ', pageErrors=' + pageErrors.join(' | ') + ', consoleErrors=' + consoleErrors.join(' | '));
     });
+
+    // Live player-prop rows from Statyx must appear and be selectable.
+    await page.waitForFunction(() => document.querySelector('#availableLegs')?.textContent.includes('Jayson Tatum'));
+    if (!(await page.locator('#sportsFeedTitle').textContent()).includes('LIVE PLAYER PROPS CONNECTED')) throw new Error('Live player-prop connection status was not shown.');
+    await page.locator('#availableLegs article.available-leg').first().locator('button[data-add-slip-leg]').click();
+    await page.locator('#manualSlipSelected button[data-remove-slip-leg]').first().click();
 
     // A no-data state must explain that the engine is sitting out, not silently fail.
     await page.locator('#safeSpin').click();
