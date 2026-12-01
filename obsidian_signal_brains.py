@@ -192,7 +192,7 @@ def chart_brain(asset, timeframe_minutes=15):
         sweep = "LOW_SWEEP_RECLAIM"
     elif last_high > prior_high and last < prior_high and vol_ratio >= 1.5:
         sweep = "HIGH_SWEEP_REJECT"
-    quality = min(95.0, 68.0 + 5.0 * max(up, down) + min(7.0, max(0.0, vol_ratio - 1.0) * 4.0))
+    quality = min(95.0, 70.0 + 5.0 * max(up, down) + min(7.0, max(0.0, vol_ratio - 1.0) * 4.0))
     if timeframe == 15 and context_direction and direction and context_direction != direction:
         quality = max(0.0, quality - 4.0)
     if direction is None or quality < 85.0:
