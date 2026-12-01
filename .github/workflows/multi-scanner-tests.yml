@@ -11,11 +11,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
       - name: Install runtime dependencies
         run: python -m pip install -r requirements.txt
+      - name: Check dashboard HTML and JavaScript
+        run: python -m unittest tests.test_dashboard_html -v
       - name: Compile Python modules
         run: python -m compileall -q .
       - name: Run unit tests
