@@ -128,54 +128,51 @@ def _send_email(to_email: str, subject: str, text_body: str):
     if not from_email or not (brevo_key or resend_key):
         raise RuntimeError("Email delivery is not configured")
 
+    providers = []
     if brevo_key:
-        payload = json.dumps({
+        providers.append(("Brevo", "https://api.brevo.com/v3/smtp/email", {
             "sender": {"name": "Obsidian", "email": from_email},
             "to": [{"email": to_email}],
             "subject": subject,
             "textContent": text_body,
-        }).encode("utf-8")
-        request = Request(
-            "https://api.brevo.com/v3/smtp/email",
-            data=payload,
-            headers={
-                "api-key": brevo_key,
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-                "User-Agent": "Obsidian-Account-Service/1.0",
-            },
-            method="POST",
-        )
-    else:
-        payload = json.dumps({
+        }, {"api-key": brevo_key, "Accept": "application/json"}))
+    if resend_key:
+        providers.append(("Resend", "https://api.resend.com/emails", {
             "from": from_email,
             "to": [to_email],
             "subject": subject,
             "text": text_body,
-        }).encode("utf-8")
+        }, {"Authorization": "Bearer " + resend_key, "Accept": "application/json"}))
+
+    failures = []
+    for provider, endpoint, payload, extra_headers in providers:
         request = Request(
-            "https://api.resend.com/emails",
-            data=payload,
+            endpoint,
+            data=json.dumps(payload).encode("utf-8"),
             headers={
-                "Authorization": "Bearer " + resend_key,
+                **extra_headers,
                 "Content-Type": "application/json",
                 "User-Agent": "Obsidian-Account-Service/1.0",
             },
             method="POST",
         )
-    provider = "Brevo" if brevo_key else "Resend"
-    try:
-        with urlopen(request, timeout=10) as response:
-            if response.status < 200 or response.status >= 300:
+        try:
+            with urlopen(request, timeout=10) as response:
+                if 200 <= response.status < 300:
+                    logger.info("%s accepted account email", provider)
+                    return
+                failures.append(f"{provider}:HTTP_{response.status}")
                 logger.error("%s email request returned HTTP %s", provider, response.status)
-                raise RuntimeError("Email provider rejected the request")
-    except HTTPError as exc:
-        # Log only provider/status diagnostics; never log API keys, message bodies, or tokens.
-        logger.error("%s rejected email request: HTTP %s", provider, exc.code)
-        raise RuntimeError("Email provider rejected the request") from None
-    except (URLError, TimeoutError) as exc:
-        logger.error("%s email connection failed: %s", provider, type(exc).__name__)
-        raise RuntimeError("Email delivery failed") from None
+        except HTTPError as exc:
+            failures.append(f"{provider}:HTTP_{exc.code}")
+            # Never log provider response bodies, API keys, message contents, or tokens.
+            logger.error("%s rejected email request: HTTP %s", provider, exc.code)
+        except (URLError, TimeoutError) as exc:
+            failures.append(f"{provider}:CONNECTION_{type(exc).__name__}")
+            logger.error("%s email connection failed: %s", provider, type(exc).__name__)
+
+    logger.error("All configured email providers failed: %s", ",".join(failures))
+    raise RuntimeError("Email delivery failed")
 
 
 def _issue_email_token(conn, user_id: str, purpose: str, minutes: int) -> str:
