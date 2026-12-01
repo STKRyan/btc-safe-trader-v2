@@ -590,6 +590,7 @@ def publish_gold_signal(m, signal, stats):
         "stop_loss_price": stop,
         "contract_id": str(m.get("ticker") or ""),
         "contract_title": str(m.get("_display") or "Kalshi Gold contract"),
+        "contract_close": str(m.get("close_time") or m.get("expected_expiration_time") or ""),
         "market_source": "KALSHI",
         "spot_price": float(spot["price"]) if spot.get("price") is not None else None,
         "yes_bid": float(quote["yes_bid"]) if quote.get("yes_bid") is not None else None,
