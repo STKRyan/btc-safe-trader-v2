@@ -195,17 +195,53 @@ def connect_polymarket_us(body: PolymarketUSConnectBody, request: FastAPIRequest
     cipher = _vault()
     api_key_id = body.api_key_id.strip()
     secret_key = body.secret_key.strip()
-    # Verify read-only account access before saving credentials.
+    # Verify read-only account access before saving credentials. Never log credentials or provider response bodies.
     client = _polymarket_us_client(api_key_id, secret_key)
+    verification_step = "account balance"
     try:
         balances = client.account.balances()
+        verification_step = "portfolio positions"
         positions = client.portfolio.positions()
         if balances is None or positions is None:
             raise RuntimeError("Incomplete account response")
     except HTTPException:
         raise
-    except Exception:
-        raise HTTPException(status_code=502, detail="Polymarket US rejected the credentials or read-only account access") from None
+    except Exception as exc:
+        provider_status = getattr(exc, "status_code", None)
+        print(
+            "Polymarket US read-only verification failed: "
+            f"step={verification_step}; error_type={type(exc).__name__}; "
+            f"provider_status={provider_status}"
+        )
+        if provider_status == 401:
+            raise HTTPException(
+                status_code=401,
+                detail="Polymarket US did not authenticate these credentials. Check that the Key ID and Secret Key are the matching pair.",
+            ) from None
+        if provider_status == 403:
+            raise HTTPException(
+                status_code=403,
+                detail="Polymarket US denied access for this API key. Check that your developer access is approved and enabled.",
+            ) from None
+        if provider_status == 429:
+            raise HTTPException(
+                status_code=429,
+                detail="Polymarket US is rate-limiting verification. Wait a minute, then try again.",
+            ) from None
+        if isinstance(exc, (TimeoutError,)):
+            raise HTTPException(
+                status_code=504,
+                detail="Polymarket US verification timed out. Please try again.",
+            ) from None
+        if provider_status is not None and provider_status >= 500:
+            raise HTTPException(
+                status_code=503,
+                detail="Polymarket US is temporarily unavailable. Your credentials were not saved; please try again.",
+            ) from None
+        raise HTTPException(
+            status_code=502,
+            detail=f"Polymarket US could not verify {verification_step}. Check the credentials and account API access, then try again.",
+        ) from None
     finally:
         try:
             client.close()
