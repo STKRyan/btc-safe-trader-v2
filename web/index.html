@@ -852,7 +852,16 @@ body[data-theme="violet"]{background:radial-gradient(ellipse at 50% -15%,#37215d
 .free-parlay-access span{color:#c6d9d3;font-size:10px;line-height:1.5}
 @media(max-width:600px){.free-parlay-access{align-items:flex-start;flex-direction:column;gap:5px}}
 </style>
-</head><body><main class="shell">
+<style id="obsidian-manual-practice-entry">
+.manual-entry-fallback{margin:12px 0;padding:13px;border:1px solid #7659a1;border-radius:11px;background:linear-gradient(145deg,#19132a,#0d0b17)}
+.manual-entry-fallback summary{cursor:pointer;color:#ead8ff;font-size:9px;font-weight:950;letter-spacing:.12em}
+.manual-entry-fallback p,.manual-entry-fallback small{display:block;color:#b3a5c7;font-size:9px;line-height:1.5;margin:8px 0}
+.manual-entry-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.manual-entry-grid label{display:grid;gap:5px;color:#c5b4dc;font-size:8px;font-weight:900;letter-spacing:.08em}
+.manual-entry-grid input,.manual-entry-grid select{width:100%;min-width:0;box-sizing:border-box;padding:9px;border:1px solid #594477;border-radius:8px;background:#100c1e;color:#f5efff;font-size:12px}
+.manual-entry-fallback>button{padding:10px 13px;border:1px solid #8c71b8;border-radius:8px;background:linear-gradient(110deg,#287b67,#58418b);color:#fff;font-size:9px;font-weight:950}
+@media(max-width:600px){.manual-entry-grid{grid-template-columns:1fr 1fr}.manual-entry-grid label:first-child{grid-column:1/-1}}
+</style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" aria-label="Open navigation">☰</button><div class="mark">◈</div><div><h1>OBSIDIAN MASTER TRADER</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <div class="account-modal" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle"><section class="account-card"><div class="account-head"><h2 id="accountTitle">OBSIDIAN ACCOUNT</h2><button class="account-close" id="accountClose" type="button" aria-label="Close">✕</button></div><p class="account-hint">Create a free account to use Obsidian. No card or subscription is required. The Parlay Builder and practice slips are included with free access; Standard and Premium are optional upgrades for additional features.</p><div class="account-tabs"><button type="button" class="active" data-account-tab="login">Sign in</button><button type="button" data-account-tab="signup">Create account</button><button type="button" data-account-tab="reset">Reset password</button><button type="button" data-account-tab="verify">Verify email</button></div><button class="account-google" id="googleSignIn" type="button">Continue with Google</button><form method="post" action="/" class="account-form" id="accountLogin"><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="account-submit" type="submit">Sign in securely</button></form><form method="post" action="/" class="account-form" id="accountSignup" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><small>Use at least 12 characters, including letters and numbers. Email verification will be required.</small><button class="account-submit" type="submit">Create account</button></form><form method="post" action="/" class="account-form" id="accountReset" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><button class="account-submit" type="submit">Send reset instructions</button><label>Reset code<input name="token" type="text" autocomplete="one-time-code"></label><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128"></label><button class="account-submit" type="button" id="accountResetConfirm">Confirm password reset</button></form><form method="post" action="/" class="account-form" id="accountVerify" hidden><label>Email address<input name="email" type="email" autocomplete="email" maxlength="320" required></label><button class="account-submit" id="resendVerification" type="button">Resend verification email</button><label>Email verification code<input name="token" type="text" autocomplete="one-time-code" required></label><button class="account-submit" type="submit">Verify email</button></form><form method="post" action="/" class="account-form" id="accountMfa" hidden><label>Authenticator or recovery code<input name="code" type="text" autocomplete="one-time-code" inputmode="numeric" minlength="6" maxlength="32" required></label><small>Enter the current code from your authenticator app, or one unused recovery code.</small><button class="account-submit" type="submit">Verify and sign in</button><div class="mfa-email-recovery" style="border-top:1px solid #26384a;margin-top:14px;padding-top:12px"><p style="font-size:12px;color:#ffcf82">Never set up an authenticator? Reset it using your verified email.</p><label>Email address<input id="mfaRecoveryEmail" type="email" autocomplete="email" maxlength="320"></label><label>Account password<input id="mfaRecoveryPassword" type="password" autocomplete="current-password" maxlength="128"></label><button class="account-submit" id="mfaRecoveryRequest" type="button">Email me a reset code</button><label style="margin-top:10px">Email reset code<input id="mfaRecoveryToken" type="text" autocomplete="one-time-code" maxlength="256"></label><button class="account-submit" id="mfaRecoveryConfirm" type="button">Reset authenticator</button></div></form><section class="account-security" id="accountSecurity" hidden><h3>ACCOUNT SECURITY</h3><p id="mfaStatus">Checking authenticator protection…</p><button class="account-submit" id="mfaStart" type="button">Set up authenticator 2FA</button><div id="mfaDisable" hidden><label>Current authenticator code<input id="mfaDisableCode" type="text" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6"></label><button class="account-submit" id="mfaDisableButton" type="button">Turn off authenticator 2FA</button></div><div id="mfaSetup" hidden><p>Save this authenticator key in your app:</p><code id="mfaSecret"></code><form id="mfaConfirm" class="account-form"><label>6-digit authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button class="account-submit" type="submit">Confirm and enable 2FA</button></form></div><p id="mfaRecovery" class="mfa-recovery" hidden></p></section><button class="account-submit" id="accountLogout" type="button" hidden>Sign out</button><p class="account-message" id="accountMessage" role="status" aria-live="polite"></p></section></div>
 <div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="portfolio">▣ <span>My Portfolio</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><button class="nav-item" data-view="parlays">✦ <span>Parlay Builder</span></button><button class="nav-item" data-view="master" hidden>◆ <span>Live Trader · Owner Test</span></button><button class="nav-item" data-view="logs">▣ <span>Activity &amp; Logs</span></button><div class="drawer-divider"></div><button class="nav-item" data-view="profile">◉ <span>My Profile</span></button><button class="nav-item" data-view="settings">⚙ <span>Settings &amp; Security</span></button><div class="drawer-foot">PRIVATE ACCOUNT · LIVE MARKET DATA</div></nav>
@@ -1016,8 +1025,8 @@ body[data-theme="violet"]{background:radial-gradient(ellipse at 50% -15%,#37215d
  </div>
  <div id="manualSlipSelected" class="manual-slip-selected"><div class="empty">Add legs from the available markets above to start your slip.</div></div>
  <div class="manual-slip-actions"><button id="clearManualSlip" type="button">CLEAR LEGS</button><button id="buildManualSlip" type="button">SAVE PRACTICE SLIP</button><button id="buildLiveManualSlip" type="button">BUILD LIVE-ODDS SLIP</button></div>
- <div id="manualSlipPreview" class="empty">Your practice slip preview will appear here.</div><div id="liveSlipPreview" class="empty">Your sportsbook review slip will appear here after you build it.</div><div class="manual-slip-actions"><button id="copyLiveSlip" type="button">COPY LIVE SLIP DETAILS</button><a class="account-submit" href="https://sportsbook.fanatics.com" target="_blank" rel="noopener">OPEN FANATICS SPORTSBOOK</a></div>
- <p class="manual-slip-note">Build a practice slip or a live-odds sportsbook review slip. One leg per game; only Moneyline, Spread and Game Total markets are currently supported. A review slip is not submitted automatically.</p>
+ <div id="manualSlipPreview" class="empty">Your practice slip preview will appear here.</div><div id="liveSlipPreview" class="empty">Your sportsbook review slip will appear here after you build it.</div><div class="manual-slip-actions"><button id="copyLiveSlip" type="button">COPY LIVE SLIP DETAILS</button><a class="account-submit" href="https://sportsbook.fanatics.com" target="_blank" rel="noopener">OPEN FANATICS TO PLACE</a></div>
+ <p class="manual-slip-note">Build a practice slip now from live odds or manually entered sportsbook lines. The sportsbook review slip is a handoff: open Fanatics, verify every selection and current price, then place it yourself. This website does not submit wagers.</p>
 </section>
 <div class="sports-section-head"><div><h3>FULL SPORTS SLATE</h3><p>LIVE SCHEDULE · MATCHUPS · BOOK PRICES · RESEARCH</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>MODEL PICKS · DISABLED UNTIL VALIDATED</p></div></div>
 <div id="todayPicks" class="sports-picks"><div class="empty">Waiting for verified player/team projections and sportsbook prices. No sample picks are shown.</div></div>
@@ -1317,31 +1326,16 @@ setInterval(refreshLogsStatus,2500);
 let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[];
 const PRACTICE_KEY='obsidian_sports_practice_v1';
 function buildRealSlip(){
- const stake=Number(el('realStake').value);
- const output=el('realSlip');
- if(!Number.isFinite(stake)||stake<=0){output.textContent='Enter a valid stake greater than zero.';return}
- const guard=getStreakGuard('safe');
- const pool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=guard.minEdge&&Number(p.best_odds)!==0).sort((a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
- const legs=[],seen=new Set();
- for(const p of pool){if(seen.has(p.eventId))continue;legs.push(p);seen.add(p.eventId);if(legs.length===4)break}
- if(legs.length<2){output.textContent='SIT OUT: fewer than two distinct games clear the current '+guard.minEdge.toFixed(1)+'% streak-protection edge filter. No picks are forced.';return}
- const decimal=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));
+ const size=Number(el('slipSize')?.value||4),legs=manualSelectedLegs.slice();
+ const output=el('realSlip'),stake=Number(el('realStake')?.value||el('manualSlipStake')?.value||10);
+ if(legs.length!==size){output.textContent='Choose '+size+' legs in the Custom Slip Composer above first. Then build your sportsbook review slip.';el('manualSlipPreview').scrollIntoView({behavior:'smooth',block:'center'});return;}
+ if(!Number.isFinite(stake)||stake<=0){output.textContent='Enter a valid stake greater than zero.';return;}
+ const decimal=p=>{const v=Number(p.best_odds);return v>0?1+v/100:1+100/Math.abs(v)};
+ if(legs.some(p=>!Number.isFinite(Number(p.best_odds))||Number(p.best_odds)===0)){output.textContent='Every leg needs a valid current American-odds price.';return;}
  const combined=legs.reduce((v,p)=>v*decimal(p),1),estimatedReturn=stake*combined;
- const slip={id:'r'+Date.now(),createdAt:new Date().toISOString(),sport:activeSport,stake,legs,combined,estimatedReturn,status:'BUILT_NOT_PLACED'};
- try{const history=JSON.parse(localStorage.getItem('obsidian_sports_real_slips_v1')||'[]');history.unshift(slip);localStorage.setItem('obsidian_sports_real_slips_v1',JSON.stringify(history.slice(0,50)))}catch(_){}
- const rows=legs.map((p,i)=>'<p><b>'+(i+1)+'. '+escapeHtml(p.selection)+'</b> · '+escapeHtml(p.market||'Market')+' · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+escapeHtml(p.best_odds)+'</p>').join('');
- output.innerHTML=rows+'<b>Combined odds: '+combined.toFixed(2)+'x · Stake: $'+stake.toFixed(2)+' · Est. return: $'+estimatedReturn.toFixed(2)+' · Est. profit: $'+(estimatedReturn-stake).toFixed(2)+'</b><p>Market-derived comparison only—not a validated prediction or guarantee. Verify current odds, availability and leg correlation with the sportsbook. STREAK GUARD '+guard.minEdge.toFixed(1)+'% MIN EDGE · PAPER REVIEW ONLY · NOT PLACED.</p>';
-}
-const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
-function readPracticeHistory(){try{return JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]')}catch(_){return []}}
-let practiceHistory=readPracticeHistory();
-function savePracticeHistory(){try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)))}catch(_){}renderPracticeHistory();refreshParlayControls()}
-function renderPracticeHistory(){
- const settled=practiceHistory.filter(x=>x.result==='WIN'||x.result==='LOSS'),wins=settled.filter(x=>x.result==='WIN').length,losses=settled.length-wins;
- const guard=getStreakGuard('safe');
- el('practiceStats').textContent=settled.length+' AUTO-SETTLED · '+wins+' WINS · '+losses+' LOSSES'+(settled.length?' · '+(wins/settled.length*100).toFixed(1)+'% WIN RATE':'')+' · '+guard.winStreak+' WIN STREAK · PRACTICE MODE ON';
- const node=el('practiceHistory');if(!node)return;
- node.innerHTML=practiceHistory.length?practiceHistory.slice(0,12).map(x=>'<article class="practice-record"><div><b>'+escapeHtml(x.kind.toUpperCase())+' · '+x.legs.length+' LEGS</b><small>'+new Date(x.createdAt).toLocaleString()+' · '+escapeHtml(x.sport.toUpperCase())+'</small><small>'+x.legs.map(p=>escapeHtml(p.selection)+' ('+escapeHtml(p.event)+')').join(' · ')+'</small></div><div class="practice-record-actions"><b class="'+(x.result==='WIN'?'up':x.result==='VOID'?'amber':x.result==='LOSS'?'down':'')+'">'+(x.result==='PENDING'?'AWAITING FINALS':x.result)+'</b>'+(x.settlementNote?'<small>'+escapeHtml(x.settlementNote)+'</small>':'')+'</div></article>').join(''):'<div class="empty">Your practice spins will appear here. Both safe and risky slips are practice-only and automatically tracked.</div>';
+ const rows=legs.map((p,i)=>'<p><b>'+(i+1)+'. '+escapeHtml(p.selection)+'</b> · '+escapeHtml(p.market)+' · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book||'Manual price')+' '+escapeHtml(p.best_odds)+'</p>').join('');
+ output.innerHTML=rows+'<b>'+size+'-LEG SPORTSBOOK REVIEW · '+combined.toFixed(2)+'x · Stake $'+stake.toFixed(2)+' · Est. return $'+estimatedReturn.toFixed(2)+'</b><p>Review only. Open Fanatics, rebuild the selections there, and confirm the current price before placing anything.</p>';
+ recordActivity('Sportsbook review slip built',size+' selected legs prepared for manual sportsbook entry.');
 }
 function getStreakGuard(kind){
  const settled=practiceHistory.filter(x=>x.sport===activeSport&&x.kind===kind&&(x.result==='WIN'||x.result==='LOSS')).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
@@ -1442,16 +1436,38 @@ function renderManualSlip(){
  if(manualSelectedLegs.length)el('manualSlipPreview').textContent='Selected '+manualSelectedLegs.length+' of '+size+' legs. Practice and sportsbook-review slips use these same selections.';
  else el('manualSlipPreview').textContent='Your practice slip preview will appear here.';
 }
+function manualEntryOptions(game,market){
+ const teams=(game?.teams||[]).map(t=>t.name||t.short_name||t.abbreviation).filter(Boolean);
+ if(market==='Total')return ['Over','Under'];
+ return teams;
+}
+function refreshManualEntrySelection(){
+ const gameId=el('manualEntryGame')?.value,market=el('manualEntryMarket')?.value||'Moneyline';
+ const game=(sportsPayload?.games||[]).find(g=>String(g.id)===String(gameId));
+ const select=el('manualEntrySelection');if(!select)return;
+ const options=manualEntryOptions(game,market);
+ select.innerHTML=options.length?options.map(x=>'<option value="'+escapeHtml(x)+'">'+escapeHtml(x)+'</option>').join(''):'<option value="">No team selection available</option>';
+ const line=el('manualEntryPoint');if(line){line.disabled=market==='Moneyline';line.placeholder=market==='Moneyline'?'Not needed':market==='Spread'?'Enter spread, e.g. -3.5':'Enter total line, e.g. 225.5';if(market==='Moneyline')line.value='';}
+}
+function renderManualEntryForm(){
+ const games=(sportsPayload?.games||[]).filter(g=>!isPastThirdQuarter(g));
+ if(!games.length)return '<div class="manual-entry-fallback"><b>MANUAL PRACTICE PICK</b><p>The live schedule has not returned upcoming games yet. Refresh the sports feed before adding a game.</p></div>';
+ const already=new Set(manualSelectedLegs.map(x=>String(x.eventId)));
+ const preferred=games.find(g=>!already.has('manual-'+String(g.id)))||games[0];
+ return '<details class="manual-entry-fallback" '+(practiceCandidates.length?'':'open')+'><summary>NO ODDS LINE? ADD YOUR OWN PICK</summary><p>Use a game from the live schedule and enter the exact selection and American odds shown by your sportsbook. This lets you build a practice slip even while the odds feed is unavailable.</p><div class="manual-entry-grid"><label>GAME<select id="manualEntryGame">'+games.map(g=>'<option value="'+escapeHtml(g.id)+'" '+(g===preferred?'selected':'')+'>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</option>').join('')+'</select></label><label>MARKET<select id="manualEntryMarket"><option>Moneyline</option><option>Spread</option><option>Total</option></select></label><label>SELECTION<select id="manualEntrySelection"></select></label><label>LINE<input id="manualEntryPoint" type="number" step="0.5" placeholder="Not needed"></label><label>AMERICAN ODDS<input id="manualEntryOdds" type="text" inputmode="text" placeholder="Example: -110 or +125"></label></div><button type="button" id="addManualEntryLeg">ADD MANUAL LEG</button><small>Manual entries are clearly marked and settle against the final scoreboard when the market can be matched. No price or prediction is invented.</small></details>';
+}
 function renderAvailableLegs(){
  const node=el('availableLegs');if(!node)return;
  const filter=el('slipMarketFilter')?.value||'all',rows=practiceCandidates.filter(p=>filter==='all'||p.market===filter);
  const size=Number(el('slipSize').value||4),full=manualSelectedLegs.length>=size;
- el('availableLegCount').textContent=rows.length+' MARKET OPTIONS';
- node.innerHTML=rows.length?rows.map((p,i)=>{
+ el('availableLegCount').textContent=rows.length+' LIVE OPTIONS · '+(sportsPayload?.games||[]).length+' GAMES';
+ const liveRows=rows.map((p,i)=>{
   const selected=manualSelectedLegs.some(x=>slipLegKey(x)===slipLegKey(p)),sameGame=manualSelectedLegs.some(x=>x.eventId===p.eventId&&!selected);
   const edge=Number.isFinite(Number(p.market_price_gap_pct))?Number(p.market_price_gap_pct).toFixed(2)+'% PRICE GAP':(p.books_compared||1)+' BOOK PRICE';
   return '<article class="available-leg"><div class="available-leg-top"><span>LEG '+(i+1)+' · '+escapeHtml(p.market)+'</span><b class="edge-pill">'+edge+'</b></div><strong>'+escapeHtml(p.selection)+'</strong><small>'+escapeHtml(p.event)+'</small><div class="available-leg-meta"><span>'+Number((p.market_fair_probability||0)*100).toFixed(1)+'% market fair</span><b>'+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · '+escapeHtml(p.best_book)+'</b></div><div class="available-leg-bottom"><span>'+p.books_compared+' book'+(p.books_compared===1?'':'s')+' · '+escapeHtml(p.gameStatus||'Scheduled')+'</span><button type="button" data-add-slip-leg="'+escapeHtml(slipLegKey(p))+'" '+(selected||sameGame||full?'disabled':'')+'>'+(selected?'ADDED':sameGame?'ONE LEG PER GAME':full?'SLIP FULL':'ADD LEG')+'</button><button type="button" data-research-event="'+escapeHtml(p.researchEventId||'')+'" data-research-query="'+escapeHtml(p.event+' '+p.selection)+'">RESEARCH</button></div></article>';
- }).join(''):'<div class="empty">No current odds lines are available for this sport yet. Try another sport or refresh the live feed.</div>';
+ }).join('');
+ node.innerHTML=(liveRows||'<div class="empty">No sportsbook odds lines are available right now. You can still make a practice slip with the manual pick form below.</div>')+renderManualEntryForm();
+ refreshManualEntrySelection();
  renderManualSlip();
 }
 function renderMarketResearchResults(data){
@@ -1752,6 +1768,27 @@ el('availableLegs').addEventListener('click',event=>{
  if(manualSelectedLegs.length>=size){el('manualSlipPreview').textContent='Your '+size+'-leg slip is full. Remove a leg or choose a larger slip.';return;}
  if(leg&&!manualSelectedLegs.some(p=>p.eventId===leg.eventId)){manualSelectedLegs.push(leg);renderAvailableLegs()}
 });
+el('availableLegs').addEventListener('change',event=>{
+ if(event.target.id==='manualEntryGame'||event.target.id==='manualEntryMarket')refreshManualEntrySelection();
+});
+el('availableLegs').addEventListener('click',event=>{
+ const add=event.target.closest('#addManualEntryLeg');if(!add)return;
+ const size=Number(el('slipSize').value||4),gameId=String(el('manualEntryGame')?.value||''),market=el('manualEntryMarket')?.value||'Moneyline';
+ const game=(sportsPayload?.games||[]).find(g=>String(g.id)===gameId),selection=el('manualEntrySelection')?.value||'';
+ const oddsText=String(el('manualEntryOdds')?.value||'').trim().replace(/\s/g,'');
+ const odds=Number(oddsText),pointText=String(el('manualEntryPoint')?.value||'').trim(),point=pointText===''?null:Number(pointText);
+ if(!game||!selection){el('manualSlipPreview').textContent='Choose a scheduled game and a selection first.';return;}
+ if(manualSelectedLegs.length>=size){el('manualSlipPreview').textContent='Your '+size+'-leg slip is full. Remove a leg or choose a larger slip.';return;}
+ if(manualSelectedLegs.some(p=>String(p.eventId)===('manual-'+gameId)||String(p.researchEventId)===gameId)){el('manualSlipPreview').textContent='You already have a selection from this game. Choose a different game.';return;}
+ if(!Number.isFinite(odds)||odds===0){el('manualSlipPreview').textContent='Enter the exact American odds from your sportsbook, such as -110 or +125.';return;}
+ if(market!=='Moneyline'&&(!Number.isFinite(point)||point===0)){el('manualSlipPreview').textContent=market==='Spread'?'Enter the spread line, for example -3.5.':'Enter the game total, for example 225.5.';return;}
+ const key=market==='Moneyline'?'h2h':market==='Spread'?'spreads':'totals';
+ const eventName=(game.teams||[]).map(t=>t.name).join(' vs ')||game.name||'Scheduled game';
+ const leg={eventId:'manual-'+gameId,researchEventId:gameId,event:eventName,selection:selection+(market==='Total'?' '+point:market==='Spread'?' '+point:''),selectionName:selection,market,marketKey:key,point,best_book:'Manual sportsbook entry',best_odds:oddsText,market_fair_probability:null,market_price_gap_pct:null,books_compared:0,consensus_books:0,gameStatus:game.status||'Scheduled',gameStart:game.start||null,manualEntry:true};
+ manualSelectedLegs.push(leg);renderAvailableLegs();
+ el('manualSlipPreview').textContent='Added '+selection+' from '+eventName+'. '+manualSelectedLegs.length+' of '+size+' legs selected.';
+});
+
 el('manualSlipSelected').addEventListener('click',event=>{
  const remove=event.target.closest('[data-remove-slip-leg]');if(!remove)return;
  manualSelectedLegs=manualSelectedLegs.filter(p=>slipLegKey(p)!==remove.dataset.removeSlipLeg);renderAvailableLegs();
