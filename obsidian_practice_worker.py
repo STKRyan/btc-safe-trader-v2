@@ -18,7 +18,7 @@ from urllib.request import Request, urlopen
 import psycopg
 from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
-from obsidian_signal_brains import chart_brain, okx_flow_snapshot
+from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
@@ -161,7 +161,26 @@ def challenge_brain(asset, market):
     }
 
 
-def two_brain_decision(asset, timeframe_minutes=15):
+def bot_brain_snapshot(conn, asset, timeframe):
+    """Read fresh signals from the existing Discord/site bots as an extra veto brain."""
+    try:
+        rows = conn.execute("""
+          SELECT payload, EXTRACT(EPOCH FROM (now() - received_at)) AS age_seconds
+          FROM website_signal_events
+          WHERE upper(asset)=upper(%s) AND timeframe=%s
+            AND received_at > now() - interval '90 seconds'
+          ORDER BY received_at DESC LIMIT 30
+        """, (asset, timeframe)).fetchall()
+    except Exception:
+        return {
+            "available": False, "fresh": False, "side": None,
+            "source_count": 0, "sources": [],
+            "reason": "Existing bot signal history is not available",
+        }
+    return adjudicate_bot_signals(rows, timeframe, max_age_seconds=90.0)
+
+
+def two_brain_decision(asset, timeframe_minutes=15, conn=None):
     """Two independent brains, independently evaluated for the requested horizon."""
     timeframe = 5 if int(timeframe_minutes) == 5 else 15
     brain1 = market_brain(asset, timeframe)
@@ -170,6 +189,7 @@ def two_brain_decision(asset, timeframe_minutes=15):
     coinbase = challenge_brain(asset, brain1)
     okx = okx_flow_snapshot(asset, brain1["price"])
     brain2 = chart_brain(asset, timeframe)
+    bot_brain = bot_brain_snapshot(conn, asset, timeframe) if conn is not None else {"available": False, "side": None, "source_count": 0}
     expected = brain1["direction"]
     chart_direction = brain2.get("decision")
     coinbase_direction = coinbase.get("decision")
@@ -186,14 +206,18 @@ def two_brain_decision(asset, timeframe_minutes=15):
         len(venue_directions) == 2
         and all(value != expected for value in venue_directions)
     )
-    if chart_direction != expected or both_venues_oppose:
+    bot_conflict = bool(bot_brain.get("conflict"))
+    bot_opposes = bool(bot_brain.get("available") and bot_brain.get("side") in ("UP", "DOWN")
+                       and bot_brain.get("side") != expected)
+    if chart_direction != expected or both_venues_oppose or bot_conflict or bot_opposes:
         confirmations = {
             "brain1": expected,
             "chart_brain2": chart_direction,
             "coinbase": coinbase_direction or "NO_CONFIRMATION",
             "okx": okx_direction or "NO_CONFIRMATION",
+            "existing_bots": bot_brain.get("side") or ("CONFLICT" if bot_conflict else "NO_FRESH_SIGNAL"),
         }
-        print(f"OBSIDIAN_VETO asset={asset} checks={confirmations} reasons=chart:{brain2.get('reason','ok')};both_venues_oppose:{both_venues_oppose}", flush=True)
+        print(f"OBSIDIAN_VETO asset={asset} checks={confirmations} reasons=chart:{brain2.get('reason','ok')};both_venues_oppose:{both_venues_oppose};bot_conflict:{bot_conflict};bot_opposes:{bot_opposes}", flush=True)
         return None
 
     # Only calibrated-independent evidence filters from the two decision
@@ -205,6 +229,7 @@ def two_brain_decision(asset, timeframe_minutes=15):
         "symbol": brain1["symbol"], "price": brain1["price"],
         "timeframe_minutes": timeframe, "direction": expected, "evidence_score": round(quality, 1),
         "brain1": brain1, "brain2": brain2, "coinbase": coinbase, "okx": okx,
+        "bot_brain": bot_brain,
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
         "observed_at": utcnow().isoformat(),
     }
@@ -380,7 +405,7 @@ def scan_timeframe(conn, run_id, timeframe):
         if active:
             continue
         try:
-            evidence = two_brain_decision(asset, timeframe)
+            evidence = two_brain_decision(asset, timeframe, conn)
             if not evidence:
                 continue
             allowed, learning_sample, learning_rate = learned_pattern_gate(
@@ -395,7 +420,8 @@ def scan_timeframe(conn, run_id, timeframe):
                     evidence["okx"].get("direction"),
                 ) if value == evidence["direction"]
             )
-            candidates.append((venue_confirmations, evidence["evidence_score"], asset, evidence))
+            bot_confirmations = int(evidence.get("bot_brain", {}).get("support_count", 0) or 0)
+            candidates.append((bot_confirmations, venue_confirmations, evidence["evidence_score"], asset, evidence))
         except Exception as exc:
             conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
             print(f"SCAN_RETRY asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
@@ -403,8 +429,8 @@ def scan_timeframe(conn, run_id, timeframe):
     if not candidates or STOP:
         print(f"OBSIDIAN_NO_QUALIFIED_MARKET tf={timeframe}m scanned={len(ASSETS)}; sitting out", flush=True)
         return
-    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    best_venues, best_quality, best_asset, evidence = candidates[0]
+    candidates.sort(key=lambda item: (item[0], item[1], item[2]), reverse=True)
+    best_bot_sources, best_venues, best_quality, best_asset, evidence = candidates[0]
     now = utcnow()
     settle_at = now.timestamp() + timeframe * 60
     strategy = "primary"
@@ -420,7 +446,7 @@ def scan_timeframe(conn, run_id, timeframe):
     print(
         f"OBSIDIAN_MARKET_SELECTED asset={best_asset} tf={timeframe}m "
         f"side={evidence['direction']} quality={best_quality} "
-        f"venue_confirmations={best_venues} candidates={len(candidates)} "
+        f"bot_confirmations={best_bot_sources} venue_confirmations={best_venues} candidates={len(candidates)} "
         f"snipe_secondary={bool(evidence.get('snipe_candidate'))}",
         flush=True,
     )
