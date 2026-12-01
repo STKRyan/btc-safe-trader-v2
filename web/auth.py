@@ -210,6 +210,11 @@ def _set_session(response: JSONResponse, raw_session: str):
     )
 
 
+def _is_owner_email(email: str) -> bool:
+    configured = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
+    return bool(configured and hmac.compare_digest(email.strip().lower(), configured))
+
+
 def _current_user(request: FastAPIRequest):
     raw = request.cookies.get(SESSION_COOKIE, "")
     if not raw:
@@ -227,7 +232,8 @@ def _current_user(request: FastAPIRequest):
         if not row:
             raise HTTPException(status_code=401, detail="Authentication required")
         conn.execute("UPDATE app_sessions SET last_seen_at=now() WHERE id=%s", (row[4],))
-        return {"id": str(row[0]), "email": row[1], "status": row[2], "session_id": str(row[4])}
+        return {"id": str(row[0]), "email": row[1], "status": row[2], "session_id": str(row[4]),
+                "is_owner": _is_owner_email(row[1])}
 
 
 def _require_csrf(request: FastAPIRequest, supplied: str | None):
@@ -416,7 +422,7 @@ def get_private_profile(request: FastAPIRequest):
     with _db() as conn:
         profile = _profile_row(conn, user)
     return {"ok": True, "profile": profile, "email": user["email"], "email_editable": False,
-            "visibility": "private"}
+            "visibility": "private", "is_owner": user["is_owner"]}
 
 
 @router.patch("/profile")
@@ -472,7 +478,7 @@ def update_private_profile(
     except UniqueViolation:
         raise HTTPException(status_code=409, detail="That username is already in use") from None
     return {"ok": True, "profile": profile, "email": user["email"],
-            "email_editable": False, "visibility": "private"}
+            "email_editable": False, "visibility": "private", "is_owner": user["is_owner"]}
 
 
 @router.get("/sessions")
