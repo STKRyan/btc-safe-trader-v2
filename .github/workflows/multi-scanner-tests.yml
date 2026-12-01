@@ -39,6 +39,22 @@ jobs:
         run: node tests/dashboard_browser_smoke.cjs
         env:
           DASHBOARD_URL: https://obsidian-live-market-intelligence.onrender.com/
+      - name: Probe live NBA odds and player-prop provider access
+        if: github.event.head_commit.message == 'Verify live NBA sports feed'
+        run: |
+          curl --max-time 45 -fsS "https://obsidian-live-market-intelligence.onrender.com/api/v1/parlays/games?sport=nba" -o /tmp/obsidian-nba-feed.json
+          python - <<'PY'
+          import json
+          with open("/tmp/obsidian-nba-feed.json", encoding="utf-8") as handle:
+              data = json.load(handle)
+          for key in ("games", "odds_events", "player_props"):
+              if not isinstance(data.get(key), list):
+                  raise SystemExit(f"Live NBA feed returned an invalid {key} field")
+          print("NBA games:", len(data["games"]))
+          print("GetOdds markets:", len(data["odds_events"]), "status:", data.get("odds_error") or "no provider error")
+          print("Statyx player props:", len(data["player_props"]), "status:", data.get("player_props_error") or "no provider error")
+          print("Model projections connected:", bool(data.get("model_connected")))
+          PY
       - name: Compile Python modules
         run: python -m compileall -q .
       - name: Run unit tests
