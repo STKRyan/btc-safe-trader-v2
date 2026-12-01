@@ -38,8 +38,8 @@ def build_context_brain(coinbase: Dict[str, Any] | None,
         ("EXISTING_BOTS", existing_bots or {}, "side"),
     ):
         report = report or {}
-        available = bool(report.get("available", False)) and bool(report.get("fresh", True))
         side = str(report.get(side_key) or "").upper()
+        available = bool(report.get("available", side in SIDES)) and bool(report.get("fresh", True))
         if not available or side not in SIDES:
             continue
         quality = _quality(report)
