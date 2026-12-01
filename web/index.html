@@ -1200,9 +1200,9 @@ async function refreshPracticePerformance(){
   status.textContent='PAPER ONLY · '+String(run.status).toUpperCase()+' · '+run.open+' OPEN · BEST WIN STREAK '+run.best_win_streak;
   const breakdown=el('practicePerformanceBreakdown');
   if(breakdown){
-   const groups=new Map((data.breakdown||[]).map(x=>[x.market,x]));
-   const cards=[['BTC 5M','BTC 5M'],['BTC 15M','BTC 15M'],['GOLD · KALSHI','GOLD KALSHI']];
-   breakdown.innerHTML=cards.map(([label,key])=>{const x=groups.get(key)||{settled:0,wins:0,losses:0,open:0,win_rate:null};return '<article class="master-kpi"><small>'+label+'</small><b>'+(x.win_rate===null?'—':x.win_rate+'%')+'</b><span>'+x.wins+'W · '+x.losses+'L · '+x.open+' OPEN · '+x.settled+' SETTLED</span></article>';}).join('');
+   const horizons=data.timeframes||{};
+   const cards=[['5-MINUTE · ALL MARKETS',horizons['5']],['15-MINUTE · ALL MARKETS',horizons['15']]];
+   breakdown.innerHTML=cards.map(([label,x])=>{x=x||{settled:0,wins:0,losses:0,open:0,win_rate:null,current_streak:0,best_win_streak:0};const streak=x.current_streak?x.current_streak+' '+(x.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';return '<article class="master-kpi"><small>'+label+'</small><b>'+(x.win_rate===null?'—':x.win_rate+'%')+'</b><span>'+x.wins+'W · '+x.losses+'L · '+x.open+' OPEN · '+x.settled+' SETTLED · STREAK '+streak+' · BEST '+x.best_win_streak+'</span></article>';}).join('');
   }
   history.innerHTML=(data.calls||[]).map(c=>{
    const fmt=v=>v===null||v===undefined?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
