@@ -72,6 +72,15 @@ class TimeframeBrainTests(unittest.TestCase):
         result = brains.adjudicate_bot_signals(rows, 5)
         self.assertFalse(result["available"])
 
+    def test_external_bot_initial_call_is_prioritized_over_secondary_side(self):
+        rows = [
+            ({"timeframe": 15, "venue": "POLYMARKET", "initial_call": "UP",
+              "side": "DOWN", "score": 74}, 1),
+        ]
+        result = brains.adjudicate_bot_signals(rows, 15)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["side"], "UP")
+
 
 if __name__ == "__main__":
     unittest.main()
