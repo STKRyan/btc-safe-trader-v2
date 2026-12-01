@@ -1136,7 +1136,7 @@ setInterval(()=>{
  if(lastEventAt){
    const age=Math.round((Date.now()-lastEventAt)/1000);
    if(age>8)setFeed(false,'NO RECENT MARKET EVENTS');
-   el('latency').textContent='LAST EVENT '+age+'s AGO';
+   if(el('latency'))el('latency').textContent='LAST EVENT '+age+'s AGO';
  }
 },1000);
 
@@ -1754,7 +1754,40 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
  document.getElementById('resendVerification').addEventListener('click',async()=>{const email=val(forms.verify,'email').trim();if(!email){say('Enter the email address you used to create the account.',true);return}say('Requesting another verification email…');try{const j=await post('resend-verification',{email});say(j.message||'If the account needs verification, an email will be sent.')}catch(err){say(err.message,true)}});
  const csrfValue=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
  async function refreshMfaStatus(){try{const r=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();document.getElementById('mfaStatus').textContent=j.enabled?'Authenticator protection is ON.':'Authenticator protection is OFF. Turn it on to add a second login check.';document.getElementById('mfaStart').hidden=!!j.enabled;document.getElementById('mfaDisable').hidden=!j.enabled;}catch(_){}}
- async function checkMe(){try{const r=await fetch('/api/v1/auth/me',{credentials:'same-origin'});if(!r.ok){document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;show();tab('login');say('Sign in or create your free account to enter Obsidian.');return}const j=await r.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!j.user.is_owner);document.querySelector('.nav-item[data-view="master"]').hidden=!j.user.is_owner;const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;document.getElementById('accountOpen').textContent='My Profile';document.getElementById('accountLogout').hidden=false;document.getElementById('accountSecurity').hidden=false;document.getElementById('settingsPasswordReset').elements.email.value=j.user.email;document.getElementById('settingsSecuritySlot').appendChild(document.getElementById('accountSecurity'));document.getElementById('settingsSignoutSlot').appendChild(document.getElementById('accountLogout'));await refreshMfaStatus();await loadProfile();await loadSessions();if(j.user.is_owner)await loadOwnerTestStatus();}catch(_){document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;show();tab('login');}}
+ async function checkMe(){
+  let j;
+  try{
+   const r=await fetch('/api/v1/auth/me',{credentials:'same-origin'});
+   if(!r.ok){
+    document.body.classList.remove('member-authenticated','member-owner');
+    document.querySelector('.nav-item[data-view="master"]').hidden=true;
+    show();tab('login');say('Sign in or create your free account to enter Obsidian.');
+    return;
+   }
+   j=await r.json();
+  }catch(_){
+   document.body.classList.remove('member-authenticated','member-owner');
+   document.querySelector('.nav-item[data-view="master"]').hidden=true;
+   show();tab('login');say('Could not verify your sign-in. Please refresh and try again.');
+   return;
+  }
+  // A valid session unlocks the dashboard immediately. Optional profile/security
+  // panels must never re-lock the entire site if one secondary request fails.
+  document.body.classList.add('member-authenticated');
+  document.body.classList.toggle('member-owner',!!j.user.is_owner);
+  document.querySelector('.nav-item[data-view="master"]').hidden=!j.user.is_owner;
+  const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;
+  document.getElementById('accountOpen').textContent='My Profile';
+  document.getElementById('accountLogout').hidden=false;
+  document.getElementById('accountSecurity').hidden=false;
+  document.getElementById('settingsPasswordReset').elements.email.value=j.user.email;
+  document.getElementById('settingsSecuritySlot').appendChild(document.getElementById('accountSecurity'));
+  document.getElementById('settingsSignoutSlot').appendChild(document.getElementById('accountLogout'));
+  try{await refreshMfaStatus()}catch(_){}
+  try{await loadProfile()}catch(_){}
+  try{await loadSessions()}catch(_){}
+  if(j.user.is_owner){try{await loadOwnerTestStatus()}catch(_){}}
+ }
  document.getElementById('mfaDisableButton').addEventListener('click',async()=>{const code=document.getElementById('mfaDisableCode').value.trim();if(!/^\\d{6}$/.test(code)){say('Enter the current 6-digit authenticator code to turn off 2FA.',true);return}try{const r=await fetch('/api/v1/auth/mfa/disable',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfValue()},body:JSON.stringify({code})});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not turn off authenticator protection.');say('Authenticator protection is off. Please sign in again.');document.getElementById('mfaDisableCode').value='';await checkMe();}catch(err){say(err.message,true)}});
  document.getElementById('mfaStart').addEventListener('click',async()=>{try{const r=await fetch('/api/v1/auth/mfa/enroll/start',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrfValue()}});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not start authenticator setup.');document.getElementById('mfaSecret').textContent=j.secret;document.getElementById('mfaSetup').hidden=false;say('Add the key to your authenticator app, then enter its current 6-digit code.');}catch(err){say(err.message,true)}});
  document.getElementById('mfaConfirm').addEventListener('submit',async e=>{e.preventDefault();try{const code=new FormData(e.currentTarget).get('code');const r=await fetch('/api/v1/auth/mfa/enroll/confirm',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfValue()},body:JSON.stringify({code})});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Authenticator code was not accepted.');document.getElementById('mfaRecovery').textContent='SAVE THESE RECOVERY CODES NOW — shown only once: '+(j.recovery_codes||[]).join(' · ');document.getElementById('mfaRecovery').hidden=false;document.getElementById('mfaSetup').hidden=true;await refreshMfaStatus();say('Two-factor authentication is enabled. Save your recovery codes somewhere private.');}catch(err){say(err.message,true)}});
