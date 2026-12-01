@@ -2481,12 +2481,13 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
  }
  async function refresh(){
   const response=await fetch('/api/v1/auth/me',{credentials:'same-origin'});
-  if(!response.ok){byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;return}
+  if(!response.ok){document.body.classList.remove('member-authenticated','member-owner');byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;return false}
   const data=await response.json();
   byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianSecurityAccount').hidden=false;
   byId('obsidianSignedInAs').textContent='SIGNED IN · '+data.user.email;
   const mfaResponse=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});const mfaData=mfaResponse.ok?await mfaResponse.json():{enabled:false};byId('obsidianMfaState').textContent=mfaData.enabled?'MULTI-FACTOR AUTHENTICATION ENABLED':'MULTI-FACTOR AUTHENTICATION NOT ENABLED';byId('obsidianMfaStart').hidden=!!mfaData.enabled;byId('obsidianMfaDisablePanel').hidden=!mfaData.enabled;
   await refreshSessions();
+  return true;
  }
  async function refreshSessions(){
   const response=await fetch('/api/v1/auth/sessions',{credentials:'same-origin'});
@@ -2502,12 +2503,12 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
   try{
    const data=await api('login',{email:byId('obsidianLoginEmail').value,password:byId('obsidianLoginPassword').value});
    if(data.mfa_required){challenge=data.challenge;byId('obsidianSecurityChallenge').hidden=false;byId('obsidianSecurityLogin').hidden=true;status('Enter your authenticator code to finish signing in.')}
-   else{await refresh();panel.classList.remove('open');panel.setAttribute('aria-hidden','true');status('Signed in.')}
+   else{const active=await refresh();if(!active)throw new Error('The sign-in was accepted, but the browser did not retain the session. Please sign in again.');panel.classList.remove('open');panel.setAttribute('aria-hidden','true');window.location.reload();}
   }catch(e){status(e.message)}
  });
  byId('obsidianMfaLoginButton').addEventListener('click',async()=>{
   status('Verifying your code…');
-  try{await api('mfa/verify',{challenge,code:byId('obsidianMfaLoginCode').value});challenge='';await refresh();panel.classList.remove('open');panel.setAttribute('aria-hidden','true');status('Sign-in verified.')}
+  try{await api('mfa/verify',{challenge,code:byId('obsidianMfaLoginCode').value});challenge='';const active=await refresh();if(!active)throw new Error('The sign-in was accepted, but the browser did not retain the session. Please sign in again.');panel.classList.remove('open');panel.setAttribute('aria-hidden','true');window.location.reload();}
   catch(e){status(e.message)}
  });
  byId('obsidianMfaStart').addEventListener('click',async()=>{
@@ -2529,11 +2530,11 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
    status('2FA is enabled. Save the recovery codes now; they will only be shown once.');
   }catch(e){status(e.message)}
  });
- byId('obsidianMfaDisable').addEventListener('click',async()=>{status('Verifying before disabling 2FA…');try{await api('mfa/disable',{code:byId('obsidianMfaDisableCode').value},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianMfaDisablePanel').hidden=true;status('2FA disabled. All sessions were signed out. Sign in again.')}catch(e){status(e.message)}});
+ byId('obsidianMfaDisable').addEventListener('click',async()=>{status('Verifying before disabling 2FA…');try{await api('mfa/disable',{code:byId('obsidianMfaDisableCode').value},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianMfaDisablePanel').hidden=true;status('2FA disabled. All sessions were signed out. Sign in again.');window.location.reload()}catch(e){status(e.message)}});
  byId('obsidianRefreshSessions').addEventListener('click',async()=>{try{await refreshSessions();status('Session list refreshed.')}catch(e){status('Could not refresh sessions.')}});
- byId('obsidianRevokeAllSessions').addEventListener('click',async()=>{if(!confirm('Sign out every device, including this one?'))return;try{await api('sessions/revoke-all',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;status('All devices have been signed out.')}catch(e){status(e.message)}});
+ byId('obsidianRevokeAllSessions').addEventListener('click',async()=>{if(!confirm('Sign out every device, including this one?'))return;try{await api('sessions/revoke-all',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;status('All devices have been signed out.');window.location.reload()}catch(e){status(e.message)}});
  byId('obsidianLogout').addEventListener('click',async()=>{
-  try{await api('logout',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianMfaStart').hidden=false;byId('obsidianMfaEnrollment').hidden=true;byId('obsidianRecoveryCodes').hidden=true;status('You are signed out.')}
+  try{await api('logout',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianMfaStart').hidden=false;byId('obsidianMfaEnrollment').hidden=true;byId('obsidianRecoveryCodes').hidden=true;status('You are signed out.');window.location.reload()}
   catch(e){status(e.message)}
  });
 })();
