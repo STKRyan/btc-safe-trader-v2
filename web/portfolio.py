@@ -273,6 +273,7 @@ def get_portfolio(request: FastAPIRequest):
     accounts = []
     positions = []
     total_value = 0.0
+    total_value_known = False
     available_total = 0.0
     available_known = False
     pnl_realized = 0.0
@@ -294,6 +295,7 @@ def get_portfolio(request: FastAPIRequest):
                 value_data = value_payload.get("data", {}) if isinstance(value_payload, dict) else {}
                 value = float(value_data.get("value", 0) or 0)
                 total_value += value
+                total_value_known = True
                 account.update({
                     "wallet_address": wallet,
                     "portfolio_value_usd": round(value, 2),
@@ -337,6 +339,7 @@ def get_portfolio(request: FastAPIRequest):
                     available_known = True
                 if account_value is not None:
                     total_value += account_value
+                    total_value_known = True
                 rows_data = _find_rows(positions_payload, {"positions", "items", "results", "data"})
                 account.update({
                     "portfolio_value_usd": round(account_value, 2) if account_value is not None else None,
@@ -377,6 +380,7 @@ def get_portfolio(request: FastAPIRequest):
                 available = float(balance.get("balance_dollars", 0) or 0)
                 portfolio_value = float(balance.get("portfolio_value", 0) or 0) / 100.0
                 total_value += portfolio_value
+                total_value_known = True
                 available_total += available
                 available_known = True
                 market_positions = pos_data.get("market_positions", []) or []
@@ -406,7 +410,7 @@ def get_portfolio(request: FastAPIRequest):
         "ok": True,
         "accounts": accounts,
         "positions": positions,
-        "total_portfolio_value_usd": round(total_value, 2) if successful_accounts else None,
+        "total_portfolio_value_usd": round(total_value, 2) if total_value_known else None,
         "available_balance_usd": round(available_total, 2) if available_known else None,
         "available_balance_note": None if available_known else "Connect an exchange that provides available-balance data.",
         "realized_pnl_usd": round(pnl_realized, 2) if successful_accounts else None,
