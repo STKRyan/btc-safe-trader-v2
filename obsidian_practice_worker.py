@@ -407,14 +407,16 @@ def main():
                     print(f"OBSIDIAN_PRACTICE_PAUSED run_id={run_id} reason=below_60pct_target decisive={decisive} win_rate={rate:.1f}%", flush=True)
                     break
 
+                # Compare every eligible asset first, then paper-enter only the
+                # strongest candidate for this scan cycle. Never force a trade.
+                timeframe = 5 if total % 2 == 0 else 15
+                candidates = []
                 for asset in ASSETS:
                     if STOP:
                         break
                     settled, pending, wins, losses, ties, total = counts(conn, run_id)
                     if total >= MAX_CALLS:
                         break
-                    # Alternate 5m and 15m horizons; prevent duplicate open calls per asset and horizon.
-                    timeframe = 5 if total % 2 == 0 else 15
                     active = conn.execute("""
                       SELECT 1 FROM obsidian_practice_calls
                       WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s
@@ -432,22 +434,43 @@ def main():
                         if not allowed:
                             print(f"OBSIDIAN_LEARNING_VETO asset={asset} tf={timeframe}m side={evidence['direction']} sample={learning_sample} prior_win_rate={learning_rate}% threshold=65%", flush=True)
                             continue
-                        now = utcnow()
-                        settle_at = now.timestamp() + timeframe * 60
-                        strategy = "snipe" if evidence.get("snipe_candidate") else "scalp"
-                        conn.execute("""
-                          INSERT INTO obsidian_practice_calls
-                          (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
-                           evidence_score,entry_price,entry_at,settle_at,evidence)
-                          VALUES(%s,%s,%s,%s,%s,'Premium',%s,%s,%s,%s,
-                                 to_timestamp(%s),%s)
-                        """, (run_id, asset, evidence["symbol"], timeframe, strategy,
-                              evidence["direction"], evidence["evidence_score"],
-                              evidence["price"], now, settle_at, Jsonb(evidence)))
-                        print(f"OBSIDIAN_PRACTICE_CALL asset={asset} tf={timeframe}m strategy={strategy} side={evidence['direction']} quality={evidence['evidence_score']} chart={evidence['brain2']['decision']} OKX={evidence['okx']['direction']}", flush=True)
+                        venue_confirmations = sum(
+                            1 for value in (
+                                evidence["coinbase"].get("decision"),
+                                evidence["okx"].get("direction"),
+                            ) if value == evidence["direction"]
+                        )
+                        candidates.append((venue_confirmations, evidence["evidence_score"], asset, evidence))
                     except Exception as exc:
                         conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
                         print(f"SCAN_RETRY asset={asset} error={type(exc).__name__}", flush=True)
+
+                if candidates and not STOP:
+                    # Prioritize independent venue confirmation, then evidence
+                    # quality. These are ranking inputs, not win probabilities.
+                    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+                    best_venues, best_quality, best_asset, evidence = candidates[0]
+                    now = utcnow()
+                    settle_at = now.timestamp() + timeframe * 60
+                    strategy = "snipe" if evidence.get("snipe_candidate") else "scalp"
+                    conn.execute("""
+                      INSERT INTO obsidian_practice_calls
+                      (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
+                       evidence_score,entry_price,entry_at,settle_at,evidence)
+                      VALUES(%s,%s,%s,%s,%s,'Premium',%s,%s,%s,%s,
+                             to_timestamp(%s),%s)
+                    """, (run_id, best_asset, evidence["symbol"], timeframe, strategy,
+                          evidence["direction"], evidence["evidence_score"],
+                          evidence["price"], now, settle_at, Jsonb(evidence)))
+                    print(
+                        f"OBSIDIAN_MARKET_SELECTED asset={best_asset} tf={timeframe}m "
+                        f"side={evidence['direction']} quality={best_quality} "
+                        f"venue_confirmations={best_venues} candidates={len(candidates)}",
+                        flush=True,
+                    )
+                    print(f"OBSIDIAN_PRACTICE_CALL asset={best_asset} tf={timeframe}m strategy={strategy} side={evidence['direction']} quality={evidence['evidence_score']} chart={evidence['brain2']['decision']} OKX={evidence['okx']['direction']}", flush=True)
+                else:
+                    print(f"OBSIDIAN_NO_QUALIFIED_MARKET tf={timeframe}m scanned={len(ASSETS)}; sitting out", flush=True)
 
                 conn.execute("UPDATE obsidian_practice_runs SET last_scan_at=now() WHERE run_id=%s", (run_id,))
                 time.sleep(SCAN_SECONDS)
