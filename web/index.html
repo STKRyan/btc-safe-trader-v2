@@ -1024,7 +1024,7 @@ body[data-theme="violet"]{background:radial-gradient(ellipse at 50% -15%,#37215d
 <section class="manual-slip-builder panel" aria-label="Custom slip builder">
  <div class="manual-slip-head"><div><span class="eyebrow">CUSTOM SLIP COMPOSER</span><h3>Build a slip your way</h3><p>Choose 4, 6, or 10 legs, add one selection from each game, then save a practice slip or build a live-odds review slip.</p></div><span id="manualSlipCount" class="manual-slip-count">0 LEGS SELECTED</span></div>
  <div class="manual-slip-controls">
-  <label>MARKET CATEGORY<select id="slipMarketFilter"><option value="all">All available markets</option><option value="Moneyline">Moneyline</option><option value="Spread">Spread</option><option value="Total">Game total</option></select></label>
+  <label>MARKET CATEGORY<select id="slipMarketFilter"><option value="all">All available markets</option><option value="Moneyline">Moneyline</option><option value="Spread">Spread</option><option value="Total">Game total</option><option value="Player Prop">Player props</option></select></label>
   <label>SLIP SIZE<select id="slipSize"><option value="4" selected>4-leg parlay</option><option value="6">6-leg parlay</option><option value="10">10-leg parlay</option></select></label>
   <label>STAKE FOR ESTIMATE ($)<input id="manualSlipStake" type="number" min="1" step="0.01" value="10"></label>
  </div>
@@ -1361,7 +1361,7 @@ function renderPracticeHistory(){
   const dateText=slip.createdAt?new Date(slip.createdAt).toLocaleString():'Date unavailable';
   const kind=slip.kind==='custom'?'CUSTOM SLIP':String(slip.kind||'PRACTICE').toUpperCase()+' PRACTICE';
   const result=String(slip.result||'PENDING').toUpperCase();
-  const manual=slip.kind==='custom'&&(slip.legs||[]).some(x=>x.manualEntry);
+  const manual=slip.kind==='custom'&&(slip.legs||[]).some(x=>x.manualEntry||x.marketKey==='player_props');
   const actions=result==='PENDING'&&manual?'<div class="practice-record-actions"><button type="button" data-settle-slip="'+escapeHtml(slip.id)+'" data-result="WIN">MARK WIN</button><button type="button" data-settle-slip="'+escapeHtml(slip.id)+'" data-result="LOSS">MARK LOSS</button><button type="button" data-settle-slip="'+escapeHtml(slip.id)+'" data-result="VOID">VOID</button></div>':'';
   return '<article class="practice-record"><div><b>'+escapeHtml(slip.sport||'SPORT').toUpperCase()+' · '+kind+'</b><small>'+escapeHtml(dateText)+' · '+(slip.legs||[]).length+' legs · '+escapeHtml(slip.stake===undefined?'Stake not set':'$'+Number(slip.stake).toFixed(2))+'</small>'+legs+(slip.settlementNote?'<small>'+escapeHtml(slip.settlementNote)+'</small>':'')+'</div><strong class="'+(result==='WIN'?'up':result==='LOSS'?'down':'amber')+'">'+result+'</strong>'+actions+'</article>';
  }).join('')+(!practiceStorageAvailable?'<div class="empty">Browser storage is unavailable. These slips may not remain after this page is closed.</div>':'');
@@ -1465,6 +1465,60 @@ function buildPracticeCandidates(events,games){
   }
  }
  return rows.sort((a,b)=>(Number(b.market_price_gap_pct)||0)-(Number(a.market_price_gap_pct)||0));
+}
+function buildPlayerPropCandidates(rows,games){
+ const candidates=[],statLabels={
+  player_points:'Points',points:'Points',
+  player_rebounds:'Rebounds',rebounds:'Rebounds',
+  player_assists:'Assists',assists:'Assists',
+  player_threes:'3-Pointers Made',threes:'3-Pointers Made',
+  player_points_rebounds_assists:'Points + Rebounds + Assists',
+  player_points_rebounds:'Points + Rebounds',
+  player_points_assists:'Points + Assists',
+  player_rebounds_assists:'Rebounds + Assists',
+  player_steals:'Steals',steals:'Steals',
+  player_blocks:'Blocks',blocks:'Blocks',
+  player_turnovers:'Turnovers',turnovers:'Turnovers',
+  passing_yards:'Passing Yards',rushing_yards:'Rushing Yards',
+  receiving_yards:'Receiving Yards',receptions:'Receptions',
+  touchdowns:'Touchdowns'
+ };
+ for(const row of rows||[]){
+  if(!row||row.is_active===false)continue;
+  const game=matchScheduleGame(row,games);
+  if(game&&isPastThirdQuarter(game))continue;
+  const player=String(row.player_name||row.player||'').trim();
+  const rawMarket=String(row.market||row.stat_type||row.prop_type||'').toLowerCase();
+  const stat=statLabels[rawMarket]||rawMarket.replace(/^player_/,'').replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase());
+  const line=Number(row.line);
+  if(!player||!rawMarket||!Number.isFinite(line))continue;
+  const eventId=String(game?.id||row.game_id||row.row_key||[row.commence_time,row.away_team,row.home_team].join('|'));
+  const event=(row.away_team&&row.home_team)?row.away_team+' at '+row.home_team:
+   ((game?.teams||[]).map(t=>t.name).join(' vs ')||'Scheduled game');
+  for(const side of ['over','under']){
+   const odds=Number(row[side+'_odds']);
+   if(!Number.isFinite(odds)||odds===0)continue;
+   const fairRaw=row[side+'_fair_probability'];
+   const edgeRaw=row[side+'_price_gap_pct'];
+   const fair=fairRaw===null||fairRaw===undefined?null:Number(fairRaw);
+   const edge=edgeRaw===null||edgeRaw===undefined?null:Number(edgeRaw);
+   candidates.push({
+    eventId,researchEventId:game?.id||'',event,
+    selection:player+' '+side.toUpperCase()+' '+line+' '+stat,
+    selectionName:player+' '+side.toUpperCase()+' '+stat,
+    market:'Player Prop',marketKey:'player_props',point:line,
+    best_book:row[side+'_book']||'Statyx best price',best_odds:odds,
+    market_fair_probability:Number.isFinite(fair)?fair:null,
+    market_price_gap_pct:Number.isFinite(edge)?edge:null,
+    books_compared:Number(row.books_compared)||0,
+    consensus_books:Number(row.consensus_books)||0,
+    gameStatus:game?.status||'Scheduled',
+    gameStart:game?.start||row.commence_time||null,
+    playerName:player,stat,propSource:'STATYX'
+   });
+  }
+ }
+ return candidates;
 }
 let manualSelectedLegs=[];
 function slipLegKey(p){return [p.eventId,p.marketKey,p.selectionName||p.selection,p.point??''].join('|')}
@@ -1649,6 +1703,7 @@ function autoSettlePracticeHistory(games){
  let changed=false;
  practiceHistory.forEach(slip=>{
   if(slip.result!=='PENDING')return;
+  if((slip.legs||[]).some(leg=>leg.marketKey==='player_props'))return;
   const outcomes=(slip.legs||[]).map(leg=>outcomeForPracticeLeg(leg,findGameForLeg(leg,games)));
   if(outcomes.includes('LOSS')){
    slip.result='LOSS';slip.settledAt=new Date().toISOString();slip.settlementNote='Auto-settled from official final score';slip.legResults=outcomes;changed=true;return;
@@ -1669,12 +1724,12 @@ async function loadSports(){
   sportsPayload=d;qualifiedPicks=Array.isArray(d.qualified_picks)?d.qualified_picks:[];
   const settlementGames=await fetchPendingSettlementGames(d.games||[],d.date);
   autoSettlePracticeHistory(settlementGames);
-  practiceCandidates=buildPracticeCandidates(d.odds_events||[],d.games||[]);
+  practiceCandidates=buildPracticeCandidates(d.odds_events||[],d.games||[]).concat(buildPlayerPropCandidates(d.player_props||[],d.games||[]));
   el('sportsGameCount').textContent=(d.games||[]).length;
   el('qualifiedCount').textContent=qualifiedPicks.length;
   el('sportsUpdated').textContent=new Date().toLocaleTimeString();
-  el('sportsFeedTitle').textContent=d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED');
-  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'');
+  el('sportsFeedTitle').textContent=d.player_props_connected?'GETODDS + LIVE PLAYER PROPS CONNECTED':(d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED'));
+  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'')+(d.player_props_error?' · Player props: '+d.player_props_error:'');
   renderTodayGames(d);
   renderAvailableLegs();
   renderMarketInsights(d.market_insights||[],d.market_brains||{});
