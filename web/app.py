@@ -4,11 +4,12 @@ import json
 import os
 import re
 import html as html_lib
+import hmac
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, date
 from pathlib import Path
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request as FastAPIRequest, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from urllib.request import Request, urlopen
@@ -17,6 +18,7 @@ from urllib.parse import urlencode, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
+GOLD_FEED_TOKEN = os.getenv("OBSIDIAN_GOLD_FEED_TOKEN", "").strip()
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 GETODDS_API_KEY = (os.getenv("GETODDS_API_KEY") or os.getenv("ODDS_API_KEY") or "").strip()
 STATYX_API_KEY = os.getenv("STATYX_API_KEY", "").strip()
@@ -42,6 +44,7 @@ async def require_member_for_market_data(request, call_next):
     path = request.url.path
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health"
+        or path == "/api/v1/ingest/gold"
     ):
         if not _valid_member_session(request.cookies.get("obsidian_session", "")):
             from fastapi.responses import JSONResponse
@@ -110,6 +113,37 @@ async def broadcast(event: dict):
             stale.append(client)
     for client in stale:
         viewers.discard(client)
+
+@app.post("/api/v1/ingest/gold")
+async def ingest_gold_signal(request: FastAPIRequest):
+    """Private server-to-server bridge for the isolated Kalshi Gold paper scanner."""
+    supplied = request.headers.get("x-obsidian-gold-token", "")
+    if not GOLD_FEED_TOKEN or not hmac.compare_digest(supplied, GOLD_FEED_TOKEN):
+        raise HTTPException(status_code=401, detail="Gold feed authentication failed")
+    body = await request.body()
+    if len(body) > 32768:
+        raise HTTPException(status_code=413, detail="Gold signal payload is too large")
+    try:
+        event = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise HTTPException(status_code=400, detail="Gold signal payload is invalid") from None
+    if not isinstance(event, dict):
+        raise HTTPException(status_code=400, detail="Gold signal payload must be an object")
+    try:
+        timeframe = int(event.get("timeframe", 0) or 0)
+    except (TypeError, ValueError):
+        timeframe = 0
+    if (event.get("type") != "signal_update"
+            or str(event.get("asset", "")).upper() != "GOLD"
+            or timeframe != 15):
+        raise HTTPException(status_code=400, detail="Only the Gold 15-minute signal is accepted")
+    event["asset"] = "GOLD"
+    event["timeframe"] = 15
+    event["server_received_at"] = datetime.now(timezone.utc).isoformat()
+    latest_signals["GOLD:15"] = event
+    asyncio.create_task(persist_signal(event))
+    await broadcast(event)
+    return {"ok": True, "received_at": event["server_received_at"]}
 
 async def persist_signal(event: dict):
     if not DATABASE_URL or event.get("type") != "signal_update":

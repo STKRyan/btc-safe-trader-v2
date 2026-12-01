@@ -702,12 +702,91 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
   }
   .account-tabs button { font-size: 12px; }
 }
+/* Gold contract clarity and fast momentum strip */
+.gold-context{display:grid;gap:4px;margin-top:8px;padding:8px 9px;border:1px solid #8b6b3577;border-radius:7px;background:#251d11;color:#ffd58a;font-size:7px;font-weight:850;letter-spacing:.1em;line-height:1.4}.gold-context b{color:#ffda96}.gold-context span{color:#c8b58f;font-size:8px;letter-spacing:0}.gold-context small{color:#a99674;font-size:7px}.gold-context em{font-style:normal;color:#8f8066;font-size:7px;letter-spacing:0}
+.gold-momentum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:8px}
+.gold-momentum span{padding:7px 5px;border:1px solid #6e573044;border-radius:7px;background:#17140f;color:#9c8d75;font-size:7px;letter-spacing:.08em;text-align:center}
+.gold-momentum b{display:block;color:#f6d59b;font-size:9px;margin-top:3px;letter-spacing:0}
+.gold-ticker{margin-left:auto;color:#ffcf82;font-size:8px;letter-spacing:.04em}
+@media(max-width:420px){.gold-momentum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Premium private profile and settings workspace */
+.drawer-divider{height:1px;background:#294057;margin:13px 8px}
+.account-workspace{padding:10px 0 36px}
+.account-workspace .view-heading{display:flex;justify-content:space-between;align-items:end;gap:14px;margin:18px 0 15px}
+.account-workspace .view-heading h2{font-size:clamp(28px,4vw,42px);letter-spacing:-.055em;margin:5px 0;font-weight:950}
+.account-workspace .view-heading p{color:#91a3b8;font-size:12px;margin:0}
+.profile-hero{display:flex;align-items:center;gap:18px;padding:22px;margin-bottom:12px;background:radial-gradient(circle at 10% 0,#17485b55,transparent 42%),linear-gradient(145deg,#111d2c,#090e16)}
+.profile-avatar{width:78px;height:78px;flex:0 0 78px;border-radius:24px;display:grid;place-items:center;font-size:35px;font-weight:950;color:#eaffff;background:linear-gradient(145deg,#16445a,#102031);border:1px solid #54dfff88;box-shadow:0 0 32px #45dfff24}
+.profile-avatar[data-style="emerald"]{background:linear-gradient(145deg,#14543d,#10271f);border-color:#35ff9a88}
+.profile-avatar[data-style="violet"]{background:linear-gradient(145deg,#49326c,#1d1730);border-color:#bda1ff88}
+.profile-avatar[data-style="amber"]{background:linear-gradient(145deg,#6a491d,#2b2012);border-color:#ffbd6688}
+.profile-avatar[data-style="rose"]{background:linear-gradient(145deg,#673047,#2b1725);border-color:#ff7ca088}
+.profile-identity{min-width:0;flex:1}.profile-identity h3{font-size:24px;margin:0 0 2px;font-weight:950;letter-spacing:-.04em}.profile-identity b{display:block;color:#8feaff;font-size:11px}.profile-identity span{display:block;color:#8294aa;font-size:10px;margin-top:6px;overflow-wrap:anywhere}
+.profile-private{font-size:9px;letter-spacing:.13em;color:#74ffc0;font-weight:900;white-space:nowrap}.profile-private i{font-style:normal;margin-right:5px}
+.account-workspace-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.85fr);gap:12px;align-items:start}
+.account-workspace .master-panel{min-width:0}.profile-form{display:grid;gap:12px}.profile-form label{display:grid;gap:6px;color:#a9b9cb;font-size:10px;font-weight:800;letter-spacing:.07em}.profile-form input,.profile-form textarea,.profile-form select{width:100%;min-width:0;border:1px solid #30465e;border-radius:9px;background:#080f19;color:#edf5ff;padding:11px 12px;font:inherit;font-size:12px;letter-spacing:0;outline:none}.profile-form input:focus,.profile-form textarea:focus,.profile-form select:focus{border-color:#55ddff;box-shadow:0 0 0 3px #45dfff18}.profile-form textarea{resize:vertical;min-height:80px}.profile-form label small{font-size:9px;color:#73869d;font-weight:500;letter-spacing:0}.profile-form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.profile-info-row{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #ffffff10;font-size:10px}.profile-info-row span{color:#8294aa}.profile-info-row b{color:#e4edf7;text-align:right;overflow-wrap:anywhere}.profile-account-card .master-security-note{margin-top:16px}
+.settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.settings-copy,.settings-note{font-size:10px;color:#91a3b8;line-height:1.6}.settings-note{margin-top:10px}.danger-action{background:linear-gradient(100deg,#4a1c2b,#321724);border-color:#ff587677;color:#ffdce3}
+.sessions-list{display:grid;gap:8px;margin:12px 0}.session-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px;border:1px solid #26384c;border-radius:9px;background:#0a121c}.session-row b{display:block;font-size:10px}.session-row small{display:block;color:#8294aa;font-size:9px;margin-top:3px}.session-row button{border:1px solid #765061;border-radius:7px;padding:7px 9px;background:#28131d;color:#ffb7c5;font-size:9px;font-weight:850}
+#settingsSecuritySlot .account-security{display:block!important;max-width:none;padding:0;border:0;background:transparent}
+#settingsSecuritySlot .account-security h3{margin:0 0 10px}
+#settingsSignoutSlot #accountLogout{display:block!important;width:100%;margin-top:15px}
+body[data-theme="midnight"]{background:radial-gradient(ellipse at 60% -15%,#172e55,transparent 45%),#050712}
+body[data-theme="emerald"]{background:radial-gradient(ellipse at 50% -15%,#104b3b88,transparent 45%),#050d0b}
+body[data-theme="violet"]{background:radial-gradient(ellipse at 50% -15%,#37215d88,transparent 45%),#090711}
+@media(max-width:760px){.account-workspace-grid,.settings-grid{grid-template-columns:1fr}.profile-hero{padding:16px;gap:12px}.profile-avatar{width:62px;height:62px;flex-basis:62px;border-radius:19px;font-size:28px}.profile-identity h3{font-size:19px}.profile-private{font-size:8px}.account-workspace .view-heading{align-items:flex-start;flex-direction:column}}
+@media(max-width:420px){.profile-form-row{grid-template-columns:1fr}.profile-private{display:none}}
 </style>
 
 </head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" aria-label="Open navigation">☰</button><div class="mark">◈</div><div><h1>OBSIDIAN</h1><p>LIVE SIGNAL ENGINE</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <div class="account-modal" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle"><section class="account-card"><div class="account-head"><h2 id="accountTitle">OBSIDIAN ACCOUNT</h2><button class="account-close" id="accountClose" type="button" aria-label="Close">✕</button></div><p class="account-hint">Create a free account to enter Obsidian. No card or subscription is required. After signing in, choose Free paper trading, Standard, or Premium.</p><div class="account-tabs"><button type="button" class="active" data-account-tab="login">Sign in</button><button type="button" data-account-tab="signup">Create account</button><button type="button" data-account-tab="reset">Reset password</button><button type="button" data-account-tab="verify">Verify email</button></div><button class="account-google" id="googleSignIn" type="button">Continue with Google</button><form method="post" action="/" class="account-form" id="accountLogin"><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="account-submit" type="submit">Sign in securely</button></form><form method="post" action="/" class="account-form" id="accountSignup" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><small>Use at least 12 characters, including letters and numbers. Email verification will be required.</small><button class="account-submit" type="submit">Create account</button></form><form method="post" action="/" class="account-form" id="accountReset" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><button class="account-submit" type="submit">Send reset instructions</button><label>Reset code<input name="token" type="text" autocomplete="one-time-code"></label><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128"></label><button class="account-submit" type="button" id="accountResetConfirm">Confirm password reset</button></form><form method="post" action="/" class="account-form" id="accountVerify" hidden><label>Email address<input name="email" type="email" autocomplete="email" maxlength="320" required></label><button class="account-submit" id="resendVerification" type="button">Resend verification email</button><label>Email verification code<input name="token" type="text" autocomplete="one-time-code" required></label><button class="account-submit" type="submit">Verify email</button></form><form method="post" action="/" class="account-form" id="accountMfa" hidden><label>Authenticator or recovery code<input name="code" type="text" autocomplete="one-time-code" inputmode="numeric" minlength="6" maxlength="32" required></label><small>Enter the current code from your authenticator app, or one unused recovery code.</small><button class="account-submit" type="submit">Verify and sign in</button><div class="mfa-email-recovery" style="border-top:1px solid #26384a;margin-top:14px;padding-top:12px"><p style="font-size:12px;color:#ffcf82">Never set up an authenticator? Reset it using your verified email.</p><label>Email address<input id="mfaRecoveryEmail" type="email" autocomplete="email" maxlength="320"></label><label>Account password<input id="mfaRecoveryPassword" type="password" autocomplete="current-password" maxlength="128"></label><button class="account-submit" id="mfaRecoveryRequest" type="button">Email me a reset code</button><label style="margin-top:10px">Email reset code<input id="mfaRecoveryToken" type="text" autocomplete="one-time-code" maxlength="256"></label><button class="account-submit" id="mfaRecoveryConfirm" type="button">Reset authenticator</button></div></form><section class="account-security" id="accountSecurity" hidden><h3>ACCOUNT SECURITY</h3><p id="mfaStatus">Checking authenticator protection…</p><button class="account-submit" id="mfaStart" type="button">Set up authenticator 2FA</button><div id="mfaDisable" hidden><label>Current authenticator code<input id="mfaDisableCode" type="text" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6"></label><button class="account-submit" id="mfaDisableButton" type="button">Turn off authenticator 2FA</button></div><div id="mfaSetup" hidden><p>Save this authenticator key in your app:</p><code id="mfaSecret"></code><form id="mfaConfirm" class="account-form"><label>6-digit authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button class="account-submit" type="submit">Confirm and enable 2FA</button></form></div><p id="mfaRecovery" class="mfa-recovery" hidden></p></section><button class="account-submit" id="accountLogout" type="button" hidden>Sign out</button><p class="account-message" id="accountMessage" role="status" aria-live="polite"></p></section></div>
-<div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="portfolio">▣ <span>My Portfolio</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><button class="nav-item" data-view="parlays">✦ <span>Parlay Builder</span></button><button class="nav-item" data-view="master">◆ <span>Live Money Trader</span></button><button class="nav-item" data-view="logs">▣ <span>Activity &amp; Logs</span></button><div class="drawer-foot">LIVE MARKET DATA · PAPER MODE</div></nav>
+<div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="portfolio">▣ <span>My Portfolio</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><button class="nav-item" data-view="parlays">✦ <span>Parlay Builder</span></button><button class="nav-item" data-view="master" hidden>◆ <span>Live Trader · Owner Test</span></button><button class="nav-item" data-view="logs">▣ <span>Activity &amp; Logs</span></button><div class="drawer-divider"></div><button class="nav-item" data-view="profile">◉ <span>My Profile</span></button><button class="nav-item" data-view="settings">⚙ <span>Settings &amp; Security</span></button><div class="drawer-foot">PRIVATE ACCOUNT · LIVE MARKET DATA</div></nav>
+
+<section class="extra-view account-workspace" id="view-profile">
+ <div class="view-heading"><div><div class="eyebrow">PRIVATE ACCOUNT · ONLY YOU CAN SEE THIS</div><h2>MY PROFILE</h2><p>Your personal identity and preferences inside Obsidian.</p></div><span class="master-chip">PRIVATE BY DEFAULT</span></div>
+ <article class="profile-hero panel">
+  <div class="profile-avatar" id="profileAvatar">O</div>
+  <div class="profile-identity"><h3 id="profileDisplayName">Your profile</h3><b id="profileHandle">@yourhandle</b><span id="profileEmail">Loading verified email…</span></div>
+  <div class="profile-private"><i>◆</i> PRIVATE PROFILE</div>
+ </article>
+ <div class="account-workspace-grid">
+  <article class="master-panel">
+   <div class="master-panel-head"><div><small>PERSONAL DETAILS</small><h3>Make this account yours</h3></div><span class="master-chip">EDITABLE</span></div>
+   <form id="profileForm" class="profile-form">
+    <label>Display name<input name="display_name" maxlength="40" placeholder="How your name appears" required></label>
+    <label>Username<input name="username" maxlength="20" placeholder="3–20 letters, numbers, underscores"><small>Optional · unique to your account · not shown publicly.</small></label>
+    <label>About you<textarea name="bio" maxlength="160" rows="3" placeholder="A short private bio (optional)"></textarea></label>
+    <div class="profile-form-row"><label>Avatar style<select name="avatar_style"><option value="obsidian">Obsidian</option><option value="cyan">Ice blue</option><option value="emerald">Emerald</option><option value="violet">Violet</option><option value="amber">Amber</option><option value="rose">Rose</option></select></label>
+    <label>Time zone<select name="timezone"><option value="UTC">UTC</option><option value="America/New_York">Eastern</option><option value="America/Chicago">Central</option><option value="America/Denver">Mountain</option><option value="America/Los_Angeles">Pacific</option><option value="America/Phoenix">Arizona</option></select></label></div>
+    <div class="profile-form-row"><label>Accent color<select name="accent_color"><option value="cyan">Electric cyan</option><option value="mint">Mint</option><option value="violet">Violet</option><option value="amber">Amber</option><option value="rose">Rose</option></select></label>
+    <label>Website theme<select name="theme"><option value="obsidian">Obsidian</option><option value="midnight">Midnight</option><option value="emerald">Emerald</option><option value="violet">Violet</option></select></label></div>
+    <button class="account-submit" type="submit" id="profileSave">Save my profile</button><p class="account-message" id="profileMessage" role="status" aria-live="polite"></p>
+   </form>
+  </article>
+  <article class="master-panel profile-account-card">
+   <div class="master-panel-head"><div><small>ACCOUNT IDENTITY</small><h3>Verified account</h3></div><span class="master-chip">OWNER ONLY</span></div>
+   <div class="profile-info-row"><span>Sign-in email</span><b id="profileEmailReadonly">—</b></div>
+   <div class="profile-info-row"><span>Email status</span><b class="up">VERIFIED</b></div>
+   <div class="profile-info-row"><span>Profile visibility</span><b>PRIVATE</b></div>
+   <div class="profile-info-row"><span>Member since</span><b id="profileCreatedAt">—</b></div>
+   <p class="master-security-note">Your email is a protected sign-in identity. Changing it requires a separate verified email-change process. Other members and support cannot open your private profile.</p>
+  </article>
+ </div>
+</section>
+
+<section class="extra-view account-workspace" id="view-settings">
+ <div class="view-heading"><div><div class="eyebrow">YOUR ACCOUNT · SECURITY CENTER</div><h2>SETTINGS &amp; SECURITY</h2><p>Manage sign-in protection, active sessions, and your private account.</p></div><span class="master-chip">ACCOUNT PROTECTED</span></div>
+ <div class="account-workspace-grid settings-grid">
+  <article class="master-panel"><div class="master-panel-head"><div><small>LOGIN PROTECTION</small><h3>Two-factor authentication</h3></div><span class="master-chip">SECURITY</span></div><div id="settingsSecuritySlot"></div></article>
+  <article class="master-panel"><div class="master-panel-head"><div><small>ACTIVE ACCESS</small><h3>Your signed-in devices</h3></div><button class="refresh-sports" id="sessionsRefresh" type="button">↻ REFRESH</button></div><div id="sessionsList" class="sessions-list"><div class="empty">Loading your sessions…</div></div><button class="account-submit danger-action" id="revokeAllSessions" type="button">Sign out all devices</button><p class="settings-note">If you sign out all devices, you will need to sign in again with your password and authenticator.</p></article>
+  <article class="master-panel"><div class="master-panel-head"><div><small>PASSWORD SAFETY</small><h3>Reset your password</h3></div><span class="master-chip">EMAIL VERIFIED</span></div><p class="settings-copy">Obsidian never stores or displays your readable password. Support cannot view it. A reset requires a short-lived code sent to your verified email.</p>
+   <form id="settingsPasswordReset" class="profile-form"><label>Verified email<input name="email" type="email" readonly></label><button class="account-submit" type="button" id="settingsResetRequest">Email me a reset code</button><label>One-time reset code<input name="token" autocomplete="one-time-code" maxlength="256" required></label><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><button class="account-submit" type="submit">Confirm password reset</button><p class="account-message" id="settingsPasswordMessage" role="status" aria-live="polite"></p></form>
+  </article>
+  <article class="master-panel"><div class="master-panel-head"><div><small>PRIVACY PROMISE</small><h3>Your information stays yours</h3></div><span class="master-chip">PRIVATE</span></div><div class="safety-list"><div><i>✓</i><span>Your profile and preferences are only returned to your signed-in account.</span></div><div><i>✓</i><span>Passwords are one-way hashed; support cannot read or retrieve them.</span></div><div><i>✓</i><span>Password reset uses an expiring, single-use email code.</span></div><div><i>✓</i><span>Exchange credentials remain encrypted and are never displayed after saving.</span></div></div><div id="settingsSignoutSlot"></div></article>
+ </div>
+</section>
 
 <section class="extra-view master-view" id="view-master">
  <div class="view-heading master-heading">
@@ -715,8 +794,8 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
   <div class="master-live-pill"><i></i> MARKET INTELLIGENCE · LIVE FEEDS</div>
  </div>
  <div class="master-status-banner">
-  <div class="master-status-icon">◆</div><div><b>LIVE-MONEY EXECUTION IS NOT CONNECTED YET</b><span>Your existing market feeds can inform analysis. Real-money orders stay disabled until account connections, permissions, safeguards, and compliance checks are completed.</span></div>
-  <strong>SETUP REQUIRED</strong>
+  <div class="master-status-icon">◆</div><div><b>OWNER TEST MODE · LIVE SIGNALS + PAPER EXECUTION</b><span>This private test workspace can display live market feeds and track simulated entries, exits, results, and streaks. It does not send real-money orders or withdrawals. Exchange order execution remains locked until authenticated trading permissions and end-to-end safeguards are built and verified.</span></div>
+  <strong>OWNER PREVIEW</strong>
  </div>
  <div class="master-kpis">
   <article class="master-kpi"><small>ACCOUNT CONNECTIONS</small><b>0 <em>/ 2</em></b><span>Polymarket · Kalshi</span></article>
@@ -893,7 +972,7 @@ function renderMarket(m){
  const actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')||action.includes('NO MARKET')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
  const directionClass=side==='UP'?'up':side==='DOWN'?'down':'hold';
  const spot=liveSpot[String(m.asset||'').toUpperCase()+'USDT'],contract=liveContracts[String(m.contract_id||'')];
- const spotText=spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—';
+ const spotText=m.spot_price!==undefined&&m.spot_price!==null?Number(m.spot_price).toLocaleString(undefined,{maximumFractionDigits:2}):(spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—');
  const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid),ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
  const hold=Math.max(0,100-risk),buy=side==='UP'?score:side==='DOWN'?100-score:50,sell=100-buy;
  const snipeUp=Math.max(0,Math.min(100,Number(m.snipe_up_confidence)||0));
@@ -909,6 +988,10 @@ function renderMarket(m){
   ?'<div class="trade-plan"><div><span>BUY IN</span><b>'+priceLabel(entryAsk)+'</b><small>live contract ask</small></div><div><span>HOLD UNTIL</span><b>'+(holdTarget===null?'WAIT FOR BOT TARGET':priceLabel(holdTarget))+'</b><small>'+(holdTarget===null?'target not supplied':'bot-supplied target')+'</small></div><div><span>SELL / STOP</span><b>'+(holdTarget===null?'—':priceLabel(holdTarget))+' / '+(stopPrice===null?'—':priceLabel(stopPrice))+'</b><small>'+(stopPrice===null?'risk stop not supplied by bot':'bot-supplied take-profit / stop')+'</small></div></div>'
   :'<div class="trade-plan waiting"><div><span>BUY IN</span><b>WAIT</b><small>entry not confirmed</small></div><div><span>HOLD UNTIL</span><b>NO POSITION</b><small>wait for confirmed entry</small></div><div><span>BUY AGAIN</span><b>RECONFIRM</b><small>no automatic re-entry</small></div></div>';
  const snipePanel='<div class="snipe-dual"><div><span>⚡ SNIPE UP</span><b>'+snipeUp.toFixed(0)+'%</b><i><em style="width:'+snipeUp+'%"></em></i><small>'+String(m.snipe_up||'NO SNIPE').replaceAll('_',' ')+'</small></div><div><span>⚡ SNIPE DOWN</span><b>'+snipeDown.toFixed(0)+'%</b><i><em style="width:'+snipeDown+'%"></em></i><small>'+String(m.snipe_down||'NO SNIPE').replaceAll('_',' ')+'</small></div></div>';
+ const goldContext=String(m.asset||'').toUpperCase()==='GOLD'?'<div class="gold-context"><b>15M SIGNAL VIEW · KALSHI YES / NO CONTRACT MOMENTUM</b><span>'+escapeHtml(m.contract_title||'Kalshi Gold contract')+'</span>'+(m.contract_close?'<small>CONTRACT CLOSE · '+escapeHtml(m.contract_close)+'</small>':'')+'<em>Contract movement is not a spot-gold forecast.</em></div>':'';
+ const goldMomentum=String(m.asset||'').toUpperCase()==='GOLD'&&m.gold_momentum?'<div class="gold-momentum"><span>5S <b>'+(m.gold_momentum['5s']==null?'BUILDING':Number(m.gold_momentum['5s']).toFixed(3)+'%')+'</b></span><span>15S <b>'+(m.gold_momentum['15s']==null?'BUILDING':Number(m.gold_momentum['15s']).toFixed(3)+'%')+'</b></span><span>30S <b>'+(m.gold_momentum['30s']==null?'BUILDING':Number(m.gold_momentum['30s']).toFixed(3)+'%')+'</b></span><span>CONFIRM <b>'+Number(m.snipe_votes||0)+'/3</b></span></div>':'';
+ const goldTicker=String(m.asset||'').toUpperCase()==='GOLD'&&m.contract_id?'<span class="gold-ticker">'+escapeHtml(m.contract_id)+'</span>':'';
+
  const evidence=Math.max(0,Math.min(100,Number(m.signal_confidence??score)||0));
  const strength=Number.isFinite(evidence)?evidence:score;
  const meter=(label,value,kind)=>'<div class="metric"><div class="metric-head"><span>'+label+'</span><b>'+Math.round(value)+'%</b></div><div class="metric-track"><i class="'+kind+'" style="width:'+value+'%"></i></div></div>';
@@ -923,20 +1006,22 @@ function renderMarket(m){
  const brains=Array.isArray(m.three_brains)?m.three_brains:[];
  const brainHtml=brains.length?'<div class="brain-strip">'+brains.map(b=>{const side=String(b.side||'WAIT').toUpperCase(),confidence=Math.max(0,Math.min(100,Number(b.confidence)||0));const cls=!b.available||!b.fresh||side==='WAIT'?'wait':side==='UP'?'up':'down';const short=escapeHtml(String(b.name||'BRAIN').replace('ORDERFLOW','FLOW').replace('CONTRACT','BOOK').replace('CHART','CHART'));return '<span class="brain-pill '+cls+'">'+short+' <strong>'+confidence.toFixed(0)+'%</strong> <b>'+(side==='UP'?'▲':side==='DOWN'?'▼':'•')+'</b></span>';}).join('')+'</div>':'<div class="brain-strip"><span class="brain-pill wait">THREE BRAINS · WAITING FOR FRESH DATA</span></div>';
  const recordHtml='<div class="asset-record"><div class="record-cell"><span>FORECAST HIT RATE</span><b class="good">'+winRate+'</b><small>n='+Number(rec.sample||0)+' · FLIP counts correct</small></div><div class="record-cell"><span>FORECAST W / F / L</span><b>'+Number(rec.wins||0)+' / '+Number(rec.flips||0)+' / '+Number(rec.losses||0)+'</b><small>settled markets only</small></div><div class="record-cell"><span>FORECAST STREAK</span><b class="good">🔥 '+Number(rec.current_streak||0)+' / '+Number(rec.best_streak||0)+'</b><small>current / best</small></div><div class="record-cell"><span>SNIPE W / L · STREAK</span><b>'+Number(sn.wins||0)+' / '+Number(sn.losses||0)+' · 🔥 '+Number(sn.current_streak||0)+' / '+Number(sn.best_streak||0)+'</b><small>current / best · n='+Number(sn.sample||0)+'</small></div></div>';
- return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+'<div class="asset-meters">'+meter('BUY BIAS',buy,'buy-fill')+meter('SELL BIAS',sell,'sell-fill')+meter('HOLD READ',hold,'hold-fill')+meter('FLIP RISK',risk,'risk-fill')+meter('SNIPE EVIDENCE',snipeValue,'snipe-fill')+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span></div>'+tradePlan+snipePanel+'<div class="snipe-chip">🎯 '+snipeStatus.replaceAll('_',' ')+' · '+snipeValue.toFixed(0)+'% evidence</div>'+brainHtml+recordHtml+'</article>';
+ return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+'<div class="asset-meters">'+meter('BUY BIAS',buy,'buy-fill')+meter('SELL BIAS',sell,'sell-fill')+meter('HOLD READ',hold,'hold-fill')+meter('FLIP RISK',risk,'risk-fill')+meter('SNIPE EVIDENCE',snipeValue,'snipe-fill')+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+goldContext+tradePlan+snipePanel+goldMomentum+'<div class="snipe-chip">🎯 '+snipeStatus.replaceAll('_',' ')+' · '+snipeValue.toFixed(0)+'% evidence</div>'+brainHtml+recordHtml+'</article>';
 }
 function renderMarkets(){
- const priority=['BTC','ETH','SOL','XRP'];
+ const priority=['BTC','ETH','SOL','XRP','DOGE'];
  const timeframes=[5,15];
  const sections=timeframes.map(tf=>{
-   const cards=priority.map(asset=>{
+   const assets=tf===15?[...priority,'GOLD']:priority;
+   const cards=assets.map(asset=>{
      const market=liveMarkets[asset+':'+tf];
      return market?renderMarket(market):renderMarket({asset,timeframe:tf,side:'WAIT',action:'NO MARKET',strength:0,flip_risk:100,market_status:'NO MARKET'});
    }).join('');
-   return '<section class="timeframe-column"><div class="timeframe-heading"><b>'+tf+' MIN</b><span>LIVE SIGNALS · 4 CURRENCIES</span></div><div class="timeframe-grid">'+cards+'</div></section>';
+   const label=tf===15?'5 CRYPTO + KALSHI GOLD':'5 CRYPTO MARKETS';
+   return '<section class="timeframe-column"><div class="timeframe-heading"><b>'+tf+' MIN</b><span>'+label+'</span></div><div class="timeframe-grid">'+cards+'</div></section>';
  });
  el('markets').innerHTML=sections.join('');
- el('marketCount').textContent='4 CURRENCIES · 5M + 15M';
+ el('marketCount').textContent='5 CRYPTO · GOLD IN 15M · LIVE FEED';
 }
 
 async function refreshPracticePerformance(){
@@ -1641,7 +1726,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
  const show=()=>{modal.classList.add('open');say('');document.body.style.overflow='hidden'};
  const hide=()=>{if(!document.body.classList.contains('member-authenticated'))return;modal.classList.remove('open');document.body.style.overflow=''};
  const tab=t=>{Object.entries(forms).forEach(([k,v])=>v.hidden=k!==t);document.querySelectorAll('[data-account-tab]').forEach(b=>b.classList.toggle('active',b.dataset.accountTab===t));say('')};
- document.getElementById('accountOpen').addEventListener('click',show);
+ document.getElementById('accountOpen').addEventListener('click',()=>{if(document.body.classList.contains('member-authenticated'))document.querySelector('.nav-item[data-view="profile"]')?.click();else show()});
  document.getElementById('accountClose').addEventListener('click',hide);
  modal.addEventListener('click',e=>{if(e.target===modal)hide()});
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('open'))hide()});
@@ -1662,11 +1747,63 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
  document.getElementById('resendVerification').addEventListener('click',async()=>{const email=val(forms.verify,'email').trim();if(!email){say('Enter the email address you used to create the account.',true);return}say('Requesting another verification email…');try{const j=await post('resend-verification',{email});say(j.message||'If the account needs verification, an email will be sent.')}catch(err){say(err.message,true)}});
  const csrfValue=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
  async function refreshMfaStatus(){try{const r=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();document.getElementById('mfaStatus').textContent=j.enabled?'Authenticator protection is ON.':'Authenticator protection is OFF. Turn it on to add a second login check.';document.getElementById('mfaStart').hidden=!!j.enabled;document.getElementById('mfaDisable').hidden=!j.enabled;}catch(_){}}
- async function checkMe(){try{const r=await fetch('/api/v1/auth/me',{credentials:'same-origin'});if(!r.ok){document.body.classList.remove('member-authenticated');show();tab('login');say('Sign in or create your free account to enter Obsidian.');return}const j=await r.json();document.body.classList.add('member-authenticated');const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;document.getElementById('accountOpen').textContent='Account';document.getElementById('accountLogout').hidden=false;document.getElementById('accountSecurity').hidden=false;await refreshMfaStatus();}catch(_){document.body.classList.remove('member-authenticated');show();tab('login');}}
+ async function checkMe(){try{const r=await fetch('/api/v1/auth/me',{credentials:'same-origin'});if(!r.ok){document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;show();tab('login');say('Sign in or create your free account to enter Obsidian.');return}const j=await r.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!j.user.is_owner);document.querySelector('.nav-item[data-view="master"]').hidden=!j.user.is_owner;const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;document.getElementById('accountOpen').textContent='My Profile';document.getElementById('accountLogout').hidden=false;document.getElementById('accountSecurity').hidden=false;document.getElementById('settingsPasswordReset').elements.email.value=j.user.email;document.getElementById('settingsSecuritySlot').appendChild(document.getElementById('accountSecurity'));document.getElementById('settingsSignoutSlot').appendChild(document.getElementById('accountLogout'));await refreshMfaStatus();await loadProfile();await loadSessions();}catch(_){document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;show();tab('login');}}
  document.getElementById('mfaDisableButton').addEventListener('click',async()=>{const code=document.getElementById('mfaDisableCode').value.trim();if(!/^\\d{6}$/.test(code)){say('Enter the current 6-digit authenticator code to turn off 2FA.',true);return}try{const r=await fetch('/api/v1/auth/mfa/disable',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfValue()},body:JSON.stringify({code})});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not turn off authenticator protection.');say('Authenticator protection is off. Please sign in again.');document.getElementById('mfaDisableCode').value='';await checkMe();}catch(err){say(err.message,true)}});
  document.getElementById('mfaStart').addEventListener('click',async()=>{try{const r=await fetch('/api/v1/auth/mfa/enroll/start',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrfValue()}});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not start authenticator setup.');document.getElementById('mfaSecret').textContent=j.secret;document.getElementById('mfaSetup').hidden=false;say('Add the key to your authenticator app, then enter its current 6-digit code.');}catch(err){say(err.message,true)}});
  document.getElementById('mfaConfirm').addEventListener('submit',async e=>{e.preventDefault();try{const code=new FormData(e.currentTarget).get('code');const r=await fetch('/api/v1/auth/mfa/enroll/confirm',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfValue()},body:JSON.stringify({code})});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Authenticator code was not accepted.');document.getElementById('mfaRecovery').textContent='SAVE THESE RECOVERY CODES NOW — shown only once: '+(j.recovery_codes||[]).join(' · ');document.getElementById('mfaRecovery').hidden=false;document.getElementById('mfaSetup').hidden=true;await refreshMfaStatus();say('Two-factor authentication is enabled. Save your recovery codes somewhere private.');}catch(err){say(err.message,true)}});
- document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated');document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
+ async function loadProfile(){
+  const status=document.getElementById('profileMessage');
+  try{
+   const r=await fetch('/api/v1/auth/profile',{credentials:'same-origin',cache:'no-store'}),j=await r.json();
+   if(!r.ok)throw new Error(j.detail||'Could not load your private profile.');
+   const p=j.profile||{},form=document.getElementById('profileForm');
+   for(const key of ['display_name','username','bio','avatar_style','accent_color','theme','timezone'])if(form.elements[key])form.elements[key].value=p[key]??'';
+   const name=p.display_name||'Your profile',handle=p.username?'@'+p.username:'Username not set';
+   document.getElementById('profileDisplayName').textContent=name;
+   document.getElementById('profileHandle').textContent=handle;
+   document.getElementById('profileEmail').textContent=j.email||'';
+   document.getElementById('profileEmailReadonly').textContent=j.email||'—';
+   document.getElementById('profileCreatedAt').textContent=p.created_at?new Date(p.created_at).toLocaleDateString():'—';
+   const avatar=document.getElementById('profileAvatar');avatar.textContent=(name.trim()[0]||'O').toUpperCase();avatar.dataset.style=p.avatar_style||'obsidian';
+   document.body.dataset.theme=p.theme||'obsidian';
+   document.documentElement.style.setProperty('--profile-accent',({cyan:'#45dfff',mint:'#35ff9a',violet:'#bda1ff',amber:'#ffbd66',rose:'#ff7ca0'})[p.accent_color]||'#45dfff');
+   if(status)status.textContent='Your private profile is up to date.';
+  }catch(err){if(status)status.textContent=err.message;}
+ }
+ document.getElementById('profileForm').addEventListener('submit',async e=>{
+  e.preventDefault();const button=document.getElementById('profileSave'),status=document.getElementById('profileMessage');button.disabled=true;status.textContent='Saving your private settings…';
+  try{const data=new FormData(e.currentTarget),body={};for(const key of ['display_name','username','bio','avatar_style','accent_color','theme','timezone'])body[key]=String(data.get(key)||'');const csrf=csrfValue();const r=await fetch('/api/v1/auth/profile',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)}),j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not save your profile.');await loadProfile();status.textContent='Saved. Your profile is private to your account.';recordActivity('Profile updated','Your private account preferences were saved.');}
+  catch(err){status.textContent=err.message;}finally{button.disabled=false;}
+ });
+ async function loadSessions(){
+  const node=document.getElementById('sessionsList');if(!node)return;
+  try{const r=await fetch('/api/v1/auth/sessions',{credentials:'same-origin',cache:'no-store'}),j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not load sessions.');
+   const rows=j.sessions||[];node.innerHTML=rows.length?rows.map(x=>'<div class="session-row"><div><b>'+(x.current?'THIS DEVICE':'SIGNED-IN DEVICE')+'</b><small>Last active '+new Date(x.last_seen_at).toLocaleString()+' · Expires '+new Date(x.expires_at).toLocaleDateString()+'</small></div><button type="button" data-revoke-session="'+escapeHtml(x.id)+'">'+(x.current?'Sign out':'Revoke')+'</button></div>').join(''):'<div class="empty">No active sessions found.</div>';
+  }catch(err){node.innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>';}
+ }
+ document.getElementById('sessionsRefresh').addEventListener('click',loadSessions);
+ document.getElementById('sessionsList').addEventListener('click',async e=>{
+  const button=e.target.closest('[data-revoke-session]');if(!button)return;
+  if(!confirm('Sign out this session?'))return;
+  try{const r=await fetch('/api/v1/auth/sessions/'+encodeURIComponent(button.dataset.revokeSession)+'/revoke',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrfValue()}}),j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not revoke session.');if(j.message)recordActivity('Session revoked',j.message);await loadSessions();if(button.textContent==='Sign out')window.location.reload();}
+  catch(err){alert(err.message);}
+ });
+ document.getElementById('revokeAllSessions').addEventListener('click',async()=>{
+  if(!confirm('Sign out every active device, including this one?'))return;
+  try{const r=await fetch('/api/v1/auth/sessions/revoke-all',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrfValue()}}),j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not revoke sessions.');window.location.reload();}
+  catch(err){alert(err.message);}
+ });
+ document.getElementById('settingsResetRequest').addEventListener('click',async()=>{
+  const form=document.getElementById('settingsPasswordReset'),status=document.getElementById('settingsPasswordMessage');status.textContent='Requesting a one-time reset code…';
+  try{const j=await post('password-reset/request',{email:form.elements.email.value});status.textContent=j.message||'If the account qualifies, a reset code will be emailed.';}
+  catch(err){status.textContent=err.message;}
+ });
+ document.getElementById('settingsPasswordReset').addEventListener('submit',async e=>{
+  e.preventDefault();const form=e.currentTarget,status=document.getElementById('settingsPasswordMessage');status.textContent='Verifying your reset code…';
+  try{const j=await post('password-reset/confirm',{token:form.elements.token.value.trim(),password:form.elements.password.value});status.textContent=j.message||'Password updated. Sign in again.';form.elements.token.value='';form.elements.password.value='';}
+  catch(err){status.textContent=err.message;}
+ });
+ document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
  checkMe();
  const authHash=new URLSearchParams(window.location.hash.replace(/^#/,''));
  if(authHash.has('google_mfa')){
