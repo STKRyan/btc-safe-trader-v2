@@ -159,6 +159,18 @@ async def persist_signal(event: dict):
     if not DATABASE_URL or event.get("type") != "signal_update":
         return
     try:
+        raw_asset = str(event.get("asset") or event.get("symbol") or "").strip().upper()
+        for suffix in ("-USDT", "USDT", "-USD", "USD"):
+            if raw_asset.endswith(suffix):
+                raw_asset = raw_asset[:-len(suffix)]
+                break
+        raw_timeframe = event.get("timeframe", event.get("timeframe_minutes", 0))
+        if isinstance(raw_timeframe, str) and raw_timeframe.strip().lower().endswith("m"):
+            raw_timeframe = raw_timeframe.strip().lower()[:-1]
+        asset = raw_asset[:16]
+        timeframe = int(raw_timeframe)
+        if not asset or timeframe not in (5, 15):
+            return
         import psycopg
         from psycopg.types.json import Jsonb
         def write():
@@ -174,7 +186,7 @@ async def persist_signal(event: dict):
                 """)
                 conn.execute(
                     "INSERT INTO website_signal_events(asset,timeframe,payload) VALUES(%s,%s,%s)",
-                    (str(event.get("asset",""))[:16], int(event.get("timeframe",0)), Jsonb(event))
+                    (asset, timeframe, Jsonb(event))
                 )
                 conn.commit()
         await asyncio.to_thread(write)
