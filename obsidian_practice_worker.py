@@ -265,14 +265,13 @@ def active_run(conn):
         """, (LAUNCH_TOKEN,)).fetchone()
         if existing:
             run_id, status = existing
-            if status in ("running", "paused"):
-                conn.execute("""
-                  UPDATE obsidian_practice_runs
-                  SET status='running',finished_at=NULL
-                  WHERE run_id=%s AND status IN ('running','paused')
-                """, (run_id,))
-                print(f"OBSIDIAN_PRACTICE_RESUMED run_id={run_id} prior_status={status} target={TARGET_SETTLED}", flush=True)
+            if status == "running":
+                print(f"OBSIDIAN_PRACTICE_RESUMED run_id={run_id} prior_status=running target={TARGET_SETTLED}", flush=True)
                 return run_id
+            if status == "paused":
+                # A safety-paused run must not auto-resume on Render restarts.
+                print(f"OBSIDIAN_PRACTICE_HOLD run_id={run_id} reason=manual_review_required", flush=True)
+                return None
             print(f"OBSIDIAN_PRACTICE_NOT_RESUMED run_id={run_id} status={status}", flush=True)
             return None
 
