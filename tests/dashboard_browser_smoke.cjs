@@ -45,6 +45,17 @@ const { chromium } = require('playwright');
     const path = url.pathname;
     let body = { ok: true };
     if (path === '/api/v1/parlays/games') parlayApiCalls += 1;
+    if (path === '/api/v1/market/research') {
+      body = {
+        ok: true,
+        updated_at: '2026-12-01T22:40:00Z',
+        cached: false,
+        sources: [{ name: 'Binance 24h ticker' }, { name: 'Google News RSS' }],
+        market: { symbol: 'BTCUSDT', last_price: 95000, change_percent_24h: 1.4, high_24h: 96000, low_24h: 93000, quote_volume_24h: 123456789, trade_count_24h: 12345 },
+        articles: [{ title: 'Bitcoin ETF inflows accelerate in latest market update', published: 'Tue, 01 Dec 2026 22:30:00 GMT', summary: 'Mock headline for browser testing.', url: 'https://example.test/news' }],
+        errors: []
+      };
+    }
     if (path === '/api/v1/auth/me') {
       body = { user: { id: 'browser-smoke-user', email: 'smoke@example.test', is_owner: true } };
     } else if (path === '/api/v1/auth/sessions') {
@@ -166,6 +177,10 @@ const { chromium } = require('playwright');
       }
       await page.locator('.nav-item[data-view="' + view + '"]:visible').first().click();
       await page.waitForFunction(viewName => document.getElementById('view-' + viewName)?.classList.contains('active'), view);
+      if (view === 'intelligence') {
+        await page.locator('#marketResearchRun').click();
+        await page.waitForFunction(() => document.querySelector('#marketResearchResults')?.textContent.includes('Bitcoin ETF inflows accelerate'));
+      }
     }
 
     // Email/password sign-in must unlock the dashboard from the account gate.
