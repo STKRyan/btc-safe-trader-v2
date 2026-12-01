@@ -176,7 +176,7 @@ const { chromium } = require('playwright');
         await page.waitForFunction(() => document.body.classList.contains('menu-open'));
       }
       await page.locator('.nav-item[data-view="' + view + '"]:visible').first().click();
-      await page.waitForFunction(viewName => document.getElementById('view-' + viewName)?.classList.contains('active'), view);
+      await page.waitForFunction(viewName => document.querySelector('.nav-item[data-view="' + viewName + '"]')?.classList.contains('active'), view);
       if (view === 'intelligence') {
         await page.locator('#marketResearchRun').click();
         await page.waitForFunction(() => document.querySelector('#marketResearchResults')?.textContent.includes('Bitcoin ETF inflows accelerate'));
