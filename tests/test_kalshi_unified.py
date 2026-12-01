@@ -64,6 +64,46 @@ class KalshiCoreTests(unittest.TestCase):
         stale = core.signal_gate(quote=q, momentum_pct=1.5, sample_age=120)
         self.assertEqual(stale["action"], "WAIT")
 
+    def test_gold_snipe_requires_three_horizon_confirmation(self):
+        quote = {
+            "yes_bid": Decimal("0.48"), "yes_ask": Decimal("0.50"),
+            "yes_spread": Decimal("0.02"), "no_bid": Decimal("0.50"),
+            "no_ask": Decimal("0.52"), "no_spread": Decimal("0.02"),
+        }
+        confirmed = core.gold_snipe_decision(
+            {"5s": 0.12, "15s": 0.22, "30s": 0.35}, quote)
+        self.assertEqual(confirmed["side"], "YES")
+        self.assertTrue(confirmed["entry_eligible"])
+        self.assertEqual(confirmed["votes"], 3)
+        self.assertGreaterEqual(confirmed["strength"], 75)
+
+    def test_gold_snipe_waits_when_horizons_are_uncertain(self):
+        quote = {
+            "yes_bid": Decimal("0.48"), "yes_ask": Decimal("0.50"),
+            "yes_spread": Decimal("0.02"), "no_bid": Decimal("0.50"),
+            "no_ask": Decimal("0.52"), "no_spread": Decimal("0.02"),
+        }
+        uncertain = core.gold_snipe_decision(
+            {"5s": 0.12, "15s": 0.22, "30s": None}, quote)
+        self.assertEqual(uncertain["side"], "YES")
+        self.assertFalse(uncertain["entry_eligible"])
+        self.assertIn("WATCH ONLY", uncertain["status"])
+
+    def test_gold_snipe_rejects_wide_spread_and_primary_disagreement(self):
+        wide = {
+            "yes_bid": Decimal("0.43"), "yes_ask": Decimal("0.48"),
+            "yes_spread": Decimal("0.05"), "no_bid": Decimal("0.52"),
+            "no_ask": Decimal("0.57"), "no_spread": Decimal("0.05"),
+        }
+        momentum = {"5s": 0.12, "15s": 0.22, "30s": 0.35}
+        self.assertFalse(core.gold_snipe_decision(momentum, wide)["entry_eligible"])
+        tight = {
+            "yes_bid": Decimal("0.48"), "yes_ask": Decimal("0.50"),
+            "yes_spread": Decimal("0.02"), "no_bid": Decimal("0.50"),
+            "no_ask": Decimal("0.52"), "no_spread": Decimal("0.02"),
+        }
+        self.assertFalse(core.gold_snipe_decision(momentum, tight, "NO")["entry_eligible"])
+
     def test_sample_momentum_and_age(self):
         m1, _ = core.record_sample(self.db, "T", Decimal("0.50"), now=100)
         self.assertIsNone(m1)
