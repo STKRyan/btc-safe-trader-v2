@@ -32,8 +32,8 @@ router = APIRouter(prefix="/api/v1/auth", tags=["account"])
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 SESSION_COOKIE = "obsidian_session"
 CSRF_COOKIE = "obsidian_csrf"
-SESSION_SECONDS = 60 * 60 * 24 * 7
-SESSION_IDLE_SECONDS = 60 * 60
+SESSION_SECONDS = 60 * 60 * 24 * 30
+SESSION_IDLE_SECONDS = 60 * 60 * 24 * 30
 PASSWORDS = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
@@ -225,7 +225,7 @@ def _current_user(request: FastAPIRequest):
                FROM app_sessions s JOIN app_users u ON u.id=s.user_id
                WHERE s.token_hash=%s AND s.revoked_at IS NULL
                  AND s.expires_at > now()
-                 AND s.last_seen_at > now() - interval '1 hour'
+                 AND s.last_seen_at > now() - interval '30 days'
                  AND u.status='active'""",
             (_digest(raw),),
         ).fetchone()
@@ -489,7 +489,7 @@ def list_sessions(request: FastAPIRequest):
             """SELECT id,created_at,last_seen_at,expires_at
                FROM app_sessions
                WHERE user_id=%s AND revoked_at IS NULL AND expires_at > now()
-                 AND last_seen_at > now() - interval '1 hour'
+                 AND last_seen_at > now() - interval '30 days'
                ORDER BY last_seen_at DESC LIMIT 20""",
             (user["id"],),
         ).fetchall()
