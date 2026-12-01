@@ -86,10 +86,17 @@ def refresh_market_research_cache():
         for asset, result in zip(ASSETS, results):
             _RESEARCH_CACHE[asset] = result
     available = sum(bool(result.get("available")) for result in results)
+    markets = sum(bool(result.get("market")) for result in results)
     headlines = sum(len(result.get("articles") or []) for result in results)
+    errors = [
+        f"{asset}:{str((result.get('errors') or [''])[0])[:100]}"
+        for asset, result in zip(ASSETS, results)
+        if result.get("errors")
+    ][:3]
     print(
         f"OBSIDIAN_WEB_RESEARCH_REFRESH available={available}/{len(ASSETS)} "
-        f"headlines={headlines} refresh_seconds={RESEARCH_REFRESH_SECONDS}",
+        f"markets={markets} headlines={headlines} errors={errors} "
+        f"refresh_seconds={RESEARCH_REFRESH_SECONDS}",
         flush=True,
     )
 
