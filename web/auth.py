@@ -67,6 +67,10 @@ class MfaChallengeBody(BaseModel):
     code: str = Field(min_length=6, max_length=32)
 
 
+class MfaRecoveryConfirmBody(TokenBody):
+    pass
+
+
 def _pepper() -> bytes:
     value = os.getenv("AUTH_TOKEN_PEPPER", "")
     if len(value) < 32:
@@ -531,6 +535,74 @@ def _new_session(conn, user_id: str, email: str):
     )
     conn.execute("UPDATE app_users SET last_login_at=now(),updated_at=now() WHERE id=%s", (user_id,))
     return raw_session
+
+
+@router.post("/mfa/recovery/request")
+def mfa_recovery_request(body: LoginBody):
+    """Start an email-verified MFA reset after rechecking the account password."""
+    email = body.email.strip().lower()
+    if not EMAIL_RE.fullmatch(email):
+        return {"ok": True, "message": "If the account qualifies, a reset code will be emailed."}
+    _pepper()
+    raw_token = None
+    with _db() as conn:
+        if _rate_limited(conn, "mfa_recovery_request", email):
+            raise HTTPException(status_code=429, detail="Too many attempts. Please wait and try again.")
+        row = conn.execute(
+            "SELECT id,password_hash,status,email_verified_at,mfa_enabled FROM app_users WHERE lower(email)=%s",
+            (email,),
+        ).fetchone()
+        valid = False
+        if row:
+            try:
+                valid = PASSWORDS.verify(row[1], body.password)
+            except (VerifyMismatchError, VerificationError, InvalidHashError):
+                valid = False
+        if valid and row[2] == "active" and row[3] is not None and row[4]:
+            raw_token = _issue_email_token(conn, str(row[0]), "reset_mfa", 10)
+            _audit(conn, "mfa_recovery_request", "notice", email)
+        else:
+            _audit(conn, "mfa_recovery_request", "blocked", email)
+    if raw_token:
+        try:
+            _send_email(email, "Reset your Obsidian authenticator",
+                        "Your Obsidian authenticator reset code is:\n\n" + raw_token +
+                        "\n\nThis code expires in 10 minutes. Enter it on the Obsidian sign-in screen. "
+                        "Your authenticator will remain enabled unless this code is used. If you did not request this, ignore this email.")
+        except RuntimeError:
+            raise HTTPException(status_code=503, detail="We couldn't send the reset email. Please try again later")
+    return {"ok": True, "message": "If the account qualifies, a reset code will be emailed."}
+
+
+@router.post("/mfa/recovery/confirm")
+def mfa_recovery_confirm(body: MfaRecoveryConfirmBody):
+    """Consume the short-lived email code and clear the unusable MFA enrollment."""
+    _pepper()
+    with _db() as conn:
+        row = conn.execute(
+            """SELECT t.id,t.user_id,u.email FROM app_email_tokens t
+               JOIN app_users u ON u.id=t.user_id
+               WHERE t.token_hash=%s AND t.purpose='reset_mfa'
+                 AND t.consumed_at IS NULL AND t.expires_at > now()
+                 AND u.status='active' AND u.email_verified_at IS NOT NULL
+               FOR UPDATE OF t,u""",
+            (_digest(body.token),),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=400, detail="Reset code is invalid or expired")
+        conn.execute("UPDATE app_email_tokens SET consumed_at=now() WHERE id=%s", (row[0],))
+        conn.execute(
+            """UPDATE app_users SET mfa_enabled=FALSE,mfa_secret_ciphertext=NULL,
+               mfa_secret_key_version=NULL,mfa_last_used_step=NULL,updated_at=now()
+               WHERE id=%s""",
+            (row[1],),
+        )
+        conn.execute("DELETE FROM app_mfa_recovery_codes WHERE user_id=%s", (row[1],))
+        conn.execute("DELETE FROM app_mfa_pending_enrollment WHERE user_id=%s", (row[1],))
+        conn.execute("UPDATE app_mfa_challenges SET consumed_at=now() WHERE user_id=%s AND consumed_at IS NULL", (row[1],))
+        conn.execute("UPDATE app_sessions SET revoked_at=now() WHERE user_id=%s AND revoked_at IS NULL", (row[1],))
+        _audit(conn, "mfa_recovered_by_email", "success", row[2])
+    return {"ok": True, "message": "Authenticator reset. Sign in again, then set it up only if you want to."}
 
 
 @router.get("/mfa/status")
