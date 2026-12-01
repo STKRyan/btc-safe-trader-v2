@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, standalone-supreme-dashboard]
   push:
-    branches: [multi-scanner-independent-brain-feeds]
+    branches: [multi-scanner-independent-brain-feeds, btc-live-brain2-integration]
 
 jobs:
   tests:
