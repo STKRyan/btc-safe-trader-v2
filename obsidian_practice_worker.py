@@ -23,8 +23,8 @@ from obsidian_signal_brains import chart_brain, okx_flow_snapshot
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
 PRACTICE_MODE = os.getenv("PRACTICE_MODE", "paper").strip().lower()
-TARGET_SETTLED = max(30, min(100, int(os.getenv("PRACTICE_TARGET_SETTLED", "30"))))
-MAX_CALLS = max(TARGET_SETTLED, min(100, int(os.getenv("PRACTICE_MAX_CALLS", "100"))))
+TARGET_SETTLED = max(30, min(200, int(os.getenv("PRACTICE_TARGET_SETTLED", "200"))))
+MAX_CALLS = max(TARGET_SETTLED, min(400, int(os.getenv("PRACTICE_MAX_CALLS", "400"))))
 LAUNCH_TOKEN = os.getenv("PRACTICE_LAUNCH_TOKEN", "").strip()
 FRESH_RUN = os.getenv("PRACTICE_FRESH_RUN", "false").strip().lower() == "true"
 SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "20")))
@@ -328,6 +328,24 @@ def settle_due(conn, run_id):
             print(f"SETTLEMENT_RETRY id={call_id} error={type(exc).__name__}", flush=True)
 
 
+def learned_pattern_gate(conn, asset, timeframe, direction):
+    """Use only already-settled paper outcomes; block weak recurring patterns conservatively."""
+    rows = conn.execute("""
+      SELECT outcome FROM obsidian_practice_calls
+      WHERE asset=%s AND timeframe_minutes=%s AND direction=%s
+        AND outcome IN ('WIN','LOSS')
+      ORDER BY settled_at DESC LIMIT 20
+    """, (asset, timeframe, direction)).fetchall()
+    sample = len(rows)
+    if sample < 10:
+        return True, sample, None
+    wins = sum(row[0] == "WIN" for row in rows)
+    rate = wins / sample
+    # A small-sample learning veto reduces repeat exposure to patterns that
+    # have demonstrably underperformed after conservative paper costs.
+    return rate >= 0.65, sample, round(rate * 100.0, 1)
+
+
 def counts(conn, run_id):
     row = conn.execute("""
       SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
@@ -407,6 +425,12 @@ def main():
                     try:
                         evidence = two_brain_decision(asset)
                         if not evidence:
+                            continue
+                        allowed, learning_sample, learning_rate = learned_pattern_gate(
+                            conn, asset, timeframe, evidence["direction"]
+                        )
+                        if not allowed:
+                            print(f"OBSIDIAN_LEARNING_VETO asset={asset} tf={timeframe}m side={evidence['direction']} sample={learning_sample} prior_win_rate={learning_rate}% threshold=65%", flush=True)
                             continue
                         now = utcnow()
                         settle_at = now.timestamp() + timeframe * 60
