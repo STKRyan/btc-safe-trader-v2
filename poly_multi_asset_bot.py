@@ -42,11 +42,11 @@ TRAILING_GIVEBACK = 0.04
 MIN_DEPTH = max(1000.00, float(os.getenv("MIN_BOOK_DEPTH_USD", "1000")))
 MAX_SPREAD = min(0.025, float(os.getenv("MAX_SPREAD", "0.025")))
 MIN_ASK, MAX_ASK = 0.25, 0.75
-# Polymarket's actively listed short-window crypto set; do not emit false NO-MARKET cards for unsupported tickers.
-TIMEFRAMES = {a: (5, 15) for a in ("BTC","ETH","SOL","XRP")}
-# All seven configured crypto assets are scanned and represented in the unified radar.
-TOP_ASSETS = ("BTC","ETH","SOL","XRP")
-SYMBOLS = {a: f"{a}USDT" for a in TIMEFRAMES}
+# Seven-asset scan universe. Assets without a currently listed Polymarket
+# short-window contract are skipped cleanly; the scanner never fabricates a market.
+TOP_ASSETS = ("BTC","ETH","SOL","XRP","DOGE","BNB","HYPE")
+TIMEFRAMES = {a: (5, 15) for a in TOP_ASSETS}
+SYMBOLS = {a: f"{a}USDT" for a in TOP_ASSETS}
 _DISCOVERY_CACHE = {}
 _CANDLE_CACHE = {}
 _ASSET_CYCLE = 0
