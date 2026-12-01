@@ -1096,7 +1096,7 @@ function onEvent(event){
  }
  el('updatedAt').textContent='LIVE EVENT '+new Date(event.server_received_at||event.received_ts*1000||Date.now()).toLocaleTimeString();
  const lag=event.received_ts&&event.server_received_at?Math.max(0,Date.parse(event.server_received_at)-event.received_ts*1000):null;
- el('latency').textContent=lag!==null?'FEED-TO-SERVER '+Math.round(lag)+'ms':'LIVE EVENT RECEIVED';
+ const latencyNode=el('latency');if(latencyNode)latencyNode.textContent=lag!==null?'FEED-TO-SERVER '+Math.round(lag)+'ms':'LIVE EVENT RECEIVED';
  if(event.type==='signal_update'){
    const risk=Number(event.risk||0);
    el('snipeCall').textContent='SNIPE REVIEW · '+(event.snipe_up||'NO SNIPE')+' / '+(event.snipe_down||'NO SNIPE');
