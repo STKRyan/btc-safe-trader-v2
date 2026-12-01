@@ -1,0 +1,55 @@
+import unittest
+
+from website_three_brain import adjudicate_three_brains, build_context_brain
+
+
+class WebsiteThreeBrainTests(unittest.TestCase):
+    def test_context_brain_requires_two_independent_sources(self):
+        result = build_context_brain(
+            {"available": True, "fresh": True, "decision": "UP", "evidence_quality": 82},
+            {"available": True, "direction": "UP", "flow_pct": 8, "book_imbalance": 0.08},
+            {"available": False},
+        )
+        self.assertTrue(result["available"])
+        self.assertEqual(result["side"], "UP")
+        self.assertEqual(result["support_count"], 2)
+
+    def test_context_brain_abstains_on_conflict(self):
+        result = build_context_brain(
+            {"available": True, "decision": "UP", "evidence_quality": 82},
+            {"available": True, "direction": "DOWN", "flow_pct": -8, "book_imbalance": -0.08},
+            {"available": False},
+        )
+        self.assertFalse(result["available"])
+        self.assertIsNone(result["side"])
+
+    def test_two_of_three_majority_confirms(self):
+        result = adjudicate_three_brains(
+            {"name": "FLOW", "available": True, "side": "UP", "evidence_quality": 86},
+            {"name": "CHART", "available": True, "side": "UP", "evidence_quality": 88},
+            {"name": "CONTEXT", "available": True, "side": "DOWN", "evidence_quality": 81},
+        )
+        self.assertTrue(result["confirmed"])
+        self.assertEqual(result["direction"], "UP")
+        self.assertEqual(result["votes"], 2)
+
+    def test_one_brain_cannot_force_a_call(self):
+        result = adjudicate_three_brains(
+            {"name": "FLOW", "available": True, "side": "UP", "evidence_quality": 90},
+            {"name": "CHART", "available": False},
+            {"name": "CONTEXT", "available": False},
+        )
+        self.assertFalse(result["confirmed"])
+        self.assertIsNone(result["direction"])
+
+    def test_stale_brain_abstains(self):
+        result = adjudicate_three_brains(
+            {"name": "FLOW", "available": True, "fresh": True, "side": "UP", "evidence_quality": 90},
+            {"name": "CHART", "available": True, "fresh": False, "side": "UP", "evidence_quality": 90},
+            {"name": "CONTEXT", "available": True, "fresh": True, "side": "DOWN", "evidence_quality": 90},
+        )
+        self.assertFalse(result["confirmed"])
+
+
+if __name__ == "__main__":
+    unittest.main()
