@@ -11,6 +11,8 @@ import os
 import signal
 import time
 import uuid
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -32,6 +34,10 @@ SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "20")))
 BASE = "https://data-api.binance.vision/api/v3/"
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 STOP = False
+RESEARCH_URL = os.getenv("OBSIDIAN_MARKET_RESEARCH_URL", "https://obsidian-live-market-intelligence.onrender.com/api/v1/market/research")
+RESEARCH_REFRESH_SECONDS = max(60, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECONDS", "90")))
+_RESEARCH_CACHE = {}
+_RESEARCH_LOCK = threading.Lock()
 
 
 def stop_handler(_signum, _frame):
@@ -45,6 +51,59 @@ signal.signal(signal.SIGINT, stop_handler)
 
 def utcnow():
     return datetime.now(timezone.utc)
+
+
+def _fetch_market_research(asset):
+    try:
+        url = RESEARCH_URL + "?" + urlencode({"asset": asset})
+        req = Request(url, headers={"User-Agent": "Obsidian-Practice/1.0", "Accept": "application/json"})
+        with urlopen(req, timeout=6) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise RuntimeError("Research endpoint returned an invalid response")
+        payload["available"] = bool(payload.get("ok"))
+        return payload
+    except Exception as exc:
+        return {
+            "available": False,
+            "ok": False,
+            "asset": asset,
+            "articles": [],
+            "sources": [],
+            "errors": [f"{type(exc).__name__}: {str(exc)[:120]}"],
+        }
+
+
+def refresh_market_research_cache():
+    with ThreadPoolExecutor(max_workers=min(7, len(ASSETS))) as pool:
+        results = list(pool.map(_fetch_market_research, ASSETS))
+    with _RESEARCH_LOCK:
+        for asset, result in zip(ASSETS, results):
+            _RESEARCH_CACHE[asset] = result
+    available = sum(bool(result.get("available")) for result in results)
+    headlines = sum(len(result.get("articles") or []) for result in results)
+    print(
+        f"OBSIDIAN_WEB_RESEARCH_REFRESH available={available}/{len(ASSETS)} "
+        f"headlines={headlines} refresh_seconds={RESEARCH_REFRESH_SECONDS}",
+        flush=True,
+    )
+
+
+def market_research_snapshot(asset):
+    with _RESEARCH_LOCK:
+        return dict(_RESEARCH_CACHE.get(asset) or {
+            "available": False, "ok": False, "asset": asset,
+            "articles": [], "sources": [], "errors": ["Research cache is warming"],
+        })
+
+
+def market_research_refresh_loop():
+    while not STOP:
+        refresh_market_research_cache()
+        for _ in range(RESEARCH_REFRESH_SECONDS):
+            if STOP:
+                return
+            time.sleep(1)
 
 
 def fetch_json(path, params):
@@ -193,6 +252,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
     bot_brain = bot_brain_snapshot(conn, asset, timeframe) if conn is not None else {
         "available": False, "side": None, "source_count": 0
     }
+    research = market_research_snapshot(asset)
 
     # Every brain receives the same timestamped evidence packet. Each applies
     # a different analysis method; source scores are not win probabilities.
@@ -219,6 +279,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "coinbase": coinbase,
         "okx": okx,
         "existing_bot_consensus": bot_brain,
+        "web_research": research,
     }
 
     brain1_report = {
@@ -239,8 +300,11 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "evidence_quality": float(brain2.get("evidence_quality") or 0),
         "shared_evidence": shared_evidence,
     }
-    brain3_report = build_context_brain(coinbase, okx, bot_brain)
+    brain3_report = build_context_brain(coinbase, okx, bot_brain, research)
     brain3_report["shared_evidence"] = shared_evidence
+    if brain3_report.get("high_impact_news_risk"):
+        print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=high-impact web research risk flags={brain3_report.get('research', {}).get('risk_flags', [])}", flush=True)
+        return None
 
     consensus = adjudicate_three_brains(brain1_report, brain2_report, brain3_report)
     if not consensus["confirmed"]:
@@ -537,6 +601,7 @@ def main():
             while not STOP:
                 time.sleep(60)
             return
+        threading.Thread(target=market_research_refresh_loop, name="obsidian-web-research", daemon=True).start()
         while not STOP:
             try:
                 settle_due(conn, run_id)
