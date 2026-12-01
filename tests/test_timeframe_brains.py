@@ -43,6 +43,35 @@ class TimeframeBrainTests(unittest.TestCase):
         self.assertEqual(result["timeframe_minutes"], 15)
         self.assertEqual(result["decision"], "UP")
 
+    def test_distinct_existing_bots_are_combined_once_per_source(self):
+        rows = [
+            ({"asset": "BTC", "timeframe": "15m", "source": "btc-bot", "side": "UP", "strength": 82}, 2),
+            ({"asset": "BTC", "timeframe": 15, "source": "btc-bot", "side": "DOWN", "strength": 90}, 4),
+            ({"asset": "BTC", "timeframe": 15, "source": "crypto-radar", "side": "UP", "strength": 76}, 5),
+            ({"asset": "BTC", "timeframe": 15, "source": "gold-radar", "side": "DOWN", "strength": 91}, 6),
+        ]
+        result = brains.adjudicate_bot_signals(rows, 15)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["side"], "UP")
+        self.assertEqual(result["source_count"], 3)
+        self.assertEqual(result["support_count"], 2)
+
+    def test_conflicting_bot_sources_create_a_veto(self):
+        rows = [
+            ({"timeframe": 5, "source": "btc-bot", "side": "UP", "strength": 80}, 1),
+            ({"timeframe": 5, "source": "crypto-radar", "side": "DOWN", "strength": 85}, 2),
+        ]
+        result = brains.adjudicate_bot_signals(rows, 5)
+        self.assertTrue(result["conflict"])
+        self.assertIsNone(result["side"])
+
+    def test_stale_bot_signal_is_ignored(self):
+        rows = [
+            ({"timeframe": 5, "source": "btc-bot", "side": "UP", "strength": 90}, 120),
+        ]
+        result = brains.adjudicate_bot_signals(rows, 5)
+        self.assertFalse(result["available"])
+
 
 if __name__ == "__main__":
     unittest.main()
