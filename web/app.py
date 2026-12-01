@@ -129,9 +129,13 @@ async def ingest_gold_signal(request: FastAPIRequest):
         raise HTTPException(status_code=400, detail="Gold signal payload is invalid") from None
     if not isinstance(event, dict):
         raise HTTPException(status_code=400, detail="Gold signal payload must be an object")
+    try:
+        timeframe = int(event.get("timeframe", 0) or 0)
+    except (TypeError, ValueError):
+        timeframe = 0
     if (event.get("type") != "signal_update"
             or str(event.get("asset", "")).upper() != "GOLD"
-            or int(event.get("timeframe", 0) or 0) != 15):
+            or timeframe != 15):
         raise HTTPException(status_code=400, detail="Only the Gold 15-minute signal is accepted")
     event["asset"] = "GOLD"
     event["timeframe"] = 15
