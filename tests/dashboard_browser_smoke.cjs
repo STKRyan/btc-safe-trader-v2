@@ -155,6 +155,55 @@ const { chromium } = require('playwright');
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('obsidian_sports_practice_v1') || '[]'));
     if (!saved.length || saved[0].legs?.length !== 4) throw new Error('Four-leg player-prop practice slip was not saved.');
 
+    // Email/password sign-in must unlock the dashboard from the account gate.
+    const authPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const authErrors = [];
+    let signedIn = false;
+    let loginRequests = 0;
+    authPage.on('pageerror', error => authErrors.push(error.message));
+    await authPage.addInitScript(() => {
+      class MockWebSocket {
+        static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+        constructor(url) { this.url = url; this.readyState = 1; this.listeners = {}; setTimeout(() => this.onopen?.({ type: 'open' }), 0); }
+        addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+        removeEventListener() {}
+        send() {}
+        close() { this.readyState = 3; this.onclose?.({ type: 'close' }); }
+      }
+      window.WebSocket = MockWebSocket;
+    });
+    await authPage.route('**/api/v1/**', async route => {
+      const path = new URL(route.request().url()).pathname;
+      let status = 200;
+      let body = { ok: true };
+      if (path === '/api/v1/auth/me') {
+        if (signedIn) body = { user: { id: 'login-smoke-user', email: 'login@example.test', is_owner: false } };
+        else { status = 401; body = { detail: 'Authentication required' }; }
+      } else if (path === '/api/v1/auth/login' && route.request().method() === 'POST') {
+        signedIn = true; loginRequests += 1; body = { ok: true, mfa_required: false };
+      } else if (path === '/api/v1/auth/mfa/status') {
+        body = { enabled: false };
+      } else if (path === '/api/v1/auth/sessions') {
+        body = { sessions: [] };
+      } else if (path === '/api/v1/auth/profile') {
+        body = { profile: {} };
+      } else if (path === '/api/v1/snapshot') {
+        body = { ok: true, signals: [], spot: [] };
+      } else if (path === '/api/v1/practice/performance') {
+        body = { run: null, calls: [], timeframes: {} };
+      }
+      await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    });
+    await authPage.goto(dashboardUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await authPage.locator('#accountLogin input[name="email"]').fill('login@example.test');
+    await authPage.locator('#accountLogin input[name="password"]').fill('NotARealPassword123!');
+    await authPage.locator('#accountLogin button[type="submit"]').click();
+    await authPage.waitForFunction(() => document.body.classList.contains('member-authenticated'), null, { timeout: 10000 });
+    if (loginRequests !== 1) throw new Error('Email sign-in button did not submit exactly one login request.');
+    if (await authPage.locator('#accountModal').evaluate(node => node.classList.contains('open'))) throw new Error('Account modal remained open after successful sign-in.');
+    if (authErrors.length) throw new Error('Sign-in browser JavaScript errors: ' + authErrors.join(' | '));
+    await authPage.close();
+
     if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));
     process.stdout.write('PASS: mobile navigation, parlay refresh, sit-out feedback, and four-leg player-prop practice slip.\n');
   } finally {
