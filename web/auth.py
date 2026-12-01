@@ -6,6 +6,7 @@ import struct
 import time
 import hmac
 import json
+import logging
 import os
 import re
 import secrets
@@ -24,6 +25,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/auth", tags=["account"])
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 SESSION_COOKIE = "obsidian_session"
@@ -157,11 +159,18 @@ def _send_email(to_email: str, subject: str, text_body: str):
             },
             method="POST",
         )
+    provider = "Brevo" if brevo_key else "Resend"
     try:
         with urlopen(request, timeout=10) as response:
             if response.status < 200 or response.status >= 300:
+                logger.error("%s email request returned HTTP %s", provider, response.status)
                 raise RuntimeError("Email provider rejected the request")
-    except (HTTPError, URLError, TimeoutError):
+    except HTTPError as exc:
+        # Log only provider/status diagnostics; never log API keys, message bodies, or tokens.
+        logger.error("%s rejected email request: HTTP %s", provider, exc.code)
+        raise RuntimeError("Email provider rejected the request") from None
+    except (URLError, TimeoutError) as exc:
+        logger.error("%s email connection failed: %s", provider, type(exc).__name__)
         raise RuntimeError("Email delivery failed") from None
 
 
@@ -278,7 +287,7 @@ def resend_verification(body: EmailBody):
                         "Your Obsidian verification code is:\n\n" + raw_token +
                         "\n\nThis code expires in 24 hours.")
         except RuntimeError:
-            pass
+            raise HTTPException(status_code=503, detail="We couldn't send the verification email. Please try again later")
     return {"ok": True, "message": "If the account needs verification, an email will be sent."}
 
 
