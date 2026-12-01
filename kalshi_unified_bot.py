@@ -555,11 +555,21 @@ def publish_gold_signal(m, signal, stats):
     if not OBSIDIAN_GOLD_FEED_URL or not OBSIDIAN_GOLD_FEED_TOKEN:
         return
     quote = signal.get("quote") or {}
+    if not quote:
+        # Keep the dashboard honest when a Kalshi contract has a partial book:
+        # display the raw available quotes, but do not manufacture an entry.
+        quote = {
+            "yes_bid": core.decimal(m.get("yes_bid_dollars")),
+            "yes_ask": core.decimal(m.get("yes_ask_dollars")),
+            "no_bid": core.decimal(m.get("no_bid_dollars")),
+            "no_ask": core.decimal(m.get("no_ask_dollars")),
+        }
     snipe = signal.get("snipe") or {}
     primary_side = signal.get("side")
     direction = "UP" if primary_side == "YES" else ("DOWN" if primary_side == "NO" else "WAIT")
-    entry_bid = quote.get("yes_bid" if primary_side == "YES" else "no_bid") if primary_side in ("YES", "NO") else None
-    entry_ask = quote.get("yes_ask" if primary_side == "YES" else "no_ask") if primary_side in ("YES", "NO") else None
+    display_side = primary_side if primary_side in ("YES", "NO") else "YES"
+    entry_bid = quote.get("yes_bid" if display_side == "YES" else "no_bid")
+    entry_ask = quote.get("yes_ask" if display_side == "YES" else "no_ask")
     snipe_side = snipe.get("side")
     snipe_strength = max(0.0, min(100.0, float(snipe.get("strength", 0) or 0)))
     snipe_label = str(snipe.get("status") or "NO SNIPE")
@@ -688,7 +698,8 @@ def main():
                 all_signals.append((market, signal))
             chosen = {}
             for asset in ("BTC", "ETH", "GOLD"):
-                asset_rows = [(m, sig) for m, sig in all_signals if m["_asset"] == asset and sig.get("quote")]
+                asset_rows = [(m, sig) for m, sig in all_signals
+                              if m["_asset"] == asset and (sig.get("quote") or asset == "GOLD")]
                 if asset_rows:
                     chosen[asset] = max(asset_rows, key=lambda pair: (
                         1 if pair[1].get("side") else 0,
