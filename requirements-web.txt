@@ -4,3 +4,4 @@ psycopg[binary]>=3.2,<4
 argon2-cffi>=23.1,<26
 cryptography>=44,<46
 polymarket-us==2.4.1
+google-auth>=2.35,<3
