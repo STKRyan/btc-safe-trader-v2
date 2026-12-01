@@ -442,7 +442,7 @@ def active_run(conn):
       INSERT INTO obsidian_practice_runs(run_id,status,mode,target_settled,max_calls)
       VALUES(%s,'running','paper',%s,%s)
     """, (run_id, TARGET_SETTLED, MAX_CALLS))
-    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=2 venues=3 target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
+    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=3 shared_web_research=90s target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
     return run_id
 
 def settle_due(conn, run_id):
