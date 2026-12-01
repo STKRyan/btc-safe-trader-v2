@@ -291,7 +291,7 @@ def gold_snipe_decision(momentum: dict[str, float | None],
         # A live setup-strength meter, not a probability of winning.
         # 60+ means a directional setup is visible; a paper entry still
         # requires all three horizons and every execution/safety check.
-        confidence = min(95.0, max(0.0, 38.0 + 8.0 * vote_count
+        confidence = min(95.0, max(0.0, 36.0 + 8.0 * vote_count
             + min(18.0, abs(long_move or 0.0) * 18.0)
             + (5.0 if primary_side == side else 0.0) - spread_penalty))
     eligible = bool(side and confidence >= 60.0 and vote_count == 3 and short_side == side
