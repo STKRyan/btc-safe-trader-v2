@@ -733,6 +733,43 @@ def practice_performance():
                 "win_rate": round((int(row[2] or 0) / (int(row[1] or 0) - int(row[4] or 0))) * 100, 1)
                     if (int(row[1] or 0) - int(row[4] or 0)) > 0 else None,
             } for row in breakdown_rows]
+            timeframe_outcomes = conn.execute("""
+                SELECT timeframe_minutes,outcome
+                FROM obsidian_practice_calls
+                WHERE run_id=%s AND outcome IS NOT NULL
+                ORDER BY settled_at DESC,id DESC
+            """, (run_id,)).fetchall()
+            timeframes = {}
+            for timeframe in (5, 15):
+                outcomes = [outcome for tf, outcome in timeframe_outcomes if int(tf) == timeframe]
+                tf_wins = outcomes.count("WIN")
+                tf_losses = outcomes.count("LOSS")
+                tf_ties = outcomes.count("TIE")
+                tf_current = 0
+                tf_current_type = outcomes[0] if outcomes and outcomes[0] in ("WIN", "LOSS") else None
+                if tf_current_type:
+                    for outcome in outcomes:
+                        if outcome != tf_current_type:
+                            break
+                        tf_current += 1
+                tf_best = 0
+                tf_streak = 0
+                for outcome in reversed(outcomes):
+                    tf_streak = tf_streak + 1 if outcome == "WIN" else 0
+                    tf_best = max(tf_best, tf_streak)
+                timeframes[str(timeframe)] = {
+                    "timeframe": timeframe, "settled": len(outcomes),
+                    "wins": tf_wins, "losses": tf_losses, "ties": tf_ties,
+                    "open": int(conn.execute("""
+                        SELECT count(*) FROM obsidian_practice_calls
+                        WHERE run_id=%s AND timeframe_minutes=%s AND outcome IS NULL
+                    """, (run_id, timeframe)).fetchone()[0] or 0),
+                    "win_rate": round(tf_wins / (tf_wins + tf_losses) * 100, 1)
+                        if tf_wins + tf_losses else None,
+                    "current_streak": tf_current,
+                    "current_streak_type": tf_current_type,
+                    "best_win_streak": tf_best,
+                }
             rows = conn.execute("""
                 SELECT asset,timeframe_minutes,direction,entry_price,exit_price,
                        net_return_pct,outcome,created_at,settled_at
@@ -775,7 +812,7 @@ def practice_performance():
                     "target_settled": int(target), "settled": settled,
                     "wins": wins, "losses": losses, "ties": ties,
                     "open": open_calls,
-                    "win_rate": round((wins / settled) * 100, 1) if settled else None,
+                    "win_rate": round((wins / (wins + losses)) * 100, 1) if wins + losses else None,
                     "current_streak": current_streak,
                     "current_streak_type": (settled_rows[0][0] if settled_rows and settled_rows[0][0] in ("WIN","LOSS") else None),
                     "best_win_streak": best_win_streak,
@@ -783,6 +820,7 @@ def practice_performance():
                     "finished_at": finished_at.isoformat() if finished_at else None,
                 },
                 "breakdown": breakdown,
+                "timeframes": timeframes,
                 "calls": history,
             }
     except Exception as exc:
