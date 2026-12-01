@@ -62,7 +62,7 @@ def build_context_brain(coinbase: Dict[str, Any] | None,
         "sec charges", "sec sues", "sec lawsuit",
     )
     macro_terms = (
-        "fomc", "fed rate decision", "federal reserve decision", "cpi report",
+        "fomc", "fed rate decision", "federal reserve decision", "federal reserve rate decision", "cpi report",
         "inflation report", "jobs report", "powell speaks", "rate announcement",
     )
     headlines = []
