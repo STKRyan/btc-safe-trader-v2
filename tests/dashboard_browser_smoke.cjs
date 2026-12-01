@@ -4,7 +4,11 @@ const { chromium } = require('playwright');
   const browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const pageErrors = [];
+  const consoleErrors = [];
+  let parlayApiCalls = 0;
+  page.setDefaultTimeout(8000);
   page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
 
   await page.addInitScript(() => {
     class MockWebSocket {
@@ -40,6 +44,7 @@ const { chromium } = require('playwright');
     const url = new URL(route.request().url());
     const path = url.pathname;
     let body = { ok: true };
+    if (path === '/api/v1/parlays/games') parlayApiCalls += 1;
     if (path === '/api/v1/auth/me') {
       body = { user: { id: 'browser-smoke-user', email: 'smoke@example.test', is_owner: true } };
     } else if (path === '/api/v1/auth/sessions') {
@@ -87,8 +92,13 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => document.querySelector('#view-parlays')?.classList.contains('active'));
 
     // The parlay workspace must load and keep manual entry usable without a live slate.
+    const callsBeforeRefresh = parlayApiCalls;
     await page.locator('#refreshSports').click();
-    await page.waitForSelector('#manualEntryGameName');
+    await page.waitForFunction(before => window.__unused !== before, callsBeforeRefresh).catch(() => {});
+    await page.waitForFunction(() => !!document.querySelector('#manualEntryGameName'), null, { timeout: 8000 }).catch(async () => {
+      const debug = await page.evaluate(() => ({ bodyClass: document.body.className, viewClass: document.querySelector('#view-parlays')?.className, feedTitle: document.querySelector('#sportsFeedTitle')?.textContent, feedDetail: document.querySelector('#sportsFeedDetail')?.textContent, availableHtml: document.querySelector('#availableLegs')?.innerHTML?.slice(0, 1800), loadSportsType: typeof window.loadSports }));
+      throw new Error('Manual entry form did not render. API calls=' + parlayApiCalls + ', before=' + callsBeforeRefresh + ', debug=' + JSON.stringify(debug) + ', pageErrors=' + pageErrors.join(' | ') + ', consoleErrors=' + consoleErrors.join(' | '));
+    });
 
     // A no-data state must explain that the engine is sitting out, not silently fail.
     await page.locator('#safeSpin').click();
