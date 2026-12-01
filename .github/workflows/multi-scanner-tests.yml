@@ -20,7 +20,7 @@ jobs:
       - name: Install runtime dependencies
         run: python -m pip install -r requirements.txt
       - name: Check dashboard HTML and JavaScript
-        run: python -m unittest tests.test_dashboard_html -v
+        run: python tests/test_dashboard_html.py -v
       - name: Compile Python modules
         run: python -m compileall -q .
       - name: Run unit tests
