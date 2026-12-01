@@ -12,6 +12,7 @@ import re
 import secrets
 import uuid
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from urllib.request import Request, urlopen
 from urllib.error import URLError, HTTPError
 from urllib.parse import urlencode
@@ -24,6 +25,7 @@ from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
+from psycopg.errors import UniqueViolation
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/auth", tags=["account"])
@@ -69,6 +71,16 @@ class MfaChallengeBody(BaseModel):
 
 class MfaRecoveryConfirmBody(TokenBody):
     pass
+
+
+class ProfileUpdate(BaseModel):
+    display_name: str | None = Field(default=None, max_length=40)
+    username: str | None = Field(default=None, max_length=20)
+    bio: str | None = Field(default=None, max_length=160)
+    avatar_style: str | None = Field(default=None, max_length=20)
+    accent_color: str | None = Field(default=None, max_length=20)
+    theme: str | None = Field(default=None, max_length=20)
+    timezone: str | None = Field(default=None, max_length=64)
 
 
 def _pepper() -> bytes:
@@ -375,6 +387,94 @@ def me(request: FastAPIRequest):
     return {"ok": True, "user": user}
 
 
+def _profile_row(conn, user):
+    conn.execute(
+        """INSERT INTO app_user_profiles(user_id,display_name)
+           VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING""",
+        (user["id"], user["email"].split("@", 1)[0][:40]),
+    )
+    row = conn.execute(
+        """SELECT display_name,username,bio,avatar_style,accent_color,theme,
+                  timezone,created_at,updated_at
+           FROM app_user_profiles WHERE user_id=%s""",
+        (user["id"],),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=503, detail="Your profile is temporarily unavailable")
+    return {
+        "display_name": row[0], "username": row[1], "bio": row[2],
+        "avatar_style": row[3], "accent_color": row[4], "theme": row[5],
+        "timezone": row[6],
+        "created_at": row[7].isoformat() if row[7] else None,
+        "updated_at": row[8].isoformat() if row[8] else None,
+    }
+
+
+@router.get("/profile")
+def get_private_profile(request: FastAPIRequest):
+    user = _current_user(request)
+    with _db() as conn:
+        profile = _profile_row(conn, user)
+    return {"ok": True, "profile": profile, "email": user["email"], "email_editable": False,
+            "visibility": "private"}
+
+
+@router.patch("/profile")
+def update_private_profile(
+    body: ProfileUpdate,
+    request: FastAPIRequest,
+    x_csrf_token: str | None = Header(default=None),
+):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    updates = body.dict(exclude_unset=True)
+    if not updates:
+        raise HTTPException(status_code=400, detail="Choose at least one profile setting to update")
+    if "display_name" in updates:
+        value = (updates["display_name"] or "").strip()
+        if not value:
+            raise HTTPException(status_code=400, detail="Display name cannot be empty")
+        updates["display_name"] = value
+    if "username" in updates:
+        value = (updates["username"] or "").strip().lower()
+        if value and not re.fullmatch(r"[a-z0-9_]{3,20}", value):
+            raise HTTPException(status_code=400, detail="Username must be 3–20 characters using letters, numbers, or underscores")
+        if value in {"admin", "support", "help", "obsidian", "security", "root", "owner"}:
+            raise HTTPException(status_code=400, detail="That username is reserved")
+        updates["username"] = value or None
+    if "bio" in updates:
+        updates["bio"] = (updates["bio"] or "").strip()
+    allowed = {
+        "avatar_style": {"obsidian", "cyan", "emerald", "violet", "amber", "rose"},
+        "accent_color": {"cyan", "mint", "violet", "amber", "rose"},
+        "theme": {"obsidian", "midnight", "emerald", "violet"},
+    }
+    for field, choices in allowed.items():
+        if field in updates and updates[field] not in choices:
+            raise HTTPException(status_code=400, detail="Choose an available " + field.replace("_", " "))
+    if "timezone" in updates:
+        zone = (updates["timezone"] or "").strip()
+        try:
+            ZoneInfo(zone)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise HTTPException(status_code=400, detail="Choose a valid time zone") from None
+        updates["timezone"] = zone
+    columns = list(updates)
+    assignments = ", ".join(column + "=%s" for column in columns)
+    try:
+        with _db() as conn:
+            _profile_row(conn, user)
+            conn.execute(
+                "UPDATE app_user_profiles SET " + assignments + ",updated_at=now() WHERE user_id=%s",
+                tuple(updates[column] for column in columns) + (user["id"],),
+            )
+            profile = _profile_row(conn, user)
+    except UniqueViolation:
+        raise HTTPException(status_code=409, detail="That username is already in use") from None
+    return {"ok": True, "profile": profile, "email": user["email"],
+            "email_editable": False, "visibility": "private"}
+
+
 @router.get("/sessions")
 def list_sessions(request: FastAPIRequest):
     user = _current_user(request)
@@ -400,6 +500,34 @@ def list_sessions(request: FastAPIRequest):
             for row in rows
         ],
     }
+
+
+@router.post("/sessions/{session_id}/revoke")
+def revoke_session(
+    session_id: str,
+    request: FastAPIRequest,
+    x_csrf_token: str | None = Header(default=None),
+):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    try:
+        target = str(uuid.UUID(session_id))
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=404, detail="Session not found") from None
+    with _db() as conn:
+        result = conn.execute(
+            """UPDATE app_sessions SET revoked_at=now()
+               WHERE id=%s AND user_id=%s AND revoked_at IS NULL""",
+            (target, user["id"]),
+        )
+        if result.rowcount != 1:
+            raise HTTPException(status_code=404, detail="Session not found")
+        _audit(conn, "session_revoked", "success", user["email"])
+    response = JSONResponse({"ok": True, "message": "Session signed out."})
+    if target == user["session_id"]:
+        response.delete_cookie(SESSION_COOKIE, path="/", secure=os.getenv("APP_ENV", "production").lower() != "development", httponly=True, samesite="lax")
+        response.delete_cookie(CSRF_COOKIE, path="/", secure=os.getenv("APP_ENV", "production").lower() != "development", httponly=False, samesite="lax")
+    return response
 
 
 @router.post("/sessions/revoke-all")
