@@ -29,8 +29,9 @@ def _quality(report: Dict[str, Any]) -> float:
 
 def build_context_brain(coinbase: Dict[str, Any] | None,
                         okx: Dict[str, Any] | None,
-                        existing_bots: Dict[str, Any] | None) -> Dict[str, Any]:
-    """Brain 3: independent cross-venue and existing-bot consensus."""
+                        existing_bots: Dict[str, Any] | None,
+                        research: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """Brain 3: cross-venue/bot consensus with shared web-research risk context."""
     sources = []
     for name, report, side_key in (
         ("COINBASE", coinbase or {}, "decision"),
@@ -52,11 +53,67 @@ def build_context_brain(coinbase: Dict[str, Any] | None,
                 quality = 70.0
         sources.append({"name": name, "side": side, "confidence": round(quality, 1)})
 
+    research = research or {}
+    articles = research.get("articles") if isinstance(research.get("articles"), list) else []
+    high_impact_terms = (
+        "hack", "exploited", "exploit", "security breach", "exchange attack",
+        "withdrawals suspended", "bankruptcy", "insolvency", "trading halted",
+        "trading halt", "stablecoin depeg", "depeg", "flash crash", "delisting",
+        "sec charges", "sec sues", "sec lawsuit",
+    )
+    macro_terms = (
+        "fomc", "fed rate decision", "federal reserve decision", "cpi report",
+        "inflation report", "jobs report", "powell speaks", "rate announcement",
+    )
+    headlines = []
+    high_impact_flags = []
+    macro_flags = []
+    for article in articles[:8]:
+        if not isinstance(article, dict):
+            continue
+        title = str(article.get("title") or "").strip()
+        summary = str(article.get("summary") or "").strip()
+        published = str(article.get("published") or "").strip()
+        combined = (title + " " + summary).lower()
+        if not title:
+            continue
+        headlines.append({"title": title[:220], "published": published[:80]})
+        high_impact_flags.extend(term for term in high_impact_terms if term in combined)
+        macro_flags.extend(term for term in macro_terms if term in combined)
+
+    research_context = {
+        "available": bool(research.get("available", research.get("ok", False))),
+        "updated_at": research.get("updated_at"),
+        "cached": bool(research.get("cached", False)),
+        "headline_count": len(headlines),
+        "headlines": headlines[:5],
+        "sources": research.get("sources") or [],
+        "market": research.get("market"),
+        "high_impact_news_risk": bool(high_impact_flags),
+        "macro_event_watch": bool(macro_flags),
+        "risk_flags": sorted(set(high_impact_flags + macro_flags)),
+    }
+
+    if high_impact_flags:
+        return {
+            "name": "CROSS-VENUE + BOT + WEB CONTEXT",
+            "available": False,
+            "fresh": True,
+            "side": None,
+            "confidence": 0.0,
+            "evidence_quality": 0.0,
+            "source_count": len(sources),
+            "sources": sources,
+            "research": research_context,
+            "high_impact_news_risk": True,
+            "reason": "High-impact web headline risk; sit out pending fresh confirmation",
+        }
+
     up = [source for source in sources if source["side"] == "UP"]
     down = [source for source in sources if source["side"] == "DOWN"]
     if len(up) == len(down) or max(len(up), len(down)) < 2:
         return {
-            "name": "CROSS-VENUE + BOT CONTEXT",
+            "name": "CROSS-VENUE + BOT + WEB CONTEXT",
             "available": False,
             "fresh": bool(sources),
             "side": None,
@@ -64,13 +121,31 @@ def build_context_brain(coinbase: Dict[str, Any] | None,
             "evidence_quality": 0.0,
             "source_count": len(sources),
             "sources": sources,
+            "research": research_context,
+            "high_impact_news_risk": False,
             "reason": "Fewer than two independent context sources agree",
         }
     supporters = up if len(up) > len(down) else down
     side = "UP" if len(up) > len(down) else "DOWN"
     confidence = sum(source["confidence"] for source in supporters) / len(supporters)
+    if macro_flags:
+        confidence = max(0.0, confidence - 8.0)
+    if confidence < 70.0:
+        return {
+            "name": "CROSS-VENUE + BOT + WEB CONTEXT",
+            "available": False,
+            "fresh": True,
+            "side": None,
+            "confidence": round(confidence, 1),
+            "evidence_quality": round(confidence, 1),
+            "source_count": len(sources),
+            "sources": sources,
+            "research": research_context,
+            "high_impact_news_risk": False,
+            "reason": "Context quality fell below the minimum after web-event risk adjustment",
+        }
     return {
-        "name": "CROSS-VENUE + BOT CONTEXT",
+        "name": "CROSS-VENUE + BOT + WEB CONTEXT",
         "available": True,
         "fresh": True,
         "side": side,
@@ -79,6 +154,8 @@ def build_context_brain(coinbase: Dict[str, Any] | None,
         "source_count": len(sources),
         "support_count": len(supporters),
         "sources": sources,
+        "research": research_context,
+        "high_impact_news_risk": False,
         "reason": f"{len(supporters)}/{len(sources)} independent context sources support {side}",
     }
 
