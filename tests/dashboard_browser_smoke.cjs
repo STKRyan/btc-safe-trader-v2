@@ -94,7 +94,8 @@ const { chromium } = require('playwright');
     // The parlay workspace must load and keep manual entry usable without a live slate.
     const callsBeforeRefresh = parlayApiCalls;
     await page.locator('#refreshSports').click();
-    await page.waitForFunction(before => window.__unused !== before, callsBeforeRefresh).catch(() => {});
+    await page.waitForTimeout(500);
+    if (parlayApiCalls <= callsBeforeRefresh) throw new Error('Refresh button did not call the parlay API.');
     await page.waitForFunction(() => !!document.querySelector('#manualEntryGameName'), null, { timeout: 8000 }).catch(async () => {
       const debug = await page.evaluate(() => ({ bodyClass: document.body.className, viewClass: document.querySelector('#view-parlays')?.className, feedTitle: document.querySelector('#sportsFeedTitle')?.textContent, feedDetail: document.querySelector('#sportsFeedDetail')?.textContent, availableHtml: document.querySelector('#availableLegs')?.innerHTML?.slice(0, 1800), loadSportsType: typeof window.loadSports }));
       throw new Error('Manual entry form did not render. API calls=' + parlayApiCalls + ', before=' + callsBeforeRefresh + ', debug=' + JSON.stringify(debug) + ', pageErrors=' + pageErrors.join(' | ') + ', consoleErrors=' + consoleErrors.join(' | '));
