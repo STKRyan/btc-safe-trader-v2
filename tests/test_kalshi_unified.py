@@ -87,7 +87,7 @@ class KalshiCoreTests(unittest.TestCase):
             {"5s": 0.12, "15s": 0.22, "30s": None}, quote)
         self.assertEqual(uncertain["side"], "YES")
         self.assertFalse(uncertain["entry_eligible"])
-        self.assertIn("WATCH UP", uncertain["status"])
+        self.assertIn("below 60", uncertain["status"])
 
     def test_gold_snipe_below_60_is_not_a_trade(self):
         quote = {
