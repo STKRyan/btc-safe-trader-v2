@@ -158,14 +158,14 @@ def challenge_brain(asset, market):
     }
 
 
-def two_brain_decision(asset):
+def two_brain_decision(asset, timeframe=5):
     """Two independent brains, cross-checked by three public exchange venues."""
     brain1 = market_brain(asset)
     if not brain1:
         return None
     coinbase = challenge_brain(asset, brain1)
     okx = okx_flow_snapshot(asset, brain1["price"])
-    brain2 = chart_brain(asset)
+    brain2 = chart_brain(asset, market=brain1, timeframe=timeframe)
     expected = brain1["direction"]
     chart_direction = brain2.get("decision")
     coinbase_direction = coinbase.get("decision")
@@ -406,7 +406,7 @@ def main():
                     if active:
                         continue
                     try:
-                        evidence = two_brain_decision(asset)
+                        evidence = two_brain_decision(asset, timeframe=timeframe)
                         if not evidence:
                             continue
                         now = utcnow()
