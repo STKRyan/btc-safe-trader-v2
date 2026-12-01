@@ -179,7 +179,7 @@ def init_ledger(db_path: str | Path) -> None:
         CREATE TABLE IF NOT EXISTS snipe_observations(
           id INTEGER PRIMARY KEY AUTOINCREMENT, ticker TEXT NOT NULL, asset TEXT NOT NULL,
           side TEXT NOT NULL, momentum_pct REAL, price TEXT, primary_side TEXT,
-          agrees INTEGER NOT NULL DEFAULT 0, is_flip INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL);
+          agrees INTEGER NOT NULL DEFAULT 0, is_flip INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL, qualified INTEGER NOT NULL DEFAULT 0);
         CREATE INDEX IF NOT EXISTS idx_snipe_asset_ts ON snipe_observations(asset,ts);
         CREATE TABLE IF NOT EXISTS snipe_asset_stats(
           asset TEXT PRIMARY KEY, yes_reads INTEGER NOT NULL DEFAULT 0,
@@ -193,6 +193,8 @@ def init_ledger(db_path: str | Path) -> None:
             db.execute("ALTER TABLE snipe_observations ADD COLUMN outcome TEXT")
         if "resolved_at" not in snipe_columns:
             db.execute("ALTER TABLE snipe_observations ADD COLUMN resolved_at REAL")
+        if "qualified" not in snipe_columns:
+            db.execute("ALTER TABLE snipe_observations ADD COLUMN qualified INTEGER NOT NULL DEFAULT 0")
         db.execute(
             "INSERT OR IGNORE INTO snipe_asset_stats(asset,yes_reads,no_reads,flips) "
             "SELECT asset, SUM(CASE WHEN side='YES' THEN 1 ELSE 0 END), "
@@ -240,12 +242,83 @@ def record_sample(db_path: str | Path, ticker: str, yes_mid: Decimal,
     return float((yes_mid-decimal(row[0]))/decimal(row[0])*100), age
 
 
-def snipe_read(db_path: str | Path, ticker: str, asset: str,
+def gold_snipe_decision(momentum: dict[str, float | None],
+                         quote: dict[str, Decimal],
+                         primary_side: str | None = None,
+                         threshold_pct: float = 0.10) -> dict[str, Any]:
+    """Selective BTC-Live-inspired Gold Snipe gate using Kalshi contract history only.
+
+    Three independent horizons must agree. This is a setup score, not a win probability.
+    """
+    thresholds = {"5s": threshold_pct * 0.5, "15s": threshold_pct, "30s": threshold_pct * 1.5}
+    votes = {}
+    for horizon, threshold in thresholds.items():
+        value = momentum.get(horizon)
+        votes[horizon] = ("YES" if value is not None and value >= threshold else
+                          "NO" if value is not None and value <= -threshold else None)
+    yes_votes = sum(side == "YES" for side in votes.values())
+    no_votes = sum(side == "NO" for side in votes.values())
+    side = "YES" if yes_votes > no_votes else ("NO" if no_votes > yes_votes else None)
+    vote_count = max(yes_votes, no_votes)
+    reasons = []
+    if any(momentum.get(h) is None for h in ("5s", "15s", "30s")):
+        reasons.append("building fresh 5s/15s/30s contract history")
+    if side is None or vote_count < 2:
+        reasons.append("timeframes do not agree")
+    elif vote_count < 3:
+        reasons.append("needs all 3 timeframes to confirm")
+    short_side = votes.get("5s")
+    if side and short_side and short_side != side:
+        reasons.append("fast momentum is reversing")
+    if side and primary_side in ("YES", "NO") and primary_side != side:
+        reasons.append("primary call disagrees")
+    if side:
+        bid = quote.get("yes_bid" if side == "YES" else "no_bid")
+        ask = quote.get("yes_ask" if side == "YES" else "no_ask")
+        spread = quote.get("yes_spread" if side == "YES" else "no_spread")
+    else:
+        bid = ask = spread = None
+    if bid is None or ask is None or spread is None:
+        reasons.append("executable Kalshi bid/ask unavailable")
+    elif not (Decimal("0.08") <= ask <= Decimal("0.92") and Decimal("0") < bid <= ask <= Decimal("1")):
+        reasons.append("contract price outside safe entry band")
+    elif spread > Decimal("0.03"):
+        reasons.append("Kalshi spread too wide")
+    long_move = momentum.get("30s")
+    spread_penalty = min(15.0, float(spread or Decimal("0")) * 150.0)
+    confidence = 0.0
+    if side:
+        confidence = min(95.0, max(0.0, 52.0 + 9.0 * vote_count
+            + min(10.0, abs(long_move or 0.0) * 12.0)
+            + (4.0 if primary_side == side else 0.0) - spread_penalty))
+    eligible = bool(side and vote_count == 3 and short_side == side
+        and not (primary_side in ("YES", "NO") and primary_side != side)
+        and bid is not None and ask is not None and spread is not None
+        and Decimal("0.08") <= ask <= Decimal("0.92")
+        and Decimal("0") < bid <= ask <= Decimal("1")
+        and spread <= Decimal("0.03") and confidence >= 75.0
+        and all(momentum.get(h) is not None for h in ("5s", "15s", "30s")))
+    if eligible:
+        status = "SNIPE CONFIRMED · 3/3"
+    elif side:
+        status = "WATCH ONLY · " + (reasons[0] if reasons else "setup score below entry threshold")
+    else:
+        status = "WAIT · " + (reasons[0] if reasons else "no confirmed direction")
+    return {
+        "side": side or "WAIT", "strength": round(confidence, 1),
+        "confidence": round(confidence, 1), "momentum_pct": long_move,
+        "horizons": momentum, "votes": vote_count, "vote_sides": votes,
+        "agrees": bool(side and primary_side == side),
+        "entry_eligible": eligible, "status": status, "reasons": reasons,
+    }
+
+
+def _legacy_snipe_read(db_path: str | Path, ticker: str, asset: str,
                quote: dict[str, Decimal], primary_side: str | None,
                now: float | None = None, lookback_seconds: int = 5,
                threshold_pct: float = 0.10) -> dict[str, Any]:
-    """Secondary fast YES/NO read; logged for review and never used as an entry gate."""
-    now = now or time.time()
+    """Original secondary Snipe retained unchanged for BTC and ETH."""
+    now = time.time() if now is None else now
     with sqlite3.connect(db_path) as db:
         row = db.execute(
             "SELECT yes_mid,ts FROM price_samples WHERE ticker=? AND ts<=? ORDER BY ts DESC LIMIT 1",
@@ -266,8 +339,6 @@ def snipe_read(db_path: str | Path, ticker: str, asset: str,
         result = {"side": side, "strength": strength, "momentum_pct": momentum,
                   "agrees": agrees, "status": status}
     with sqlite3.connect(db_path) as db:
-        # Score directional Snipe reads against the first available Kalshi quote
-        # at least 30 seconds later. WAIT reads are observations, not predictions.
         pending = db.execute(
             "SELECT id,side,price,(SELECT yes_mid FROM price_samples p "
             " WHERE p.ticker=s.ticker AND p.ts>=s.ts+30 ORDER BY p.ts ASC LIMIT 1) "
@@ -304,6 +375,79 @@ def snipe_read(db_path: str | Path, ticker: str, asset: str,
             )
         db.commit()
     return result
+
+
+def gold_snipe_read(db_path: str | Path, ticker: str, quote: dict[str, Decimal],
+                    primary_side: str | None, now: float | None = None,
+                    threshold_pct: float = 0.10) -> dict[str, Any]:
+    """Gold-only selective Snipe, based on Kalshi YES/NO contract prices."""
+    now = time.time() if now is None else now
+    momentum = {}
+    max_ages = {"5s": 14.0, "15s": 28.0, "30s": 48.0}
+    with sqlite3.connect(db_path) as db:
+        for horizon in (5, 15, 30):
+            row = db.execute(
+                "SELECT yes_mid,ts FROM price_samples WHERE ticker=? AND ts<=? ORDER BY ts DESC LIMIT 1",
+                (ticker, now-horizon),
+            ).fetchone()
+            key = f"{horizon}s"
+            if not row or now-float(row[1]) > max_ages[key]:
+                momentum[key] = None
+            else:
+                previous = decimal(row[0])
+                current = quote.get("yes_mid")
+                momentum[key] = (float((current-previous)/previous*100)
+                                 if previous and previous > 0 and current is not None else None)
+    result = gold_snipe_decision(momentum, quote, primary_side, threshold_pct)
+    result["asset"] = "GOLD"
+    with sqlite3.connect(db_path) as db:
+        pending = db.execute(
+            "SELECT id,side,price,(SELECT yes_mid FROM price_samples p "
+            " WHERE p.ticker=s.ticker AND p.ts>=s.ts+30 ORDER BY p.ts ASC LIMIT 1) "
+            "FROM snipe_observations s WHERE s.ticker=? AND s.asset='GOLD' "
+            "AND s.qualified=1 AND s.outcome IS NULL AND s.ts<=?",
+            (ticker, now-30),
+        ).fetchall()
+        for obs_id, predicted_side, start_price, future_price in pending:
+            start_value, future_value = decimal(start_price), decimal(future_price)
+            if start_value is None or future_value is None:
+                continue
+            outcome = "WIN" if ((predicted_side == "YES" and future_value > start_value) or
+                                (predicted_side == "NO" and future_value < start_value)) else (
+                      "LOSS" if future_value != start_value else "BE")
+            db.execute("UPDATE snipe_observations SET outcome=?,resolved_at=? WHERE id=? AND outcome IS NULL",
+                       (outcome, now, obs_id))
+        last = db.execute(
+            "SELECT side,ts FROM snipe_observations WHERE ticker=? AND asset='GOLD' ORDER BY ts DESC LIMIT 1",
+            (ticker,),
+        ).fetchone()
+        side = result.get("side")
+        is_flip = bool(last and last[0] in ("YES", "NO") and side in ("YES", "NO") and last[0] != side)
+        if result["entry_eligible"] and (not last or last[0] != side or now-float(last[1]) >= 30):
+            db.execute(
+                "INSERT INTO snipe_observations(ticker,asset,side,momentum_pct,price,primary_side,agrees,is_flip,ts,qualified) "
+                "VALUES(?,?,?,?,?,?,?,?,?,1)",
+                (ticker, "GOLD", side, result["momentum_pct"], str(quote.get("yes_mid")),
+                 primary_side, int(result["agrees"]), int(is_flip), now),
+            )
+            db.execute(
+                "INSERT INTO snipe_asset_stats(asset,yes_reads,no_reads,flips) VALUES('GOLD',?,?,?) "
+                "ON CONFLICT(asset) DO UPDATE SET yes_reads=yes_reads+excluded.yes_reads, "
+                "no_reads=no_reads+excluded.no_reads, flips=flips+excluded.flips",
+                (int(side == "YES"), int(side == "NO"), int(is_flip)),
+            )
+        db.commit()
+    return result
+
+
+def snipe_read(db_path: str | Path, ticker: str, asset: str,
+               quote: dict[str, Decimal], primary_side: str | None,
+               now: float | None = None, lookback_seconds: int = 5,
+               threshold_pct: float = 0.10) -> dict[str, Any]:
+    if asset == "GOLD":
+        return gold_snipe_read(db_path, ticker, quote, primary_side, now, threshold_pct)
+    return _legacy_snipe_read(db_path, ticker, asset, quote, primary_side,
+                              now, lookback_seconds, threshold_pct)
 
 
 def open_paper_trade(db_path: str | Path, ticker: str, asset: str,
@@ -401,7 +545,7 @@ def stats(db_path: str | Path, include_snipe: bool = False) -> dict[str, Any]:
                 snipe_summary[asset_name] = (int(yes_count or 0), int(no_count or 0), int(flip_count or 0))
             snipe_results = db.execute(
                 "SELECT asset,outcome,ts,ticker FROM snipe_observations "
-                "WHERE outcome IN ('WIN','LOSS') ORDER BY ts,ticker,id"
+                "WHERE outcome IN ('WIN','LOSS') AND (asset!='GOLD' OR qualified=1) ORDER BY ts,ticker,id"
             ).fetchall()
     call_results = [r[1] for r in calls]
     wins = call_results.count("WIN")
