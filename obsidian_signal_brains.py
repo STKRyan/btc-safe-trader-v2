@@ -11,6 +11,8 @@ import time
 import urllib.parse
 import urllib.request
 
+from btc_live_snipe_layer import btc_live_second_opinion
+
 BINANCE = "https://data-api.binance.vision/api/v3/"
 OKX = "https://www.okx.com/api/v5/market/"
 
@@ -60,11 +62,17 @@ def _macd(values):
     return line[-1], signal[-1]
 
 
-def chart_brain(asset):
-    """Brain 2: MACD, RSI, VWAP, EMA trend, volume, and 5m/15m confirmation."""
+def chart_brain(asset, market=None, timeframe=5):
+    """Brain 2: chart confluence plus BTC Live's independent 5m snipe challenge."""
     symbol = asset.upper() + "USDT"
     five = _get(BINANCE + "klines", {"symbol": symbol, "interval": "5m", "limit": 100})
     fifteen = _get(BINANCE + "klines", {"symbol": symbol, "interval": "15m", "limit": 80})
+    one_minute = []
+    if int(timeframe) == 5:
+        try:
+            one_minute = _get(BINANCE + "klines", {"symbol": symbol, "interval": "1m", "limit": 16})
+        except Exception:
+            one_minute = []
     if len(five) < 60 or len(fifteen) < 55:
         return {"decision": "VETO", "reason": "Not enough 5m/15m candle history", "source": "CHART"}
     # Ignore the currently-forming candle to avoid repainting signals.
@@ -107,6 +115,24 @@ def chart_brain(asset):
     elif last_high > prior_high and last < prior_high and vol_ratio >= 1.5:
         sweep = "HIGH_SWEEP_REJECT"
     quality = min(95.0, 68.0 + 5.0 * max(up, down) + min(7.0, max(0.0, vol_ratio - 1.0) * 4.0))
+    btc_live = {"available": False, "side": "WAIT", "score": 0,
+                "agrees": False, "flip_risk": 95, "reason": "1m confirmation feed unavailable"}
+    if direction in ("UP", "DOWN") and int(timeframe) == 5 and len(one_minute) >= 13:
+        one_closes = [float(x[4]) for x in one_minute[:-1]]
+        if len(one_closes) >= 11 and min(one_closes[-11:]) > 0:
+            move1 = (one_closes[-1] / one_closes[-2] - 1.0) * 100.0
+            move3 = (one_closes[-1] / one_closes[-4] - 1.0) * 100.0
+            move10 = (one_closes[-1] / one_closes[-11] - 1.0) * 100.0
+            range_low, range_high = min(lows[-20:]), max(highs[-20:])
+            range_position = ((last - range_low) / max(range_high - range_low, 1e-12)) * 100.0
+            btc_live = btc_live_second_opinion(
+                {"move1": move1, "move3": move3, "move10": move10,
+                 "rsi": rsi, "range_position": range_position, "score": max(up, down)},
+                {"imbalance": float((market or {}).get("book_imbalance", 0.0) or 0.0)},
+                direction
+            )
+            btc_live["available"] = True
+            btc_live["reason"] = "BTC Live 1m/3m/10m momentum, book, RSI and range challenge"
     if direction is None or quality < 85.0:
         return {
             "decision": "VETO", "reason": "5m/15m technical confluence below threshold",
@@ -114,6 +140,7 @@ def chart_brain(asset):
             "macd": round(macd, 8), "macd_signal": round(macd_signal, 8),
             "vwap": round(vwap, 8), "volume_ratio": round(vol_ratio, 3),
             "sweep": sweep, "evidence_quality": round(quality, 1),
+            "btc_live": btc_live,
         }
     return {
         "decision": direction, "direction": direction, "source": "CHART",
@@ -121,7 +148,12 @@ def chart_brain(asset):
         "rsi": round(rsi, 2), "macd": round(macd, 8),
         "macd_signal": round(macd_signal, 8), "vwap": round(vwap, 8),
         "volume_ratio": round(vol_ratio, 3), "sweep": sweep,
-        "snipe_candidate": bool(sweep and checks["rsi"] == direction and checks["macd"] == direction),
+        "snipe_candidate": bool(
+            int(timeframe) == 5 and sweep and checks["rsi"] == direction
+            and checks["macd"] == direction and btc_live.get("available")
+            and btc_live.get("agrees") and int(btc_live.get("flip_risk", 100)) < 65
+        ),
+        "btc_live": btc_live,
         "observed_at": time.time(),
     }
 
