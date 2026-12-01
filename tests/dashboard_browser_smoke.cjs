@@ -1,0 +1,128 @@
+const { chromium } = require('playwright');
+
+(async () => {
+  const browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+
+  await page.addInitScript(() => {
+    class MockWebSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      constructor(url) {
+        this.url = url;
+        this.readyState = MockWebSocket.OPEN;
+        this.listeners = {};
+        setTimeout(() => {
+          if (typeof this.onopen === 'function') this.onopen({ type: 'open', target: this });
+          (this.listeners.open || []).forEach(fn => fn({ type: 'open', target: this }));
+        }, 0);
+      }
+      addEventListener(type, fn) {
+        (this.listeners[type] ||= []).push(fn);
+      }
+      removeEventListener(type, fn) {
+        this.listeners[type] = (this.listeners[type] || []).filter(item => item !== fn);
+      }
+      send() {}
+      close() {
+        this.readyState = MockWebSocket.CLOSED;
+        if (typeof this.onclose === 'function') this.onclose({ type: 'close', target: this });
+      }
+    }
+    window.WebSocket = MockWebSocket;
+  });
+
+  await page.route('**/api/v1/**', async route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    let body = { ok: true };
+    if (path === '/api/v1/auth/me') {
+      body = { user: { id: 'browser-smoke-user', email: 'smoke@example.test', is_owner: true } };
+    } else if (path === '/api/v1/auth/sessions') {
+      body = { sessions: [] };
+    } else if (path === '/api/v1/auth/mfa/status') {
+      body = { enabled: false };
+    } else if (path === '/api/v1/auth/profile') {
+      body = { profile: {} };
+    } else if (path === '/api/v1/practice/performance') {
+      body = { run: null, calls: [], timeframes: {} };
+    } else if (path === '/api/v1/snapshot') {
+      body = { ok: true, signals: [], spot: [] };
+    } else if (path === '/api/v1/parlays/games') {
+      body = {
+        ok: true,
+        sport: 'nba',
+        date: '2026-12-01',
+        games: [],
+        odds_events: [],
+        qualified_picks: [],
+        market_insights: [],
+        market_brains: {},
+        odds_connected: false,
+        statyx_connected: true,
+        message: 'Browser smoke test: live odds intentionally mocked as empty.'
+      };
+    } else if (path === '/api/v1/health') {
+      body = { ok: true };
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body)
+    });
+  });
+
+  try {
+    await page.goto('http://127.0.0.1:8765/', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.body.classList.contains('member-authenticated'), null, { timeout: 10000 });
+
+    // The mobile drawer and its navigation must respond to taps.
+    await page.locator('#menuToggle').click();
+    await page.waitForFunction(() => document.body.classList.contains('menu-open'));
+    await page.locator('.nav-item[data-view="parlays"]').click();
+    await page.waitForFunction(() => document.querySelector('#view-parlays')?.classList.contains('active'));
+
+    // The parlay workspace must load and keep manual entry usable without a live slate.
+    await page.locator('#refreshSports').click();
+    await page.waitForSelector('#manualEntryGameName');
+
+    // A no-data state must explain that the engine is sitting out, not silently fail.
+    await page.locator('#safeSpin').click();
+    const safeNote = await page.locator('#safeNote').textContent();
+    if (!/SIT OUT/i.test(safeNote || '')) throw new Error('Safe parlay button did not produce its no-data explanation.');
+
+    // Verify that four manually entered player-prop legs can be added and saved.
+    const legs = [
+      ['Boston Celtics vs New York Knicks', 'Jayson Tatum'],
+      ['Chicago Bulls vs Miami Heat', 'Tyler Herro'],
+      ['Dallas Mavericks vs Phoenix Suns', 'Devin Booker'],
+      ['Denver Nuggets vs Los Angeles Lakers', 'Nikola Jokic']
+    ];
+    for (const [game, player] of legs) {
+      await page.locator('#manualEntryGameName').fill(game);
+      await page.locator('#manualEntryMarket').selectOption({ label: 'Player Prop' });
+      await page.locator('#manualEntryPlayerName').fill(player);
+      await page.locator('#manualEntryStat').selectOption({ label: 'Points' });
+      await page.locator('#manualEntrySelection').fill('Over');
+      await page.locator('#manualEntryPoint').fill('20.5');
+      await page.locator('#manualEntryOdds').fill('-110');
+      await page.locator('#addManualEntryLeg').click();
+    }
+    await page.locator('#buildManualSlip').click();
+    await page.waitForFunction(() => /4-LEG PRACTICE SLIP SAVED/i.test(document.querySelector('#manualSlipPreview')?.textContent || ''));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('obsidian_sports_practice_v1') || '[]'));
+    if (!saved.length || saved[0].legs?.length !== 4) throw new Error('Four-leg player-prop practice slip was not saved.');
+
+    if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));
+    process.stdout.write('PASS: mobile navigation, parlay refresh, sit-out feedback, and four-leg player-prop practice slip.\n');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => {
+  console.error(error);
+  process.exit(1);
+});
