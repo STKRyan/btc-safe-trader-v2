@@ -1006,18 +1006,18 @@ body[data-theme="violet"]{background:radial-gradient(ellipse at 50% -15%,#37215d
 <div class="sports-tabs" id="sportsTabs"><button class="active" data-sport="nba">NBA</button><button data-sport="nfl">NFL</button><button data-sport="ncaaf">COLLEGE FOOTBALL</button></div>
 <div class="sports-status panel"><span class="sports-live-dot"></span><div><b id="sportsFeedTitle">CONNECTING SPORTS DATA</b><small id="sportsFeedDetail">Loading today's games and available market lines.</small></div><span id="sportsUpdated">—</span></div>
 <div class="sports-summary"><div class="panel"><small>TODAY'S GAMES</small><b id="sportsGameCount">—</b></div><div class="panel"><small>QUALIFIED PICKS</small><b id="qualifiedCount">0</b></div><div class="panel"><small>WIN-RATE GOAL</small><b>80%+</b><em class="goal-note">UNVERIFIED · NOT PROMISED</em></div></div>
-<div class="sports-section-head available-head"><div><h3>AVAILABLE LEGS · START HERE</h3><p>PRE-GAME ONLY · 3-BOOK CONSENSUS · MINIMUM 1.5% PRICE EDGE</p></div><span id="availableLegCount">0 OPTIONS</span></div><div id="availableLegs" class="available-leg-grid"><div class="empty">Waiting for verified pre-game markets.</div></div>
+<div class="sports-section-head available-head"><div><h3>AVAILABLE LEGS · START HERE</h3><p>LIVE ODDS · MONEYLINE · SPREAD · GAME TOTAL · ONE LEG PER GAME</p></div><span id="availableLegCount">0 OPTIONS</span></div><div id="availableLegs" class="available-leg-grid"><div class="empty">Waiting for verified pre-game markets.</div></div>
 <section class="manual-slip-builder panel" aria-label="Custom slip builder">
- <div class="manual-slip-head"><div><span class="eyebrow">CUSTOM SLIP COMPOSER</span><h3>Build a slip your way</h3><p>Filter the available market categories, add individual legs, and build a 1–10 leg paper slip.</p></div><span id="manualSlipCount" class="manual-slip-count">0 LEGS SELECTED</span></div>
+ <div class="manual-slip-head"><div><span class="eyebrow">CUSTOM SLIP COMPOSER</span><h3>Build a slip your way</h3><p>Choose 4, 6, or 10 legs, add one selection from each game, then save a practice slip or build a live-odds review slip.</p></div><span id="manualSlipCount" class="manual-slip-count">0 LEGS SELECTED</span></div>
  <div class="manual-slip-controls">
   <label>MARKET CATEGORY<select id="slipMarketFilter"><option value="all">All available markets</option><option value="Moneyline">Moneyline</option><option value="Spread">Spread</option><option value="Total">Game total</option></select></label>
   <label>SLIP SIZE<select id="slipSize"><option value="4" selected>4-leg parlay</option><option value="6">6-leg parlay</option><option value="10">10-leg parlay</option></select></label>
   <label>STAKE FOR ESTIMATE ($)<input id="manualSlipStake" type="number" min="1" step="0.01" value="10"></label>
  </div>
  <div id="manualSlipSelected" class="manual-slip-selected"><div class="empty">Add legs from the available markets above to start your slip.</div></div>
- <div class="manual-slip-actions"><button id="clearManualSlip" type="button">CLEAR LEGS</button><button id="buildManualSlip" type="button">BUILD PAPER SLIP</button></div>
- <div id="manualSlipPreview" class="empty">Your combined odds and estimated return will appear here. No wager is placed.</div>
- <p class="manual-slip-note">Available categories depend on the sport and sportsbook data returned. Same-game combinations are kept out until correlation checks are available. Paper review only—no wager is submitted.</p>
+ <div class="manual-slip-actions"><button id="clearManualSlip" type="button">CLEAR LEGS</button><button id="buildManualSlip" type="button">SAVE PRACTICE SLIP</button><button id="buildLiveManualSlip" type="button">BUILD LIVE-ODDS SLIP</button></div>
+ <div id="manualSlipPreview" class="empty">Your practice slip preview will appear here.</div><div id="liveSlipPreview" class="empty">Your sportsbook review slip will appear here after you build it.</div><div class="manual-slip-actions"><button id="copyLiveSlip" type="button">COPY LIVE SLIP DETAILS</button><a class="account-submit" href="https://sportsbook.fanatics.com" target="_blank" rel="noopener">OPEN FANATICS SPORTSBOOK</a></div>
+ <p class="manual-slip-note">Build a practice slip or a live-odds sportsbook review slip. One leg per game; only Moneyline, Spread and Game Total markets are currently supported. A review slip is not submitted automatically.</p>
 </section>
 <div class="sports-section-head"><div><h3>FULL SPORTS SLATE</h3><p>LIVE SCHEDULE · MATCHUPS · BOOK PRICES · RESEARCH</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>MODEL PICKS · DISABLED UNTIL VALIDATED</p></div></div>
 <div id="todayPicks" class="sports-picks"><div class="empty">Waiting for verified player/team projections and sportsbook prices. No sample picks are shown.</div></div>
@@ -1390,10 +1390,8 @@ function buildPracticeCandidates(events,games){
  const rows=[],marketLabels={h2h:'Moneyline',spreads:'Spread',totals:'Total'};
  for(const event of events||[]){
   const game=matchScheduleGame(event,games);
-  // Keep valid sportsbook prices available even when the schedule provider's
-  // team naming does not line up perfectly with the odds provider.
   if(game&&isPastThirdQuarter(game))continue;
-  const gameId=String(event.id||event.key||[event.sport_key,event.commence_time,event.away_team,event.home_team].join('|'));
+  const eventId=String(event.id||event.key||[event.sport_key,event.commence_time,event.away_team,event.home_team].join('|'));
   const eventName=(event.away_team||'Away')+' at '+(event.home_team||'Home');
   const groups=new Map();
   for(const book of event.bookmakers||[]){
@@ -1411,8 +1409,6 @@ function buildPracticeCandidates(events,games){
     groups.set(groupKey,group);
    }
   }
-  // Manual slips can use any valid current line. Automated spins still apply
-  // their own edge and safety thresholds.
   for(const group of groups.values()){
    if(!group.books.length)continue;
    const selectionKey=o=>normTeam(o.name)+':'+(o.point===undefined||o.point===null?'':String(o.point));
@@ -1424,11 +1420,11 @@ function buildPracticeCandidates(events,games){
     for(const row of bookRows){const price=Number(row.outcome.price),decimal=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(decimal)&&(!best||decimal>best.decimal))best={book:row.book,bookKey:row.bookKey,price:row.outcome.price,decimal}}
     if(!best)continue;
     const peers=bookRows.filter(row=>row.bookKey!==best.bookKey);
-    const consensusFair=peers.length?peers.reduce((v,row)=>v+row.fair,0)/peers.length:null;
-    const fair=consensusFair===null?bookRows[0].fair:consensusFair;
-    const edge=consensusFair===null?null:(consensusFair*best.decimal-1)*100;
-    const outcome=bookRows[0].outcome,selection=String(outcome.name||'Selection')+(outcome.point===undefined||outcome.point===null?'':' '+outcome.point);
-    rows.push({eventId:gameId,researchEventId:game?.id||event.id||'',event:eventName,selection,selectionName:outcome.name,market:marketLabels[group.key],marketKey:group.key,point:outcome.point===undefined||outcome.point===null?null:outcome.point,best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:bookRows.length,consensus_books:peers.length,gameStatus:game?.status||'Scheduled',gameStart:game?.start||event.commence_time||null});
+    const fair=peers.length?peers.reduce((v,row)=>v+row.fair,0)/peers.length:bookRows[0].fair;
+    const edge=peers.length?(fair*best.decimal-1)*100:null;
+    const outcome=bookRows[0].outcome;
+    const selection=String(outcome.name||'Selection')+(outcome.point===undefined||outcome.point===null?'':' '+outcome.point);
+    rows.push({eventId,researchEventId:game?.id||event.id||'',event:eventName,selection,selectionName:outcome.name,market:marketLabels[group.key],marketKey:group.key,point:outcome.point===undefined||outcome.point===null?null:outcome.point,best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:bookRows.length,consensus_books:peers.length,gameStatus:game?.status||'Scheduled',gameStart:game?.start||event.commence_time||null});
    }
   }
  }
@@ -1438,11 +1434,13 @@ let manualSelectedLegs=[];
 function slipLegKey(p){return [p.eventId,p.marketKey,p.selectionName||p.selection,p.point??''].join('|')}
 function renderManualSlip(){
  const box=el('manualSlipSelected');if(!box)return;
- const size=Number(el('slipSize').value||4),stake=Number(el('manualSlipStake').value||0);
+ const size=Number(el('slipSize').value||4);
  el('manualSlipCount').textContent=manualSelectedLegs.length+' / '+size+' LEGS SELECTED';
- box.innerHTML=manualSelectedLegs.length?manualSelectedLegs.map((p,i)=>'<div class="manual-slip-leg"><span><b>'+String(i+1)+'. '+escapeHtml(p.selection)+'</b><small>'+escapeHtml(p.market)+' · '+escapeHtml(p.event)+' · '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</small></span><button type="button" data-remove-slip-leg="'+escapeHtml(slipLegKey(p))+'">REMOVE</button></div>').join(''):'<div class="empty">Add legs from the available markets above to start your slip.</div>';
- el('buildManualSlip').disabled=false;el('buildManualSlip').textContent=manualSelectedLegs.length===size?'BUILD '+size+'-LEG PAPER SLIP':'ADD '+Math.max(0,size-manualSelectedLegs.length)+' MORE LEG'+(size-manualSelectedLegs.length===1?'':'S');
- el('manualSlipPreview').textContent=manualSelectedLegs.length?'Selected '+manualSelectedLegs.length+' of '+size+' legs. Build when the count is complete.':'Your combined odds and estimated return will appear here. No wager is placed.';
+ box.innerHTML=manualSelectedLegs.length?manualSelectedLegs.map((p,i)=>'<div class="manual-slip-leg"><span><b>'+String(i+1)+'. '+escapeHtml(p.selection)+'</b><small>'+escapeHtml(p.market)+' · '+escapeHtml(p.event)+' · '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</small></span><button type="button" data-remove-slip-leg="'+escapeHtml(slipLegKey(p))+'">REMOVE</button></div>').join(''):'<div class="empty">Choose a sport, then tap ADD LEG on the markets above.</div>';
+ const build=el('buildManualSlip');if(build){build.disabled=false;build.textContent=manualSelectedLegs.length===size?'SAVE PRACTICE SLIP':'ADD '+Math.max(0,size-manualSelectedLegs.length)+' MORE LEG'+(size-manualSelectedLegs.length===1?'':'S');}
+ const live=el('buildLiveManualSlip');if(live){live.disabled=false;live.textContent=manualSelectedLegs.length===size?'BUILD SPORTSBOOK REVIEW SLIP':'BUILD LIVE-ODDS SLIP';}
+ if(manualSelectedLegs.length)el('manualSlipPreview').textContent='Selected '+manualSelectedLegs.length+' of '+size+' legs. Practice and sportsbook-review slips use these same selections.';
+ else el('manualSlipPreview').textContent='Your practice slip preview will appear here.';
 }
 function renderAvailableLegs(){
  const node=el('availableLegs');if(!node)return;
@@ -1451,9 +1449,9 @@ function renderAvailableLegs(){
  el('availableLegCount').textContent=rows.length+' MARKET OPTIONS';
  node.innerHTML=rows.length?rows.map((p,i)=>{
   const selected=manualSelectedLegs.some(x=>slipLegKey(x)===slipLegKey(p)),sameGame=manualSelectedLegs.some(x=>x.eventId===p.eventId&&!selected);
-  const edge=Number.isFinite(Number(p.market_price_gap_pct))?Number(p.market_price_gap_pct).toFixed(2)+'% EDGE':'SINGLE-BOOK PRICE';
-  return '<article class="available-leg"><div class="available-leg-top"><span>LEG '+(i+1)+' · '+escapeHtml(p.market)+'</span><b class="edge-pill">'+edge+'</b></div><strong>'+escapeHtml(p.selection)+'</strong><small>'+escapeHtml(p.event)+'</small><div class="available-leg-meta"><span>'+Number(p.market_fair_probability*100).toFixed(1)+'% market fair</span><b>'+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · '+escapeHtml(p.best_book)+'</b></div><div class="available-leg-bottom"><span>'+p.books_compared+' book'+(p.books_compared===1?'':'s')+' · '+escapeHtml(p.gameStatus||'Pre-game')+'</span><button type="button" data-add-slip-leg="'+escapeHtml(slipLegKey(p))+'" '+(selected||sameGame||full?'disabled':'')+'>'+(selected?'ADDED':sameGame?'ONE LEG PER GAME':full?'SLIP FULL':'ADD LEG')+'</button><button type="button" data-research-event="'+escapeHtml(p.researchEventId||'')+'" data-research-query="'+escapeHtml(p.event+' '+p.selection)+'">RESEARCH</button></div></article>';
- }).join(''):'<div class="empty">No current sportsbook odds lines are available for this sport. Refresh the feed or choose another sport; no picks are invented.</div>';
+  const edge=Number.isFinite(Number(p.market_price_gap_pct))?Number(p.market_price_gap_pct).toFixed(2)+'% PRICE GAP':(p.books_compared||1)+' BOOK PRICE';
+  return '<article class="available-leg"><div class="available-leg-top"><span>LEG '+(i+1)+' · '+escapeHtml(p.market)+'</span><b class="edge-pill">'+edge+'</b></div><strong>'+escapeHtml(p.selection)+'</strong><small>'+escapeHtml(p.event)+'</small><div class="available-leg-meta"><span>'+Number((p.market_fair_probability||0)*100).toFixed(1)+'% market fair</span><b>'+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · '+escapeHtml(p.best_book)+'</b></div><div class="available-leg-bottom"><span>'+p.books_compared+' book'+(p.books_compared===1?'':'s')+' · '+escapeHtml(p.gameStatus||'Scheduled')+'</span><button type="button" data-add-slip-leg="'+escapeHtml(slipLegKey(p))+'" '+(selected||sameGame||full?'disabled':'')+'>'+(selected?'ADDED':sameGame?'ONE LEG PER GAME':full?'SLIP FULL':'ADD LEG')+'</button><button type="button" data-research-event="'+escapeHtml(p.researchEventId||'')+'" data-research-query="'+escapeHtml(p.event+' '+p.selection)+'">RESEARCH</button></div></article>';
+ }).join(''):'<div class="empty">No current odds lines are available for this sport yet. Try another sport or refresh the live feed.</div>';
  renderManualSlip();
 }
 function renderMarketResearchResults(data){
@@ -1750,8 +1748,7 @@ el('sportsSlate').addEventListener('click',handleResearchClick);
 el('availableLegs').addEventListener('click',handleResearchClick);
 el('availableLegs').addEventListener('click',event=>{
  const add=event.target.closest('[data-add-slip-leg]');if(!add)return;
- const size=Number(el('slipSize').value||4);
- const leg=practiceCandidates.find(p=>slipLegKey(p)===add.dataset.addSlipLeg);
+ const size=Number(el('slipSize').value||4),leg=practiceCandidates.find(p=>slipLegKey(p)===add.dataset.addSlipLeg);
  if(manualSelectedLegs.length>=size){el('manualSlipPreview').textContent='Your '+size+'-leg slip is full. Remove a leg or choose a larger slip.';return;}
  if(leg&&!manualSelectedLegs.some(p=>p.eventId===leg.eventId)){manualSelectedLegs.push(leg);renderAvailableLegs()}
 });
@@ -1765,15 +1762,33 @@ el('manualSlipStake').addEventListener('input',renderManualSlip);
 el('clearManualSlip').addEventListener('click',()=>{manualSelectedLegs=[];renderAvailableLegs()});
 el('buildManualSlip').addEventListener('click',()=>{
  const size=Number(el('slipSize').value),stake=Number(el('manualSlipStake').value),legs=manualSelectedLegs.slice();
- if(legs.length!==size){el('manualSlipPreview').textContent='You have '+legs.length+' of '+size+' legs. Add '+(size-legs.length)+' more distinct game'+(size-legs.length===1?'':'s')+' to build this slip.';return;}
- if(!Number.isFinite(stake)||stake<=0){el('manualSlipPreview').textContent='Enter a stake greater than $0 to calculate the slip estimate.';return;}
+ if(legs.length!==size){el('manualSlipPreview').textContent='You have '+legs.length+' of '+size+' legs. Add '+(size-legs.length)+' more selections from different games.';return;}
+ if(!Number.isFinite(stake)||stake<=0){el('manualSlipPreview').textContent='Enter a stake greater than $0 to calculate your practice slip.';return;}
  const decimal=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));
  const combined=legs.reduce((v,p)=>v*decimal(p),1),estimatedReturn=stake*combined,signature=legs.map(slipLegKey).sort().join('~');
- practiceHistory.unshift({id:'c'+Date.now(),kind:size===1?'single':'custom',sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs,signature,stake,combined,estimatedReturn});
+ practiceHistory.unshift({id:'c'+Date.now(),kind:'custom',sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs,signature,stake,combined,estimatedReturn});
  savePracticeHistory();
- el('manualSlipPreview').innerHTML='<b>'+(size===1?'SINGLE':'CUSTOM '+size+'-LEG PARLAY')+' READY · PAPER ONLY</b><p>Combined odds: '+combined.toFixed(2)+'x · Stake: $'+stake.toFixed(2)+' · Estimated return: $'+estimatedReturn.toFixed(2)+' · Estimated profit: $'+(estimatedReturn-stake).toFixed(2)+'</p><small>Saved to practice history. Not placed with a sportsbook.</small>';
+ el('manualSlipPreview').innerHTML='<b>'+size+'-LEG PRACTICE SLIP SAVED</b><p>Combined odds: '+combined.toFixed(2)+'x · Stake: $'+stake.toFixed(2)+' · Estimated return: $'+estimatedReturn.toFixed(2)+' · Estimated profit: $'+(estimatedReturn-stake).toFixed(2)+'</p><small>Saved to practice history. No money was wagered.</small>';
  manualSelectedLegs=[];renderAvailableLegs();
- el('manualSlipPreview').innerHTML='<b>'+(size===1?'SINGLE':size+'-LEG PARLAY')+' READY · PAPER ONLY</b><p>Combined odds: '+combined.toFixed(2)+'x · Stake: 
+});
+let lastBuiltReviewSlip=null;
+el('buildLiveManualSlip').addEventListener('click',()=>{
+ const size=Number(el('slipSize').value),stake=Number(el('manualSlipStake').value),legs=manualSelectedLegs.slice(),out=el('liveSlipPreview');
+ if(legs.length!==size){out.textContent='You have '+legs.length+' of '+size+' legs. Add '+(size-legs.length)+' more selections from different games.';return;}
+ if(!Number.isFinite(stake)||stake<=0){out.textContent='Enter a stake greater than $0 to calculate this sportsbook review slip.';return;}
+ const decimal=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));
+ const combined=legs.reduce((v,p)=>v*decimal(p),1),estimatedReturn=stake*combined;
+ lastBuiltReviewSlip={id:'live'+Date.now(),createdAt:new Date().toISOString(),sport:activeSport,stake,legs,combined,estimatedReturn,status:'BUILT_NOT_PLACED'};
+ try{const history=JSON.parse(localStorage.getItem('obsidian_sports_real_slips_v1')||'[]');history.unshift(lastBuiltReviewSlip);localStorage.setItem('obsidian_sports_real_slips_v1',JSON.stringify(history.slice(0,50)))}catch(_){}
+ out.innerHTML='<b>'+size+'-LEG LIVE-ODDS REVIEW READY</b>'+legs.map((p,i)=>'<p><b>'+(i+1)+'. '+escapeHtml(p.selection)+'</b> · '+escapeHtml(p.market)+' · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</p>').join('')+'<b>Combined snapshot: '+combined.toFixed(2)+'x · Stake: $'+stake.toFixed(2)+' · Est. return: $'+estimatedReturn.toFixed(2)+'</b><small>Saved separately from practice history. Recheck every price in Fanatics before placing. This website has not submitted a wager.</small>';
+});
+el('copyLiveSlip').addEventListener('click',async()=>{
+ if(!lastBuiltReviewSlip){el('liveSlipPreview').textContent='Build a complete live-odds slip first, then copy its details.';return;}
+ const slip=lastBuiltReviewSlip;
+ const details=slip.legs.map((p,i)=>(i+1)+'. '+p.selection+' | '+p.market+' | '+p.event+' | '+p.best_book+' '+p.best_odds).join('\n')+'\n'+slip.legs.length+' legs · '+slip.combined.toFixed(2)+'x · Stake $'+slip.stake.toFixed(2)+' · Estimated return $'+slip.estimatedReturn.toFixed(2)+'\nNOT PLACED — verify live odds in sportsbook.';
+ try{await navigator.clipboard.writeText(details);el('liveSlipPreview').insertAdjacentHTML('beforeend','<p><b>Slip details copied.</b> Open Fanatics and verify each selection and price.</p>')}catch(_){el('liveSlipPreview').insertAdjacentHTML('beforeend','<p>Copy is unavailable in this browser. Select the slip text above and copy it manually.</p>')}
+});
+
 setInterval(()=>{if(el('view-parlays').classList.contains('active'))loadSports()},90000);
 el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
 el('realBuild').addEventListener('click',buildRealSlip);
@@ -1933,9 +1948,9 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
  document.querySelectorAll('[data-account-tab]').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.accountTab)));
  const post=async(path,data)=>{const r=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});let j={};try{j=await r.json()}catch(_){}if(!r.ok)throw new Error(j.detail||j.message||'Request failed. Please try again.');return j};
  const val=(form,name)=>(new FormData(form).get(name)||'').toString();
- forms.login.addEventListener('submit',async e=>{e.preventDefault();say('Signing in…');try{const j=await post('login',{email:val(forms.login,'email'),password:val(forms.login,'password')});if(j.mfa_required){mfaChallenge=j.challenge;tab('mfa');say('Enter your authenticator code to finish signing in.');return}say('Sign-in accepted. Checking your session…');await checkMe();if(!document.body.classList.contains('member-authenticated'))say('Your password was accepted, but this browser did not retain the sign-in session. Please try again; if it repeats, we need to repair the session cookie.',true)}catch(err){say(err.message,true)}});
+ forms.login.addEventListener('submit',async e=>{e.preventDefault();say('Signing in…');try{const j=await post('login',{email:val(forms.login,'email'),password:val(forms.login,'password')});if(j.mfa_required){mfaChallenge=j.challenge;tab('mfa');say('Enter your authenticator code to finish signing in.');return}say('Sign-in accepted. Checking your session…');await checkMe()}catch(err){say(err.message,true)}});
  forms.login.dataset.ajaxBound='1';
- forms.mfa.addEventListener('submit',async e=>{e.preventDefault();say('Verifying your code…');try{const j=await post('mfa/verify',{challenge:mfaChallenge,code:val(forms.mfa,'code')});mfaChallenge='';say('Code accepted. Checking your session…');await checkMe();if(!document.body.classList.contains('member-authenticated'))say('Your code was accepted, but this browser did not retain the sign-in session. Please try again; if it repeats, we need to repair the session cookie.',true)}catch(err){say(err.message,true)}});
+ forms.mfa.addEventListener('submit',async e=>{e.preventDefault();say('Verifying your code…');try{const j=await post('mfa/verify',{challenge:mfaChallenge,code:val(forms.mfa,'code')});mfaChallenge='';say('Authenticator verified. Checking your session…');await checkMe()}catch(err){say(err.message,true)}});
  forms.mfa.dataset.ajaxBound='1';
  document.getElementById('mfaRecoveryRequest').addEventListener('click',async()=>{const email=document.getElementById('mfaRecoveryEmail').value.trim(),password=document.getElementById('mfaRecoveryPassword').value;if(!email||!password){say('Enter your account email and password first.',true);return}say('Checking your password and requesting a secure email…');try{const j=await post('mfa/recovery/request',{email,password});say(j.message||'If the account qualifies, a reset code will be emailed.');}catch(err){say(err.message,true)}});
  document.getElementById('mfaRecoveryConfirm').addEventListener('click',async()=>{const token=document.getElementById('mfaRecoveryToken').value.trim();if(!token){say('Enter the reset code sent to your verified email.',true);return}say('Verifying the email reset code…');try{const j=await post('mfa/recovery/confirm',{token});mfaChallenge='';say((j.message||'Authenticator reset.')+' Please sign in again.');tab('login');}catch(err){say(err.message,true)}});
@@ -3328,81 +3343,4 @@ body,.shell{color:var(--obsidian-readable)}
 }
 </style>
 
-<script>
-/* Single capture-phase account submit handler.
-   The page contains older duplicated login/MFA listeners; intercept before they
-   can submit the same one-time MFA challenge twice. */
-(()=> {
- if(window.__obsidianAuthSubmitGuard)return;
- window.__obsidianAuthSubmitGuard=true;
- let challenge='';
- const modal=document.getElementById('accountModal');
- const msg=document.getElementById('accountMessage');
- const login=document.getElementById('accountLogin');
- const mfa=document.getElementById('accountMfa');
- const say=(value,bad=false)=>{if(msg){msg.textContent=value;msg.classList.toggle('error',!!bad)}};
- const showMfa=()=>{
-  if(login)login.hidden=true;
-  if(mfa)mfa.hidden=false;
-  document.querySelectorAll('[data-account-tab]').forEach(b=>b.classList.toggle('active',b.dataset.accountTab==='mfa'));
- };
- const post=async(path,data)=>{
-  const response=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
-  let body={};try{body=await response.json()}catch(_){}
-  if(!response.ok)throw new Error(body.detail||body.message||'Sign-in could not be completed.');
-  return body;
- };
- const confirmSession=async()=>{
-  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
-  if(!response.ok)throw new Error('The server accepted the sign-in, but this browser did not receive a valid session cookie. Please try again; your password has not been changed.');
-  return response.json();
- };
- document.addEventListener('submit',async event=>{
-  const form=event.target;
-  if(form!==login&&form!==mfa)return;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  if(form.dataset.authSubmitting==='1')return;
-  form.dataset.authSubmitting='1';
-  const button=form.querySelector('button[type="submit"],button:not([type])');
-  if(button)button.disabled=true;
-  try{
-   if(form===login){
-    say('Signing in securely…');
-    const data=new FormData(form);
-    const result=await post('login',{email:String(data.get('email')||''),password:String(data.get('password')||'')});
-    if(result.mfa_required){challenge=result.challenge||'';showMfa();say('Enter your authenticator code to finish signing in.');return;}
-   }else{
-    say('Verifying your authenticator code…');
-    const data=new FormData(form);
-    await post('mfa/verify',{challenge,code:String(data.get('code')||'')});
-    challenge='';
-   }
-   say('Checking your secure session…');
-   const session=await confirmSession();
-   const user=session.user||{};
-   document.body.classList.add('member-authenticated');
-   document.body.classList.toggle('member-owner',!!user.is_owner);
-   const masterNav=document.querySelector('.nav-item[data-view="master"]');
-   if(masterNav)masterNav.hidden=!user.is_owner;
-   const accountUser=document.getElementById('accountUser');
-   if(accountUser){accountUser.textContent=user.email||'';accountUser.hidden=false;}
-   const accountOpen=document.getElementById('accountOpen');
-   if(accountOpen)accountOpen.textContent='My Profile';
-   const logout=document.getElementById('accountLogout');
-   if(logout)logout.hidden=false;
-   const security=document.getElementById('accountSecurity');
-   if(security)security.hidden=false;
-   const reset=document.getElementById('settingsPasswordReset');
-   if(reset&&reset.elements.email)reset.elements.email.value=user.email||'';
-   if(modal){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');}
-   say('Sign-in confirmed. Your dashboard is unlocked.');
-  }catch(error){say(error.message,true);}
-  finally{
-   form.dataset.authSubmitting='0';
-   if(button)button.disabled=false;
-  }
- },true);
-})();
-</script>
 </body></html>
