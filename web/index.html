@@ -7985,4 +7985,67 @@ body,.shell{color:var(--obsidian-readable)}
 }
 </style>
 
+
+<script>
+/* Single capture-phase account submit handler.
+   The page contains older duplicated login/MFA listeners; intercept before they
+   can submit the same one-time MFA challenge twice. */
+(()=> {
+ if(window.__obsidianAuthSubmitGuard)return;
+ window.__obsidianAuthSubmitGuard=true;
+ let challenge='';
+ const modal=document.getElementById('accountModal');
+ const msg=document.getElementById('accountMessage');
+ const login=document.getElementById('accountLogin');
+ const mfa=document.getElementById('accountMfa');
+ const say=(value,bad=false)=>{if(msg){msg.textContent=value;msg.classList.toggle('error',!!bad)}};
+ const showMfa=()=>{
+  if(login)login.hidden=true;
+  if(mfa)mfa.hidden=false;
+  document.querySelectorAll('[data-account-tab]').forEach(b=>b.classList.toggle('active',b.dataset.accountTab==='mfa'));
+ };
+ const post=async(path,data)=>{
+  const response=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  let body={};try{body=await response.json()}catch(_){}
+  if(!response.ok)throw new Error(body.detail||body.message||'Sign-in could not be completed.');
+  return body;
+ };
+ const confirmSession=async()=>{
+  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
+  if(!response.ok)throw new Error('The server accepted the sign-in, but this browser did not receive a valid session cookie. Please try again; your password has not been changed.');
+  return response.json();
+ };
+ document.addEventListener('submit',async event=>{
+  const form=event.target;
+  if(form!==login&&form!==mfa)return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if(form.dataset.authSubmitting==='1')return;
+  form.dataset.authSubmitting='1';
+  const button=form.querySelector('button[type="submit"],button:not([type])');
+  if(button)button.disabled=true;
+  try{
+   if(form===login){
+    say('Signing in securely…');
+    const data=new FormData(form);
+    const result=await post('login',{email:String(data.get('email')||''),password:String(data.get('password')||'')});
+    if(result.mfa_required){challenge=result.challenge||'';showMfa();say('Enter your authenticator code to finish signing in.');return;}
+   }else{
+    say('Verifying your authenticator code…');
+    const data=new FormData(form);
+    await post('mfa/verify',{challenge,code:String(data.get('code')||'')});
+    challenge='';
+   }
+   say('Checking your secure session…');
+   await confirmSession();
+   say('Sign-in confirmed. Opening your dashboard…');
+   window.location.reload();
+  }catch(error){say(error.message,true);}
+  finally{
+   form.dataset.authSubmitting='0';
+   if(button)button.disabled=false;
+  }
+ },true);
+})();
+</script>
 </body></html>
