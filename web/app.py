@@ -95,8 +95,9 @@ last_event_at: str | None = None
 
 # Provider responses are cached server-side. Keys never leave this process.
 _provider_cache: dict[str, tuple[float, object]] = {}
-GETODDS_CACHE_SECONDS = 900
-STATYX_CACHE_SECONDS = 3600
+GETODDS_CACHE_SECONDS = 60
+STATYX_CACHE_SECONDS = 300
+STATYX_ODDS_CACHE_SECONDS = 30
 
 SPORTS_PATHS = {
     "nba": "basketball/nba/scoreboard",
@@ -113,6 +114,7 @@ STATYX_SCHEDULE_PATHS = {
     "nfl": "/v1/nfl/schedule",
     "ncaaf": "/v1/cfb/schedule",
 }
+STATYX_BOARD_SPORTS = {"nba": "nba", "nfl": "nfl", "ncaaf": "cfb"}
 
 async def broadcast(event: dict):
     stale = []
@@ -285,6 +287,147 @@ def _statyx_schedule(sport: str, today_iso: str):
     url = "https://api.statyx.io" + path + "?" + urlencode(params)
     return _request_json(url, {"x-api-key": STATYX_API_KEY})
 
+def _statyx_price_decimal(price):
+    try:
+        value = float(price)
+        if value == 0:
+            return None
+        return 1.0 + (value / 100.0 if value > 0 else 100.0 / abs(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _statyx_side_quote(row: dict, side: str):
+    price = None
+    book = None
+    for key in (f"best_{side}_odds", f"{side}_odds", f"best_{side}_price",
+                f"{side}_price", f"best_{side}"):
+        value = row.get(key)
+        if value is None:
+            continue
+        if isinstance(value, dict):
+            price = value.get("price", value.get("odds", value.get("american_odds")))
+            book = value.get("book") or value.get("sportsbook") or value.get("book_name")
+        else:
+            price = value
+        if price is not None:
+            break
+
+    book = (book or row.get(f"best_{side}_book") or row.get(f"{side}_book")
+            or row.get("best_book") or row.get("sportsbook") or row.get("book"))
+    quotes = row.get("all_sportsbooks") or row.get("books") or []
+    if price is None and isinstance(quotes, list):
+        best_decimal = None
+        for quote in quotes:
+            if not isinstance(quote, dict):
+                continue
+            value = quote.get(side)
+            quote_book = quote.get("book") or quote.get("sportsbook") or quote.get("title")
+            if isinstance(value, dict):
+                candidate = value.get("price", value.get("odds", value.get("american_odds")))
+                quote_book = value.get("book") or value.get("sportsbook") or quote_book
+            else:
+                candidate = value
+            decimal = _statyx_price_decimal(candidate)
+            if decimal is not None and (best_decimal is None or decimal > best_decimal):
+                price, book, best_decimal = candidate, quote_book, decimal
+    return price, book, quotes if isinstance(quotes, list) else []
+
+
+def _normalize_statyx_player_props(rows):
+    normalized = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        player = row.get("player_name") or row.get("player")
+        if isinstance(player, dict):
+            player = player.get("display_name") or player.get("name") or player.get("full_name")
+        market = row.get("market") or row.get("stat_type") or row.get("prop_type") or ""
+        market = str(market).strip().lower()
+        line = row.get("line")
+        if line is None:
+            line = row.get("point", row.get("prop_line"))
+        if not player or not market or line is None:
+            continue
+        if market in ("h2h", "spreads", "totals", "moneyline", "spread", "total"):
+            continue
+
+        over, over_book, books = _statyx_side_quote(row, "over")
+        under, under_book, under_books = _statyx_side_quote(row, "under")
+        if over is None and under is None:
+            continue
+        if not books:
+            books = under_books
+        book_fair = []
+        for quote in books:
+            if not isinstance(quote, dict):
+                continue
+            over_value = quote.get("over")
+            under_value = quote.get("under")
+            if isinstance(over_value, dict):
+                over_value = over_value.get("price", over_value.get("odds"))
+            if isinstance(under_value, dict):
+                under_value = under_value.get("price", under_value.get("odds"))
+            over_probability = _american_implied(over_value)
+            under_probability = _american_implied(under_value)
+            if over_probability is not None and under_probability is not None and over_probability + under_probability > 0:
+                book_fair.append(over_probability / (over_probability + under_probability))
+
+        if book_fair:
+            over_fair = sum(book_fair) / len(book_fair)
+            consensus_books = len(book_fair)
+        else:
+            over_probability = _american_implied(over)
+            under_probability = _american_implied(under)
+            over_fair = (
+                over_probability / (over_probability + under_probability)
+                if over_probability is not None and under_probability is not None
+                and over_probability + under_probability > 0 else None
+            )
+            consensus_books = 0
+
+        def price_gap(price, fair):
+            decimal = _statyx_price_decimal(price)
+            return round((fair * decimal - 1.0) * 100.0, 2) if decimal and fair is not None and consensus_books >= 2 else None
+
+        normalized.append({
+            "game_id": row.get("game_id"),
+            "row_key": row.get("row_key"),
+            "home_team": row.get("home_team"),
+            "away_team": row.get("away_team"),
+            "commence_time": row.get("commence_time"),
+            "player_name": str(player),
+            "player_id": row.get("player_id"),
+            "market": market,
+            "line": line,
+            "over_odds": over,
+            "over_book": over_book,
+            "under_odds": under,
+            "under_book": under_book,
+            "over_fair_probability": round(over_fair, 4) if over_fair is not None else None,
+            "under_fair_probability": round(1.0 - over_fair, 4) if over_fair is not None else None,
+            "over_price_gap_pct": price_gap(over, over_fair),
+            "under_price_gap_pct": price_gap(under, 1.0 - over_fair) if over_fair is not None else None,
+            "books_compared": len(books),
+            "consensus_books": consensus_books,
+            "is_active": row.get("is_active", True),
+            "updated_at": row.get("updated_at") or row.get("fetched_at"),
+        })
+    return normalized
+
+
+def _statyx_player_prop_board(sport: str):
+    if not STATYX_API_KEY:
+        raise RuntimeError("STATYX_API_KEY is not configured")
+    board_sport = STATYX_BOARD_SPORTS[sport]
+    url = f"https://api.statyx.io/v1/odds/{board_sport}/board?" + urlencode({"limit": 200})
+    payload = _request_json(url, {"x-api-key": STATYX_API_KEY})
+    rows = payload.get("data", []) if isinstance(payload, dict) else payload
+    if not isinstance(rows, list):
+        raise RuntimeError("Statyx player-prop board returned an unexpected response shape")
+    return _normalize_statyx_player_props(rows)
+
+
 def _normalize_odds(events: list):
     normalized = []
     for event in events:
@@ -435,6 +578,24 @@ async def parlay_games(sport: str = "nba", date_key: str = ""):
     elif not historical_lookup:
         statyx_error = "STATYX_API_KEY is not configured"
 
+    player_props, player_props_cached, player_props_error = [], False, None
+    if not historical_lookup and STATYX_API_KEY:
+        try:
+            player_props, player_props_cached = await asyncio.to_thread(
+                _cached_json, f"statyx-player-props:{sport}:{today_iso}", STATYX_ODDS_CACHE_SECONDS,
+                lambda: _statyx_player_prop_board(sport)
+            )
+        except Exception as exc:
+            message = str(exc)
+            if "HTTP 403" in message or "FORBIDDEN" in message.upper():
+                player_props_error = "Statyx player props require a Pro plan with odds:read access for this sport."
+            elif "HTTP 429" in message or "RATE_LIMITED" in message.upper():
+                player_props_error = "Statyx player-prop feed is rate-limited; retrying after its reset window."
+            else:
+                player_props_error = f"{type(exc).__name__}: {message[:180]}"
+    elif not historical_lookup:
+        player_props_error = "STATYX_API_KEY is not configured"
+
     # Odds are displayed as observed market prices, not mislabeled as model picks.
     # No probability picks are emitted until a calibrated projection source is connected.
     return {
@@ -447,6 +608,10 @@ async def parlay_games(sport: str = "nba", date_key: str = ""):
         "statyx_connected": statyx_ok,
         "statyx_cached": statyx_cached,
         "statyx_error": statyx_error,
+        "player_props": player_props,
+        "player_props_connected": bool(player_props),
+        "player_props_cached": player_props_cached,
+        "player_props_error": player_props_error,
         "model_connected": False,
         "qualified_picks": [],
         "market_insights": _market_brain_analysis(odds_events)[0],
@@ -630,6 +795,7 @@ async def parlay_provider_status():
         "statyx_key_configured": bool(STATYX_API_KEY),
         "getodds_cache_minutes": GETODDS_CACHE_SECONDS // 60,
         "statyx_cache_minutes": STATYX_CACHE_SECONDS // 60,
+        "statyx_odds_cache_seconds": STATYX_ODDS_CACHE_SECONDS,
         "keys_exposed": False,
     }
 
