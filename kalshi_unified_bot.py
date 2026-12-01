@@ -644,6 +644,7 @@ def publish_gold_signal(m, signal, stats):
             timeout=4,
         )
         response.raise_for_status()
+        print(f"OBSIDIAN_GOLD_PUBLISH_OK ticker={m.get('ticker')} status={response.status_code}", flush=True)
     except Exception as exc:
         print("Obsidian Gold feed publish failed: " + type(exc).__name__, flush=True)
 
@@ -686,6 +687,7 @@ def settle_pending_calls():
 def main():
     core.init_ledger(DB_PATH)
     print("Kalshi legacy market radar is in read-only mode. Automatic paper entries and position management are disabled.", flush=True)
+    print(f"OBSIDIAN_GOLD_PUBLISHER_CONFIGURED url={bool(OBSIDIAN_GOLD_FEED_URL)} token={bool(OBSIDIAN_GOLD_FEED_TOKEN)}", flush=True)
     # Keep the legacy contract monitor read-only; it must never open or manage trades.
     while True:
         started = time.time()
@@ -712,6 +714,7 @@ def main():
                     selected_market, selected_signal = chosen[asset]
                     send_or_edit(selected_market, selected_signal, overall)
                     if asset == "GOLD":
+                        print(f"OBSIDIAN_GOLD_CANDIDATE ticker={selected_market.get('ticker')} quote_ready={bool(selected_signal.get('quote'))} side={selected_signal.get('side') or 'WAIT'}", flush=True)
                         publish_gold_signal(selected_market, selected_signal, overall)
             print(f"READ-ONLY monitor · no positions opened/managed · markets={len(markets)}", flush=True)
         except Exception as exc:
