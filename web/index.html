@@ -1729,7 +1729,7 @@ async function loadSports(){
   el('sportsGameCount').textContent=(d.games||[]).length;
   el('qualifiedCount').textContent=qualifiedPicks.length;
   el('sportsUpdated').textContent=new Date().toLocaleTimeString();
-  el('sportsFeedTitle').textContent=d.player_props_connected?'GETODDS + LIVE PLAYER PROPS CONNECTED':(d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED'));
+  el('sportsFeedTitle').textContent=d.player_props_connected?(d.odds_connected?'GETODDS + STATYX PLAYER PROPS CONNECTED':'STATYX PLAYER PROPS CONNECTED'):(d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED'));
   el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'')+(d.player_props_error?' · Player props: '+d.player_props_error:'');
   renderTodayGames(d);
   renderAvailableLegs();
