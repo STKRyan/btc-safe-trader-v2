@@ -1774,6 +1774,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   // A valid session unlocks the dashboard immediately. Optional profile/security
   // panels must never re-lock the entire site if one secondary request fails.
   document.body.classList.add('member-authenticated');
+  hide(); // Close the sign-in overlay as soon as the session is accepted; it otherwise blocks dashboard taps.
   document.body.classList.toggle('member-owner',!!j.user.is_owner);
   document.querySelector('.nav-item[data-view="master"]').hidden=!j.user.is_owner;
   const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;
