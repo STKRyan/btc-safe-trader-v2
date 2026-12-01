@@ -2223,7 +2223,7 @@ document.getElementById('billingPortal')?.addEventListener('click',async()=>{
      return;
     }
     say('Sign-in accepted. Verifying your session…');
-    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');window.location.reload();
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');
    }catch(error){say(error.message,true)}
   },true);
  }
@@ -2235,7 +2235,7 @@ document.getElementById('billingPortal')?.addEventListener('click',async()=>{
     const data=new FormData(mfa);
     await post('mfa/verify',{challenge,code:String(data.get('code')||'')});
     say('Code accepted. Verifying your session…');
-    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');window.location.reload();
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');
    }catch(error){say(error.message,true)}
   },true);
  }
