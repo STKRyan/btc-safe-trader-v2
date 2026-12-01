@@ -53,8 +53,9 @@ def fetch_json(path, params):
         return json.loads(response.read().decode("utf-8"))
 
 
-def market_brain(asset):
-    """Brain 1: consolidated Binance chart, volume, executed-flow and book analysis."""
+def market_brain(asset, timeframe_minutes=15):
+    """Brain 1: live price, volume, executed flow and book pressure for one horizon."""
+    timeframe = 5 if int(timeframe_minutes) == 5 else 15
     symbol = asset + "USDT"
     candles = fetch_json("klines", {"symbol": symbol, "interval": "1m", "limit": 30})
     book = fetch_json("depth", {"symbol": symbol, "limit": 20})
@@ -68,6 +69,7 @@ def market_brain(asset):
     last = closes[-1]
     ret5 = (last / closes[-6] - 1.0) * 100.0
     ret15 = (last / closes[-16] - 1.0) * 100.0
+    target_return = ret5 if timeframe == 5 else ret15
     prior_vol = sum(volumes[-10:-5]) / 5.0
     recent_vol = sum(volumes[-5:]) / 5.0
     volume_ratio = recent_vol / max(prior_vol, 1e-12)
@@ -84,11 +86,11 @@ def market_brain(asset):
         else:
             buy_usd += notional
     flow_imbalance = (buy_usd - sell_usd) / max(buy_usd + sell_usd, 1e-12)
-    # These indicators belong to Brain 1; they are not separate brains.
+    threshold = 0.04 if timeframe == 5 else 0.08
     candle_side = None
-    if ret5 >= 0.04 and ret15 >= 0.08 and volume_ratio >= 0.8:
+    if target_return >= threshold and volume_ratio >= 0.8:
         candle_side = "UP"
-    elif ret5 <= -0.04 and ret15 <= -0.08 and volume_ratio >= 0.8:
+    elif target_return <= -threshold and volume_ratio >= 0.8:
         candle_side = "DOWN"
     flow_side = "UP" if flow_imbalance >= 0.12 else ("DOWN" if flow_imbalance <= -0.12 else None)
     book_side = "UP" if book_imbalance >= 0.10 else ("DOWN" if book_imbalance <= -0.10 else None)
@@ -98,17 +100,18 @@ def market_brain(asset):
     direction = "UP" if up >= 2 else ("DOWN" if down >= 2 else None)
     if direction is None:
         return None
-    # Evidence quality is a filter, not a calibrated win probability.
-    aligned = [abs(ret5) / 0.10, abs(ret15) / 0.20,
+    aligned = [abs(target_return) / (0.10 if timeframe == 5 else 0.20),
                abs(flow_imbalance) / 0.25, abs(book_imbalance) / 0.20]
     quality = min(95.0, 65.0 + min(25.0, sum(aligned) * 2.0))
     if quality < 75.0:
         return None
     return {
         "source": "BINANCE", "symbol": symbol, "price": last,
-        "direction": direction, "evidence_quality": round(quality, 1),
-        "indicator_checks": checks, "ret_5m_pct": round(ret5, 4),
-        "ret_15m_pct": round(ret15, 4), "volume_ratio": round(volume_ratio, 3),
+        "timeframe_minutes": timeframe, "direction": direction,
+        "evidence_quality": round(quality, 1), "indicator_checks": checks,
+        "ret_5m_pct": round(ret5, 4), "ret_15m_pct": round(ret15, 4),
+        "target_return_pct": round(target_return, 4),
+        "volume_ratio": round(volume_ratio, 3),
         "flow_imbalance": round(flow_imbalance, 4),
         "book_imbalance": round(book_imbalance, 4),
         "observed_at": utcnow().isoformat(),
@@ -158,14 +161,15 @@ def challenge_brain(asset, market):
     }
 
 
-def two_brain_decision(asset):
-    """Two independent brains, cross-checked by three public exchange venues."""
-    brain1 = market_brain(asset)
+def two_brain_decision(asset, timeframe_minutes=15):
+    """Two independent brains, independently evaluated for the requested horizon."""
+    timeframe = 5 if int(timeframe_minutes) == 5 else 15
+    brain1 = market_brain(asset, timeframe)
     if not brain1:
         return None
     coinbase = challenge_brain(asset, brain1)
     okx = okx_flow_snapshot(asset, brain1["price"])
-    brain2 = chart_brain(asset)
+    brain2 = chart_brain(asset, timeframe)
     expected = brain1["direction"]
     chart_direction = brain2.get("decision")
     coinbase_direction = coinbase.get("decision")
@@ -199,7 +203,7 @@ def two_brain_decision(asset):
         return None
     return {
         "symbol": brain1["symbol"], "price": brain1["price"],
-        "direction": expected, "evidence_score": round(quality, 1),
+        "timeframe_minutes": timeframe, "direction": expected, "evidence_score": round(quality, 1),
         "brain1": brain1, "brain2": brain2, "coinbase": coinbase, "okx": okx,
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
         "observed_at": utcnow().isoformat(),
@@ -359,6 +363,69 @@ def counts(conn, run_id):
     return tuple(int(x or 0) for x in row)
 
 
+def scan_timeframe(conn, run_id, timeframe):
+    """Evaluate every asset for one horizon and record only its strongest primary call."""
+    candidates = []
+    for asset in ASSETS:
+        if STOP:
+            break
+        settled, pending, wins, losses, ties, total = counts(conn, run_id)
+        if total >= MAX_CALLS:
+            break
+        active = conn.execute("""
+          SELECT 1 FROM obsidian_practice_calls
+          WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s
+            AND outcome IS NULL LIMIT 1
+        """, (run_id, asset, timeframe)).fetchone()
+        if active:
+            continue
+        try:
+            evidence = two_brain_decision(asset, timeframe)
+            if not evidence:
+                continue
+            allowed, learning_sample, learning_rate = learned_pattern_gate(
+                conn, asset, timeframe, evidence["direction"]
+            )
+            if not allowed:
+                print(f"OBSIDIAN_LEARNING_VETO asset={asset} tf={timeframe}m side={evidence['direction']} sample={learning_sample} prior_win_rate={learning_rate}% threshold=65%", flush=True)
+                continue
+            venue_confirmations = sum(
+                1 for value in (
+                    evidence["coinbase"].get("decision"),
+                    evidence["okx"].get("direction"),
+                ) if value == evidence["direction"]
+            )
+            candidates.append((venue_confirmations, evidence["evidence_score"], asset, evidence))
+        except Exception as exc:
+            conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
+            print(f"SCAN_RETRY asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
+
+    if not candidates or STOP:
+        print(f"OBSIDIAN_NO_QUALIFIED_MARKET tf={timeframe}m scanned={len(ASSETS)}; sitting out", flush=True)
+        return
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    best_venues, best_quality, best_asset, evidence = candidates[0]
+    now = utcnow()
+    settle_at = now.timestamp() + timeframe * 60
+    strategy = "primary"
+    conn.execute("""
+      INSERT INTO obsidian_practice_calls
+      (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
+       evidence_score,entry_price,entry_at,settle_at,evidence)
+      VALUES(%s,%s,%s,%s,%s,'Premium',%s,%s,%s,%s,
+             to_timestamp(%s),%s)
+    """, (run_id, best_asset, evidence["symbol"], timeframe, strategy,
+          evidence["direction"], evidence["evidence_score"],
+          evidence["price"], now, settle_at, Jsonb(evidence)))
+    print(
+        f"OBSIDIAN_MARKET_SELECTED asset={best_asset} tf={timeframe}m "
+        f"side={evidence['direction']} quality={best_quality} "
+        f"venue_confirmations={best_venues} candidates={len(candidates)} "
+        f"snipe_secondary={bool(evidence.get('snipe_candidate'))}",
+        flush=True,
+    )
+
+
 def main():
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
@@ -407,70 +474,16 @@ def main():
                     print(f"OBSIDIAN_PRACTICE_PAUSED run_id={run_id} reason=below_60pct_target decisive={decisive} win_rate={rate:.1f}%", flush=True)
                     break
 
-                # Compare every eligible asset first, then paper-enter only the
-                # strongest candidate for this scan cycle. Never force a trade.
-                timeframe = 5 if total % 2 == 0 else 15
-                candidates = []
-                for asset in ASSETS:
+                # Evaluate the main 15m dashboard and the separate 5m section
+                # during every scan. Each horizon selects independently; neither
+                # borrows the other's call or forces an entry.
+                for timeframe in (15, 5):
                     if STOP:
                         break
-                    settled, pending, wins, losses, ties, total = counts(conn, run_id)
-                    if total >= MAX_CALLS:
+                    _, _, _, _, _, current_total = counts(conn, run_id)
+                    if current_total >= MAX_CALLS:
                         break
-                    active = conn.execute("""
-                      SELECT 1 FROM obsidian_practice_calls
-                      WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s
-                        AND outcome IS NULL LIMIT 1
-                    """, (run_id, asset, timeframe)).fetchone()
-                    if active:
-                        continue
-                    try:
-                        evidence = two_brain_decision(asset)
-                        if not evidence:
-                            continue
-                        allowed, learning_sample, learning_rate = learned_pattern_gate(
-                            conn, asset, timeframe, evidence["direction"]
-                        )
-                        if not allowed:
-                            print(f"OBSIDIAN_LEARNING_VETO asset={asset} tf={timeframe}m side={evidence['direction']} sample={learning_sample} prior_win_rate={learning_rate}% threshold=65%", flush=True)
-                            continue
-                        venue_confirmations = sum(
-                            1 for value in (
-                                evidence["coinbase"].get("decision"),
-                                evidence["okx"].get("direction"),
-                            ) if value == evidence["direction"]
-                        )
-                        candidates.append((venue_confirmations, evidence["evidence_score"], asset, evidence))
-                    except Exception as exc:
-                        conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
-                        print(f"SCAN_RETRY asset={asset} error={type(exc).__name__}", flush=True)
-
-                if candidates and not STOP:
-                    # Prioritize independent venue confirmation, then evidence
-                    # quality. These are ranking inputs, not win probabilities.
-                    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
-                    best_venues, best_quality, best_asset, evidence = candidates[0]
-                    now = utcnow()
-                    settle_at = now.timestamp() + timeframe * 60
-                    strategy = "snipe" if evidence.get("snipe_candidate") else "scalp"
-                    conn.execute("""
-                      INSERT INTO obsidian_practice_calls
-                      (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
-                       evidence_score,entry_price,entry_at,settle_at,evidence)
-                      VALUES(%s,%s,%s,%s,%s,'Premium',%s,%s,%s,%s,
-                             to_timestamp(%s),%s)
-                    """, (run_id, best_asset, evidence["symbol"], timeframe, strategy,
-                          evidence["direction"], evidence["evidence_score"],
-                          evidence["price"], now, settle_at, Jsonb(evidence)))
-                    print(
-                        f"OBSIDIAN_MARKET_SELECTED asset={best_asset} tf={timeframe}m "
-                        f"side={evidence['direction']} quality={best_quality} "
-                        f"venue_confirmations={best_venues} candidates={len(candidates)}",
-                        flush=True,
-                    )
-                    print(f"OBSIDIAN_PRACTICE_CALL asset={best_asset} tf={timeframe}m strategy={strategy} side={evidence['direction']} quality={evidence['evidence_score']} chart={evidence['brain2']['decision']} OKX={evidence['okx']['direction']}", flush=True)
-                else:
-                    print(f"OBSIDIAN_NO_QUALIFIED_MARKET tf={timeframe}m scanned={len(ASSETS)}; sitting out", flush=True)
+                    scan_timeframe(conn, run_id, timeframe)
 
                 conn.execute("UPDATE obsidian_practice_runs SET last_scan_at=now() WHERE run_id=%s", (run_id,))
                 time.sleep(SCAN_SECONDS)
