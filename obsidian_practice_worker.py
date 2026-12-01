@@ -479,7 +479,11 @@ def main():
                 print(f"OBSIDIAN_BASELINE_PAUSED run_id={previous[0]} reason=fresh_upgraded_test", flush=True)
         run_id = active_run(conn)
         if not run_id:
-            print("OBSIDIAN_PRACTICE_IDLE no unfinished run; refusing to auto-create another sample", flush=True)
+            # Do not pin the singleton advisory lock while waiting for a new
+            # launch token. Releasing it lets a newly deployed worker take over
+            # cleanly without overlapping an older idle process.
+            conn.execute("SELECT pg_advisory_unlock(781204993)")
+            print("OBSIDIAN_PRACTICE_IDLE lock_released=true no unfinished run; waiting for an explicit launch", flush=True)
             while not STOP:
                 time.sleep(60)
             return
