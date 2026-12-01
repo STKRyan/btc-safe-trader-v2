@@ -2,7 +2,7 @@ name: Validate unified Kalshi paper bot
 
 on:
   push:
-    branches: [kalshi-gold-eth-btc-unified]
+    branches: [main, kalshi-gold-eth-btc-unified]
     paths:
       - requirements-kalshi.txt
       - kalshi_unified_bot.py
