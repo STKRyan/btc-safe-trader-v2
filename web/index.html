@@ -1480,12 +1480,12 @@ function renderManualSlip(){
 }
 function manualEntryOptions(game,market){
  const teams=(game?.teams||[]).map(t=>t.name||t.short_name||t.abbreviation).filter(Boolean);
- if(market==='Total')return ['Over','Under'];
+ if(market==='Total'||market==='Player Prop')return ['Over','Under'];
  return teams;
 }
 function renderManualEntryForm(){
  const suggestions=(sportsPayload?.games||[]).filter(g=>!isPastThirdQuarter(g)).map(g=>'<option value="'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'')+'"></option>').join('');
- return '<details class="manual-entry-fallback" open><summary>ADD YOUR OWN PICK · WORKS WITHOUT LIVE ODDS</summary><p>Enter a matchup, your selection, and the exact American odds shown by your sportsbook. You can build a practice slip even when the sports feed is unavailable.</p><div class="manual-entry-grid"><label>GAME / MATCHUP<input id="manualEntryGameName" type="text" list="manualEntryGames" placeholder="Example: Knicks vs Bulls" autocomplete="off"></label><datalist id="manualEntryGames">'+suggestions+'</datalist><label>MARKET<select id="manualEntryMarket"><option>Moneyline</option><option>Spread</option><option>Total</option></select></label><label>YOUR PICK<input id="manualEntrySelection" type="text" placeholder="Team name, Over, or Under" autocomplete="off"></label><label>LINE<input id="manualEntryPoint" type="number" step="0.5" placeholder="Spread / total only"></label><label>AMERICAN ODDS<input id="manualEntryOdds" type="text" inputmode="text" placeholder="Example: -110 or +125"></label></div><button type="button" id="addManualEntryLeg">ADD LEG TO SLIP</button><small>Manual picks use the price you enter. They are not live-verified and need manual result settlement.</small></details>';
+ return '<details class="manual-entry-fallback" open><summary>ADD YOUR OWN PICK · WORKS WITHOUT LIVE ODDS</summary><p>Build a practice slip even when the live slate or feed is empty. Enter the matchup, exact selection and sportsbook price. Player props are supported as manual entries.</p><div class="manual-entry-grid"><label>GAME / MATCHUP<input id="manualEntryGameName" type="text" list="manualEntryGames" placeholder="Example: Knicks vs Bulls" autocomplete="off"></label><datalist id="manualEntryGames">'+suggestions+'</datalist><label>MARKET<select id="manualEntryMarket"><option>Moneyline</option><option>Spread</option><option>Total</option><option>Player Prop</option></select></label><label>PLAYER NAME · PLAYER PROPS<input id="manualEntryPlayerName" type="text" placeholder="Example: Jalen Brunson" autocomplete="off"></label><label>PLAYER STAT<select id="manualEntryStat"><option>Points</option><option>Rebounds</option><option>Assists</option><option>3-Pointers Made</option><option>Points + Rebounds + Assists</option><option>Points + Rebounds</option><option>Points + Assists</option><option>Rebounds + Assists</option><option>Steals</option><option>Blocks</option><option>Turnovers</option><option>Passing Yards</option><option>Rushing Yards</option><option>Receiving Yards</option><option>Receptions</option><option>Touchdowns</option></select></label><label>YOUR PICK<input id="manualEntrySelection" type="text" placeholder="Team name, Over, or Under" autocomplete="off"></label><label>LINE<input id="manualEntryPoint" type="number" step="0.5" placeholder="Spread / total / prop line"></label><label>AMERICAN ODDS<input id="manualEntryOdds" type="text" inputmode="text" placeholder="Example: -110 or +125"></label></div><button type="button" id="addManualEntryLeg">ADD LEG TO SLIP</button><small>Manual picks use the price you enter. They are not live-verified and are for practice/review only.</small></details>';
 }
 function renderAvailableLegs(){
  const node=el('availableLegs');if(!node)return;
@@ -1810,18 +1810,21 @@ el('availableLegs').addEventListener('click',event=>{
  const add=event.target.closest('#addManualEntryLeg');if(!add)return;
  const size=Number(el('slipSize').value||4),gameName=String(el('manualEntryGameName')?.value||'').trim(),market=el('manualEntryMarket')?.value||'Moneyline';
  const selection=String(el('manualEntrySelection')?.value||'').trim(),oddsText=String(el('manualEntryOdds')?.value||'').trim().replace(/\s/g,'');
+ const playerName=String(el('manualEntryPlayerName')?.value||'').trim(),stat=String(el('manualEntryStat')?.value||'Points').trim();
  const odds=Number(oddsText),pointText=String(el('manualEntryPoint')?.value||'').trim(),point=pointText===''?null:Number(pointText);
  if(!gameName||!selection){el('manualSlipPreview').textContent='Enter the matchup and your selection first.';return;}
  if(manualSelectedLegs.length>=size){el('manualSlipPreview').textContent='Your '+size+'-leg slip is full. Remove a leg or choose a larger slip.';return;}
  if(!/^[+-]?\d+$/.test(oddsText)||!Number.isInteger(odds)||Math.abs(odds)<100){el('manualSlipPreview').textContent='Enter valid American odds, such as -110 or +125.';return;}
- if(market!=='Moneyline'&&(point===null||!Number.isFinite(point))){el('manualSlipPreview').textContent=market==='Spread'?'Enter the spread line, for example -3.5.':'Enter the total line, for example 225.5.';return;}
+ if(market!=='Moneyline'&&(point===null||!Number.isFinite(point))){el('manualSlipPreview').textContent=market==='Spread'?'Enter the spread line, for example -3.5.':'Enter the total or player-prop line.';return;}
+ if(market==='Player Prop'&&(!playerName||!['over','under'].includes(selection.toLowerCase()))){el('manualSlipPreview').textContent='For a player prop, enter the player name and choose Over or Under.';return;}
  const matchupParts=gameName.toLowerCase().split(/\s+(?:vs\.?|versus|at)\s+|@/i).map(x=>x.replace(/[^a-z0-9]+/g,'').trim()).filter(Boolean);
  const matchupKey=matchupParts.length>1?matchupParts.sort().join('|'):gameName.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const normalizeMatchup=value=>{const parts=String(value||'').toLowerCase().split(/\s+(?:vs\.?|versus|at)\s+|@/i).map(x=>x.replace(/[^a-z0-9]+/g,'').trim()).filter(Boolean);return parts.length>1?parts.sort().join('|'):String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()};
  if(manualSelectedLegs.some(p=>normalizeMatchup(p.event)===matchupKey)){el('manualSlipPreview').textContent='You already have a leg from this matchup. Choose a different game for each leg.';return;}
- const marketKey=market==='Moneyline'?'h2h':market==='Spread'?'spreads':'totals';
- const shownSelection=market==='Moneyline'?selection:selection+' '+(point>0?'+':'')+point;
- const leg={eventId:'manual-'+matchupKey,researchEventId:'',event:gameName,selection:shownSelection,selectionName:selection,market,marketKey,point,best_book:'User-entered price',best_odds:odds,market_fair_probability:null,market_price_gap_pct:null,books_compared:0,consensus_books:0,gameStatus:'Manual pick',gameStart:null,manualEntry:true};
+ const marketKey=market==='Moneyline'?'h2h':market==='Spread'?'spreads':market==='Total'?'totals':'player_props';
+ const shownSelection=market==='Player Prop'?playerName+' · '+selection.toUpperCase()+' '+point+' '+stat:(market==='Moneyline'?selection:selection+' '+(point>0?'+':'')+point);
+ const marketLabel=market==='Player Prop'?'Player Prop · '+stat:market;
+ const leg={eventId:'manual-'+matchupKey,researchEventId:'',event:gameName,selection:shownSelection,selectionName:selection,player:market==='Player Prop'?playerName:null,stat:market==='Player Prop'?stat:null,market:marketLabel,marketKey,point,best_book:'User-entered price',best_odds:odds,market_fair_probability:null,market_price_gap_pct:null,books_compared:0,consensus_books:0,gameStatus:'Manual pick',gameStart:null,manualEntry:true};
  manualSelectedLegs.push(leg);renderAvailableLegs();
  el('manualSlipPreview').textContent='Added '+shownSelection+' from '+gameName+'. '+manualSelectedLegs.length+' of '+size+' legs selected.';
 });
