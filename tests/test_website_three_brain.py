@@ -23,6 +23,28 @@ class WebsiteThreeBrainTests(unittest.TestCase):
         self.assertFalse(result["available"])
         self.assertIsNone(result["side"])
 
+    def test_high_impact_web_headline_blocks_context_brain(self):
+        result = build_context_brain(
+            {"available": True, "decision": "UP", "evidence_quality": 84},
+            {"available": True, "direction": "UP", "flow_pct": 8, "book_imbalance": 0.08},
+            {"available": False},
+            {"ok": True, "articles": [{"title": "Major exchange hacked; withdrawals suspended"}]},
+        )
+        self.assertTrue(result["high_impact_news_risk"])
+        self.assertFalse(result["available"])
+        self.assertIsNone(result["side"])
+
+    def test_macro_headline_reduces_context_quality_without_forcing_direction(self):
+        result = build_context_brain(
+            {"available": True, "decision": "UP", "evidence_quality": 86},
+            {"available": True, "direction": "UP", "flow_pct": 8, "book_imbalance": 0.08},
+            {"available": False},
+            {"ok": True, "articles": [{"title": "Federal Reserve rate decision expected today"}]},
+        )
+        self.assertTrue(result["available"])
+        self.assertTrue(result["research"]["macro_event_watch"])
+        self.assertLess(result["evidence_quality"], 86)
+
     def test_two_of_three_majority_confirms(self):
         result = adjudicate_three_brains(
             {"name": "FLOW", "available": True, "side": "UP", "evidence_quality": 86},
