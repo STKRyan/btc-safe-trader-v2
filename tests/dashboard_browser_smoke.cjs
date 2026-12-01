@@ -102,7 +102,8 @@ const { chromium } = require('playwright');
   });
 
   try {
-    await page.goto('http://127.0.0.1:8765/', { waitUntil: 'domcontentloaded' });
+    const dashboardUrl = process.env.DASHBOARD_URL || 'http://127.0.0.1:8765/';
+    await page.goto(dashboardUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => document.body.classList.contains('member-authenticated'), null, { timeout: 10000 });
 
     // The mobile drawer and its navigation must respond to taps.
