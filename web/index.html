@@ -3161,4 +3161,89 @@ body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opa
 @media(max-width:800px){.premium-value-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.premium-value-head{align-items:flex-start}.premium-value-foot{flex-direction:column}}
 @media(max-width:520px){.premium-value-strip{padding:11px}.premium-value-head{display:block}.premium-compare-link{margin-top:9px}.premium-value-grid{gap:6px}.premium-value-grid article{padding:8px}.premium-value-grid article b{font-size:9px}.premium-value-grid article p{font-size:7px}}
 </style>
+
+<style id="obsidian-free-tier-premium-readability">
+/* Keep the complete premium visual experience available to free accounts.
+   Monetization is based on analysis depth, never on deliberately degraded UI. */
+:root{--obsidian-readable:#eee8f8;--obsidian-muted:#b9aecb}
+body,.shell{color:var(--obsidian-readable)}
+.hero p,.hero-right,.section-head p,.panel-subtitle{font-size:11px!important;line-height:1.5!important;color:var(--obsidian-muted)!important}
+#stats .stat label{font-size:9px!important}
+#stats .stat strong{font-size:22px!important}
+#stats .stat small{font-size:9px!important}
+#view-radar>.section-head h3,.overview-bottom-grid .section-head h3{font-size:11px!important}
+#view-radar>.section-head p,.overview-bottom-grid .section-head p{font-size:9px!important}
+#view-radar .timeframe-heading b{font-size:12px!important}
+#view-radar .timeframe-heading span{font-size:9px!important}
+#view-radar .timeframe-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px!important}
+#view-radar .timeframe-grid .asset{padding:9px!important;gap:6px!important}
+#view-radar .timeframe-grid .asset-name{font-size:12px!important}
+#view-radar .timeframe-grid .asset-meta{font-size:8px!important}
+#view-radar .timeframe-grid .direction{font-size:8px!important}
+#view-radar .timeframe-grid .radar{width:48px!important;height:48px!important;flex-basis:48px!important}
+#view-radar .timeframe-grid .radar-core b{font-size:14px!important}
+#view-radar .timeframe-grid .radar-core span{font-size:7px!important}
+#view-radar .timeframe-grid .signal{font-size:15px!important}
+#view-radar .timeframe-grid .score{font-size:8px!important}
+#view-radar .timeframe-grid .asset-spark{height:26px!important}
+#view-radar .timeframe-grid .asset-spark span{font-size:8px!important}
+#view-radar .timeframe-grid .beginner-read{padding:8px!important}
+#view-radar .timeframe-grid .beginner-read-head{font-size:9px!important}
+#view-radar .timeframe-grid .beginner-read-grid{gap:6px!important}
+#view-radar .timeframe-grid .beginner-read-grid small{font-size:8px!important;line-height:1.3!important}
+#view-radar .timeframe-grid .beginner-read-grid b{font-size:9px!important}
+#view-radar .timeframe-grid .beginner-read-grid p{font-size:8px!important;line-height:1.4!important}
+#view-radar .timeframe-grid .beginner-read details{font-size:9px!important}
+#view-radar .timeframe-grid .metric-head{font-size:8px!important}
+#view-radar .timeframe-grid .metric-head b{font-size:9px!important}
+#view-radar .timeframe-grid .contract-line{font-size:8px!important}
+#view-radar .timeframe-grid .snipe-chip{font-size:8px!important}
+.overview-main .chart-top b{font-size:12px!important}
+.overview-main .chart-top span,.overview-main .chart-readout,.overview-main .chart-legend{font-size:9px!important}
+.overview-main .chart-top strong{font-size:21px!important}
+.overview-main .chart-signal-row strong{font-size:10px!important}
+.overview-main .chart-signal-row span{font-size:9px!important}
+.overview-main .chart-footnote{font-size:9px!important;line-height:1.5!important}
+.beginner-guide .guide-heading b{font-size:11px!important}
+.beginner-guide .guide-heading .eyebrow{font-size:9px!important}
+.beginner-guide .guide-cards article b{font-size:10px!important}
+.beginner-guide .guide-cards article span{font-size:9px!important;line-height:1.45!important}
+.side-stack .panel-title h4{font-size:10px!important}
+.side-stack .panel-title span,.side-stack .big-call .label{font-size:9px!important}
+.side-stack .big-call h3{font-size:23px!important}
+.side-stack .big-call p{font-size:10px!important;line-height:1.5!important}
+.side-stack .brain span{font-size:9px!important}
+.side-stack .brain b{font-size:10px!important}
+.side-stack .snipe-meter{font-size:9px!important}
+.side-stack .parlay-launch-card h3{font-size:14px!important}
+.side-stack .parlay-launch-card p{font-size:9px!important;line-height:1.5!important}
+.side-stack .parlay-launch-button{font-size:9px!important}
+.overview-bottom-grid th{font-size:8px!important}
+.overview-bottom-grid td{font-size:9px!important}
+.overview-bottom-grid .platform b{font-size:10px!important}
+.overview-bottom-grid .platform p,.overview-bottom-grid .platform .state{font-size:8px!important}
+.premium-value-strip{padding:18px!important}
+.premium-value-head>div>span{font-size:9px!important}
+.premium-value-head p{font-size:11px!important;line-height:1.5!important}
+.premium-value-grid article{padding:13px!important}
+.premium-value-grid article b{font-size:11px!important}
+.premium-value-grid article p{font-size:9px!important;line-height:1.55!important}
+.premium-value-foot{font-size:9px!important}
+.plan-card p{font-size:11px!important;line-height:1.6!important}
+.plan-card>span{font-size:10px!important;line-height:1.5!important}
+@media(max-width:850px){
+ #view-radar .timeframe-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #view-radar .timeframe-grid .asset{padding:9px!important}
+}
+@media(max-width:620px){
+ #stats .stat:last-child{display:block!important}
+ #stats .stat{min-height:68px!important}
+ #view-radar .timeframe-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #view-radar .timeframe-grid .radar-row{grid-template-columns:48px minmax(0,1fr)!important}
+ #view-radar .timeframe-grid .radar{width:46px!important;height:46px!important;flex-basis:46px!important}
+ #view-radar .timeframe-grid .beginner-read-grid{grid-template-columns:1fr 1fr!important}
+ .premium-value-grid article p{font-size:9px!important}
+}
+</style>
+
 </body></html>
