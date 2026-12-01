@@ -21,6 +21,14 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Check dashboard HTML and JavaScript
         run: python tests/test_dashboard_html.py -v
+      - name: Install Playwright browser test dependency
+        run: npm install --no-save --no-package-lock playwright@1.56.1
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Start local dashboard for browser test
+        run: python -m http.server 8765 --directory web > /tmp/obsidian-dashboard-http.log 2>&1 &
+      - name: Exercise dashboard on a mobile browser
+        run: node tests/dashboard_browser_smoke.cjs
       - name: Compile Python modules
         run: python -m compileall -q .
       - name: Run unit tests
