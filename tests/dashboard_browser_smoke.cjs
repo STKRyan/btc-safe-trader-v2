@@ -123,7 +123,7 @@ const { chromium } = require('playwright');
 
     // Live player-prop rows from Statyx must appear and be selectable.
     await page.waitForFunction(() => document.querySelector('#availableLegs')?.textContent.includes('Jayson Tatum'));
-    if (!(await page.locator('#sportsFeedTitle').textContent()).includes('LIVE PLAYER PROPS CONNECTED')) throw new Error('Live player-prop connection status was not shown.');
+    if (!(await page.locator('#sportsFeedTitle').textContent()).includes('STATYX PLAYER PROPS CONNECTED')) throw new Error('Live player-prop connection status was not shown.');
     await page.locator('#availableLegs article.available-leg').first().locator('button[data-add-slip-leg]').click();
     await page.locator('#manualSlipSelected button[data-remove-slip-leg]').first().click();
 
