@@ -8037,9 +8037,24 @@ body,.shell{color:var(--obsidian-readable)}
     challenge='';
    }
    say('Checking your secure session…');
-   await confirmSession();
-   say('Sign-in confirmed. Opening your dashboard…');
-   window.location.reload();
+   const session=await confirmSession();
+   const user=session.user||{};
+   document.body.classList.add('member-authenticated');
+   document.body.classList.toggle('member-owner',!!user.is_owner);
+   const masterNav=document.querySelector('.nav-item[data-view="master"]');
+   if(masterNav)masterNav.hidden=!user.is_owner;
+   const accountUser=document.getElementById('accountUser');
+   if(accountUser){accountUser.textContent=user.email||'';accountUser.hidden=false;}
+   const accountOpen=document.getElementById('accountOpen');
+   if(accountOpen)accountOpen.textContent='My Profile';
+   const logout=document.getElementById('accountLogout');
+   if(logout)logout.hidden=false;
+   const security=document.getElementById('accountSecurity');
+   if(security)security.hidden=false;
+   const reset=document.getElementById('settingsPasswordReset');
+   if(reset&&reset.elements.email)reset.elements.email.value=user.email||'';
+   if(modal){modal.classList.remove('open');modal.setAttribute('aria-hidden','true');}
+   say('Sign-in confirmed. Your dashboard is unlocked.');
   }catch(error){say(error.message,true);}
   finally{
    form.dataset.authSubmitting='0';
