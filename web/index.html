@@ -1901,7 +1901,8 @@ el('buildManualSlip').addEventListener('click',()=>{
  practiceHistory.unshift({id:'c'+Date.now(),kind:'custom',sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs,signature,stake,combined,estimatedReturn});
  savePracticeHistory();
  manualSelectedLegs=[];renderAvailableLegs();
- el('manualSlipPreview').innerHTML='<b>'+size+'-LEG PRACTICE SLIP SAVED</b><p>Combined odds: '+combined.toFixed(2)+'x · Stake: 
+ el('manualSlipPreview').textContent = size + '-LEG PRACTICE SLIP SAVED. Combined odds: ' + combined.toFixed(2) + 'x · Stake: $' + stake.toFixed(2) + ' · Estimated return: $' + estimatedReturn.toFixed(2) + ' · Estimated profit: $' + (estimatedReturn-stake).toFixed(2) + '. Saved to practice history. No money was wagered.';
+});
 let lastBuiltReviewSlip=null;
 el('buildLiveManualSlip').addEventListener('click',()=>{
  const size=Number(el('slipSize').value),stake=Number(el('manualSlipStake').value),legs=manualSelectedLegs.slice(),out=el('liveSlipPreview');
