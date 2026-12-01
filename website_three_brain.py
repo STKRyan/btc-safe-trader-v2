@@ -5,7 +5,9 @@ evidence packet. Scores are evidence-quality filters, not win probabilities.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from typing import Any, Dict
 
 
 SIDES = {"UP", "DOWN"}
@@ -74,6 +76,16 @@ def build_context_brain(coinbase: Dict[str, Any] | None,
         title = str(article.get("title") or "").strip()
         summary = str(article.get("summary") or "").strip()
         published = str(article.get("published") or "").strip()
+        if published:
+            try:
+                published_at = parsedate_to_datetime(published)
+                if published_at.tzinfo is None:
+                    published_at = published_at.replace(tzinfo=timezone.utc)
+                age_seconds = (datetime.now(timezone.utc) - published_at.astimezone(timezone.utc)).total_seconds()
+                if age_seconds > 86400 or age_seconds < -3600:
+                    continue
+            except (TypeError, ValueError, OverflowError):
+                pass
         combined = (title + " " + summary).lower()
         if not title:
             continue
