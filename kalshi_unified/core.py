@@ -288,20 +288,25 @@ def gold_snipe_decision(momentum: dict[str, float | None],
     spread_penalty = min(15.0, float(spread or Decimal("0")) * 150.0)
     confidence = 0.0
     if side:
-        confidence = min(95.0, max(0.0, 52.0 + 9.0 * vote_count
-            + min(10.0, abs(long_move or 0.0) * 12.0)
-            + (4.0 if primary_side == side else 0.0) - spread_penalty))
-    eligible = bool(side and vote_count == 3 and short_side == side
+        # A live setup-strength meter, not a probability of winning.
+        # 60+ means a directional setup is visible; a paper entry still
+        # requires all three horizons and every execution/safety check.
+        confidence = min(95.0, max(0.0, 36.0 + 8.0 * vote_count
+            + min(18.0, abs(long_move or 0.0) * 18.0)
+            + (5.0 if primary_side == side else 0.0) - spread_penalty))
+    eligible = bool(side and confidence >= 60.0 and vote_count == 3 and short_side == side
         and not (primary_side in ("YES", "NO") and primary_side != side)
         and bid is not None and ask is not None and spread is not None
         and Decimal("0.08") <= ask <= Decimal("0.92")
         and Decimal("0") < bid <= ask <= Decimal("1")
-        and spread <= Decimal("0.03") and confidence >= 75.0
+        and spread <= Decimal("0.03")
         and all(momentum.get(h) is not None for h in ("5s", "15s", "30s")))
-    if eligible:
-        status = "SNIPE CONFIRMED · 3/3"
+    if confidence < 60.0:
+        status = "NOT THERE YET · below 60 setup score"
+    elif eligible:
+        status = "🔥 NASTY SNIPE · 3/3 CONFIRMED"
     elif side:
-        status = "WATCH ONLY · " + (reasons[0] if reasons else "setup score below entry threshold")
+        status = "👀 WATCH " + ("UP" if side == "YES" else "DOWN") + " · " + (reasons[0] if reasons else "needs full confirmation")
     else:
         status = "WAIT · " + (reasons[0] if reasons else "no confirmed direction")
     return {
