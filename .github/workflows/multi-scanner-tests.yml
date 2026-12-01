@@ -25,10 +25,20 @@ jobs:
         run: npm install --no-save --no-package-lock playwright@1.56.1
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Start local dashboard for browser test
-        run: python -m http.server 8765 --directory web > /tmp/obsidian-dashboard-http.log 2>&1 &
-      - name: Exercise dashboard on a mobile browser
+      - name: Wait for latest Obsidian UI to reach Render
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS https://obsidian-live-market-intelligence.onrender.com/ | grep -q "STATYX PLAYER PROPS CONNECTED"; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Latest dashboard UI did not reach Render within 3 minutes."
+          exit 1
+      - name: Exercise deployed dashboard on a mobile browser
         run: node tests/dashboard_browser_smoke.cjs
+        env:
+          DASHBOARD_URL: https://obsidian-live-market-intelligence.onrender.com/
       - name: Compile Python modules
         run: python -m compileall -q .
       - name: Run unit tests
