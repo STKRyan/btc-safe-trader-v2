@@ -90,21 +90,48 @@ def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
         source = str(
             payload.get("source") or payload.get("bot_name") or
             payload.get("bot") or payload.get("publisher") or
-            payload.get("strategy") or payload.get("name") or "unspecified"
+            payload.get("strategy") or payload.get("venue") or
+            payload.get("name") or "unspecified"
         ).strip().lower()
         if source in latest_by_source:
             continue
-        side = str(payload.get("side") or payload.get("direction") or "").strip().upper()
+        initial_call = payload.get("initial_call")
+        if isinstance(initial_call, dict):
+            initial_call = initial_call.get("side") or initial_call.get("direction")
+        side = str(initial_call or payload.get("side") or payload.get("direction") or "").strip().upper()
         if side not in ("UP", "DOWN"):
             action = str(payload.get("action") or "").strip().upper()
             side = "UP" if action.startswith("BUY") else ("DOWN" if action.startswith("SELL") else "")
-        confidence = payload.get("strength", payload.get("confidence", payload.get("evidence_score", 0)))
+        confidence = payload.get(
+            "strength", payload.get("confidence", payload.get("evidence_score", payload.get("score", 0)))
+        )
         try:
             confidence = float(confidence)
             if 0 < confidence <= 1:
                 confidence *= 100.0
         except (TypeError, ValueError):
             confidence = 0.0
+        initial_brains = payload.get("initial_brains") or []
+        if confidence < 60.0 and isinstance(initial_brains, list):
+            brain_votes = []
+            for brain in initial_brains:
+                if not isinstance(brain, dict) or brain.get("available") is False or brain.get("fresh") is False:
+                    continue
+                brain_side = str(brain.get("side") or "").strip().upper()
+                try:
+                    brain_score = float(brain.get("confidence", 0) or 0)
+                    if 0 < brain_score <= 1:
+                        brain_score *= 100.0
+                except (TypeError, ValueError):
+                    continue
+                if brain_side in ("UP", "DOWN") and brain_score >= 60.0:
+                    brain_votes.append((brain_side, brain_score))
+            up_votes = [score for brain_side, score in brain_votes if brain_side == "UP"]
+            down_votes = [score for brain_side, score in brain_votes if brain_side == "DOWN"]
+            if max(len(up_votes), len(down_votes)) >= 2 and len(up_votes) != len(down_votes):
+                side = "UP" if len(up_votes) > len(down_votes) else "DOWN"
+                winning_scores = up_votes if side == "UP" else down_votes
+                confidence = sum(winning_scores) / len(winning_scores)
         if side not in ("UP", "DOWN") or confidence < 60.0:
             continue
         latest_by_source[source] = {
