@@ -909,8 +909,7 @@ def btc_live_snipe_streaks(c, asset, tf):
         else: break
     forecast_rows=c.execute(
         "SELECT outcome FROM forecast_journal WHERE asset=? AND timeframe=? "
-        "AND status='RESOLVED' AND outcome IN ('WIN','LOSS') "
-        "ORDER BY resolved_at DESC LIMIT 10",(asset,tf)
+        "AND status='RESOLVED' ORDER BY resolved_at DESC LIMIT 10",(asset,tf)
     ).fetchall()
     recovery_wins=0
     for row in forecast_rows:
