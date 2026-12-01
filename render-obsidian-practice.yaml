@@ -16,8 +16,8 @@ services:
       - key: LIVE_TRADING_ENABLED
         value: "false"
       - key: PRACTICE_TARGET_SETTLED
-        value: "30"
+        value: "200"
       - key: PRACTICE_MAX_CALLS
-        value: "100"
+        value: "400"
       - key: PRACTICE_SCAN_SECONDS
         value: "20"
