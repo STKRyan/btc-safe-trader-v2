@@ -78,6 +78,16 @@ async def enforce_auth_same_origin(request, call_next):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Cross-origin account request blocked"}, status_code=403)
     return await call_next(request)
+
+@app.middleware("http")
+async def prevent_auth_and_page_caching(request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/api/v1/auth/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
 viewers: set[WebSocket] = set()
 latest_signals: dict[str, dict] = {}
 latest_spot: dict[str, dict] = {}
