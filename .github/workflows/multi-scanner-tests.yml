@@ -2,7 +2,7 @@ name: Multi Scanner Python Tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, standalone-supreme-dashboard]
   push:
     branches: [multi-scanner-independent-brain-feeds]
 
