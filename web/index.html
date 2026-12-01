@@ -2162,54 +2162,49 @@ document.getElementById('billingPortal')?.addEventListener('click',async()=>{
  }catch(err){alert(err.message)}
 });
 </script><script>
-/* Independent sign-in fallback: keeps authentication working if the main dashboard script fails early. */
+/* Independent sign-in fallback: verify the new session before unlocking the app. */
 (()=>{
- const login=document.getElementById('accountLogin');
- const mfa=document.getElementById('accountMfa');
- const modal=document.getElementById('accountModal');
- const message=document.getElementById('accountMessage');
+ const login=document.getElementById('accountLogin'),mfa=document.getElementById('accountMfa'),modal=document.getElementById('accountModal'),message=document.getElementById('accountMessage');
  if(!login||!mfa||!modal||!message)return;
  let challenge='';
  const say=(value,bad=false)=>{message.textContent=value||'';message.classList.toggle('error',!!bad)};
  const post=async(path,data)=>{
-  const response=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const response=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   let result={};try{result=await response.json()}catch(_){}
   if(!response.ok)throw new Error(result.detail||result.message||'Sign-in failed. Please check your details and try again.');
   return result;
  };
+ const unlock=async()=>{
+  say('Sign-in accepted. Verifying your account session…');
+  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
+  let result={};try{result=await response.json()}catch(_){}
+  if(!response.ok)throw new Error(result.detail||'Your password was accepted, but this browser did not retain the sign-in session. Please try again.');
+  document.body.classList.add('member-authenticated');
+  document.body.classList.toggle('member-owner',!!result.user?.is_owner);
+  modal.classList.remove('open');document.body.style.overflow='';
+  const user=document.getElementById('accountUser');if(user){user.textContent=result.user?.email||'';user.hidden=false}
+  const open=document.getElementById('accountOpen');if(open)open.textContent='My Profile';
+  const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;
+  const master=document.querySelector('.nav-item[data-view="master"]');if(master)master.hidden=!result.user?.is_owner;
+  say('You’re signed in. Welcome back.');
+ };
  if(login.dataset.ajaxBound!=='1'){
   login.addEventListener('submit',async event=>{
-   event.preventDefault();event.stopImmediatePropagation();
-   say('Signing in securely…');
-   try{
-    const data=new FormData(login);
-    const result=await post('login',{email:String(data.get('email')||''),password:String(data.get('password')||'')});
-    if(result.mfa_required){
-     challenge=result.challenge||'';
-     login.hidden=true;mfa.hidden=false;
-     document.querySelectorAll('[data-account-tab]').forEach(button=>button.classList.toggle('active',button.dataset.accountTab==='mfa'));
-     say('Enter your authenticator code to finish signing in.');
-     return;
-    }
-    say('Sign-in accepted. Loading your account…');
-    window.location.reload();
+   event.preventDefault();event.stopImmediatePropagation();say('Signing in securely…');
+   try{const data=new FormData(login),result=await post('login',{email:String(data.get('email')||''),password:String(data.get('password')||'')});
+    if(result.mfa_required){challenge=result.challenge||'';login.hidden=true;mfa.hidden=false;document.querySelectorAll('[data-account-tab]').forEach(button=>button.classList.toggle('active',button.dataset.accountTab==='mfa'));say('Enter your authenticator code to finish signing in.');return}
+    await unlock();
    }catch(error){say(error.message,true)}
   },true);
  }
  if(mfa.dataset.ajaxBound!=='1'){
   mfa.addEventListener('submit',async event=>{
-   event.preventDefault();event.stopImmediatePropagation();
-   say('Checking your authenticator code…');
-   try{
-    const data=new FormData(mfa);
-    await post('mfa/verify',{challenge,code:String(data.get('code')||'')});
-    say('Code accepted. Loading your account…');
-    window.location.reload();
-   }catch(error){say(error.message,true)}
+   event.preventDefault();event.stopImmediatePropagation();say('Checking your authenticator code…');
+   try{const data=new FormData(mfa);await post('mfa/verify',{challenge,code:String(data.get('code')||'')});await unlock()}
+   catch(error){say(error.message,true)}
   },true);
  }
-})();
-</script><style>.real-builder{margin:14px 0;padding:14px;border:1px solid #8a612d;background:#17140f;border-radius:12px}.real-builder>b{color:#ffcb70;letter-spacing:.1em}.real-builder p{color:#aebbd0;font-size:10px}.real-builder label{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:9px}.real-builder input{width:90px;padding:8px;background:#080e16;color:white;border:1px solid #536070;border-radius:7px}.real-builder button{padding:9px 13px;background:#82521b;color:white;border:1px solid #bd873c;border-radius:8px;font-weight:800}.real-builder button:disabled{opacity:.4}.real-builder #realSlip{margin-top:12px}.real-builder #realSlip p{border-bottom:1px solid #ffffff18;padding:6px 0}</style><style>.real-stake-label{display:flex;align-items:center;gap:9px;margin:10px 0;color:#91a4b9;font-size:9px;font-weight:800;letter-spacing:.1em}.real-stake-label input{width:110px;min-width:0;padding:8px;border:1px solid #35536b;border-radius:7px;background:#08111a;color:#f1f5fb}.parlay-actions{display:flex;gap:8px;flex-wrap:wrap}.parlay-actions button{flex:1;min-width:130px}.parlay-card #realSlip{margin-top:9px;text-align:left;font-size:10px;line-height:1.5}.parlay-card #realSlip p{margin:6px 0}.parlay-card #realSlip b{color:#e9f3ff}</style><style>
+})();</script><style>.real-builder{margin:14px 0;padding:14px;border:1px solid #8a612d;background:#17140f;border-radius:12px}.real-builder>b{color:#ffcb70;letter-spacing:.1em}.real-builder p{color:#aebbd0;font-size:10px}.real-builder label{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:9px}.real-builder input{width:90px;padding:8px;background:#080e16;color:white;border:1px solid #536070;border-radius:7px}.real-builder button{padding:9px 13px;background:#82521b;color:white;border:1px solid #bd873c;border-radius:8px;font-weight:800}.real-builder button:disabled{opacity:.4}.real-builder #realSlip{margin-top:12px}.real-builder #realSlip p{border-bottom:1px solid #ffffff18;padding:6px 0}</style><style>.real-stake-label{display:flex;align-items:center;gap:9px;margin:10px 0;color:#91a4b9;font-size:9px;font-weight:800;letter-spacing:.1em}.real-stake-label input{width:110px;min-width:0;padding:8px;border:1px solid #35536b;border-radius:7px;background:#08111a;color:#f1f5fb}.parlay-actions{display:flex;gap:8px;flex-wrap:wrap}.parlay-actions button{flex:1;min-width:130px}.parlay-card #realSlip{margin-top:9px;text-align:left;font-size:10px;line-height:1.5}.parlay-card #realSlip p{margin:6px 0}.parlay-card #realSlip b{color:#e9f3ff}</style><style>
 .chart-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}.indicator-controls button{font-size:9px;padding:7px 10px}.indicator-controls button.active{border-color:#c5a1ff88;color:#d9caff;background:#211a32}.chart-panel{background:linear-gradient(160deg,#0c1520,#080d15);border-color:#2b4057}.chart-readout{font:10px ui-monospace,monospace;color:#8fa3ba;margin-top:8px;letter-spacing:.04em}.chart-signal-row{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:9px 0 3px;padding:8px 10px;border:1px solid #29394d;border-radius:8px;background:#09121d}.chart-signal-row strong{font-size:10px;letter-spacing:.1em;color:#ffca76}.chart-signal-row strong.up{color:#35ff9a}.chart-signal-row strong.down{color:#ff718b}.chart-signal-row span{font-size:8px;color:#8093a9;letter-spacing:.06em}#priceChart{height:clamp(390px,62vh,590px);touch-action:pan-y;cursor:crosshair}.chart-legend{gap:12px;flex-wrap:wrap}.legend-up,.legend-down{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 4px 0 9px;background:#35ff9a}.legend-down{background:#ff3f62}.chart-footnote{font-size:9px;color:#71839a;margin-top:8px;line-height:1.5}
 .flow-panel{margin:12px 0;padding:14px;background:linear-gradient(145deg,#101b29,#090f18)}.flow-head{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:10px}.flow-head b{font-size:10px;letter-spacing:.13em;color:#b8c8da}.flow-head strong,.flow-head span{font-size:9px;color:#8fa2b8}.flow-track{height:12px;border-radius:20px;background:#ff3f6233;overflow:hidden;border:1px solid #314052}.flow-track i{display:block;height:100%;width:50%;background:linear-gradient(90deg,#0b9a60,#35ff9a);box-shadow:0 0 12px #35ff9a55;transition:width .18s}.flow-labels{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:9px;color:#8799ae}.flow-labels b{font-size:11px;margin-left:5px}.imbalance-line{display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid #ffffff12;margin-top:10px;padding-top:9px;color:#7e91a7;font-size:8px;letter-spacing:.1em}.imbalance-line b{color:#e1ebf7;font-size:11px}.book-columns{align-items:start}.book-side{min-width:0}.depth-row{grid-template-columns:1.05fr .72fr .86fr .86fr .86fr;min-width:440px}.depth-head{grid-template-columns:1.05fr .72fr .86fr .86fr .86fr}.depth-row i{right:0;left:auto}.depth-row em{font-style:normal;font-size:7px;color:#ffca76;margin-left:4px}.depth-row.wall-level{background:#ffb84b0a}.depth-row.wall-level em{color:#ffca76}.depth-list{overflow-x:auto}.tape-panel{margin-top:12px}.recent-trades{display:grid;gap:3px}.tape-row{display:grid;grid-template-columns:1.1fr 1fr .8fr 1fr .8fr;align-items:center;gap:7px;padding:7px 8px;border-bottom:1px solid #ffffff0b;font:9px ui-monospace,monospace}.tape-row.buy-print{background:linear-gradient(90deg,#35ff9a0d,transparent)}.tape-row.sell-print{background:linear-gradient(90deg,#ff3f620d,transparent)}.tape-side{font-weight:900;color:#35ff9a}.sell-print .tape-side{color:#ff718b}.tape-row b{color:#dce7f5}.tape-row strong{text-align:right;color:#c6d3e2}.tape-row small{text-align:right;color:#72849a}.book-summary{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:700px){.chart-toolbar{align-items:flex-start}.chart-controls{gap:5px}.chart-controls button{padding:7px 9px;font-size:9px}#priceChart{height:420px}.book-columns{grid-template-columns:1fr}.book-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.tape-row{grid-template-columns:1fr 1fr .7fr 1fr}.tape-row small{display:none}.imbalance-line{font-size:7px}.chart-top strong{font-size:20px}}
 </style>
