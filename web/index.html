@@ -1863,7 +1863,7 @@ renderPracticeHistory();
 async function loadPortfolio(){
  const status=el('portfolioStatus');status.textContent='Loading your private exchange balances…';
  try{
-  const r=await fetch('/api/v1/portfolio',{credentials:'same-origin',cache:'no-store',cache:'no-store'}),d=await r.json();
+  const r=await fetch('/api/v1/portfolio',{credentials:'same-origin',cache:'no-store'}),d=await r.json();
   if(!r.ok)throw new Error(d.detail||'Sign in to view your portfolio.');
   const money=v=>v===null||v===undefined?'—':'$'+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
   const signed=v=>v===null||v===undefined?'—':(Number(v)>=0?'+$':'-$')+Math.abs(Number(v)).toFixed(2);
@@ -1881,7 +1881,7 @@ async function loadPortfolio(){
 }
 const portfolioCsrf=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
 el('portfolioRefresh').addEventListener('click',loadPortfolio);
-el('polyConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Polymarket US read-only access and securely saving credentials…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),secret_key:data.get('secret_key')};const r=await fetch('/api/v1/portfolio/connect/polymarket-us',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Polymarket US.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
+el('polyConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Polymarket US read-only access and securely saving credentials…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),secret_key:data.get('secret_key')};const r=await fetch('/api/v1/portfolio/connect/polymarket-us',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Polymarket US.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
 el('kalshiConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Kalshi read-only access and encrypting your key…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),private_key_pem:data.get('private_key_pem')};const r=await fetch('/api/v1/portfolio/connect/kalshi',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Kalshi.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
 document.querySelectorAll('[data-disconnect]').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Disconnect this exchange from your portfolio?'))return;try{const r=await fetch('/api/v1/portfolio/connections/'+button.dataset.disconnect,{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':portfolioCsrf()}});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not disconnect.');await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}}));
 function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
@@ -2025,7 +2025,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
  forms.verify.addEventListener('submit',async e=>{e.preventDefault();try{const j=await post('verify-email',{token:val(forms.verify,'token')});say(j.message||'Email verified. You can sign in.');tab('login')}catch(err){say(err.message,true)}});
  document.getElementById('resendVerification').addEventListener('click',async()=>{const email=val(forms.verify,'email').trim();if(!email){say('Enter the email address you used to create the account.',true);return}say('Requesting another verification email…');try{const j=await post('resend-verification',{email});say(j.message||'If the account needs verification, an email will be sent.')}catch(err){say(err.message,true)}});
  const csrfValue=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
- async function refreshMfaStatus(){try{const r=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();document.getElementById('mfaStatus').textContent=j.enabled?'Authenticator protection is ON.':'Authenticator protection is OFF. Turn it on to add a second login check.';document.getElementById('mfaStart').hidden=!!j.enabled;document.getElementById('mfaDisable').hidden=!j.enabled;}catch(_){}}
+ async function refreshMfaStatus(){try{const r=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const j=await r.json();document.getElementById('mfaStatus').textContent=j.enabled?'Authenticator protection is ON.':'Authenticator protection is OFF. Turn it on to add a second login check.';document.getElementById('mfaStart').hidden=!!j.enabled;document.getElementById('mfaDisable').hidden=!j.enabled;}catch(_){}}
  async function checkMe(){
   let j;
   try{
@@ -2190,39 +2190,52 @@ document.getElementById('billingPortal')?.addEventListener('click',async()=>{
  }catch(err){alert(err.message)}
 });
 </script><script>
-/* Last-resort sign-in handler. It runs only if the primary account form did not bind. */
+/* Independent sign-in fallback: keeps authentication working if the main dashboard script fails early. */
 (()=>{
- const login=document.getElementById('accountLogin'),mfa=document.getElementById('accountMfa');
- const modal=document.getElementById('accountModal'),message=document.getElementById('accountMessage');
- if(!login||!mfa||!modal||!message||login.dataset.ajaxBound==='1')return;
+ const login=document.getElementById('accountLogin');
+ const mfa=document.getElementById('accountMfa');
+ const modal=document.getElementById('accountModal');
+ const message=document.getElementById('accountMessage');
+ if(!login||!mfa||!modal||!message)return;
  let challenge='';
  const say=(value,bad=false)=>{message.textContent=value||'';message.classList.toggle('error',!!bad)};
  const post=async(path,data)=>{
-  const response=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const response=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   let result={};try{result=await response.json()}catch(_){}
   if(!response.ok)throw new Error(result.detail||result.message||'Sign-in failed. Please check your details and try again.');
   return result;
  };
- const confirmSession=async()=>{
-  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
-  if(!response.ok)throw new Error('The sign-in request succeeded, but the session cookie was not retained. Please try again.');
-  window.location.reload();
- };
- login.addEventListener('submit',async event=>{
-  event.preventDefault();event.stopImmediatePropagation();say('Signing in securely…');
-  try{
-   const data=new FormData(login),result=await post('login',{email:String(data.get('email')||''),password:String(data.get('password')||'')});
-   if(result.mfa_required){challenge=result.challenge||'';login.hidden=true;mfa.hidden=false;document.querySelectorAll('[data-account-tab]').forEach(button=>button.classList.toggle('active',button.dataset.accountTab==='mfa'));say('Enter your authenticator code to finish signing in.');return;}
-   say('Sign-in accepted. Verifying your session…');await confirmSession();
-  }catch(error){say(error.message,true)}
- },true);
- login.dataset.ajaxBound='1';
- mfa.addEventListener('submit',async event=>{
-  event.preventDefault();event.stopImmediatePropagation();say('Checking your authenticator code…');
-  try{const data=new FormData(mfa);await post('mfa/verify',{challenge,code:String(data.get('code')||'')});say('Code accepted. Verifying your session…');await confirmSession();}
-  catch(error){say(error.message,true)}
- },true);
- mfa.dataset.ajaxBound='1';
+ if(login.dataset.ajaxBound!=='1'){
+  login.addEventListener('submit',async event=>{
+   event.preventDefault();event.stopImmediatePropagation();
+   say('Signing in securely…');
+   try{
+    const data=new FormData(login);
+    const result=await post('login',{email:String(data.get('email')||''),password:String(data.get('password')||'')});
+    if(result.mfa_required){
+     challenge=result.challenge||'';
+     login.hidden=true;mfa.hidden=false;
+     document.querySelectorAll('[data-account-tab]').forEach(button=>button.classList.toggle('active',button.dataset.accountTab==='mfa'));
+     say('Enter your authenticator code to finish signing in.');
+     return;
+    }
+    say('Sign-in accepted. Verifying your session…');
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');window.location.reload();
+   }catch(error){say(error.message,true)}
+  },true);
+ }
+ if(mfa.dataset.ajaxBound!=='1'){
+  mfa.addEventListener('submit',async event=>{
+   event.preventDefault();event.stopImmediatePropagation();
+   say('Checking your authenticator code…');
+   try{
+    const data=new FormData(mfa);
+    await post('mfa/verify',{challenge,code:String(data.get('code')||'')});
+    say('Code accepted. Verifying your session…');
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');window.location.reload();
+   }catch(error){say(error.message,true)}
+  },true);
+ }
 })();
 </script><style>.real-builder{margin:14px 0;padding:14px;border:1px solid #8a612d;background:#17140f;border-radius:12px}.real-builder>b{color:#ffcb70;letter-spacing:.1em}.real-builder p{color:#aebbd0;font-size:10px}.real-builder label{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:9px}.real-builder input{width:90px;padding:8px;background:#080e16;color:white;border:1px solid #536070;border-radius:7px}.real-builder button{padding:9px 13px;background:#82521b;color:white;border:1px solid #bd873c;border-radius:8px;font-weight:800}.real-builder button:disabled{opacity:.4}.real-builder #realSlip{margin-top:12px}.real-builder #realSlip p{border-bottom:1px solid #ffffff18;padding:6px 0}</style><style>.real-stake-label{display:flex;align-items:center;gap:9px;margin:10px 0;color:#91a4b9;font-size:9px;font-weight:800;letter-spacing:.1em}.real-stake-label input{width:110px;min-width:0;padding:8px;border:1px solid #35536b;border-radius:7px;background:#08111a;color:#f1f5fb}.parlay-actions{display:flex;gap:8px;flex-wrap:wrap}.parlay-actions button{flex:1;min-width:130px}.parlay-card #realSlip{margin-top:9px;text-align:left;font-size:10px;line-height:1.5}.parlay-card #realSlip p{margin:6px 0}.parlay-card #realSlip b{color:#e9f3ff}</style><style>
 .chart-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}.indicator-controls button{font-size:9px;padding:7px 10px}.indicator-controls button.active{border-color:#c5a1ff88;color:#d9caff;background:#211a32}.chart-panel{background:linear-gradient(160deg,#0c1520,#080d15);border-color:#2b4057}.chart-readout{font:10px ui-monospace,monospace;color:#8fa3ba;margin-top:8px;letter-spacing:.04em}.chart-signal-row{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:9px 0 3px;padding:8px 10px;border:1px solid #29394d;border-radius:8px;background:#09121d}.chart-signal-row strong{font-size:10px;letter-spacing:.1em;color:#ffca76}.chart-signal-row strong.up{color:#35ff9a}.chart-signal-row strong.down{color:#ff718b}.chart-signal-row span{font-size:8px;color:#8093a9;letter-spacing:.06em}#priceChart{height:clamp(390px,62vh,590px);touch-action:pan-y;cursor:crosshair}.chart-legend{gap:12px;flex-wrap:wrap}.legend-up,.legend-down{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 4px 0 9px;background:#35ff9a}.legend-down{background:#ff3f62}.chart-footnote{font-size:9px;color:#71839a;margin-top:8px;line-height:1.5}
@@ -2439,8 +2452,12 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
   <div style="font-size:9px;letter-spacing:.2em;color:#39ffad;font-weight:900;margin-bottom:7px">YOUR PRIVATE CONTROL CENTER</div><h2 id="obsidianSecurityTitle">Account security</h2>
   <p>Manage sign-in protection and trusted sessions in one private space. Your authenticator secret is encrypted at rest; recovery codes are shown only once.</p>
   <div id="obsidianSecurityLogin">
-   <p>Sign in through the main Obsidian account window. Your account uses one secure sign-in flow for the dashboard and security settings.</p>
+   <p>Use the main Obsidian sign-in window. Your dashboard and security settings share one secure account session.</p>
    <button class="primary" id="obsidianLoginButton" type="button">OPEN MAIN SIGN-IN</button>
+  </div>
+  <div id="obsidianSecurityChallenge" hidden>
+   <label for="obsidianMfaLoginCode">AUTHENTICATOR OR RECOVERY CODE</label><input id="obsidianMfaLoginCode" autocomplete="one-time-code" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="6-digit code or recovery code">
+   <button class="primary" id="obsidianMfaLoginButton" type="button">VERIFY & SIGN IN</button>
   </div>
   <div id="obsidianSecurityAccount" hidden>
    <div class="security-note" id="obsidianSignedInAs"></div>
@@ -2477,6 +2494,7 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
 (()=> {
  const byId=id=>document.getElementById(id);
  const panel=byId('obsidianSecurityCenter');
+ let challenge='';
  let pendingSecret='';
  const status=msg=>{byId('obsidianSecurityMessage').textContent=msg||''};
  const csrf=()=>{const m=document.cookie.match(/(?:^|; )obsidian_csrf=([^;]+)/);return m?decodeURIComponent(m[1]):''};
@@ -2489,17 +2507,17 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
   return data;
  }
  async function refresh(){
-  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin'});
+  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
   if(!response.ok){document.body.classList.remove('member-authenticated','member-owner');byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;return false}
   const data=await response.json();
-  byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityAccount').hidden=false;
+  byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianSecurityAccount').hidden=false;
   byId('obsidianSignedInAs').textContent='SIGNED IN · '+data.user.email;
   const mfaResponse=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});const mfaData=mfaResponse.ok?await mfaResponse.json():{enabled:false};byId('obsidianMfaState').textContent=mfaData.enabled?'MULTI-FACTOR AUTHENTICATION ENABLED':'MULTI-FACTOR AUTHENTICATION NOT ENABLED';byId('obsidianMfaStart').hidden=!!mfaData.enabled;byId('obsidianMfaDisablePanel').hidden=!mfaData.enabled;
   await refreshSessions();
   return true;
  }
  async function refreshSessions(){
-  const response=await fetch('/api/v1/auth/sessions',{credentials:'same-origin'});
+  const response=await fetch('/api/v1/auth/sessions',{credentials:'same-origin',cache:'no-store'});
   if(!response.ok){byId('obsidianSessionList').textContent='Could not load active sessions.';return}
   const data=await response.json();
   byId('obsidianSessionList').textContent=data.sessions.length?data.sessions.map(x=>(x.current?'THIS DEVICE · ':'DEVICE · ')+new Date(x.last_seen_at).toLocaleString()+' · expires '+new Date(x.expires_at).toLocaleString()).join('\\n'):'No active sessions found.';
@@ -2511,6 +2529,11 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
   panel.classList.remove('open');panel.setAttribute('aria-hidden','true');
   const modal=byId('accountModal');
   if(modal){modal.classList.add('open');document.body.style.overflow='hidden';document.querySelector('[data-account-tab="login"]')?.click();}
+ });
+ byId('obsidianMfaLoginButton').addEventListener('click',async()=>{
+  status('Verifying your code…');
+  try{await api('mfa/verify',{challenge,code:byId('obsidianMfaLoginCode').value});challenge='';const active=await refresh();if(!active)throw new Error('The sign-in was accepted, but the browser did not retain the session. Please sign in again.');panel.classList.remove('open');panel.setAttribute('aria-hidden','true');window.location.reload();}
+  catch(e){status(e.message)}
  });
  byId('obsidianMfaStart').addEventListener('click',async()=>{
   status('Preparing encrypted authenticator setup…');
@@ -2535,7 +2558,7 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
  byId('obsidianRefreshSessions').addEventListener('click',async()=>{try{await refreshSessions();status('Session list refreshed.')}catch(e){status('Could not refresh sessions.')}});
  byId('obsidianRevokeAllSessions').addEventListener('click',async()=>{if(!confirm('Sign out every device, including this one?'))return;try{await api('sessions/revoke-all',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;status('All devices have been signed out.');window.location.reload()}catch(e){status(e.message)}});
  byId('obsidianLogout').addEventListener('click',async()=>{
-  try{await api('logout',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianMfaStart').hidden=false;byId('obsidianMfaEnrollment').hidden=true;byId('obsidianRecoveryCodes').hidden=true;status('You are signed out.');window.location.reload()}
+  try{await api('logout',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianMfaStart').hidden=false;byId('obsidianMfaEnrollment').hidden=true;byId('obsidianRecoveryCodes').hidden=true;status('You are signed out.');window.location.reload()}
   catch(e){status(e.message)}
  });
 })();
@@ -3897,7 +3920,7 @@ renderPracticeHistory();
 async function loadPortfolio(){
  const status=el('portfolioStatus');status.textContent='Loading your private exchange balances…';
  try{
-  const r=await fetch('/api/v1/portfolio',{credentials:'same-origin',cache:'no-store',cache:'no-store'}),d=await r.json();
+  const r=await fetch('/api/v1/portfolio',{credentials:'same-origin',cache:'no-store'}),d=await r.json();
   if(!r.ok)throw new Error(d.detail||'Sign in to view your portfolio.');
   const money=v=>v===null||v===undefined?'—':'$'+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
   const signed=v=>v===null||v===undefined?'—':(Number(v)>=0?'+$':'-$')+Math.abs(Number(v)).toFixed(2);
@@ -3915,7 +3938,7 @@ async function loadPortfolio(){
 }
 const portfolioCsrf=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
 el('portfolioRefresh').addEventListener('click',loadPortfolio);
-el('polyConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Polymarket US read-only access and securely saving credentials…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),secret_key:data.get('secret_key')};const r=await fetch('/api/v1/portfolio/connect/polymarket-us',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Polymarket US.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
+el('polyConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Polymarket US read-only access and securely saving credentials…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),secret_key:data.get('secret_key')};const r=await fetch('/api/v1/portfolio/connect/polymarket-us',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Polymarket US.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
 el('kalshiConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Kalshi read-only access and encrypting your key…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),private_key_pem:data.get('private_key_pem')};const r=await fetch('/api/v1/portfolio/connect/kalshi',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Kalshi.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
 document.querySelectorAll('[data-disconnect]').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Disconnect this exchange from your portfolio?'))return;try{const r=await fetch('/api/v1/portfolio/connections/'+button.dataset.disconnect,{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':portfolioCsrf()}});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not disconnect.');await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}}));
 function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
@@ -4059,7 +4082,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
  forms.verify.addEventListener('submit',async e=>{e.preventDefault();try{const j=await post('verify-email',{token:val(forms.verify,'token')});say(j.message||'Email verified. You can sign in.');tab('login')}catch(err){say(err.message,true)}});
  document.getElementById('resendVerification').addEventListener('click',async()=>{const email=val(forms.verify,'email').trim();if(!email){say('Enter the email address you used to create the account.',true);return}say('Requesting another verification email…');try{const j=await post('resend-verification',{email});say(j.message||'If the account needs verification, an email will be sent.')}catch(err){say(err.message,true)}});
  const csrfValue=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
- async function refreshMfaStatus(){try{const r=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();document.getElementById('mfaStatus').textContent=j.enabled?'Authenticator protection is ON.':'Authenticator protection is OFF. Turn it on to add a second login check.';document.getElementById('mfaStart').hidden=!!j.enabled;document.getElementById('mfaDisable').hidden=!j.enabled;}catch(_){}}
+ async function refreshMfaStatus(){try{const r=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const j=await r.json();document.getElementById('mfaStatus').textContent=j.enabled?'Authenticator protection is ON.':'Authenticator protection is OFF. Turn it on to add a second login check.';document.getElementById('mfaStart').hidden=!!j.enabled;document.getElementById('mfaDisable').hidden=!j.enabled;}catch(_){}}
  async function checkMe(){
   let j;
   try{
@@ -4224,39 +4247,52 @@ document.getElementById('billingPortal')?.addEventListener('click',async()=>{
  }catch(err){alert(err.message)}
 });
 </script><script>
-/* Last-resort sign-in handler. It runs only if the primary account form did not bind. */
+/* Independent sign-in fallback: keeps authentication working if the main dashboard script fails early. */
 (()=>{
- const login=document.getElementById('accountLogin'),mfa=document.getElementById('accountMfa');
- const modal=document.getElementById('accountModal'),message=document.getElementById('accountMessage');
- if(!login||!mfa||!modal||!message||login.dataset.ajaxBound==='1')return;
+ const login=document.getElementById('accountLogin');
+ const mfa=document.getElementById('accountMfa');
+ const modal=document.getElementById('accountModal');
+ const message=document.getElementById('accountMessage');
+ if(!login||!mfa||!modal||!message)return;
  let challenge='';
  const say=(value,bad=false)=>{message.textContent=value||'';message.classList.toggle('error',!!bad)};
  const post=async(path,data)=>{
-  const response=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const response=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
   let result={};try{result=await response.json()}catch(_){}
   if(!response.ok)throw new Error(result.detail||result.message||'Sign-in failed. Please check your details and try again.');
   return result;
  };
- const confirmSession=async()=>{
-  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
-  if(!response.ok)throw new Error('The sign-in request succeeded, but the session cookie was not retained. Please try again.');
-  window.location.reload();
- };
- login.addEventListener('submit',async event=>{
-  event.preventDefault();event.stopImmediatePropagation();say('Signing in securely…');
-  try{
-   const data=new FormData(login),result=await post('login',{email:String(data.get('email')||''),password:String(data.get('password')||'')});
-   if(result.mfa_required){challenge=result.challenge||'';login.hidden=true;mfa.hidden=false;document.querySelectorAll('[data-account-tab]').forEach(button=>button.classList.toggle('active',button.dataset.accountTab==='mfa'));say('Enter your authenticator code to finish signing in.');return;}
-   say('Sign-in accepted. Verifying your session…');await confirmSession();
-  }catch(error){say(error.message,true)}
- },true);
- login.dataset.ajaxBound='1';
- mfa.addEventListener('submit',async event=>{
-  event.preventDefault();event.stopImmediatePropagation();say('Checking your authenticator code…');
-  try{const data=new FormData(mfa);await post('mfa/verify',{challenge,code:String(data.get('code')||'')});say('Code accepted. Verifying your session…');await confirmSession();}
-  catch(error){say(error.message,true)}
- },true);
- mfa.dataset.ajaxBound='1';
+ if(login.dataset.ajaxBound!=='1'){
+  login.addEventListener('submit',async event=>{
+   event.preventDefault();event.stopImmediatePropagation();
+   say('Signing in securely…');
+   try{
+    const data=new FormData(login);
+    const result=await post('login',{email:String(data.get('email')||''),password:String(data.get('password')||'')});
+    if(result.mfa_required){
+     challenge=result.challenge||'';
+     login.hidden=true;mfa.hidden=false;
+     document.querySelectorAll('[data-account-tab]').forEach(button=>button.classList.toggle('active',button.dataset.accountTab==='mfa'));
+     say('Enter your authenticator code to finish signing in.');
+     return;
+    }
+    say('Sign-in accepted. Verifying your session…');
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');window.location.reload();
+   }catch(error){say(error.message,true)}
+  },true);
+ }
+ if(mfa.dataset.ajaxBound!=='1'){
+  mfa.addEventListener('submit',async event=>{
+   event.preventDefault();event.stopImmediatePropagation();
+   say('Checking your authenticator code…');
+   try{
+    const data=new FormData(mfa);
+    await post('mfa/verify',{challenge,code:String(data.get('code')||'')});
+    say('Code accepted. Verifying your session…');
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');window.location.reload();
+   }catch(error){say(error.message,true)}
+  },true);
+ }
 })();
 </script><style>.real-builder{margin:14px 0;padding:14px;border:1px solid #8a612d;background:#17140f;border-radius:12px}.real-builder>b{color:#ffcb70;letter-spacing:.1em}.real-builder p{color:#aebbd0;font-size:10px}.real-builder label{display:flex;gap:8px;align-items:center;margin:10px 0;font-size:9px}.real-builder input{width:90px;padding:8px;background:#080e16;color:white;border:1px solid #536070;border-radius:7px}.real-builder button{padding:9px 13px;background:#82521b;color:white;border:1px solid #bd873c;border-radius:8px;font-weight:800}.real-builder button:disabled{opacity:.4}.real-builder #realSlip{margin-top:12px}.real-builder #realSlip p{border-bottom:1px solid #ffffff18;padding:6px 0}</style><style>.real-stake-label{display:flex;align-items:center;gap:9px;margin:10px 0;color:#91a4b9;font-size:9px;font-weight:800;letter-spacing:.1em}.real-stake-label input{width:110px;min-width:0;padding:8px;border:1px solid #35536b;border-radius:7px;background:#08111a;color:#f1f5fb}.parlay-actions{display:flex;gap:8px;flex-wrap:wrap}.parlay-actions button{flex:1;min-width:130px}.parlay-card #realSlip{margin-top:9px;text-align:left;font-size:10px;line-height:1.5}.parlay-card #realSlip p{margin:6px 0}.parlay-card #realSlip b{color:#e9f3ff}</style><style>
 .chart-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}.indicator-controls button{font-size:9px;padding:7px 10px}.indicator-controls button.active{border-color:#c5a1ff88;color:#d9caff;background:#211a32}.chart-panel{background:linear-gradient(160deg,#0c1520,#080d15);border-color:#2b4057}.chart-readout{font:10px ui-monospace,monospace;color:#8fa3ba;margin-top:8px;letter-spacing:.04em}.chart-signal-row{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:9px 0 3px;padding:8px 10px;border:1px solid #29394d;border-radius:8px;background:#09121d}.chart-signal-row strong{font-size:10px;letter-spacing:.1em;color:#ffca76}.chart-signal-row strong.up{color:#35ff9a}.chart-signal-row strong.down{color:#ff718b}.chart-signal-row span{font-size:8px;color:#8093a9;letter-spacing:.06em}#priceChart{height:clamp(390px,62vh,590px);touch-action:pan-y;cursor:crosshair}.chart-legend{gap:12px;flex-wrap:wrap}.legend-up,.legend-down{display:inline-block;width:7px;height:7px;border-radius:50%;margin:0 4px 0 9px;background:#35ff9a}.legend-down{background:#ff3f62}.chart-footnote{font-size:9px;color:#71839a;margin-top:8px;line-height:1.5}
@@ -4473,8 +4509,12 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
   <div style="font-size:9px;letter-spacing:.2em;color:#39ffad;font-weight:900;margin-bottom:7px">YOUR PRIVATE CONTROL CENTER</div><h2 id="obsidianSecurityTitle">Account security</h2>
   <p>Manage sign-in protection and trusted sessions in one private space. Your authenticator secret is encrypted at rest; recovery codes are shown only once.</p>
   <div id="obsidianSecurityLogin">
-   <p>Sign in through the main Obsidian account window. Your account uses one secure sign-in flow for the dashboard and security settings.</p>
+   <p>Use the main Obsidian sign-in window. Your dashboard and security settings share one secure account session.</p>
    <button class="primary" id="obsidianLoginButton" type="button">OPEN MAIN SIGN-IN</button>
+  </div>
+  <div id="obsidianSecurityChallenge" hidden>
+   <label for="obsidianMfaLoginCode">AUTHENTICATOR OR RECOVERY CODE</label><input id="obsidianMfaLoginCode" autocomplete="one-time-code" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="6-digit code or recovery code">
+   <button class="primary" id="obsidianMfaLoginButton" type="button">VERIFY & SIGN IN</button>
   </div>
   <div id="obsidianSecurityAccount" hidden>
    <div class="security-note" id="obsidianSignedInAs"></div>
@@ -4511,6 +4551,7 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
 (()=> {
  const byId=id=>document.getElementById(id);
  const panel=byId('obsidianSecurityCenter');
+ let challenge='';
  let pendingSecret='';
  const status=msg=>{byId('obsidianSecurityMessage').textContent=msg||''};
  const csrf=()=>{const m=document.cookie.match(/(?:^|; )obsidian_csrf=([^;]+)/);return m?decodeURIComponent(m[1]):''};
@@ -4523,17 +4564,17 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
   return data;
  }
  async function refresh(){
-  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin'});
+  const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
   if(!response.ok){document.body.classList.remove('member-authenticated','member-owner');byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;return false}
   const data=await response.json();
-  byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityAccount').hidden=false;
+  byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianSecurityAccount').hidden=false;
   byId('obsidianSignedInAs').textContent='SIGNED IN · '+data.user.email;
   const mfaResponse=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin'});const mfaData=mfaResponse.ok?await mfaResponse.json():{enabled:false};byId('obsidianMfaState').textContent=mfaData.enabled?'MULTI-FACTOR AUTHENTICATION ENABLED':'MULTI-FACTOR AUTHENTICATION NOT ENABLED';byId('obsidianMfaStart').hidden=!!mfaData.enabled;byId('obsidianMfaDisablePanel').hidden=!mfaData.enabled;
   await refreshSessions();
   return true;
  }
  async function refreshSessions(){
-  const response=await fetch('/api/v1/auth/sessions',{credentials:'same-origin'});
+  const response=await fetch('/api/v1/auth/sessions',{credentials:'same-origin',cache:'no-store'});
   if(!response.ok){byId('obsidianSessionList').textContent='Could not load active sessions.';return}
   const data=await response.json();
   byId('obsidianSessionList').textContent=data.sessions.length?data.sessions.map(x=>(x.current?'THIS DEVICE · ':'DEVICE · ')+new Date(x.last_seen_at).toLocaleString()+' · expires '+new Date(x.expires_at).toLocaleString()).join('\\n'):'No active sessions found.';
@@ -4545,6 +4586,11 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
   panel.classList.remove('open');panel.setAttribute('aria-hidden','true');
   const modal=byId('accountModal');
   if(modal){modal.classList.add('open');document.body.style.overflow='hidden';document.querySelector('[data-account-tab="login"]')?.click();}
+ });
+ byId('obsidianMfaLoginButton').addEventListener('click',async()=>{
+  status('Verifying your code…');
+  try{await api('mfa/verify',{challenge,code:byId('obsidianMfaLoginCode').value});challenge='';const active=await refresh();if(!active)throw new Error('The sign-in was accepted, but the browser did not retain the session. Please sign in again.');panel.classList.remove('open');panel.setAttribute('aria-hidden','true');window.location.reload();}
+  catch(e){status(e.message)}
  });
  byId('obsidianMfaStart').addEventListener('click',async()=>{
   status('Preparing encrypted authenticator setup…');
@@ -4569,7 +4615,7 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
  byId('obsidianRefreshSessions').addEventListener('click',async()=>{try{await refreshSessions();status('Session list refreshed.')}catch(e){status('Could not refresh sessions.')}});
  byId('obsidianRevokeAllSessions').addEventListener('click',async()=>{if(!confirm('Sign out every device, including this one?'))return;try{await api('sessions/revoke-all',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;status('All devices have been signed out.');window.location.reload()}catch(e){status(e.message)}});
  byId('obsidianLogout').addEventListener('click',async()=>{
-  try{await api('logout',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianMfaStart').hidden=false;byId('obsidianMfaEnrollment').hidden=true;byId('obsidianRecoveryCodes').hidden=true;status('You are signed out.');window.location.reload()}
+  try{await api('logout',{},true);byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianMfaStart').hidden=false;byId('obsidianMfaEnrollment').hidden=true;byId('obsidianRecoveryCodes').hidden=true;status('You are signed out.');window.location.reload()}
   catch(e){status(e.message)}
  });
 })();
