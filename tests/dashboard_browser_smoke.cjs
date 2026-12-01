@@ -155,6 +155,19 @@ const { chromium } = require('playwright');
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('obsidian_sports_practice_v1') || '[]'));
     if (!saved.length || saved[0].legs?.length !== 4) throw new Error('Four-leg player-prop practice slip was not saved.');
 
+    // Every primary navigation button must open its corresponding view.
+    const navViews = await page.locator('.nav-item[data-view]').evaluateAll(nodes =>
+      [...new Set(nodes.map(node => node.dataset.view))].filter(view => document.getElementById('view-' + view))
+    );
+    for (const view of navViews) {
+      if (!(await page.locator('body').evaluate(node => node.classList.contains('menu-open')))) {
+        await page.locator('#menuToggle').click();
+        await page.waitForFunction(() => document.body.classList.contains('menu-open'));
+      }
+      await page.locator('.nav-item[data-view="' + view + '"]:visible').first().click();
+      await page.waitForFunction(viewName => document.getElementById('view-' + viewName)?.classList.contains('active'), view);
+    }
+
     // Email/password sign-in must unlock the dashboard from the account gate.
     const authPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const authErrors = [];
