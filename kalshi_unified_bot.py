@@ -398,6 +398,48 @@ def render_card(m, s, stats):
     snipe = s.get("snipe") or {"side":"WAIT","strength":0,"momentum_pct":None,"status":"NO READ"}
     momentum_text = (f"{snipe['momentum_pct']:+.3f}%" if snipe.get("momentum_pct") is not None else "building")
     asset_record = stats["by_asset"][asset]
+    if asset == "GOLD":
+        meter_value = max(0, min(100, int(round(float(snipe.get("strength", 0) or 0)))))
+        filled = max(0, min(10, int(round(meter_value / 10))))
+        meter_bar = "🟩" * filled + "⬜" * (10-filled)
+        snipe_side = snipe.get("side", "WAIT")
+        if snipe_side in ("YES", "NO"):
+            snipe_action = ("🎯 BUY " if snipe.get("entry_eligible") else "👀 WATCH ") + snipe_side
+        else:
+            snipe_action = "⏸ WAIT · NO ENTRY"
+        horizons = snipe.get("horizons") or {}
+        def movement(label):
+            value = horizons.get(label)
+            return f"{value:+.3f}%" if value is not None else "building"
+        snipe_count = int(asset_record.get("snipe_wins", 0)) + int(asset_record.get("snipe_losses", 0))
+        snipe_rate = asset_record.get("snipe_win_rate_pct")
+        snipe_record = (f"{asset_record.get('snipe_wins',0)}W / {asset_record.get('snipe_losses',0)}L · "
+                        f"{snipe_rate:.1f}% actual · {snipe_count} scored" if snipe_rate is not None
+                        else f"Building sample · {snipe_count} scored · 70% target")
+        gold_fields = [
+            {"name": "KALSHI YES · BID / ASK", "value": f"{float(q['yes_bid']):.2f} / {float(q['yes_ask']):.2f}" if q.get("yes_bid") is not None and q.get("yes_ask") is not None else "— / —", "inline": True},
+            {"name": "KALSHI NO · BID / ASK", "value": f"{float(q['no_bid']):.2f} / {float(q['no_ask']):.2f}" if q.get("no_bid") is not None and q.get("no_ask") is not None else "— / —", "inline": True},
+            {"name": "PRIMARY CALL", "value": decision, "inline": True},
+            {"name": "🎯 GOLD SNIPE METER", "value": f"{snipe_action} · {meter_value}/100\n{meter_bar}\n{snipe.get('status','Waiting for confirmation')}", "inline": False},
+            {"name": "FAST CONTRACT READ", "value": f"5s {movement('5s')}  ·  15s {movement('15s')}  ·  30s {movement('30s')}\nConfirmation {snipe.get('votes',0)}/3 timeframes · {snipe.get('status','')}", "inline": False},
+            {"name": "SNIPE TRACK RECORD", "value": f"{snipe_record}\nCurrent streak {asset_record.get('snipe_current_streak',0)} · best {asset_record.get('snipe_best_win_streak',0)} · goal 70% (not guaranteed)", "inline": False},
+            {"name": "PAPER POSITION", "value": position_text, "inline": True},
+            {"name": "EXIT / P&L MONITOR", "value": exit_meter, "inline": True},
+            {"name": "PRIMARY RECORD", "value": f"{asset_record['wins']}W / {asset_record['losses']}L · {asset_record['win_rate_pct'] if asset_record['win_rate_pct'] is not None else '—'}% settled", "inline": True},
+        ]
+        rules = str(m.get("rules_primary") or "Settlement rules unavailable")[:350]
+        gold_embed = {
+            "title": f"🟡 KALSHI GOLD · {decision}",
+            "description": f"**{m['_display']}**\n`{m.get('ticker')}` · live Kalshi contract quotes\n\n{s.get('reason','')}\n\n**Settlement:** {rules}",
+            "color": 0xEAB308 if not side else (0x22C55E if side == "YES" else 0xEF4444),
+            "fields": gold_fields,
+            "footer": {"text": "LIVE KALSHI CONTRACT · PAPER ONLY · SNIPE METER IS A SETUP SCORE, NOT A WIN PROBABILITY"},
+            "timestamp": utc_iso(int(time.time()/CARD_SECONDS)*CARD_SECONDS),
+        }
+        close = m.get("close_time") or m.get("expected_expiration_time")
+        if close:
+            gold_embed["fields"].append({"name": "Contract close", "value": str(close), "inline": True})
+        return {"embeds": [gold_embed], "allowed_mentions": {"parse": []}}
     fields = [
         {"name": "UNDERLYING SPOT", "value": spot_text, "inline": False},
         {"name": "YES bid / ask", "value": f"${float(q['yes_bid']):.2f} / ${float(q['yes_ask']):.2f}" if q.get("yes_bid") is not None and q.get("yes_ask") is not None else "— / —", "inline": True},
