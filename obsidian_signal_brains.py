@@ -60,6 +60,80 @@ def _macd(values):
     return line[-1], signal[-1]
 
 
+def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
+    """Collapse fresh external bot updates into one conservative consensus vote.
+
+    Rows are (JSON payload, age_seconds), newest first. Repeated updates from
+    one publisher count once; only distinct named bot sources add independent
+    votes. Scores are evidence filters, never calibrated win probabilities.
+    """
+    timeframe = 5 if int(timeframe_minutes) == 5 else 15
+    latest_by_source = {}
+    for payload, age_seconds in rows or []:
+        if not isinstance(payload, dict):
+            continue
+        try:
+            age = float(age_seconds)
+        except (TypeError, ValueError):
+            continue
+        if age < 0 or age > max_age_seconds:
+            continue
+        try:
+            event_tf = int(payload.get("timeframe", payload.get("timeframe_minutes", timeframe)))
+        except (TypeError, ValueError):
+            continue
+        if event_tf != timeframe:
+            continue
+        source = str(
+            payload.get("source") or payload.get("bot_name") or
+            payload.get("bot") or payload.get("publisher") or
+            payload.get("strategy") or "unspecified"
+        ).strip().lower()
+        if source in latest_by_source:
+            continue
+        side = str(payload.get("side") or payload.get("direction") or "").strip().upper()
+        if side not in ("UP", "DOWN"):
+            action = str(payload.get("action") or "").strip().upper()
+            side = "UP" if action.startswith("BUY") else ("DOWN" if action.startswith("SELL") else "")
+        confidence = payload.get("strength", payload.get("confidence", payload.get("evidence_score", 0)))
+        try:
+            confidence = float(confidence)
+            if 0 < confidence <= 1:
+                confidence *= 100.0
+        except (TypeError, ValueError):
+            confidence = 0.0
+        if side not in ("UP", "DOWN") or confidence < 60.0:
+            continue
+        latest_by_source[source] = {
+            "source": source, "side": side,
+            "evidence_score": round(max(0.0, min(100.0, confidence)), 1),
+        }
+    votes = list(latest_by_source.values())
+    if not votes:
+        return {
+            "available": False, "fresh": False, "side": None,
+            "source_count": 0, "sources": [],
+            "reason": "No fresh, directional external bot updates",
+        }
+    up = sum(vote["side"] == "UP" for vote in votes)
+    down = sum(vote["side"] == "DOWN" for vote in votes)
+    if up == down:
+        return {
+            "available": True, "fresh": True, "side": None,
+            "source_count": len(votes), "sources": votes,
+            "conflict": True, "reason": "Existing bot sources disagree",
+        }
+    side = "UP" if up > down else "DOWN"
+    supporters = [vote for vote in votes if vote["side"] == side]
+    return {
+        "available": True, "fresh": True, "side": side,
+        "source_count": len(votes), "support_count": len(supporters),
+        "evidence_score": round(sum(v["evidence_score"] for v in supporters) / len(supporters), 1),
+        "sources": votes, "conflict": False,
+        "reason": "Distinct fresh bot sources support " + side,
+    }
+
+
 def chart_brain(asset, timeframe_minutes=15):
     """Brain 2: horizon-specific MACD, RSI, VWAP, EMA, volume and context review."""
     timeframe = 5 if int(timeframe_minutes) == 5 else 15
