@@ -2628,4 +2628,81 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
  #view-radar .asset-grid{grid-template-columns:1fr}
  .stat{padding:10px}
 }
+</style>
+<style id="obsidian-suite-finish">
+/* Consistent premium treatment across every working tool view. */
+.extra-view{color:#f3eaff}
+.extra-view .view-heading{
+ display:flex;align-items:center;justify-content:space-between;gap:16px;
+ margin:4px 0 18px;padding:19px 21px;border:1px solid #624987;border-radius:17px;
+ background:radial-gradient(ellipse at 92% 0%,#8754c13a,transparent 42%),linear-gradient(115deg,#211638,#100c1e 72%);
+ box-shadow:0 14px 36px #0006,inset 0 1px #ffffff12;
+}
+.extra-view .view-heading h2{margin:5px 0 0;font-size:clamp(24px,3vw,36px);font-weight:950;letter-spacing:-.045em;color:#f4eaff;text-shadow:0 0 24px #a879ff24}
+.extra-view .view-heading p{margin:6px 0 0;color:#b6a7cc;font-size:11px}
+.extra-view .view-heading .eyebrow{color:#c6a2ff}
+.extra-view .panel,.extra-view .master-panel,.extra-view .logs-panel,.extra-view .research-desk{
+ border-color:#4b386a;background:radial-gradient(ellipse at 100% 0%,#7543a51b,transparent 45%),linear-gradient(145deg,#1b1530f5,#100c1e 78%);
+ box-shadow:0 14px 34px #0005,inset 0 1px #ffffff0b;border-radius:15px;
+}
+.extra-view h3,.extra-view h4,.extra-view .panel h3{color:#f0e6ff}
+.extra-view p,.extra-view .sub,.extra-view .data-note{color:#b2a5c8}
+.extra-view button,.extra-view select,.extra-view input,.extra-view textarea{
+ accent-color:#b78aff;
+}
+.extra-view button:not(.nav-item){
+ border-radius:10px;transition:transform .16s,border-color .16s,filter .16s;
+}
+.extra-view button:not(.nav-item):hover{filter:brightness(1.14);border-color:#c29aff}
+.extra-view .asset-select,.extra-view select,.extra-view input,.extra-view textarea{
+ border:1px solid #594477;border-radius:9px;background:#100c1e;color:#f0e6ff;
+}
+.extra-view .chart-controls button,.extra-view .sports-tabs button,.extra-view .refresh-sports{
+ border:1px solid #594477;background:linear-gradient(145deg,#241a3b,#120e21);color:#d8c9ef;
+}
+.extra-view .chart-controls button.active,.extra-view .sports-tabs button.active{
+ border-color:#c09aff;background:linear-gradient(110deg,#51317d,#2b2048);color:#fff;box-shadow:0 0 18px #a879ff25;
+}
+.extra-view .book-summary>div,.extra-view .flow-panel,.extra-view .book-side,.extra-view .tape-panel,.extra-view .contract-book{
+ border-color:#4b386a;background:linear-gradient(145deg,#1b1530,#100c1e);
+}
+.extra-view .book-summary span,.extra-view .flow-head span,.extra-view .flow-head b{color:#bba9d5}
+.extra-view .intel-grid .panel{position:relative;overflow:hidden}
+.extra-view .intel-grid .panel:before,.extra-view .master-panel:before{
+ content:"";display:block;height:2px;margin:-1px -1px 12px;background:linear-gradient(90deg,#b78aff,#70e7ff,#70f5b0);opacity:.75
+}
+.extra-view .intel-grid h3{font-size:11px;letter-spacing:.1em}
+.extra-view .intel-live-value{color:#d7c2ff}
+.extra-view .sports-status,.extra-view .practice-banner,.extra-view .portfolio-separation,.extra-view .logs-stat{
+ border-color:#5a437a;background:linear-gradient(120deg,#241a3c,#110d20);color:#f0e6ff;
+}
+.extra-view .sports-summary .panel,.extra-view .master-kpi,.extra-view .portfolio-metrics article,.extra-view .logs-stat{
+ border:1px solid #594477;background:linear-gradient(145deg,#241a3d,#110d20);border-radius:13px;
+}
+.extra-view .sports-summary small,.extra-view .master-kpi small,.extra-view .portfolio-metrics small,.extra-view .logs-stat small{color:#bba9d5}
+.extra-view .sports-summary b,.extra-view .master-kpi>b,.extra-view .portfolio-metrics b,.extra-view .logs-stat b{color:#fff}
+.extra-view .sports-section-head h3,.extra-view .logs-panel-head h3{color:#f1e8ff}
+.extra-view .available-leg-grid>*,.extra-view .sports-picks>*{border-color:#4b386a}
+.extra-view .parlay-card{border-color:#72548f;background:linear-gradient(145deg,#211735,#100c1e)}
+.extra-view .parlay-card h3{color:#f5eaff}
+.extra-view .portfolio-form label{color:#c7b8dc}
+.extra-view .portfolio-form input,.extra-view .portfolio-form textarea{background:#090714;border-color:#594477;color:#f4eaff}
+.extra-view table th{color:#c0acd9;border-bottom-color:#594477}
+.extra-view table td{color:#e6dcef;border-bottom-color:#ffffff12}
+.extra-view .empty,.extra-view .activity-empty{border-color:#594477;background:#100c1e;color:#b4a5ca}
+.extra-view .logs-live-pill,.extra-view .master-live-pill,.extra-view .master-chip{
+ border:1px solid #76599a;border-radius:999px;background:#211735;color:#dfcaff;padding:7px 11px;font-size:9px;letter-spacing:.1em
+}
+.extra-view .data-note,.extra-view .logs-note{line-height:1.65}
+@media(max-width:760px){
+ .extra-view .view-heading{align-items:flex-start;padding:14px;margin-bottom:13px}
+ .extra-view .view-heading h2{font-size:25px}
+ .extra-view .view-heading .refresh-sports,.extra-view .view-heading .account-submit{font-size:9px;padding:8px}
+ .extra-view .intel-grid{grid-template-columns:1fr}
+}
+@media(max-width:480px){
+ .extra-view .view-heading{display:block}
+ .extra-view .view-heading>:last-child{margin-top:10px}
+ .extra-view .portfolio-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 </style></body></html>
