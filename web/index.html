@@ -1313,15 +1313,6 @@ function refreshLogsStatus(){
 }
 recordActivity('Obsidian session started','Dashboard opened successfully.');
 setInterval(refreshLogsStatus,2500);
-document.querySelectorAll('.nav-item').forEach(btn=>btn.addEventListener('click',()=>{
- document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===btn));
- document.querySelectorAll('.extra-view').forEach(x=>x.classList.remove('active'));
- el('view-radar').style.display=(btn.dataset.view==='radar'||btn.dataset.view==='charts')?'block':'none';if(btn.dataset.view==='charts')el('view-charts').scrollIntoView({behavior:'smooth',block:'start'});
- if(btn.dataset.view!=='radar')el('view-'+btn.dataset.view).classList.add('active');
- const activeLabel=btn.querySelector('span')?.textContent||btn.dataset.view.toUpperCase();const activeTarget=el('logsActiveTool');if(activeTarget)activeTarget.textContent=activeLabel.toUpperCase();recordActivity('Opened '+activeLabel,'Switched to the '+activeLabel+' workspace.');refreshLogsStatus();
- closeMenu();if(btn.dataset.view==='charts'){loadChartHistory(true);renderChart()}if(btn.dataset.view==='book')renderBook();if(btn.dataset.view==='parlays')loadSports();if(btn.dataset.view==='portfolio')loadPortfolio();
-}));
-
 // Sports Parlay Builder. Never fabricate probability: without a connected projection+odds feed, it stays in research mode.
 let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[];
 const PRACTICE_KEY='obsidian_sports_practice_v1';
@@ -1416,22 +1407,21 @@ function buildPracticeCandidates(events,games){
     groups.set(groupKey,group);
    }
   }
+  // Show every usable odds line in the manual builder. Automated spins
+  // still apply their existing edge/streak-protection threshold.
   for(const group of groups.values()){
-   if(group.books.length<3)continue;
+   if(!group.books.length)continue;
    const selectionKey=o=>normTeam(o.name)+':'+(o.point===undefined||o.point===null?'':String(o.point));
    const selections=[...new Set(group.books[0].outcomes.map(selectionKey))];
    for(const key of selections){
     const bookRows=group.books.map(b=>{const index=b.outcomes.findIndex(o=>selectionKey(o)===key);return index<0?null:{book:b.name,bookKey:b.key,outcome:b.outcomes[index],fair:b.fair[index]}}).filter(Boolean);
-    if(bookRows.length<3)continue;
+    if(!bookRows.length)continue;
     let best=null;
     for(const row of bookRows){const price=Number(row.outcome.price),decimal=price>0?1+price/100:1+100/Math.abs(price);if(Number.isFinite(decimal)&&(!best||decimal>best.decimal))best={book:row.book,bookKey:row.bookKey,price:row.outcome.price,decimal}}
     if(!best)continue;
-    let peers=bookRows.filter(row=>row.bookKey!==best.bookKey);
-    if(peers.length<2)peers=bookRows.filter(row=>row.book!==best.book);
-    if(peers.length<2)continue;
-    const fair=peers.reduce((v,row)=>v+row.fair,0)/peers.length;
-    const edge=(fair*best.decimal-1)*100;
-    if(edge<1.5)continue;
+    const peers=bookRows.filter(row=>row.bookKey!==best.bookKey);
+    const fair=peers.length?peers.reduce((v,row)=>v+row.fair,0)/peers.length:null;
+    const edge=fair===null?-999:(fair*best.decimal-1)*100;
     const outcome=bookRows[0].outcome,selection=String(outcome.name||'Selection')+(outcome.point===undefined||outcome.point===null?'':' '+outcome.point);
     rows.push({eventId:event.id,researchEventId:game.id,event:(event.away_team||'')+' at '+(event.home_team||''),selection,selectionName:outcome.name,market:marketLabels[group.key],marketKey:group.key,point:outcome.point===undefined?null:outcome.point,best_book:best.book,best_odds:best.price,market_fair_probability:fair,market_price_gap_pct:edge,books_compared:bookRows.length,consensus_books:peers.length,gameStatus:game.status,gameStart:game.start});
    }
