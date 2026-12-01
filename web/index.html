@@ -2257,12 +2257,12 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
   try{
    const data=await api('login',{email:byId('obsidianLoginEmail').value,password:byId('obsidianLoginPassword').value});
    if(data.mfa_required){challenge=data.challenge;byId('obsidianSecurityChallenge').hidden=false;byId('obsidianSecurityLogin').hidden=true;status('Enter your authenticator code to finish signing in.')}
-   else{await refresh();status('Signed in.')}
+   else{await refresh();panel.classList.remove('open');panel.setAttribute('aria-hidden','true');status('Signed in.')}
   }catch(e){status(e.message)}
  });
  byId('obsidianMfaLoginButton').addEventListener('click',async()=>{
   status('Verifying your code…');
-  try{await api('mfa/verify',{challenge,code:byId('obsidianMfaLoginCode').value});challenge='';await refresh();status('Sign-in verified.')}
+  try{await api('mfa/verify',{challenge,code:byId('obsidianMfaLoginCode').value});challenge='';await refresh();panel.classList.remove('open');panel.setAttribute('aria-hidden','true');status('Sign-in verified.')}
   catch(e){status(e.message)}
  });
  byId('obsidianMfaStart').addEventListener('click',async()=>{
