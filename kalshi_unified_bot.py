@@ -17,6 +17,8 @@ from kalshi_unified import core
 API = os.getenv("KALSHI_API_BASE", "https://external-api.kalshi.com/trade-api/v2").rstrip("/")
 DB_PATH = os.getenv("KALSHI_UNIFIED_DB", "kalshi_unified.sqlite3")
 WEBHOOK = os.getenv("KALSHI_UNIFIED_DISCORD_WEBHOOK_URL", "").strip()
+OBSIDIAN_GOLD_FEED_URL = os.getenv("OBSIDIAN_GOLD_FEED_URL", "").strip()
+OBSIDIAN_GOLD_FEED_TOKEN = os.getenv("OBSIDIAN_GOLD_FEED_TOKEN", "").strip()
 SCAN_SECONDS = max(3, float(os.getenv("KALSHI_SCAN_SECONDS", "5")))
 CARD_SECONDS = max(15, int(os.getenv("KALSHI_CARD_UPDATE_SECONDS", "15")))
 MAX_CARDS = max(1, min(8, int(os.getenv("KALSHI_MAX_CARDS", "4"))))
@@ -548,6 +550,94 @@ def send_or_edit(m, s, stats):
         print(f"Discord {asset} card error: {type(exc).__name__}: {exc}", flush=True)
 
 
+def publish_gold_signal(m, signal, stats):
+    """Publish Gold's live Kalshi contract read and audited paper record to Obsidian."""
+    if not OBSIDIAN_GOLD_FEED_URL or not OBSIDIAN_GOLD_FEED_TOKEN:
+        return
+    quote = signal.get("quote") or {}
+    snipe = signal.get("snipe") or {}
+    primary_side = signal.get("side")
+    direction = "UP" if primary_side == "YES" else ("DOWN" if primary_side == "NO" else "WAIT")
+    entry_bid = quote.get("yes_bid" if primary_side == "YES" else "no_bid") if primary_side in ("YES", "NO") else None
+    entry_ask = quote.get("yes_ask" if primary_side == "YES" else "no_ask") if primary_side in ("YES", "NO") else None
+    snipe_side = snipe.get("side")
+    snipe_strength = max(0.0, min(100.0, float(snipe.get("strength", 0) or 0)))
+    snipe_label = str(snipe.get("status") or "NO SNIPE")
+    snipe_up = snipe_label if snipe_side == "YES" else "NO SNIPE"
+    snipe_down = snipe_label if snipe_side == "NO" else "NO SNIPE"
+    record = (stats.get("by_asset") or {}).get("GOLD", {})
+    snipe_wins = int(record.get("snipe_wins", 0) or 0)
+    snipe_losses = int(record.get("snipe_losses", 0) or 0)
+    spot = asset_spot_snapshot("GOLD")
+    action = "BUY " + str(primary_side) if primary_side in ("YES", "NO") else "WAIT"
+    target = None
+    stop = None
+    if entry_ask is not None:
+        target = float(entry_ask) * (1.0 + float(signal.get("target_pct", 0) or 0))
+        stop = float(entry_ask) * (1.0 - float(signal.get("stop_pct", 0) or 0))
+    payload = {
+        "type": "signal_update",
+        "asset": "GOLD",
+        "timeframe": 15,
+        "side": direction,
+        "action": action,
+        "strength": float(signal.get("signal_strength", 0) or 0),
+        "signal_confidence": float(signal.get("signal_strength", 0) or 0),
+        "flip_risk": float(signal.get("flip_risk", 100) or 100),
+        "bid": float(entry_bid) if entry_bid is not None else None,
+        "ask": float(entry_ask) if entry_ask is not None else None,
+        "take_profit_price": target,
+        "stop_loss_price": stop,
+        "contract_id": str(m.get("ticker") or ""),
+        "contract_title": str(m.get("_display") or "Kalshi Gold contract"),
+        "contract_close": str(m.get("close_time") or m.get("expected_expiration_time") or ""),
+        "market_source": "KALSHI",
+        "spot_price": float(spot["price"]) if spot.get("price") is not None else None,
+        "yes_bid": float(quote["yes_bid"]) if quote.get("yes_bid") is not None else None,
+        "yes_ask": float(quote["yes_ask"]) if quote.get("yes_ask") is not None else None,
+        "no_bid": float(quote["no_bid"]) if quote.get("no_bid") is not None else None,
+        "no_ask": float(quote["no_ask"]) if quote.get("no_ask") is not None else None,
+        "snipe_up_confidence": snipe_strength if snipe_side == "YES" else 0,
+        "snipe_down_confidence": snipe_strength if snipe_side == "NO" else 0,
+        "snipe_up": snipe_up,
+        "snipe_down": snipe_down,
+        "snipe_status": snipe_label,
+        "snipe_entry_eligible": bool(snipe.get("entry_eligible")),
+        "gold_momentum": snipe.get("horizons") or {},
+        "snipe_votes": int(snipe.get("votes", 0) or 0),
+        "forecast_record": {
+            "wins": int(record.get("wins", 0) or 0),
+            "losses": int(record.get("losses", 0) or 0),
+            "flips": 0,
+            "sample": int(record.get("settled_calls", 0) or 0),
+            "win_rate": record.get("win_rate_pct"),
+            "current_streak": int(record.get("current_initial_streak", 0) or 0),
+            "best_streak": int(record.get("best_initial_win_streak", 0) or 0),
+        },
+        "snipe_record": {
+            "wins": snipe_wins,
+            "losses": snipe_losses,
+            "sample": snipe_wins + snipe_losses,
+            "win_rate": record.get("snipe_win_rate_pct"),
+            "current_streak": int(record.get("snipe_current_streak", 0) or 0),
+            "best_streak": int(record.get("snipe_best_win_streak", 0) or 0),
+        },
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "paper_only": True,
+        "strength_is_probability": False,
+    }
+    try:
+        response = HTTP.post(
+            OBSIDIAN_GOLD_FEED_URL,
+            headers={"X-Obsidian-Gold-Token": OBSIDIAN_GOLD_FEED_TOKEN},
+            json=payload,
+            timeout=4,
+        )
+        response.raise_for_status()
+    except Exception as exc:
+        print("Obsidian Gold feed publish failed: " + type(exc).__name__, flush=True)
+
+
 LAST_SETTLEMENT_CHECK = 0.0
 SETTLEMENT_CHECK_SECONDS = max(30, int(os.getenv("KALSHI_SETTLEMENT_CHECK_SECONDS", "60")))
 
@@ -608,7 +698,10 @@ def main():
             overall = core.stats(DB_PATH, include_snipe=True)
             for asset in ("BTC", "ETH", "GOLD"):
                 if asset in chosen:
-                    send_or_edit(chosen[asset][0], chosen[asset][1], overall)
+                    selected_market, selected_signal = chosen[asset]
+                    send_or_edit(selected_market, selected_signal, overall)
+                    if asset == "GOLD":
+                        publish_gold_signal(selected_market, selected_signal, overall)
             print(f"READ-ONLY monitor · no positions opened/managed · markets={len(markets)}", flush=True)
         except Exception as exc:
             print(f"Read-only scan failure: {type(exc).__name__}: {exc}", flush=True)
