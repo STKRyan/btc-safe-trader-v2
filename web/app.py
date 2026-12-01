@@ -420,7 +420,7 @@ def _statyx_player_prop_board(sport: str):
     if not STATYX_API_KEY:
         raise RuntimeError("STATYX_API_KEY is not configured")
     board_sport = STATYX_BOARD_SPORTS[sport]
-    url = f"https://api.statyx.io/v1/odds/{board_sport}/board?" + urlencode({"limit": 200})
+    url = f"https://api.statyx.io/v1/odds/{board_sport}/board?" + urlencode({"limit": 100})
     payload = _request_json(url, {"x-api-key": STATYX_API_KEY})
     rows = payload.get("data", []) if isinstance(payload, dict) else payload
     if not isinstance(rows, list):
