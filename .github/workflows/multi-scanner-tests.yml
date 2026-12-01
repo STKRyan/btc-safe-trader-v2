@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [multi-scanner-independent-brain-feeds]
+    branches: [multi-scanner-independent-brain-feeds, standalone-supreme-dashboard]
 
 jobs:
   tests:
