@@ -7,7 +7,8 @@ import obsidian_signal_brains as brains
 def candles(direction, base):
     rows = []
     for index in range(100):
-        close = base + index * 0.5 if direction == "UP" else base - index * 0.5
+        move = index * 0.3 + 0.003 * index * index
+        close = base + move if direction == "UP" else base - move
         open_price = close - 0.1 if direction == "UP" else close + 0.1
         rows.append([
             index * 300000, str(open_price), str(close + 0.2),
