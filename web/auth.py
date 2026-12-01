@@ -373,7 +373,7 @@ def login(body: LoginBody):
             raw_session = secrets.token_urlsafe(48)
             conn.execute(
                 """INSERT INTO app_sessions(id,user_id,token_hash,expires_at)
-                   VALUES(%s,%s,%s,now() + interval '7 days')""",
+                   VALUES(%s,%s,%s,now() + interval '30 days')""",
                 (str(uuid.uuid4()), user_id, _digest(raw_session)),
             )
             conn.execute("UPDATE app_users SET last_login_at=now(),updated_at=now() WHERE id=%s", (user_id,))
@@ -661,7 +661,7 @@ def _new_session(conn, user_id: str, email: str):
     raw_session = secrets.token_urlsafe(48)
     conn.execute(
         """INSERT INTO app_sessions(id,user_id,token_hash,expires_at)
-           VALUES(%s,%s,%s,now() + interval '7 days')""",
+           VALUES(%s,%s,%s,now() + interval '30 days')""",
         (str(uuid.uuid4()), user_id, _digest(raw_session)),
     )
     conn.execute("UPDATE app_users SET last_login_at=now(),updated_at=now() WHERE id=%s", (user_id,))
