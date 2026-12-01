@@ -1327,6 +1327,7 @@ function refreshLogsStatus(){
 recordActivity('Obsidian session started','Dashboard opened successfully.');
 setInterval(refreshLogsStatus,2500);
 // Sports Parlay Builder. Never fabricate probability: without a connected projection+odds feed, it stays in research mode.
+const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
 let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[];
 
 const PRACTICE_KEY='obsidian_sports_practice_v1';
