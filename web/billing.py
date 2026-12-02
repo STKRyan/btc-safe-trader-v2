@@ -120,10 +120,8 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "line_items[0][price_data][recurring][interval_count]": "1",
         "line_items[0][quantity]": "1",
 
-        "subscription_data[trial_period_days]": "1",
         "payment_method_collection": "always",
         "billing_address_collection": "auto",
-        "subscription_data[trial_settings][end_behavior][missing_payment_method]": "cancel",
         "subscription_data[metadata][user_id]": user["id"],
         "subscription_data[metadata][plan]": plan,
         "metadata[user_id]": user["id"],
@@ -133,6 +131,10 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "cancel_url": base + "/?billing=cancelled",
         "allow_promotion_codes": "true",
     }
+    if plan == "standard":
+        # Standard alone receives the one-day introductory trial.
+        fields["subscription_data[trial_period_days]"] = "1"
+        fields["subscription_data[trial_settings][end_behavior][missing_payment_method]"] = "cancel"
     if account and account[0]:
         fields["customer"] = account[0]
     else:
@@ -383,10 +385,11 @@ async def stripe_webhook(request: FastAPIRequest, stripe_signature: str | None =
             if user_id and customer:
                 conn.execute(
                     """INSERT INTO app_billing_accounts(user_id,stripe_customer_id,stripe_subscription_id,plan,status,updated_at)
-                       VALUES(%s,%s,%s,%s,'trialing',now())
+                       VALUES(%s,%s,%s,%s,%s,now())
                        ON CONFLICT(user_id) DO UPDATE SET stripe_customer_id=EXCLUDED.stripe_customer_id,
-                         stripe_subscription_id=EXCLUDED.stripe_subscription_id,plan=EXCLUDED.plan,status='trialing',updated_at=now()""",
-                    (user_id, customer, subscription, plan if plan in PLANS else None),
+                         stripe_subscription_id=EXCLUDED.stripe_subscription_id,plan=EXCLUDED.plan,status=EXCLUDED.status,updated_at=now()""",
+                    (user_id, customer, subscription, plan if plan in PLANS else None,
+                     "trialing" if plan == "standard" else "active"),
                 )
 
         elif event_type in ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"):
