@@ -6397,7 +6397,7 @@ body,.shell{color:var(--obsidian-readable)}
   if(!Number.isFinite(age)||age< -3||age>15||m.market_status==="STALE")return null;
   if(!Number.isFinite(evidence)||evidence<rule.min||evidence>100)return null;
   if(!Number.isFinite(risk)||risk<0||risk>rule.maxRisk)return null;
-  if((side==="UP"&&!action.startsWith("BUY"))||(side==="DOWN"&&!action.startsWith("SELL")))return null;
+  if(!action.startsWith("QUALIFIED CANDIDATE"))return null;
   const brains=Array.isArray(m.initial_brains)?m.initial_brains:[];
   const aligned=brains.filter(b=>b&&b.available===true&&b.fresh===true&&String(b.side||"").toUpperCase()===side&&Number.isFinite(Number(b.confidence))&&Number(b.confidence)>=50);
   if(aligned.length<rule.minBrains)return null;
@@ -6433,7 +6433,7 @@ body,.shell{color:var(--obsidian-readable)}
   legs.innerHTML=unique.length?unique.map((x,i)=>{
    const spread=(x.spread*100).toFixed(1);
    const depth="UP min-side $"+x.up.depth.toFixed(0)+" / DOWN min-side $"+x.down.depth.toFixed(0)+" top-5 depth";
-   const reason=x.aligned+"/3 fresh brains agree · "+x.age.toFixed(1)+"s signal · "+spread+"¢ max spread · "+depth;
+   const reason=x.aligned+" aligned initial brains agree · "+x.age.toFixed(1)+"s signal · "+spread+"¢ max spread · "+depth;
    const snipe=mode==="scalp"?" · Snipe "+x.snipeEvidence.toFixed(0)+"%":"";
    return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN · POLYMARKET</b><small>BUY '+x.side+' CONTRACT · '+(x.m.market_status||"LIVE SIGNAL")+'</small><small>Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, either book ages past 10s or spread widens.</small></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
   }).join(""):'<div class="empty">NO SAFE POLYMARKET COMBO RIGHT NOW · Missing or stale contract books, disagreement or weak evidence means wait. No weak legs will be added.</div>';
