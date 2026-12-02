@@ -220,6 +220,14 @@ const { chromium } = require('playwright');
       }
     }
 
+    // The top-bar combo shortcut and its safe/risky/scalp controls must remain usable.
+    await page.locator('#comboQuickOpen').tap();
+    await page.waitForFunction(() => document.querySelector('#view-crypto-combo')?.classList.contains('active'));
+    await page.locator('[data-combo-mode="risky"]').tap();
+    await page.waitForFunction(() => /RISKY/i.test(document.querySelector('#cryptoComboModeLabel')?.textContent || ''));
+    await page.locator('#cryptoComboRefresh').tap();
+    if (!(await page.locator('#cryptoComboStatus').textContent()).trim()) throw new Error('Combo builder returned a blank status.');
+
     // Email/password sign-in must unlock the dashboard from the account gate.
     const authPage = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const authErrors = [];
