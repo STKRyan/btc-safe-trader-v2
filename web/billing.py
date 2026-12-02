@@ -131,7 +131,7 @@ def referral_dashboard(request: FastAPIRequest):
                 code = "OBS" + secrets.token_hex(4).upper()
                 try:
                     conn.execute(
-                        "INSERT INTO app_referral_codes(user_id,code) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
+                        "INSERT INTO app_referral_codes(user_id,code) VALUES(%s,%s) ON CONFLICT DO NOTHING",
                         (user["id"], code),
                     )
                     break
