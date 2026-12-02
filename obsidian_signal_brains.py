@@ -67,7 +67,14 @@ def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
     one publisher count once; only distinct named bot sources add independent
     votes. Scores are evidence filters, never calibrated win probabilities.
     """
-    timeframe = 5 if int(timeframe_minutes) == 5 else 15
+    try:
+        timeframe = int(timeframe_minutes)
+    except (TypeError, ValueError):
+        return {"available": False, "fresh": False, "side": None,
+                "source_count": 0, "sources": [], "reason": "Invalid timeframe"}
+    if timeframe not in (5, 15, 60, 240, 720, 1440):
+        return {"available": False, "fresh": False, "side": None,
+                "source_count": 0, "sources": [], "reason": "Unsupported timeframe"}
     latest_by_source = {}
     for payload, age_seconds in rows or []:
         if not isinstance(payload, dict):
