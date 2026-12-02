@@ -1110,6 +1110,7 @@ function marketProbability(m){
   if(!q)return null;
   const age=now-Number(q.received_ts||0);
   if(!Number.isFinite(age)||age>10)return null;
+  if(q.bid===null||q.bid===undefined||q.ask===null||q.ask===undefined)return null;
   const bid=Number(q.bid),ask=Number(q.ask);
   if(Number.isFinite(bid)&&Number.isFinite(ask)&&bid>=0&&ask<=1&&ask>=bid&&ask>0)return (bid+ask)/2;
   return null;
@@ -1124,7 +1125,7 @@ function marketProbabilityHTML(m){
  const p=marketProbability(m);
  if(!p)return '<div class="poly-probability"><div class="poly-prob-head"><span>POLYMARKET · UP MARKET ODDS</span><b>WAITING FOR LIVE QUOTES</b></div><div class="poly-prob-track"><i style="width:0%"></i></div><small>Waiting for verified UP and DOWN contract prices.</small></div>';
  const status=p.age<=2?'LIVE':p.age<=5?'DELAYED':'STALE';
- return '<div class="poly-probability"><div class="poly-prob-head"><span>POLYMARKET · UP MARKET ODDS</span><b>'+p.value.toFixed(1)+'% <small>'+status+'</small></b></div><div class="poly-prob-track"><i style="width:'+p.value.toFixed(2)+'%"></i></div><small>Live contract midpoint · '+p.age.toFixed(1)+'s old · separate from bot confidence</small></div>';
+ return '<div class="poly-probability"><div class="poly-prob-head"><span>POLYMARKET · LIVE MARKET ODDS</span><b>UP '+p.value.toFixed(1)+'% · DOWN '+(100-p.value).toFixed(1)+'% <small>'+status+'</small></b></div><div class="poly-prob-track"><i style="width:'+p.value.toFixed(2)+'%"></i></div><small>Live contract midpoint · '+p.age.toFixed(1)+'s old · separate from bot confidence</small></div>';
 }
 function setFeed(ok,msg){el('feedStatus').textContent=msg;el('liveDot').className='dot'+(ok?' live':'')}
 function renderBrainIntelligence(m){
