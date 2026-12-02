@@ -33,7 +33,7 @@ LAUNCH_TOKEN = os.getenv("PRACTICE_LAUNCH_TOKEN", "").strip()
 FRESH_RUN = os.getenv("PRACTICE_FRESH_RUN", "false").strip().lower() == "true"
 SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "20")))
 BASE = "https://data-api.binance.vision/api/v3/"
-ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
+ASSETS = ("BTC", "ETH", "SOL")
 STOP = False
 RESEARCH_URL = os.getenv("OBSIDIAN_MARKET_RESEARCH_URL", "https://obsidian-live-market-intelligence.onrender.com/api/v1/market/research")
 RESEARCH_REFRESH_SECONDS = max(60, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECONDS", "90")))
@@ -623,12 +623,12 @@ def main():
                     rate = (100.0 * wins / (wins + losses)) if wins + losses else 0.0
                     print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} settled={settled} total={total} wins={wins} losses={losses} ties={ties} win_rate={rate:.1f}%", flush=True)
                     break
-                # After 20 decisive settlements, pause new entries if below the 60% target.
+                # After 20 decisive settlements, pause new entries if below the 79% target.
                 decisive = wins + losses
-                if decisive >= 20 and wins / decisive < 0.60:
+                if decisive >= 20 and wins / decisive < 0.79:
                     rate = 100.0 * wins / decisive
                     conn.execute("UPDATE obsidian_practice_runs SET status='paused',finished_at=now() WHERE run_id=%s", (run_id,))
-                    print(f"OBSIDIAN_PRACTICE_PAUSED run_id={run_id} reason=below_60pct_target decisive={decisive} win_rate={rate:.1f}%", flush=True)
+                    print(f"OBSIDIAN_PRACTICE_PAUSED run_id={run_id} reason=below_79pct_target decisive={decisive} win_rate={rate:.1f}%", flush=True)
                     break
 
                 # Evaluate the main 15m dashboard and the separate 5m section
