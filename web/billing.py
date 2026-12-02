@@ -156,6 +156,41 @@ def referral_dashboard(request: FastAPIRequest):
             "note": "10% of eligible successful subscription payments; refunds and disputes are excluded."}
 
 
+@router.get("/referrals")
+def referral_dashboard(request: FastAPIRequest):
+    user = _current_user(request)
+    import secrets
+    with _db() as conn:
+        row = conn.execute("SELECT code FROM app_referral_codes WHERE user_id=%s", (user["id"],)).fetchone()
+        if not row:
+            for _ in range(5):
+                code = "OBS" + secrets.token_hex(4).upper()
+                try:
+                    conn.execute(
+                        "INSERT INTO app_referral_codes(user_id,code) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
+                        (user["id"], code),
+                    )
+                    break
+                except psycopg.errors.UniqueViolation:
+                    continue
+            row = conn.execute("SELECT code FROM app_referral_codes WHERE user_id=%s", (user["id"],)).fetchone()
+        totals = conn.execute(
+            """SELECT count(DISTINCT a.referred_user_id),
+                      COALESCE(sum(c.commission_amount_cents) FILTER (WHERE c.status IN ('pending','approved','paid')),0),
+                      COALESCE(sum(c.commission_amount_cents) FILTER (WHERE c.status='paid'),0)
+               FROM app_referral_attributions a
+               LEFT JOIN app_referral_commissions c ON c.referrer_user_id=a.referrer_user_id
+                 AND c.referred_user_id=a.referred_user_id
+               WHERE a.referrer_user_id=%s""", (user["id"],)
+        ).fetchone()
+    base = _base_url()
+    return {"ok": True, "code": row[0] if row else None,
+            "link": base + "/?ref=" + (row[0] if row else ""),
+            "commission_rate": 10, "referred_members": int(totals[0] or 0),
+            "earned_cents": int(totals[1] or 0), "paid_cents": int(totals[2] or 0),
+            "note": "10% of eligible successful subscription payments; refunds and disputes are excluded."}
+
+
 @router.get("/status")
 def billing_status(request: FastAPIRequest):
     user = _current_user(request)
