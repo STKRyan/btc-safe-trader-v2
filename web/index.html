@@ -6361,13 +6361,27 @@ body,.shell{color:var(--obsidian-readable)}
   scalp:{min:65,maxRisk:35,minBrains:2,maxSpread:0.05,label:"SNIPE / SCALP"}
  };
  const allowedAssets=new Set(["BTC","ETH","SOL","XRP","DOGE"]);
- function quoteFor(tokenId,now){
-  const q=contractTokens[String(tokenId||"")];
-  if(!q)return null;
-  const age=now-Number(q.received_ts||0);
-  const bid=Number(q.bid),ask=Number(q.ask);
-  if(!Number.isFinite(age)||age< -3||age>10||!Number.isFinite(bid)||!Number.isFinite(ask)||bid<0||ask<=0||ask>1||ask<bid)return null;
-  return {bid,ask,spread:ask-bid,age};
+ function levels(book,side){
+  const raw=Array.isArray(book&&book[side])?book[side].slice(0,5):[];
+  return raw.map(x=>{
+   const price=Number(Array.isArray(x)?x[0]:x&&x.price);
+   const size=Number(Array.isArray(x)?x[1]:x&&x.size);
+   return {price,size};
+  }).filter(x=>Number.isFinite(x.price)&&Number.isFinite(x.size)&&x.price>0&&x.price<=1&&x.size>0);
+ }
+ function bookFor(tokenId,now){
+  const book=contractBooks[String(tokenId||"")];
+  if(!book)return null;
+  const age=now-Number(book.received_ts||0);
+  if(!Number.isFinite(age)||age< -3||age>10)return null;
+  const bids=levels(book,"bids"),asks=levels(book,"asks");
+  if(!bids.length||!asks.length)return null;
+  const bestBid=Math.max(...bids.map(x=>x.price)),bestAsk=Math.min(...asks.map(x=>x.price));
+  if(bestAsk<bestBid)return null;
+  const bidDepth=bids.reduce((sum,x)=>sum+x.price*x.size,0);
+  const askDepth=asks.reduce((sum,x)=>sum+x.price*x.size,0);
+  if(!(bidDepth>0&&askDepth>0))return null;
+  return {age,bestBid,bestAsk,spread:bestAsk-bestBid,bidDepth,askDepth};
  }
  function inspect(m,rule,now){
   const asset=String(m.asset||"").toUpperCase();
@@ -6383,12 +6397,15 @@ body,.shell{color:var(--obsidian-readable)}
   if(!Number.isFinite(age)||age< -3||age>15||m.market_status==="STALE")return null;
   if(!Number.isFinite(evidence)||evidence<rule.min||evidence>100)return null;
   if(!Number.isFinite(risk)||risk<0||risk>rule.maxRisk)return null;
-  if(!((side==="UP"&&action.includes("BUY"))||(side==="DOWN"&&action.includes("SELL"))))return null;
+  if(!action.includes("BUY")||action.includes("NO BUY"))return null;
   const brains=Array.isArray(m.three_brains)?m.three_brains:[];
   const aligned=brains.filter(b=>b&&b.available===true&&b.fresh===true&&String(b.side||"").toUpperCase()===side&&Number.isFinite(Number(b.confidence))&&Number(b.confidence)>=50);
   if(aligned.length<rule.minBrains)return null;
   const mapping=m.token_map||{};
-  const up=quoteFor(mapping.UP,now),down=quoteFor(mapping.DOWN,now);
+  const upId=String(mapping.UP||"");
+  const downId=String(mapping.DOWN||"");
+  if(!upId||!downId||upId===downId)return null;
+  const up=bookFor(upId,now),down=bookFor(downId,now);
   if(!up||!down)return null;
   const spread=Math.max(up.spread,down.spread);
   if(spread>rule.maxSpread)return null;
@@ -6410,13 +6427,14 @@ body,.shell{color:var(--obsidian-readable)}
   if(!count||!legs)return;
   count.textContent=unique.length+" / 3";
   label.textContent=rule.label;
-  status.textContent=unique.length===3?"3 CALLS QUALIFIED":unique.length?"PARTIAL · NO FORCED PICKS":"NO SAFE COMBO";
+  status.textContent=unique.length===3?"3 CONTRACTS QUALIFIED":unique.length?"PARTIAL · NO FORCED PICKS":"NO SAFE COMBO";
   legs.innerHTML=unique.length?unique.map((x,i)=>{
    const spread=(x.spread*100).toFixed(1);
-   const reason=x.aligned+"/"+(mode==="safe"?"3":"3")+" fresh brains agree · "+x.age.toFixed(1)+"s signal · "+spread+"¢ max spread";
+   const depth="UP $"+(x.up.bidDepth+x.up.askDepth).toFixed(0)+" / DOWN $"+(x.down.bidDepth+x.down.askDepth).toFixed(0)+" top-5 depth";
+   const reason=x.aligned+"/3 fresh brains agree · "+x.age.toFixed(1)+"s signal · "+spread+"¢ max spread · "+depth;
    const snipe=mode==="scalp"?" · Snipe "+x.snipeEvidence.toFixed(0)+"%":"";
-   return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN</b><small>'+x.m.action+' · '+x.m.market_status+'</small><small>Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, quote ages past 10s or spread widens.</small></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
-  }).join(""):'<div class="empty">NO SAFE COMBO RIGHT NOW · Missing, stale or conflicting evidence is a stop signal. Jarvis will not fill weak legs.</div>';
+   return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN · POLYMARKET</b><small>BUY '+x.side+' CONTRACT · '+(x.m.market_status||"LIVE SIGNAL")+'</small><small>Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, either book ages past 10s or spread widens.</small></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
+  }).join(""):'<div class="empty">NO SAFE POLYMARKET COMBO RIGHT NOW · Missing or stale contract books, disagreement or weak evidence means wait. No weak legs will be added.</div>';
  }
  document.querySelectorAll("[data-combo-mode]").forEach(b=>b.addEventListener("click",()=>{mode=b.dataset.comboMode;document.querySelectorAll("[data-combo-mode]").forEach(x=>x.classList.toggle("active",x===b));render()}));
  $("cryptoComboRefresh")?.addEventListener("click",render);
