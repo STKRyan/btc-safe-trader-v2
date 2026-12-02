@@ -465,8 +465,19 @@ def btc_peer_summary():
     except Exception: return {}
 
 def update_shared_learning(c, bot="multi"):
-    rows=c.execute("SELECT pnl FROM calls WHERE status='RESOLVED' ORDER BY id DESC LIMIT 50").fetchall()
-    n=len(rows); wins=sum(float(r["pnl"] or 0)>0 for r in rows); losses=sum(float(r["pnl"] or 0)<0 for r in rows)
+    # Shared/regular win-rate learning excludes SCALP entries; those have their own ledger.
+    rows=c.execute("SELECT pnl,features FROM calls WHERE status='RESOLVED' ORDER BY id DESC").fetchall()
+    regular=[]
+    for row in rows:
+        try: features=json.loads(row["features"] or "{}")
+        except Exception: features={}
+        if str(features.get("trade_mode","HOLD")).upper()=="SCALP":
+            continue
+        if float(row["pnl"] or 0)!=0:
+            regular.append(row)
+        if len(regular)>=50:
+            break
+    n=len(regular); wins=sum(float(r["pnl"] or 0)>0 for r in regular); losses=sum(float(r["pnl"] or 0)<0 for r in regular)
     data=shared_learning_data()
     data[bot]={"sample":n,"wins":wins,"losses":losses,"win_rate":round(100*wins/n,1) if n else None,"updated_at":iso()}
     data["updated_at"]=iso()
@@ -2048,10 +2059,36 @@ def brain_accuracy_stats(c):
     return result
 
 
+def _settled_snipe_rows(c, asset=None, timeframe=None):
+    """Return settled SCALP paper calls only; never mix them into regular trade stats."""
+    clauses=["status='RESOLVED'"]
+    params=[]
+    if asset:
+        clauses.append("asset=?"); params.append(asset)
+    if timeframe is not None:
+        clauses.append("timeframe=?"); params.append(int(timeframe))
+    rows=c.execute(
+        "SELECT id,asset,timeframe,pnl,features,resolved_at FROM calls WHERE "+
+        " AND ".join(clauses)+" ORDER BY resolved_at ASC,id ASC",params
+    ).fetchall()
+    result=[]
+    for row in rows:
+        try: features=json.loads(row["features"] or "{}")
+        except Exception: features={}
+        if str(features.get("trade_mode","HOLD")).upper()!="SCALP":
+            continue
+        pnl=float(row["pnl"] or 0)
+        if pnl==0:
+            continue
+        result.append({"id":row["id"],"asset":row["asset"],"timeframe":row["timeframe"],
+                       "result":"WIN" if pnl>0 else "LOSS","resolved_at":row["resolved_at"],
+                       "features":features})
+    return result
+
+
 def all_snipe_stats(c):
     """Global settled snipe scoreboard and persistent all-time win streak."""
-    rows=c.execute("SELECT result FROM snipe_journal WHERE status='RESOLVED' "
-                   "AND result IN ('WIN','LOSS') ORDER BY resolved_at ASC,id ASC").fetchall()
+    rows=_settled_snipe_rows(c)
     wins=sum(r["result"]=="WIN" for r in rows)
     losses=sum(r["result"]=="LOSS" for r in rows)
     current=0; best=0
@@ -2074,10 +2111,7 @@ def all_snipe_stats(c):
 def entry_confidence(c, asset, tf, trade_type):
     """Observed recent success rate; require enough settled outcomes to calibrate."""
     if trade_type == "SCALP":
-        rows=c.execute(
-            "SELECT result AS outcome FROM snipe_journal WHERE asset=? AND timeframe=? "
-            "AND status='RESOLVED' AND result IN ('WIN','LOSS') ORDER BY resolved_at DESC,id DESC LIMIT 30",
-            (asset,int(tf))).fetchall()
+        rows=[{"outcome":r["result"]} for r in reversed(_settled_snipe_rows(c,asset,tf))][-30:]
     else:
         rows=c.execute(
             "SELECT outcome FROM forecast_journal WHERE asset=? AND timeframe=? "
@@ -2094,7 +2128,7 @@ def entry_confidence(c, asset, tf, trade_type):
 
 
 def paper_trade_stats(c, asset=None, mode=None):
-    """Settled paper-entry win/loss and streak, optionally by asset or trade mode."""
+    """Settled regular HOLD win/loss and streak; SCALP is opt-in via mode='SCALP'."""
     rows=c.execute(
         "SELECT asset,pnl,features,resolved_at,id FROM calls WHERE status='RESOLVED' "
         "ORDER BY resolved_at ASC,id ASC").fetchall()
@@ -2104,7 +2138,8 @@ def paper_trade_stats(c, asset=None, mode=None):
         try: features=json.loads(row["features"] or "{}")
         except Exception: features={}
         trade_mode=str(features.get("trade_mode","HOLD")).upper()
-        if mode and trade_mode!=str(mode).upper(): continue
+        requested_mode=str(mode).upper() if mode else "HOLD"
+        if trade_mode!=requested_mode: continue
         value=float(row["pnl"] or 0)
         if value>0: outcomes.append("WIN")
         elif value<0: outcomes.append("LOSS")
@@ -2123,9 +2158,7 @@ def paper_trade_stats(c, asset=None, mode=None):
 def asset_paper_stats(c, asset, snipe=False):
     """Per-asset settled forecast outcomes: WIN, FLIP, LOSS, independent streak."""
     if snipe:
-        rows=c.execute(
-            "SELECT result AS outcome,resolved_at FROM snipe_journal "
-            "WHERE asset=? AND status='RESOLVED' ORDER BY resolved_at ASC,id ASC",(asset,)).fetchall()
+        rows=_settled_snipe_rows(c,asset)
         key=f"asset_snipe_best_streak_{asset}"
         positive=("WIN",)
     else:
@@ -2277,8 +2310,19 @@ def dashboard(c, lines):
     update_shared_learning(c)
     live_position_card=live_position_embed(c)
     rows=c.execute('SELECT score FROM observations ORDER BY id DESC LIMIT 24').fetchall()
-    wins_rows=c.execute("SELECT pnl FROM calls WHERE status='RESOLVED' AND pnl IS NOT NULL ORDER BY id DESC LIMIT 50").fetchall()
-    paper_outcomes=["WIN" if float(x["pnl"])>0 else "LOSS" for x in wins_rows if float(x["pnl"])!=0]
+    # Headline W/L is regular HOLD performance only. SCALP outcomes are shown separately.
+    settled_rows=c.execute("SELECT pnl,features FROM calls WHERE status='RESOLVED' AND pnl IS NOT NULL ORDER BY id DESC").fetchall()
+    wins_rows=[]
+    for row in settled_rows:
+        try: features=json.loads(row["features"] or "{}")
+        except Exception: features={}
+        if str(features.get("trade_mode","HOLD")).upper()=="SCALP":
+            continue
+        if float(row["pnl"] or 0)!=0:
+            wins_rows.append(row)
+        if len(wins_rows)>=50:
+            break
+    paper_outcomes=["WIN" if float(x["pnl"])>0 else "LOSS" for x in wins_rows]
     wins=paper_outcomes.count("WIN"); losses=paper_outcomes.count("LOSS"); n=len(paper_outcomes)
     pnl=sum(float(x["pnl"]) for x in wins_rows)
     opens=c.execute('SELECT COUNT(*) n FROM calls WHERE status=\'OPEN\'').fetchone()['n']
