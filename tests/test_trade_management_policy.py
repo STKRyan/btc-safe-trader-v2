@@ -23,7 +23,8 @@ class TradeManagementPolicyTests(unittest.TestCase):
         self.assertEqual(normalize_trade_controls("SCALP", 0.20, 0.05)[1], -0.08)
 
     def test_full_contract_range_is_evaluated_but_target_needs_headroom(self):
-        self.assertTrue(scalp_entry_price_supported(0.01, 0.20))
+        self.assertFalse(scalp_entry_price_supported(0.01, 0.20))
+        self.assertTrue(scalp_entry_price_supported(0.02, 0.20))
         self.assertTrue(scalp_entry_price_supported(0.50, 0.20))
         self.assertFalse(scalp_entry_price_supported(0.85, 0.20))
         self.assertFalse(scalp_entry_price_supported(0.99, 0.20))
