@@ -1004,7 +1004,11 @@ def google_start():
 
 
 @router.get("/google/callback")
-def google_callback(request: FastAPIRequest, code: str = "", state: str = "", error: str = ""):
+def google_callback(request: FastAPIRequest):
+    query = request.scope.get("state", {}).get("original_auth_query", {})
+    code = str(query.get("code", ""))
+    state = str(query.get("state", ""))
+    error = str(query.get("error", ""))
     client_id, client_secret, redirect_uri = _google_config()
     saved = request.cookies.get(GOOGLE_STATE_COOKIE, "")
     parts = saved.split(".")
