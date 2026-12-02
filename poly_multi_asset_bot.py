@@ -35,9 +35,13 @@ MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
 # Empirical entry gate: observed settled outcomes, not a fabricated probability.
 MIN_ENTRY_CONFIDENCE = 60.0
 MIN_CONFIDENCE_SAMPLE = 12
-STOP_ROI = -0.05
+STOP_ROI = -0.14  # Maximum planned loss trigger; fills can slip in a thin market.
 PARTIAL_PROFIT_ROI = 0.04
 TARGET_PROFIT_ROI = 0.10
+SCALP_MIN_TARGET_ROI = 0.20
+SCALP_MAX_TARGET_ROI = 0.50
+SCALP_PARTIAL_PROFIT_ROI = 0.20
+SCALP_STOP_ROI = -0.14
 TRAILING_GIVEBACK = 0.04
 MIN_DEPTH = max(1000.00, float(os.getenv("MIN_BOOK_DEPTH_USD", "1000")))
 MAX_SPREAD = min(0.025, float(os.getenv("MAX_SPREAD", "0.025")))
@@ -1325,6 +1329,20 @@ def format_two_sided_snipe(result):
             +(f" · {reasons}" if reasons else ""))
 
 
+def adaptive_scalp_target(brain, confidence, tech, side):
+    """Choose a 20–50% contract ROI target from evidence quality, never a win probability."""
+    score=float((brain or {}).get("score",0) or 0)
+    risk=float((brain or {}).get("flip_risk",100) or 100)
+    learned=float((confidence or {}).get("rate",0) or 0) if (confidence or {}).get("ready") else 60.0
+    sign=1 if side=="UP" else -1
+    momentum=sum((float(tech.get(key,0) or 0)*sign)>0 for key in ("move1","move3","move10"))/3.0
+    support=max(0.0,min(1.0,(score-2.0)/4.0))
+    history=max(0.0,min(1.0,(learned-60.0)/20.0))
+    risk_quality=max(0.0,min(1.0,(65.0-risk)/40.0))
+    quality=max(0.0,min(1.0,0.40*support+0.25*history+0.20*momentum+0.15*risk_quality))
+    return round(SCALP_MIN_TARGET_ROI+(SCALP_MAX_TARGET_ROI-SCALP_MIN_TARGET_ROI)*quality,3)
+
+
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     side=tech["side"]
     if side not in ("UP","DOWN"):return "WAIT · mixed indicators"
@@ -1388,8 +1406,8 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
                 f"remaining budget ${exposure_remaining:,.2f}")
     qty=stake/stats["ask"]
     # A confirmed 5m snipe is the quick in/out SCALP; sustained/15m entries are HOLDs.
-    target_roi=TARGET_PROFIT_ROI if trade_type=="HOLD" else 0.04
-    stop_roi=STOP_ROI if trade_type=="HOLD" else -0.03
+    target_roi=TARGET_PROFIT_ROI if trade_type=="HOLD" else adaptive_scalp_target(brain,confidence,tech,side)
+    stop_roi=STOP_ROI if trade_type=="HOLD" else SCALP_STOP_ROI
     max_hold_minutes=int(tf)*(2 if trade_type=="HOLD" else 1)
     trade_features=dict(tech)
     trade_features.update({"trade_mode":trade_type,"trade_target_roi":target_roi,
@@ -1494,8 +1512,8 @@ def manage_open_calls(c, asset, tech):
             try: call_features=json.loads(r["features"] or "{}")
             except Exception: call_features={}
             trade_type="SCALP" if str(call_features.get("trade_mode","HOLD")).upper()=="SCALP" else "HOLD"
-            target_roi=float(call_features.get("trade_target_roi",0.04 if trade_type=="SCALP" else TARGET_PROFIT_ROI))
-            stop_roi=float(call_features.get("trade_stop_roi",-0.03 if trade_type=="SCALP" else STOP_ROI))
+            target_roi=float(call_features.get("trade_target_roi",SCALP_MIN_TARGET_ROI if trade_type=="SCALP" else TARGET_PROFIT_ROI))
+            stop_roi=max(-0.14,float(call_features.get("trade_stop_roi",SCALP_STOP_ROI if trade_type=="SCALP" else STOP_ROI)))
             max_hold_minutes=int(call_features.get("max_hold_minutes",int(r["timeframe"])*(1 if trade_type=="SCALP" else 2)))
             try: elapsed_minutes=max(0.0,(now()-datetime.fromisoformat(str(r["created_at"]).replace("Z","+00:00"))).total_seconds()/60.0)
             except Exception: elapsed_minutes=0.0
@@ -1534,18 +1552,36 @@ def manage_open_calls(c, asset, tech):
             chart_opposes=(aligned<=-3 and float(tech.get("move1",0))*sign<0
                            and float(tech.get("move3",0))*sign<0)
             opposing_sources=sum((binance_opposes,coinbase_opposes,poly_opposes,chart_opposes))
-            early_invalidation=(opposing_sources>=2 or
-                (opposing_sources>=1 and not brain.get("agrees") and position_risk>=78 and roi<=0))
+            sign_chart=1 if r["side"]=="UP" else -1
+            chart_recovery=(float(tech.get("move1",0) or 0)*sign_chart>0 and
+                            float(tech.get("move3",0) or 0)*sign_chart>0 and
+                            float(tech.get("move10",0) or 0)*sign_chart>=-0.02)
+            exchange_recovery=(ex_fresh and ex_net*sign_chart>=12 and ex_book*sign_chart>=0.03 and
+                               ((ex_move is not None and float(ex_move)*sign_chart>=0) or
+                                (ex_c1 is not None and ex_c5 is not None and float(ex_c1)*sign_chart>0 and float(ex_c5)*sign_chart>0)))
+            coinbase_recovery=(cb_fresh and cb_net is not None and cb_book is not None and
+                               float(cb_net)*sign_chart>=10 and float(cb_book)*sign_chart>=0.02)
+            contract_recovery=(flow_fresh and float(flow.get("net_flow_pct",0) or 0)>=10 and
+                               flow.get("trade_move_pct") is not None and float(flow.get("trade_move_pct"))>=0.10)
+            recovery_sources=sum((chart_recovery,exchange_recovery,coinbase_recovery,contract_recovery))
+            recovery_confirmed=(recovery_sources>=2 and (brain.get("agrees") or recovery_sources>=3))
+            call_features["recovery_confirmed"]=bool(recovery_confirmed)
+            call_features["recovery_sources"]=int(recovery_sources)
+            early_invalidation=((opposing_sources>=2 and not recovery_confirmed) or
+                (opposing_sources>=1 and not brain.get("agrees") and position_risk>=78 and roi<=0 and not recovery_confirmed))
             exit_qty=0.0; action="HOLD"
-            if early_invalidation: action="FAST SIGNAL INVALIDATION EXIT"; exit_qty=rem
-            elif roi<=stop_roi: action="FAST PROTECTIVE EXIT"; exit_qty=rem
-            elif roi>=target_roi: action="TARGET EXIT"; exit_qty=rem
-            elif elapsed_minutes>=max_hold_minutes: action="TIME LIMIT EXIT"; exit_qty=rem
-            elif partial and bid<=peak*(1.0-TRAILING_GIVEBACK): action="TRAILING PROFIT EXIT"; exit_qty=rem
-            elif roi>=0.02 and (position_risk>=70 or opposing<-0.12 or aligned<=-2):
+            partial_threshold=SCALP_PARTIAL_PROFIT_ROI if trade_type=="SCALP" else min(PARTIAL_PROFIT_ROI,target_roi*0.5)
+            if roi<=stop_roi: action="FAST PROTECTIVE EXIT · HARD STOP"; exit_qty=rem
+            elif early_invalidation: action="FAST SIGNAL INVALIDATION EXIT"; exit_qty=rem
+            elif roi>=target_roi: action="TARGET EXIT · PROFIT CAP"; exit_qty=rem
+            elif elapsed_minutes>=max_hold_minutes and not (recovery_confirmed and roi<target_roi): action="TIME LIMIT EXIT"; exit_qty=rem
+            elif partial and bid<=peak*(1.0-TRAILING_GIVEBACK) and not recovery_confirmed: action="TRAILING PROFIT EXIT · MOMENTUM FADED"; exit_qty=rem
+            elif roi>=0.02 and (position_risk>=70 or opposing<-0.12 or aligned<=-2) and not recovery_confirmed:
                 action="PROTECT OPEN PROFIT · MARKET TURNING"; exit_qty=rem
-            elif aligned<=-2 and opposing<-0.08: action="EARLY SIGNAL BREAK EXIT"; exit_qty=rem
-            elif roi>=min(PARTIAL_PROFIT_ROI,target_roi*0.5) and not partial and rem>0:
+            elif aligned<=-2 and opposing<-0.08 and not recovery_confirmed: action="EARLY SIGNAL BREAK EXIT"; exit_qty=rem
+            elif roi<0 and recovery_confirmed:
+                action="RECOVERY WATCH · HOLD WITH 14% HARD STOP"
+            elif roi>=partial_threshold and not partial and rem>0:
                 action="PARTIAL PROFIT · SELL 50%"; exit_qty=rem/2
             cash=float(bot_state_value(c,"paper_cash",str(PAPER_STARTING_BANKROLL)))
             if exit_qty>0:
@@ -1563,7 +1599,8 @@ def manage_open_calls(c, asset, tech):
                            f"{action}; sold {exit_qty:.4f} contracts at executable bid")
                 c.commit()
             else:
-                c.execute("UPDATE calls SET last_mark=?,peak_mark=? WHERE id=?",(bid,peak,r["id"]))
+                c.execute("UPDATE calls SET last_mark=?,peak_mark=?,features=? WHERE id=?",
+                           (bid,peak,json.dumps(call_features),r["id"]))
                 c.commit()
             if action!=r["last_action"]:
                 # Trade actions are displayed inside the matching asset/timeframe
