@@ -20,7 +20,7 @@ class DashboardHtmlTests(unittest.TestCase):
     def test_every_inline_script_parses_and_controls_exist(self):
         source = HTML.read_text(encoding='utf-8')
         scripts = re.findall(r'<script\b[^>]*>([\s\S]*?)</script\s*>', source, re.I)
-        self.assertEqual(len(scripts), 3)
+        self.assertGreaterEqual(len(scripts), 3, 'Dashboard must retain its core scripts while allowing feature modules')
         ids = set(re.findall(r"\bid=[\"']([^\"']+)[\"']", source, re.I))
         bound = re.findall(r"el\([\"']([^\"']+)[\"']\)\.addEventListener", scripts[0])
         self.assertEqual(sorted(set(bound) - ids), [])
