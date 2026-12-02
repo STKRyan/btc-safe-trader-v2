@@ -42,6 +42,7 @@ class SignupBody(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=12, max_length=128)
     referral_code: str | None = Field(default=None, min_length=4, max_length=24)
+    referral_code: str | None = Field(default=None, min_length=4, max_length=24)
 
 
 class EmailBody(BaseModel):
@@ -275,6 +276,18 @@ def signup(body: SignupBody):
         _audit(conn, "auth_signup", "notice" if inserted else "blocked", email)
         if inserted:
             raw_token = _issue_email_token(conn, user_id, "verify_email", 1440)
+            referral_code = (body.referral_code or "").strip().upper()
+            if referral_code:
+                referral = conn.execute(
+                    "SELECT user_id FROM app_referral_codes WHERE upper(code)=%s AND active=TRUE",
+                    (referral_code,),
+                ).fetchone()
+                if referral and str(referral[0]) != user_id:
+                    conn.execute(
+                        """INSERT INTO app_referral_attributions(referrer_user_id,referred_user_id,referral_code)
+                           VALUES(%s,%s,%s) ON CONFLICT(referred_user_id) DO NOTHING""",
+                        (referral[0], user_id, referral_code),
+                    )
             referral_code = (body.referral_code or "").strip().upper()
             if referral_code:
                 referral = conn.execute(
