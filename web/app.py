@@ -95,6 +95,7 @@ async def prevent_auth_and_page_caching(request, call_next):
 viewers: set[WebSocket] = set()
 latest_signals: dict[str, dict] = {}
 latest_spot: dict[str, dict] = {}
+latest_contracts: dict[str, dict] = {}
 last_event_at: str | None = None
 
 # Provider responses are cached server-side. Keys never leave this process.
@@ -1079,7 +1080,8 @@ async def market_history(symbol: str = "BTCUSDT", interval: str = "1m", limit: i
 def snapshot():
     return {
         "ok": True, "last_event_at": last_event_at,
-        "signals": list(latest_signals.values()), "spot": list(latest_spot.values())
+        "signals": list(latest_signals.values()), "spot": list(latest_spot.values()),
+        "contracts": list(latest_contracts.values())
     }
 
 @app.websocket("/api/v1/ingest")
@@ -1103,6 +1105,10 @@ async def ingest(websocket: WebSocket):
                 asyncio.create_task(persist_signal(event))
             elif kind in ("spot_trade", "spot_book", "spot_candle"):
                 latest_spot[str(event.get("symbol",""))] = event
+            elif kind in ("contract_quote", "contract_book", "contract_trade"):
+                token_id = str(event.get("token_id", ""))
+                if token_id:
+                    latest_contracts[token_id] = event
             await broadcast(event)
     except WebSocketDisconnect:
         pass
@@ -1125,6 +1131,8 @@ async def stream(websocket: WebSocket):
         for event in latest_signals.values():
             await websocket.send_json(event)
         for event in latest_spot.values():
+            await websocket.send_json(event)
+        for event in latest_contracts.values():
             await websocket.send_json(event)
         while True:
             await websocket.receive_text()
