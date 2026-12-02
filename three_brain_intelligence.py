@@ -103,7 +103,7 @@ def adjudicate_side(
         label = f"CONFIRM SNIPE — {side}"
     elif votes >= 1 and confidence >= MIN_RISKY_CONFIDENCE:
         status = "RISKY"
-        label = f"RISKY SNIPE — {side}"
+        label = f"SNIPE RISKY — {side}"
     else:
         status = "NONE"
         label = "NO SNIPE"
