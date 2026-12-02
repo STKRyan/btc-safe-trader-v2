@@ -78,12 +78,12 @@ const { chromium } = require('playwright');
           strength: 72,
           signal_confidence: 72,
           flip_risk: 28,
-          snipe_up_evidence: 68,
-          snipe_down_evidence: 22,
-          snipe_selected_side: 'UP',
+          snipe_up_evidence: 22,
+          snipe_down_evidence: 68,
+          snipe_selected_side: 'DOWN',
           snipe_selected_status: 'CONFIRMED',
-          snipe_up: 'CONFIRMED',
-          snipe_down: 'RISKY',
+          snipe_up: 'RISKY',
+          snipe_down: 'CONFIRMED',
           bid: 0.54,
           ask: 0.56,
           spot_price: 95000,
@@ -149,10 +149,12 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('QUICK READ'), null, { timeout: 8000 });
     const marketCard = page.locator('#markets5 .asset').first();
     const marketText = await marketCard.textContent();
-    for (const label of ['▲ UP', 'QUICK READ', 'MARKET DIRECTION', 'ENTRY STATUS', 'STRENGTH OF EVIDENCE', 'CHANCE OF A SIGNAL CHANGE', 'ACTIVE SNIPE', 'UP SNIPE', 'DOWN SNIPE']) {
+    for (const label of ['▲ UP', 'QUICK READ', 'MARKET DIRECTION', 'ENTRY STATUS', 'STRENGTH OF EVIDENCE', 'CHANCE OF A SIGNAL CHANGE', 'ACTIVE SNIPE · DOWN', 'UP SNIPE', 'DOWN SNIPE', 'SNIPE EVIDENCE']) {
       if (!marketText.includes(label)) throw new Error('Market display is missing required wording: ' + label);
     }
     if (/undefined|NaN/.test(marketText)) throw new Error('Market display contains an invalid placeholder.');
+    if (await marketCard.locator('.snipe-chip').count()) throw new Error('Duplicate snipe chip should not replace the single active snipe display.');
+    if (!marketText.includes('68%')) throw new Error('Active DOWN snipe percentage was not displayed independently of the UP market call.');
 
     // The mobile drawer and its navigation must respond to taps.
     await page.locator('#menuToggle').click();
