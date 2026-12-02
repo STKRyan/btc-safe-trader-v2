@@ -809,13 +809,13 @@ def main():
             try:
                 settle_due(conn, run_id)
                 settled, pending, wins, losses, ties, total = counts(conn, run_id)
-                if settled >= TARGET_SETTLED or (total >= MAX_CALLS and pending == 0):
+                if (settled >= TARGET_SETTLED and pending == 0) or (total >= MAX_CALLS and pending == 0):
                     conn.execute("UPDATE obsidian_practice_runs SET status='completed',finished_at=now() WHERE run_id=%s", (run_id,))
                     rate = (100.0 * wins / (wins + losses)) if wins + losses else 0.0
                     print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} settled={settled} total={total} wins={wins} losses={losses} ties={ties} win_rate={rate:.1f}%", flush=True)
                     break
                 # Compare qualified opportunities across all horizons before entry.
-                if total < MAX_CALLS:
+                if total < MAX_CALLS and settled < TARGET_SETTLED:
                     scan_best_opportunity(conn, run_id)
 
                 conn.execute("UPDATE obsidian_practice_runs SET last_scan_at=now() WHERE run_id=%s", (run_id,))
