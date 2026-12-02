@@ -52,6 +52,29 @@ def _base_url() -> str:
     return value
 
 
+@router.get("/health")
+def billing_readiness():
+    """Expose configuration booleans only; never return credentials or customer data."""
+    secret = os.getenv("STRIPE_SECRET_KEY", "").strip()
+    webhook = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+    base = os.getenv("APP_BASE_URL", "https://obsidian-live-market-intelligence.onrender.com").strip()
+    database_connected = False
+    try:
+        with _db() as conn:
+            conn.execute("SELECT 1")
+        database_connected = True
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "stripe_secret_configured": secret.startswith("sk_"),
+        "stripe_mode": "live" if secret.startswith("sk_live_") else ("test" if secret.startswith("sk_test_") else "missing"),
+        "webhook_configured": webhook.startswith("whsec_"),
+        "base_url_configured": base.startswith("https://"),
+        "database_connected": database_connected,
+        "automatic_tax_enabled": os.getenv("STRIPE_AUTOMATIC_TAX_ENABLED", "false").strip().lower() == "true",
+    }
+
 
 def _require_owner(user: dict) -> None:
     if not user.get("is_owner"):
