@@ -144,6 +144,8 @@ const { chromium } = require('playwright');
     const dashboardUrl = process.env.DASHBOARD_URL || 'http://127.0.0.1:8765/';
     await page.goto(dashboardUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => document.body.classList.contains('member-authenticated'), null, { timeout: 10000 });
+    const mobileWidth = await page.evaluate(() => ({ viewport: window.innerWidth, page: document.documentElement.scrollWidth }));
+    if (mobileWidth.page > mobileWidth.viewport + 2) throw new Error('Mobile page has horizontal overflow: ' + JSON.stringify(mobileWidth));
 
     // The worded market display must show the original call and snipe in the same market card.
     await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('QUICK READ'), null, { timeout: 8000 });
@@ -310,8 +312,21 @@ const { chromium } = require('playwright');
     if (authErrors.length) throw new Error('Sign-in browser JavaScript errors: ' + authErrors.join(' | '));
     await authPage.close();
 
+    // Checkout buttons must request the selected plan and hand off to Stripe on mobile.
+    const siteHost = new URL(dashboardUrl).hostname;
+    await page.context().addCookies([{ name: 'obsidian_csrf', value: 'a'.repeat(64), domain: siteHost, path: '/', secure: true, sameSite: 'Lax' }]);
+    let checkoutPlan = '';
+    await page.route('**/api/v1/billing/checkout', async route => {
+      checkoutPlan = route.request().postDataJSON()?.plan || '';
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, url: 'https://checkout.stripe.com/c/pay/cs_test_mobile_smoke' }) });
+    });
+    await page.route('https://checkout.stripe.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Stripe Checkout Mock</title>' }));
+    await page.locator('#accountOpen').click();
+    await page.locator('#accountModal [data-billing-plan="standard"]').click();
+    await page.waitForURL('https://checkout.stripe.com/**', { timeout: 8000 });
+    if (checkoutPlan !== 'standard') throw new Error('Standard checkout button did not submit the Standard plan.');
     if (pageErrors.length) throw new Error('Browser JavaScript errors: ' + pageErrors.join(' | '));
-    process.stdout.write('PASS: mobile navigation, parlay refresh, sit-out feedback, and four-leg player-prop practice slip.\n');
+    process.stdout.write('PASS: mobile layout, navigation, parlay refresh, practice slip, and Standard Stripe checkout handoff.\n');
   } finally {
     await browser.close();
   }
