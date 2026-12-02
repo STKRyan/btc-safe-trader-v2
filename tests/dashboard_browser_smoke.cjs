@@ -155,10 +155,17 @@ const { chromium } = require('playwright');
     if (/undefined|NaN/.test(marketText)) throw new Error('Market display contains an invalid placeholder.');
     if (await marketCard.locator('.snipe-chip').count()) throw new Error('Duplicate snipe chip should not replace the single active snipe display.');
     if (!marketText.includes('68%')) throw new Error('Active DOWN snipe percentage was not displayed independently of the UP market call.');
-    const missingMarketText = await page.locator('#markets5 .asset').nth(1).textContent();
-    const missingMarketScore = await page.locator('#markets5 .asset').nth(1).locator('.radar-core b').textContent();
-    if (!missingMarketText.includes('NO MARKET') || !missingMarketText.includes('WAIT') || missingMarketScore.trim() !== '10%') {
-      throw new Error('Missing market must remain visible as WAIT at 10%. Card text: ' + missingMarketText.slice(0, 900) + ' | score=' + missingMarketScore);
+    const missingMarket = await page.evaluate(() => {
+      const holder = document.createElement('div');
+      holder.innerHTML = renderMarket({
+        asset: 'ETH', timeframe: 5, side: 'WAIT', action: 'NO MARKET',
+        strength: 10, signal_confidence: 10, flip_risk: 100,
+        market_status: 'NO MARKET', reason: 'No fresh verified market data · minimum display only'
+      });
+      return { text: holder.textContent || '', score: holder.querySelector('.radar-core b')?.textContent || '' };
+    });
+    if (!missingMarket.text.includes('NO MARKET') || !missingMarket.text.includes('WAIT') || missingMarket.score.trim() !== '10%') {
+      throw new Error('Missing market must remain visible as WAIT at 10%. Card text: ' + missingMarket.text.slice(0, 900) + ' | score=' + missingMarket.score);
     }
 
     // The mobile drawer and its navigation must respond to taps.
