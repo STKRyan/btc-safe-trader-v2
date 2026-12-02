@@ -523,11 +523,7 @@ def learning_adjustment(c, asset, tf):
 
 def snipe_learning_state(c, asset, tf):
     """Measure settled snipe outcomes and detect loss streaks without revenge sizing."""
-    rows=c.execute(
-        "SELECT result FROM snipe_journal WHERE asset=? AND timeframe=? "
-        "AND status='RESOLVED' AND result IN ('WIN','LOSS') "
-        "ORDER BY resolved_at DESC,id DESC LIMIT 20",(asset,int(tf))
-    ).fetchall()
+    rows=list(reversed(_settled_snipe_rows(c,asset,tf)))[:20]
     outcomes=[str(r["result"]).upper() for r in rows]
     wins=outcomes.count("WIN"); losses=outcomes.count("LOSS"); sample=len(outcomes)
     loss_streak=0
@@ -683,11 +679,7 @@ def snipe_learning_adjustment(c, asset, tf):
     if c is None:
         return {"sample":0,"wins":0,"losses":0,"win_rate":None,"loss_streak":0,
                 "caution":False,"pause":False,"patterns":{}}
-    rows=c.execute(
-        "SELECT result,side,features FROM snipe_journal WHERE asset=? AND timeframe=? "
-        "AND status='RESOLVED' AND result IN ('WIN','LOSS') "
-        "ORDER BY resolved_at DESC,id DESC LIMIT 20",(asset,tf)
-    ).fetchall()
+    rows=list(reversed(_settled_snipe_rows(c,asset,tf)))[:20]
     n=len(rows); wins=sum(r["result"]=="WIN" for r in rows); losses=n-wins
     win_rate=100*wins/n if n else None
     loss_streak=0
@@ -2111,7 +2103,7 @@ def all_snipe_stats(c):
 def entry_confidence(c, asset, tf, trade_type):
     """Observed recent success rate; require enough settled outcomes to calibrate."""
     if trade_type == "SCALP":
-        rows=[{"outcome":r["result"]} for r in reversed(_settled_snipe_rows(c,asset,tf))][-30:]
+        rows=[{"outcome":r["result"]} for r in list(reversed(_settled_snipe_rows(c,asset,tf)))[:30]]
     else:
         rows=c.execute(
             "SELECT outcome FROM forecast_journal WHERE asset=? AND timeframe=? "
