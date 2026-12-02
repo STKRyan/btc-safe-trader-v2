@@ -507,10 +507,7 @@ def learning_adjustment(c, asset, tf):
         return {"sample":n,"threshold":5 if weak or peer_pause or flip_rate>=0.35 else 4,
                 "pause":pause,"caution":caution,"win_rate":wr,"flips":flips,
                 "flip_rate":flip_rate,"peer":peer}
-    old=c.execute(
-        "SELECT pnl FROM calls WHERE asset=? AND timeframe=? AND status='RESOLVED' "
-        "ORDER BY resolved_at DESC LIMIT 30",(asset,tf)
-    ).fetchall()
+    old=list(reversed(_settled_regular_rows(c,asset,tf)))[:30]
     old_n=len(old); old_w=sum(float(r["pnl"] or 0)>0 for r in old)
     old_wr=100*old_w/old_n if old_n else None
     weak=old_n>=12 and old_wr<55
@@ -2051,6 +2048,33 @@ def brain_accuracy_stats(c):
     return result
 
 
+def _settled_regular_rows(c, asset=None, timeframe=None):
+    """Return settled HOLD/regular paper calls, excluding SCALP outcomes."""
+    clauses=["status='RESOLVED'"]
+    params=[]
+    if asset:
+        clauses.append("asset=?"); params.append(asset)
+    if timeframe is not None:
+        clauses.append("timeframe=?"); params.append(int(timeframe))
+    rows=c.execute(
+        "SELECT id,asset,timeframe,pnl,features,resolved_at,market_id,slug FROM calls WHERE "+
+        " AND ".join(clauses)+" ORDER BY resolved_at ASC,id ASC",params
+    ).fetchall()
+    result=[]
+    for row in rows:
+        try: features=json.loads(row["features"] or "{}")
+        except Exception: features={}
+        if str(features.get("trade_mode","HOLD")).upper()=="SCALP":
+            continue
+        pnl=float(row["pnl"] or 0)
+        if pnl==0:
+            continue
+        result.append({"id":row["id"],"asset":row["asset"],"timeframe":row["timeframe"],
+                       "pnl":pnl,"resolved_at":row["resolved_at"],
+                       "market_id":row["market_id"],"slug":row["slug"]})
+    return result
+
+
 def _settled_snipe_rows(c, asset=None, timeframe=None):
     """Return settled SCALP paper calls only; never mix them into regular trade stats."""
     clauses=["status='RESOLVED'"]
@@ -2187,8 +2211,15 @@ def per_asset_tracker_field(c, asset):
     loss_rate=f"{stats['loss_rate']:.1f}%" if stats["loss_rate"] is not None else "—"
     srate=f"{sn['win_rate']:.1f}%" if sn["win_rate"] is not None else "—"
     sloss=f"{sn['loss_rate']:.1f}%" if sn["loss_rate"] is not None else "—"
-    paper=c.execute("SELECT COUNT(*) n,COALESCE(SUM(CASE WHEN pnl>0 THEN 1 ELSE 0 END),0) wins,COALESCE(SUM(CASE WHEN pnl<0 THEN 1 ELSE 0 END),0) losses,COALESCE(SUM(pnl),0) net FROM calls WHERE asset=? AND status='RESOLVED'",(asset,)).fetchone()
-    market_rollup=c.execute("SELECT market_id,slug,COALESCE(SUM(pnl),0) net FROM calls WHERE asset=? AND status='RESOLVED' GROUP BY market_id,slug ORDER BY net DESC",(asset,)).fetchall()
+    regular_rows=_settled_regular_rows(c,asset)
+    paper={"n":len(regular_rows),"wins":sum(r["pnl"]>0 for r in regular_rows),
+           "losses":sum(r["pnl"]<0 for r in regular_rows),"net":sum(r["pnl"] for r in regular_rows)}
+    market_totals={}
+    for row in regular_rows:
+        key=(row["market_id"],row["slug"])
+        market_totals[key]=market_totals.get(key,0.0)+float(row["pnl"])
+    market_rollup=[{"market_id":key[0],"slug":key[1],"net":value}
+                   for key,value in sorted(market_totals.items(),key=lambda item:item[1])]
     best=market_rollup[0] if market_rollup else None
     worst=market_rollup[-1] if market_rollup else None
     best_label=(best["slug"] or best["market_id"])[:35] if best else "—"
