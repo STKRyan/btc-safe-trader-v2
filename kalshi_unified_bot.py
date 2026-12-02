@@ -217,15 +217,15 @@ def evaluate(m):
     # Protect an active winning run; tighten further after a weak settled run.
     if performance.get("current_initial_streak", 0) > 0 or asset_stats.get("current_initial_streak", 0) > 0:
         min_momentum, max_spread = 0.55, Decimal("0.03")
-    # A 70% target is a measured performance objective, not a promised result.
+    # A 79% target is a measured performance objective, not a promised result.
     # Once there are at least 10 resolved outcomes, tighten entry quality if
     # either the overall managed record or this asset is below target.
     global_n = performance.get("managed_wins", 0) + performance.get("managed_losses", 0)
     asset_n = asset_stats.get("managed_wins", 0) + asset_stats.get("managed_losses", 0)
     global_rate = performance.get("managed_win_rate_pct")
     asset_rate = asset_stats.get("managed_win_rate_pct")
-    below_target = ((global_n >= 10 and global_rate is not None and global_rate < 70) or
-                    (asset_n >= 10 and asset_rate is not None and asset_rate < 70))
+    below_target = ((global_n >= 10 and global_rate is not None and global_rate < 79) or
+                    (asset_n >= 10 and asset_rate is not None and asset_rate < 79))
     if below_target:
         min_momentum, max_spread = max(min_momentum, 0.65), min(max_spread, Decimal("0.025"))
     if performance.get("current_initial_streak", 0) <= -2 or asset_stats.get("current_initial_streak", 0) <= -2:
@@ -436,7 +436,7 @@ def render_card(m, s, stats):
             {"name": "KALSHI NO · BID / ASK", "value": f"{float(no_bid):.2f} / {float(no_ask):.2f}" if no_bid is not None and no_ask is not None else "— / —", "inline": True},
             {"name": "SNIPE ENTRY / SPREAD", "value": f"{selected_side or '—'} · ask ${float(entry):.2f} · spread ${float(spread):.2f}" if entry is not None and spread is not None else "No qualified entry quote", "inline": True},
             {"name": "⚡ MOMENTUM · 5s / 15s / 30s", "value": f"{movement('5s')}  /  {movement('15s')}  /  {movement('30s')}\nTimeframe confirmation: {snipe.get('votes',0)}/3", "inline": False},
-            {"name": "📊 SNIPE RECORD", "value": f"{snipe_record}\nStreak {asset_record.get('snipe_current_streak',0)} current · {asset_record.get('snipe_best_win_streak',0)} best · target 70%", "inline": True},
+            {"name": "📊 SNIPE RECORD", "value": f"{snipe_record}\nStreak {asset_record.get('snipe_current_streak',0)} current · {asset_record.get('snipe_best_win_streak',0)} best · target 79%", "inline": True},
             {"name": "📍 PRIMARY / PAPER POSITION", "value": f"{decision}\n{position_text}", "inline": True},
             {"name": "EXIT MONITOR", "value": exit_meter, "inline": False},
             {"name": "SETTLED GOLD RECORD", "value": f"{asset_record['wins']}W / {asset_record['losses']}L · {asset_record['win_rate_pct'] if asset_record['win_rate_pct'] is not None else '—'}% actual", "inline": True},
@@ -468,7 +468,7 @@ def render_card(m, s, stats):
         {"name": "SNIPE W/L · STREAK", "value": f"{asset_record.get('snipe_wins',0)}W / {asset_record.get('snipe_losses',0)}L · {asset_record.get('snipe_win_rate_pct') if asset_record.get('snipe_win_rate_pct') is not None else '—'}% · {asset_record.get('snipe_current_streak',0)} current / {asset_record.get('snipe_best_win_streak',0)} best", "inline": True},
         {"name": f"{asset} INITIAL CALL RECORD", "value": f"{asset_record['wins']}W / {asset_record['losses']}L · {asset_record['win_rate_pct'] if asset_record['win_rate_pct'] is not None else '—'}% · streak {asset_record['current_initial_streak']} · best {asset_record['best_initial_win_streak']}", "inline": True},
         {"name": "MANAGED PAPER W/L · STREAK", "value": f"{asset_record['managed_wins']}W / {asset_record['managed_losses']}L · {asset_record['managed_win_rate_pct'] if asset_record['managed_win_rate_pct'] is not None else '—'}% · {asset_record['managed_current_streak']} current / {asset_record['managed_best_win_streak']} best · avg {asset_record['managed_avg_pnl_pct'] if asset_record['managed_avg_pnl_pct'] is not None else '—'}%", "inline": True},
-        {"name": "ALL-ASSET SCORECARD", "value": f"Initial {stats['wins']}W/{stats['losses']}L · {stats['win_rate_pct'] if stats['win_rate_pct'] is not None else '—'}% (goal 70%) · streak {stats['current_initial_streak']} / best {stats['best_initial_win_streak']}\nManaged {stats['managed_wins']}W/{stats['managed_losses']}L · {stats['managed_win_rate_pct'] if stats['managed_win_rate_pct'] is not None else '—'}% · streak {stats['current_managed_streak']} / best {stats['best_managed_win_streak']}\nSnipe {stats['snipe_wins']}W/{stats['snipe_losses']}L · {stats['snipe_win_rate_pct'] if stats['snipe_win_rate_pct'] is not None else '—'}% · streak {stats['current_snipe_streak']} / best {stats['best_snipe_win_streak']}", "inline": False},
+        {"name": "ALL-ASSET SCORECARD", "value": f"Initial {stats['wins']}W/{stats['losses']}L · {stats['win_rate_pct'] if stats['win_rate_pct'] is not None else '—'}% (goal 79%) · streak {stats['current_initial_streak']} / best {stats['best_initial_win_streak']}\nManaged {stats['managed_wins']}W/{stats['managed_losses']}L · {stats['managed_win_rate_pct'] if stats['managed_win_rate_pct'] is not None else '—'}% · streak {stats['current_managed_streak']} / best {stats['best_managed_win_streak']}\nSnipe {stats['snipe_wins']}W/{stats['snipe_losses']}L · {stats['snipe_win_rate_pct'] if stats['snipe_win_rate_pct'] is not None else '—'}% · streak {stats['current_snipe_streak']} / best {stats['best_snipe_win_streak']}", "inline": False},
     ]
     rules = str(m.get("rules_primary") or "Settlement rules unavailable")[:500]
     embed = {
@@ -591,6 +591,10 @@ def publish_gold_signal(m, signal, stats):
         "timeframe": 15,
         "side": direction,
         "action": action,
+        "reason": str(signal.get("reason") or "Waiting for a qualified Gold signal"),
+        "venue": "KALSHI",
+        "market_status": "LIVE" if quote else "WAITING",
+        "received_ts": time.time(),
         "strength": float(signal.get("signal_strength", 0) or 0),
         "signal_confidence": float(signal.get("signal_strength", 0) or 0),
         "flip_risk": float(signal.get("flip_risk", 100) or 100),
