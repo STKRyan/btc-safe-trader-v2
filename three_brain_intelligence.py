@@ -12,8 +12,8 @@ from typing import Any, Dict, Iterable, Optional, Tuple
 SIDES = ("UP", "DOWN")
 STATUSES = ("CONFIRMED", "RISKY", "NONE")
 MAX_CONFIRM_FLIP_RISK = 59
-MIN_CONFIRM_CONFIDENCE = 65.0
-MIN_RISKY_CONFIDENCE = 45.0
+MIN_CONFIRM_CONFIDENCE = 60.0
+MIN_RISKY_CONFIDENCE = 50.0
 
 
 def _side(value: Any) -> Optional[str]:
@@ -82,6 +82,10 @@ def adjudicate_side(
     opposing = [b for b in brains if b["available"] and b["fresh"] and b["side"] not in (None, side)]
     votes = len(voters)
     confidence = sum(b["confidence"] for b in voters) / votes if votes else 0.0
+    # Evidence score rises with independent agreement; it is not a win probability.
+    evidence_score = (max(0.0, min(100.0, round(
+        50.0 + (votes - 1) * 10.0 + (confidence - 50.0) * 0.5 - len(opposing) * 10.0
+    ))) if votes else 0.0)
     risk = _number(flip_risk, 100.0)
     reasons = []
     if votes:
@@ -94,12 +98,12 @@ def adjudicate_side(
         reasons.append("existing entry confirmation/safety gate not passed")
     if risk >= 65:
         reasons.append(f"flip risk elevated ({risk:.0f}/100)")
-    if votes >= 2 and confidence >= MIN_CONFIRM_CONFIDENCE and risk < MAX_CONFIRM_FLIP_RISK and contract_ok and legacy_gate_passed:
+    if votes >= 2 and confidence >= MIN_CONFIRM_CONFIDENCE and risk < 60 and contract_ok and legacy_gate_passed:
         status = "CONFIRMED"
-        label = f"SNIPE CONFIRMED — {side}"
+        label = f"CONFIRM SNIPE — {side}"
     elif votes >= 1 and confidence >= MIN_RISKY_CONFIDENCE:
         status = "RISKY"
-        label = f"SNIPE RISKY — {side}"
+        label = f"RISKY SNIPE — {side}"
     else:
         status = "NONE"
         label = "NO SNIPE"
@@ -109,6 +113,7 @@ def adjudicate_side(
         "label": label,
         "votes": votes,
         "confidence": round(confidence, 1),
+        "evidence_score": evidence_score,
         "flip_risk": round(risk, 1),
         "reasons": reasons,
         "supporting_brains": [b["name"] for b in voters],
