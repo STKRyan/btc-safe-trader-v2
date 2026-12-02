@@ -155,6 +155,10 @@ const { chromium } = require('playwright');
     if (/undefined|NaN/.test(marketText)) throw new Error('Market display contains an invalid placeholder.');
     if (await marketCard.locator('.snipe-chip').count()) throw new Error('Duplicate snipe chip should not replace the single active snipe display.');
     if (!marketText.includes('68%')) throw new Error('Active DOWN snipe percentage was not displayed independently of the UP market call.');
+    const missingMarketText = await page.locator('#markets5 .asset').nth(1).textContent();
+    if (!missingMarketText.includes('NO MARKET') || !missingMarketText.includes('WAIT') || !missingMarketText.includes('10%')) {
+      throw new Error('Missing market must remain visible as WAIT with the 10 percent minimum display.');
+    }
 
     // The mobile drawer and its navigation must respond to taps.
     await page.locator('#menuToggle').click();
