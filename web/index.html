@@ -3724,56 +3724,7 @@ body,.shell{color:var(--obsidian-readable)}
  })();
 
 })();
-let pendingBillingPlan=null;
-async function startObsidianCheckout(plan,button){
- const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';
- if(!csrf){
-  pendingBillingPlan=plan;
-  const modal=document.getElementById('accountModal');
-  if(modal){modal.classList.add('open');document.body.style.overflow='hidden';}
-  document.querySelector('[data-account-tab="signup"]')?.click();
-  const msg=document.getElementById('accountMessage');
-  if(msg)msg.textContent='Create your free account and verify your email. Your selected plan will open automatically after sign-in.';
-  return;
- }
- if(button){button.disabled=true;button.textContent='Opening secure Stripe checkout…';}
- try{
-  const r=await fetch('/api/v1/billing/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':decodeURIComponent(csrf)},body:JSON.stringify({plan})});
-  const j=await r.json();if(!r.ok)throw new Error(j.detail||'Checkout could not start. Please try again.');
-  if(!j.url)throw new Error('Stripe did not return a checkout link.');
-  window.location.assign(j.url);
- }catch(err){
-  if(button){button.disabled=false;button.textContent=plan==='premium'?'✦ PREMIUM · $25 / MONTH':'STANDARD · $15 / MONTH';}
-  const msg=document.getElementById('accountMessage');if(msg){msg.textContent=err.message;msg.classList.add('error');}else alert(err.message);
- }
-}
-document.querySelectorAll('[data-billing-plan]').forEach(button=>button.addEventListener('click',()=>startObsidianCheckout(button.dataset.billingPlan,button)));
-window.addEventListener('obsidian-session-ready',()=>{
- if(pendingBillingPlan){const plan=pendingBillingPlan;pendingBillingPlan=null;startObsidianCheckout(plan,null);}
-});
-async function refreshObsidianMembership(){
- try{
-  const r=await fetch('/api/v1/billing/status',{credentials:'same-origin',cache:'no-store'});
-  if(!r.ok)return;
-  const j=await r.json();
-  document.body.classList.remove('member-free','member-standard','member-premium');
-  const tier=(j.active&&['standard','premium'].includes(j.plan))?j.plan:'free';
-  document.body.classList.add('member-'+tier);
-  document.body.dataset.membership=tier;
-  document.querySelectorAll('[data-membership-label]').forEach(el=>el.textContent=tier.toUpperCase()+(j.status==='trialing'?' · FREE TRIAL':''));
- }catch(_){}
-}
-window.addEventListener('obsidian-session-ready',refreshObsidianMembership);
-document.getElementById('billingPortal')?.addEventListener('click',async()=>{
- try{
-  const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';
-  if(!csrf)throw new Error('Sign in first to manage billing.');
-  const r=await fetch('/api/v1/billing/portal',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});
-  const j=await r.json();if(!r.ok)throw new Error(j.detail||'Billing management is not available yet.');
-  window.location.href=j.url;
- }catch(err){alert(err.message)}
-});
-</script><script>
+<script>
 /* Independent sign-in fallback: keeps authentication working if the main dashboard script fails early. */
 (()=>{
  const login=document.getElementById('accountLogin');
@@ -5107,56 +5058,7 @@ body,.shell{color:var(--obsidian-readable)}
  })();
 
 })();
-let pendingBillingPlan=null;
-async function startObsidianCheckout(plan,button){
- const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';
- if(!csrf){
-  pendingBillingPlan=plan;
-  const modal=document.getElementById('accountModal');
-  if(modal){modal.classList.add('open');document.body.style.overflow='hidden';}
-  document.querySelector('[data-account-tab="signup"]')?.click();
-  const msg=document.getElementById('accountMessage');
-  if(msg)msg.textContent='Create your free account and verify your email. Your selected plan will open automatically after sign-in.';
-  return;
- }
- if(button){button.disabled=true;button.textContent='Opening secure Stripe checkout…';}
- try{
-  const r=await fetch('/api/v1/billing/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':decodeURIComponent(csrf)},body:JSON.stringify({plan})});
-  const j=await r.json();if(!r.ok)throw new Error(j.detail||'Checkout could not start. Please try again.');
-  if(!j.url)throw new Error('Stripe did not return a checkout link.');
-  window.location.assign(j.url);
- }catch(err){
-  if(button){button.disabled=false;button.textContent=plan==='premium'?'✦ PREMIUM · $25 / MONTH':'STANDARD · $15 / MONTH';}
-  const msg=document.getElementById('accountMessage');if(msg){msg.textContent=err.message;msg.classList.add('error');}else alert(err.message);
- }
-}
-document.querySelectorAll('[data-billing-plan]').forEach(button=>button.addEventListener('click',()=>startObsidianCheckout(button.dataset.billingPlan,button)));
-window.addEventListener('obsidian-session-ready',()=>{
- if(pendingBillingPlan){const plan=pendingBillingPlan;pendingBillingPlan=null;startObsidianCheckout(plan,null);}
-});
-async function refreshObsidianMembership(){
- try{
-  const r=await fetch('/api/v1/billing/status',{credentials:'same-origin',cache:'no-store'});
-  if(!r.ok)return;
-  const j=await r.json();
-  document.body.classList.remove('member-free','member-standard','member-premium');
-  const tier=(j.active&&['standard','premium'].includes(j.plan))?j.plan:'free';
-  document.body.classList.add('member-'+tier);
-  document.body.dataset.membership=tier;
-  document.querySelectorAll('[data-membership-label]').forEach(el=>el.textContent=tier.toUpperCase()+(j.status==='trialing'?' · FREE TRIAL':''));
- }catch(_){}
-}
-window.addEventListener('obsidian-session-ready',refreshObsidianMembership);
-document.getElementById('billingPortal')?.addEventListener('click',async()=>{
- try{
-  const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';
-  if(!csrf)throw new Error('Sign in first to manage billing.');
-  const r=await fetch('/api/v1/billing/portal',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});
-  const j=await r.json();if(!r.ok)throw new Error(j.detail||'Billing management is not available yet.');
-  window.location.href=j.url;
- }catch(err){alert(err.message)}
-});
-</script><script>
+<script>
 /* Independent sign-in fallback: keeps authentication working if the main dashboard script fails early. */
 (()=>{
  const login=document.getElementById('accountLogin');
