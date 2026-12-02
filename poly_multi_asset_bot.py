@@ -2174,7 +2174,8 @@ def paper_trade_stats(c, asset=None, mode=None):
 def asset_paper_stats(c, asset, snipe=False):
     """Per-asset settled forecast outcomes: WIN, FLIP, LOSS, independent streak."""
     if snipe:
-        rows=_settled_snipe_rows(c,asset)
+        rows=[{"outcome":r["result"],"resolved_at":r["resolved_at"]}
+              for r in _settled_snipe_rows(c,asset)]
         key=f"asset_snipe_best_streak_{asset}"
         positive=("WIN",)
     else:
