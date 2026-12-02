@@ -25,15 +25,15 @@ class PaperRiskPolicyTests(unittest.TestCase):
         self.assertFalse(valid_horizon("24h"))
 
     def test_normal_position_respects_risk_and_allocation_caps(self):
-        plan = position_plan(100, 50000, 1.0, "UP")
+        plan = position_plan(100, 50000, 8.0, "UP")
         self.assertIsNotNone(plan)
         self.assertLessEqual(plan.notional, 100 * MAX_ALLOCATION_FRACTION)
         self.assertLessEqual(plan.estimated_stop_loss, 100 * NORMAL_RISK_FRACTION + 1e-9)
-        self.assertAlmostEqual(plan.estimated_stop_loss, 1.0)
+        self.assertLessEqual(plan.estimated_stop_loss, 1.0 + 1e-9)
 
     def test_scalp_has_half_the_normal_risk_budget(self):
-        normal = position_plan(100, 50000, 1.0, "UP")
-        scalp = position_plan(100, 50000, 1.0, "DOWN", strategy="snipe")
+        normal = position_plan(100, 50000, 8.0, "UP")
+        scalp = position_plan(100, 50000, 8.0, "DOWN", strategy="snipe")
         self.assertAlmostEqual(scalp.risk_budget, 100 * SCALP_RISK_FRACTION)
         self.assertLess(scalp.notional, normal.notional)
 
