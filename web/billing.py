@@ -122,6 +122,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
 
         "payment_method_collection": "always",
         "billing_address_collection": "auto",
+        "automatic_tax[enabled]": "true",
         "subscription_data[metadata][user_id]": user["id"],
         "subscription_data[metadata][plan]": plan,
         "metadata[user_id]": user["id"],
