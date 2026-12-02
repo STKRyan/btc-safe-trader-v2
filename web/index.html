@@ -1074,7 +1074,7 @@ body.member-premium .nav-item.active{border-color:#b58b52;background:linear-grad
   <div class="master-live-pill"><i></i> MARKET INTELLIGENCE · LIVE FEEDS</div>
  </div>
  <div class="master-status-banner">
-  <div class="master-status-icon">◆</div><div><b>OWNER TEST MODE · LIVE SIGNALS + PAPER TEST</b><span>Your private test workspace displays live market feeds and the audited paper-trader status. Real-money orders and withdrawals are disabled. Paper entries are also held when the 60% safety gate is not met.</span></div>
+  <div class="master-status-icon">◆</div><div><b>OWNER TEST MODE · BTC / ETH / SOL PAPER TEST</b><span>Your private test workspace displays live market feeds and the audited paper-trader status. Real-money orders and withdrawals are disabled. Paper entries are also held when the 79% safety gate is not met.</span></div>
   <strong>OWNER PREVIEW</strong>
  </div>
  <div class="owner-test-status" id="ownerTestStatus" data-state="loading"><div><small>OBSIDIAN PAPER TEST · SAFETY MONITOR</small><b id="ownerTestStatusTitle">CHECKING CURRENT RUN</b><span id="ownerTestStatusDetail">Loading verified practice results…</span></div><span id="ownerTestStatusBadge">CHECKING</span></div>
@@ -2388,7 +2388,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
    const decisive=Number(run.wins||0)+Number(run.losses||0),rate=decisive?((Number(run.wins||0)/decisive)*100).toFixed(1):'—';
    const state=String(run.status||'unknown').toLowerCase();
    box.dataset.state=state==='paused'?'paused':(state==='running'?'running':'idle');
-   document.getElementById('ownerTestStatusTitle').textContent=state==='paused'?'PAUSED BY THE 60% SAFETY GATE':state==='running'?'PAPER TEST ACTIVE':state==='completed'?'PAPER TEST COMPLETED':'PAPER TEST · '+state.toUpperCase();
+   document.getElementById('ownerTestStatusTitle').textContent=state==='paused'?'PAUSED BY THE 79% SAFETY GATE':state==='running'?'PAPER TEST ACTIVE':state==='completed'?'PAPER TEST COMPLETED':'PAPER TEST · '+state.toUpperCase();
    document.getElementById('ownerTestStatusDetail').textContent=Number(run.wins||0)+' wins · '+Number(run.losses||0)+' losses · '+rate+'% of '+decisive+' decisive results. '+(state==='paused'?'New entries are held for review; the safety gate will not auto-resume this run.':'Only simulated paper results are recorded.');
    document.getElementById('ownerTestStatusBadge').textContent=state.toUpperCase();
   }catch(err){box.dataset.state='idle';document.getElementById('ownerTestStatusTitle').textContent='STATUS UNAVAILABLE';document.getElementById('ownerTestStatusDetail').textContent=err.message;document.getElementById('ownerTestStatusBadge').textContent='CHECK';}
