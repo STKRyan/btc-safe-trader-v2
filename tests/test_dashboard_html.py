@@ -17,6 +17,11 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<html\b', source, re.I)), 1)
         self.assertTrue(source.rstrip().endswith('</html>'))
 
+    def test_mobile_signin_button_has_a_real_touch_target(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('.account-modal .account-form button[type="submit"]', source)
+        self.assertIn('pointer-events:auto!important;touch-action:manipulation', source)
+
     def test_every_inline_script_parses_and_controls_exist(self):
         source = HTML.read_text(encoding='utf-8')
         scripts = re.findall(r'<script\b[^>]*>([\s\S]*?)</script\s*>', source, re.I)
