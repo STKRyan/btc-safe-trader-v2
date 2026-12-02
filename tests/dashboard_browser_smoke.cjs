@@ -67,7 +67,35 @@ const { chromium } = require('playwright');
     } else if (path === '/api/v1/practice/performance') {
       body = { run: null, calls: [], timeframes: {} };
     } else if (path === '/api/v1/snapshot') {
-      body = { ok: true, signals: [], spot: [] };
+      body = {
+        ok: true,
+        signals: [{
+          type: 'signal_update',
+          asset: 'BTC',
+          timeframe: 5,
+          side: 'UP',
+          action: 'BUY',
+          strength: 72,
+          signal_confidence: 72,
+          flip_risk: 28,
+          snipe_up_evidence: 68,
+          snipe_down_evidence: 22,
+          snipe_selected_side: 'UP',
+          snipe_selected_status: 'CONFIRMED',
+          snipe_up: 'CONFIRMED',
+          snipe_down: 'RISKY',
+          bid: 0.54,
+          ask: 0.56,
+          spot_price: 95000,
+          received_ts: Date.now() / 1000,
+          three_brains: [
+            { name: 'FLOW', side: 'UP', confidence: 75, available: true, fresh: true },
+            { name: 'CHART', side: 'UP', confidence: 70, available: true, fresh: true },
+            { name: 'CONTRACT', side: 'UP', confidence: 72, available: true, fresh: true }
+          ]
+        }],
+        spot: []
+      };
     } else if (path === '/api/v1/parlays/games') {
       body = {
         ok: true,
