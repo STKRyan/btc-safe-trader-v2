@@ -96,6 +96,7 @@ viewers: set[WebSocket] = set()
 latest_signals: dict[str, dict] = {}
 latest_spot: dict[str, dict] = {}
 latest_contracts: dict[str, dict] = {}
+latest_contract_books: dict[str, dict] = {}
 last_event_at: str | None = None
 
 # Provider responses are cached server-side. Keys never leave this process.
@@ -1081,7 +1082,7 @@ def snapshot():
     return {
         "ok": True, "last_event_at": last_event_at,
         "signals": list(latest_signals.values()), "spot": list(latest_spot.values()),
-        "contracts": list(latest_contracts.values())
+        "contracts": list(latest_contracts.values()), "contract_books": list(latest_contract_books.values())
     }
 
 @app.websocket("/api/v1/ingest")
@@ -1109,6 +1110,10 @@ async def ingest(websocket: WebSocket):
                 token_id = str(event.get("token_id", ""))
                 if token_id:
                     latest_contracts[token_id] = event
+                    if kind == "contract_book":
+                        latest_contract_books[token_id] = event
+                        if len(latest_contract_books) > 400:
+                            latest_contract_books.pop(next(iter(latest_contract_books)))
                     if len(latest_contracts) > 400:
                         latest_contracts.pop(next(iter(latest_contracts)))
             await broadcast(event)
@@ -1135,6 +1140,8 @@ async def stream(websocket: WebSocket):
         for event in latest_spot.values():
             await websocket.send_json(event)
         for event in latest_contracts.values():
+            await websocket.send_json(event)
+        for event in latest_contract_books.values():
             await websocket.send_json(event)
         while True:
             await websocket.receive_text()
