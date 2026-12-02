@@ -1381,8 +1381,11 @@ def scalp_entry_price_supported(ask, target_roi):
         return False
     if not 0.01 <= price <= 0.99:
         return False
-    # A binary contract cannot realize a target above its $0.99 executable ceiling.
-    return price * (1.0 + target) < 0.99
+    # A binary contract must have room for both its target and its protective stop.
+    _, stop = normalize_trade_controls("SCALP", target, SCALP_STOP_ROI)
+    target_price = price * (1.0 + target)
+    stop_price = price * (1.0 + stop)
+    return target_price < 0.99 and stop_price >= 0.01
 
 
 def scalp_profit_action(roi, target_roi, peak_price, bid, partial_taken,
@@ -2830,8 +2833,11 @@ def cycle(c):
                         position_features={}
                     position_entry=float(position_row["entry"] or 0)
                     position_mode=str(position_features.get("trade_mode","HOLD")).upper()
-                    position_target=float(position_features.get("trade_target_roi",SCALP_MIN_TARGET_ROI if position_mode=="SCALP" else TARGET_PROFIT_ROI))
-                    position_stop=max(-0.14,float(position_features.get("trade_stop_roi",SCALP_STOP_ROI if position_mode=="SCALP" else STOP_ROI)))
+                    position_target,position_stop=normalize_trade_controls(
+                        position_mode,
+                        position_features.get("trade_target_roi",SCALP_MIN_TARGET_ROI if position_mode=="SCALP" else TARGET_PROFIT_ROI),
+                        position_features.get("trade_stop_roi",SCALP_STOP_ROI if position_mode=="SCALP" else STOP_ROI),
+                    )
                     position_book=book_stats(position_row["token_id"])
                     position_bid=float(position_book["bid"]) if position_book and position_book.get("bid") is not None else None
                     position_roi=((position_bid/position_entry)-1)*100 if position_bid is not None and position_entry>0 else None
