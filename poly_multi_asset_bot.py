@@ -1360,8 +1360,13 @@ def normalize_trade_controls(trade_type, target_roi, stop_roi):
         stop = SCALP_STOP_ROI if mode == "SCALP" else STOP_ROI
     if not math.isfinite(stop):
         stop = SCALP_STOP_ROI if mode == "SCALP" else STOP_ROI
-    # A configured stop can never exceed a 14% loss or become a positive stop.
-    stop = min(0.0, max(-0.14, stop))
+    # Scalp/snipe trades need room for noisy contract swings, but never more
+    # than a 14% planned ROI loss. Existing overly-tight scalp stops are widened
+    # to 8% minimum so a routine dip is not mistaken for a failed setup.
+    if mode == "SCALP":
+        stop = -min(0.14, max(0.08, abs(stop)))
+    else:
+        stop = min(0.0, max(-0.14, stop))
     return round(target, 6), round(stop, 6)
 
 
