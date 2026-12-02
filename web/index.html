@@ -176,6 +176,17 @@ td{font-size:12px}
  .panel{padding:10px}
 }
 
+
+/* Single active snipe direction per market */
+.snipe-single{margin-top:9px;padding:10px 11px;border:1px solid #55447a;border-radius:10px;background:linear-gradient(145deg,#1d1730,#0c111c)}
+.snipe-single>div{display:flex;justify-content:space-between;align-items:center;gap:10px;color:#d2c2ff;font-size:9px;font-weight:900;letter-spacing:.12em}
+.snipe-single>div b{font-size:17px;color:#f0eaff}
+.snipe-single>i{display:block;height:6px;margin-top:7px;border-radius:20px;background:#30263f;overflow:hidden}
+.snipe-single>i em{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#7546d7,#c5a1ff)}
+.snipe-single.up{border-color:#35ff9a66;background:#0b211a}.snipe-single.up>div{color:#76ffc0}.snipe-single.up>i em{background:linear-gradient(90deg,#08a85f,#35ff9a)}
+.snipe-single.down{border-color:#ff3f6266;background:#25111a}.snipe-single.down>div{color:#ff8ca1}.snipe-single.down>i em{background:linear-gradient(90deg,#c51f48,#ff3f62)}
+.snipe-single small{display:block;margin-top:6px;color:#a99acb;font-size:8px;letter-spacing:.08em}.snipe-single.waiting{border-color:#344253;background:#0b121b}.snipe-single.waiting>div{color:#9aabc0}.snipe-single.waiting small{color:#8292a8}
+
 /* Multi-screen terminal navigation and data views */
 .menu-trigger{width:39px;height:39px;border:1px solid #294258;border-radius:11px;background:#0b1621;color:#65f0bd;font-size:22px;cursor:pointer;box-shadow:0 0 18px #35ff9a14}
 .drawer-shade{position:fixed;inset:0;background:#02050bd9;z-index:50;opacity:0;visibility:hidden;transition:.22s}
@@ -1174,7 +1185,12 @@ function renderMarket(m){
  const tradePlan=hasEntry
   ?'<div class="trade-plan"><div><span>BUY IN</span><b>'+priceLabel(entryAsk)+'</b><small>live contract ask</small></div><div><span>HOLD UNTIL</span><b>'+(holdTarget===null?'WAIT FOR BOT TARGET':priceLabel(holdTarget))+'</b><small>'+(holdTarget===null?'target not supplied':'bot-supplied target')+'</small></div><div><span>SELL / STOP</span><b>'+(holdTarget===null?'—':priceLabel(holdTarget))+' / '+(stopPrice===null?'—':priceLabel(stopPrice))+'</b><small>'+(stopPrice===null?'risk stop not supplied by bot':'bot-supplied take-profit / stop')+'</small></div></div>'
   :'<div class="trade-plan waiting"><div><span>BUY IN</span><b>WAIT</b><small>entry not confirmed</small></div><div><span>HOLD UNTIL</span><b>NO POSITION</b><small>wait for confirmed entry</small></div><div><span>BUY AGAIN</span><b>RECONFIRM</b><small>no automatic re-entry</small></div></div>';
- const snipePanel='<div class="snipe-dual"><div><span>⚡ SNIPE UP</span><b>'+(Number(m.snipe_up_evidence??m.snipe_up_confidence)>0?snipeUp.toFixed(0)+'%':'—')+'</b><i><em style="width:'+snipeUp+'%"></em></i><small>'+snipeLabel(String(m.snipe_up||'NONE').toUpperCase(),snipeUp)+'</small></div><div><span>⚡ SNIPE DOWN</span><b>'+(Number(m.snipe_down_evidence??m.snipe_down_confidence)>0?snipeDown.toFixed(0)+'%':'—')+'</b><i><em style="width:'+snipeDown+'%"></em></i><small>'+snipeLabel(String(m.snipe_down||'NONE').toUpperCase(),snipeDown)+'</small></div></div>';
+ const activeSnipeSide=String(m.snipe_selected_side||'').toUpperCase();
+ const activeSnipeValue=activeSnipeSide==='UP'?snipeUp:activeSnipeSide==='DOWN'?snipeDown:0;
+ const activeSnipeStatus=String(m.snipe_selected_status||'NONE').toUpperCase();
+ const snipePanel=activeSnipeSide==='UP'||activeSnipeSide==='DOWN'
+  ?'<div class="snipe-single '+(activeSnipeSide==='UP'?'up':'down')+'"><div><span>🎯 ACTIVE SNIPE · '+activeSnipeSide+'</span><b>'+(activeSnipeValue>0?activeSnipeValue.toFixed(0)+'%':'—')+'</b></div><i><em style="width:'+activeSnipeValue+'%"></em></i><small>'+snipeLabel(activeSnipeStatus,activeSnipeValue)+'</small></div>'
+  :'<div class="snipe-single waiting"><div><span>🎯 ACTIVE SNIPE</span><b>WAIT</b></div><small>No side has passed the current evidence checks</small></div>';
  const goldContext=String(m.asset||'').toUpperCase()==='GOLD'?'<div class="gold-context"><b>15M SIGNAL VIEW · KALSHI YES / NO CONTRACT MOMENTUM</b><span>'+escapeHtml(m.contract_title||'Kalshi Gold contract')+'</span>'+(m.contract_close?'<small>CONTRACT CLOSE · '+escapeHtml(m.contract_close)+'</small>':'')+'<em>Contract movement is not a spot-gold forecast.</em></div>':'';
  const goldMomentum=String(m.asset||'').toUpperCase()==='GOLD'&&m.gold_momentum?'<div class="gold-momentum"><span>5S <b>'+(m.gold_momentum['5s']==null?'BUILDING':Number(m.gold_momentum['5s']).toFixed(3)+'%')+'</b></span><span>15S <b>'+(m.gold_momentum['15s']==null?'BUILDING':Number(m.gold_momentum['15s']).toFixed(3)+'%')+'</b></span><span>30S <b>'+(m.gold_momentum['30s']==null?'BUILDING':Number(m.gold_momentum['30s']).toFixed(3)+'%')+'</b></span><span>CONFIRM <b>'+Number(m.snipe_votes||0)+'/3</b></span></div>':'';
  const goldTicker=isGold&&m.contract_id?'<span class="gold-ticker">'+escapeHtml(m.contract_id)+'</span>':'';
