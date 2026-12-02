@@ -620,7 +620,7 @@ def stats(db_path: str | Path, include_snipe: bool = False) -> dict[str, Any]:
         "snipe_scored": len(snipe_outcomes), "snipe_wins": snipe_wins, "snipe_losses": snipe_losses,
         "snipe_win_rate_pct": round(100*snipe_wins/len(snipe_outcomes),1) if snipe_outcomes else None,
         "current_snipe_streak": snipe_current, "best_snipe_win_streak": snipe_best,
-        "win_rate_goal_pct": 70, "flip_events": flips, "by_asset": by_asset, "by_contract": by_contract, "by_strategy": by_strategy,
+        "win_rate_goal_pct": 79, "flip_events": flips, "by_asset": by_asset, "by_contract": by_contract, "by_strategy": by_strategy,
     }
 
 
