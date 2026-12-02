@@ -28,6 +28,16 @@ class CheckoutBody(BaseModel):
     plan: str
 
 
+class MembershipGrantBody(BaseModel):
+    email: str
+    plan: str
+    note: str | None = None
+
+
+class MembershipRevokeBody(BaseModel):
+    email: str
+
+
 def _stripe_secret() -> str:
     value = os.getenv("STRIPE_SECRET_KEY", "").strip()
     if not value.startswith("sk_"):
@@ -40,6 +50,19 @@ def _base_url() -> str:
     if not value.startswith("https://"):
         raise HTTPException(status_code=503, detail="Secure billing return URL is not configured")
     return value
+
+
+
+def _require_owner(user: dict) -> None:
+    if not user.get("is_owner"):
+        raise HTTPException(status_code=403, detail="Owner access is required")
+
+
+def _normalized_member_email(value: str) -> str:
+    email = (value or "").strip().lower()
+    if len(email) > 320 or "@" not in email or email.startswith("@") or email.endswith("@"):
+        raise HTTPException(status_code=400, detail="Enter a valid member email address")
+    return email
 
 
 def _stripe_post(path: str, fields: dict) -> dict:
@@ -164,11 +187,21 @@ def billing_status(request: FastAPIRequest):
             "SELECT plan,status,current_period_end,trial_end FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
         ).fetchone()
+        grant = conn.execute(
+            """SELECT plan,expires_at FROM app_membership_grants
+               WHERE user_id=%s AND (expires_at IS NULL OR expires_at > now())""",
+            (user["id"],),
+        ).fetchone()
     # The configured site owner receives the full Premium experience without a
     # paid subscription. This is an owner entitlement, not a Stripe subscription.
     if user.get("is_owner"):
         return {"ok": True, "plan": "premium", "status": "owner", "active": True,
                 "trial_end": None, "current_period_end": None, "is_owner": True}
+    # A manually granted tier overrides the paid tier until its optional expiry.
+    if grant:
+        return {"ok": True, "plan": grant[0], "status": "granted", "active": True,
+                "trial_end": None, "current_period_end": grant[1].isoformat() if grant[1] else None,
+                "is_owner": False, "manual_grant": True}
     if not row:
         return {"ok": True, "plan": "free", "status": "inactive", "active": False,
                 "trial_end": None, "current_period_end": None, "is_owner": False}
@@ -182,6 +215,97 @@ def billing_status(request: FastAPIRequest):
         "trial_end": trial_end.isoformat() if trial_end else None,
         "current_period_end": period_end.isoformat() if period_end else None,
     }
+
+
+@router.get("/admin/members")
+def admin_members(request: FastAPIRequest, search: str = ""):
+    owner = _current_user(request)
+    _require_owner(owner)
+    term = (search or "").strip().lower()[:320]
+    pattern = "%" + term + "%"
+    with _db() as conn:
+        rows = conn.execute(
+            """SELECT u.email,u.status,
+                      CASE WHEN g.user_id IS NOT NULL THEN g.plan
+                           WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium') THEN b.plan
+                           ELSE 'free' END AS plan,
+                      CASE WHEN g.user_id IS NOT NULL THEN 'manual'
+                           WHEN b.status IN ('active','trialing') THEN 'stripe'
+                           ELSE 'free' END AS source,
+                      b.status,g.expires_at
+               FROM app_users u
+               LEFT JOIN app_membership_grants g ON g.user_id=u.id
+                    AND (g.expires_at IS NULL OR g.expires_at > now())
+               LEFT JOIN app_billing_accounts b ON b.user_id=u.id
+               WHERE (%s='' OR lower(u.email) LIKE %s)
+               ORDER BY u.created_at DESC LIMIT 50""",
+            (term, pattern),
+        ).fetchall()
+    return {"ok": True, "members": [
+        {"email": row[0], "account_status": row[1], "plan": row[2], "source": row[3],
+         "billing_status": row[4], "expires_at": row[5].isoformat() if row[5] else None}
+        for row in rows
+    ]}
+
+
+@router.post("/admin/grant")
+def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
+                     x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    owner = _current_user(request)
+    _require_owner(owner)
+    email = _normalized_member_email(body.email)
+    plan = (body.plan or "").strip().lower()
+    if plan not in ("standard", "premium"):
+        raise HTTPException(status_code=400, detail="Choose Standard or Premium")
+    note = (body.note or "").strip()[:200]
+    with _db() as conn:
+        member = conn.execute(
+            "SELECT id,status,email_verified_at FROM app_users WHERE lower(email)=%s",
+            (email,),
+        ).fetchone()
+        if not member:
+            raise HTTPException(status_code=404, detail="No registered member was found with that email")
+        if member[1] != "active" or member[2] is None:
+            raise HTTPException(status_code=409, detail="The member must verify their email before a tier can be granted")
+        conn.execute(
+            """INSERT INTO app_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
+               VALUES(%s,%s,%s,now(),NULL,%s)
+               ON CONFLICT(user_id) DO UPDATE SET plan=EXCLUDED.plan,granted_by=EXCLUDED.granted_by,
+                 granted_at=now(),expires_at=NULL,note=EXCLUDED.note""",
+            (member[0], plan, owner["id"], note),
+        )
+        conn.execute(
+            """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
+               VALUES(%s,'membership.granted','success',%s::jsonb)""",
+            (member[0], json.dumps({"plan": plan, "granted_by": owner["id"]})),
+        )
+    return {"ok": True, "email": email, "plan": plan, "status": "granted"}
+
+
+@router.post("/admin/revoke")
+def revoke_membership(body: MembershipRevokeBody, request: FastAPIRequest,
+                      x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    owner = _current_user(request)
+    _require_owner(owner)
+    email = _normalized_member_email(body.email)
+    with _db() as conn:
+        member = conn.execute("SELECT id FROM app_users WHERE lower(email)=%s", (email,)).fetchone()
+        if not member:
+            raise HTTPException(status_code=404, detail="No registered member was found with that email")
+        deleted = conn.execute(
+            "DELETE FROM app_membership_grants WHERE user_id=%s RETURNING plan",
+            (member[0],),
+        ).fetchone()
+        conn.execute(
+            """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
+               VALUES(%s,'membership.grant_revoked','success',%s::jsonb)""",
+            (member[0], json.dumps({"granted_plan": deleted[0] if deleted else None,
+                                    "revoked_by": owner["id"]})),
+        )
+    return {"ok": True, "email": email, "revoked": bool(deleted),
+            "note": "Any active Stripe subscription remains unchanged."}
 
 
 @router.post("/portal")
