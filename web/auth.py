@@ -128,7 +128,12 @@ def _rate_limited(conn, event: str, email: str) -> bool:
     row = conn.execute(
         """SELECT count(*) FROM app_security_audit
            WHERE event_type=%s AND metadata->>'email_key'=%s
-             AND occurred_at > now() - interval '15 minutes'""",
+             AND occurred_at > now() - interval '15 minutes'
+             AND (
+               outcome='failure'
+               OR (event_type IN ('auth_resend','auth_reset') AND outcome='notice')
+               OR (event_type='auth_signup' AND outcome='blocked')
+             )""",
         (event, key),
     ).fetchone()
     return int(row[0]) >= 8
@@ -189,6 +194,12 @@ def _send_email(to_email: str, subject: str, text_body: str):
 
 
 def _issue_email_token(conn, user_id: str, purpose: str, minutes: int) -> str:
+    # Only the newest outstanding code for a purpose remains valid.
+    conn.execute(
+        """UPDATE app_email_tokens SET consumed_at=now()
+           WHERE user_id=%s AND purpose=%s AND consumed_at IS NULL""",
+        (user_id, purpose),
+    )
     raw = secrets.token_urlsafe(32)
     conn.execute(
         """INSERT INTO app_email_tokens(id,user_id,purpose,token_hash,expires_at)
@@ -361,6 +372,7 @@ def login(body: LoginBody):
     if not EMAIL_RE.fullmatch(email):
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     _pepper()
+    _csrf_secret()
     login_failed = False
     login_pending = False
     raw_session = None
@@ -835,6 +847,7 @@ def mfa_enroll_confirm(body: TotpBody, request: FastAPIRequest, x_csrf_token: st
 @router.post("/mfa/verify")
 def mfa_verify(body: MfaChallengeBody):
     _pepper()
+    _csrf_secret()
     cipher = _mfa_cipher()
     raw_session = None
     email = ""
@@ -1042,6 +1055,7 @@ def google_callback(request: FastAPIRequest, code: str = "", state: str = "", er
         return response
 
     _pepper()
+    _csrf_secret()
     raw_session = None
     challenge = None
     with _db() as conn:
