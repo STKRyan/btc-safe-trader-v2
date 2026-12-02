@@ -17,6 +17,10 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<html\b', source, re.I)), 1)
         self.assertTrue(source.rstrip().endswith('</html>'))
 
+    def test_signin_is_presented_before_membership_prompts(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertLess(source.index('id="accountLogin"'), source.index('class="account-plan-prompt"'))
+
     def test_mobile_signin_button_has_a_real_touch_target(self):
         source = HTML.read_text(encoding='utf-8')
         self.assertIn('.account-modal .account-form button[type="submit"]', source)
