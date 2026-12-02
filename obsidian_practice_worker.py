@@ -126,25 +126,44 @@ def fetch_json(path, params):
 
 
 def market_brain(asset, timeframe_minutes=15):
-    """Brain 1: live price, volume, executed flow and book pressure for one horizon."""
-    timeframe = 5 if int(timeframe_minutes) == 5 else 15
+    """Brain 1: current Binance flow/book plus horizon-matched candle structure."""
+    horizon_map = {
+        5: ("5m", 3, 0.04), 15: ("15m", 3, 0.08),
+        60: ("1h", 3, 0.15), 240: ("4h", 3, 0.25),
+        720: ("12h", 3, 0.40), 1440: ("1d", 3, 0.60),
+    }
+    try:
+        timeframe = int(timeframe_minutes)
+    except (TypeError, ValueError):
+        return None
+    if timeframe not in horizon_map:
+        return None
+    interval, lookback, threshold = horizon_map[timeframe]
     symbol = asset + "USDT"
-    candles = fetch_json("klines", {"symbol": symbol, "interval": "1m", "limit": 30})
+    candles = fetch_json("klines", {"symbol": symbol, "interval": interval, "limit": 80})
     book = fetch_json("depth", {"symbol": symbol, "limit": 20})
     trades = fetch_json("aggTrades", {"symbol": symbol, "limit": 100})
-    if len(candles) < 20 or not book.get("bids") or not book.get("asks") or len(trades) < 20:
+    if len(candles) < 60 or not book.get("bids") or not book.get("asks") or len(trades) < 20:
         return None
+    # Do not use a still-forming candle for directional evidence.
+    candles = candles[:-1]
     closes = [float(row[4]) for row in candles]
+    highs = [float(row[2]) for row in candles]
+    lows = [float(row[3]) for row in candles]
     volumes = [float(row[5]) for row in candles]
-    if min(closes[-16:]) <= 0:
+    if min(closes[-55:]) <= 0:
         return None
     last = closes[-1]
-    ret5 = (last / closes[-6] - 1.0) * 100.0
-    ret15 = (last / closes[-16] - 1.0) * 100.0
-    target_return = ret5 if timeframe == 5 else ret15
+    target_return = (last / closes[-1-lookback] - 1.0) * 100.0
     prior_vol = sum(volumes[-10:-5]) / 5.0
     recent_vol = sum(volumes[-5:]) / 5.0
     volume_ratio = recent_vol / max(prior_vol, 1e-12)
+    # ATR-based stop distance is derived from the same completed horizon candles.
+    true_ranges = []
+    for i in range(-15, 0):
+        high, low, previous = highs[i], lows[i], closes[i-1]
+        true_ranges.append(max(high-low, abs(high-previous), abs(low-previous)))
+    atr_pct = (sum(true_ranges) / len(true_ranges)) / last * 100.0
     bids = [(float(p), float(q)) for p, q in book["bids"][:10] if float(q) > 0]
     asks = [(float(p), float(q)) for p, q in book["asks"][:10] if float(q) > 0]
     bid_usd = sum(p * q for p, q in bids)
@@ -158,7 +177,6 @@ def market_brain(asset, timeframe_minutes=15):
         else:
             buy_usd += notional
     flow_imbalance = (buy_usd - sell_usd) / max(buy_usd + sell_usd, 1e-12)
-    threshold = 0.04 if timeframe == 5 else 0.08
     candle_side = None
     if target_return >= threshold and volume_ratio >= 0.8:
         candle_side = "UP"
@@ -172,23 +190,22 @@ def market_brain(asset, timeframe_minutes=15):
     direction = "UP" if up >= 2 else ("DOWN" if down >= 2 else None)
     if direction is None:
         return None
-    aligned = [abs(target_return) / (0.10 if timeframe == 5 else 0.20),
+    aligned = [abs(target_return) / max(threshold * 1.5, 0.01),
                abs(flow_imbalance) / 0.25, abs(book_imbalance) / 0.20]
     quality = min(95.0, 65.0 + min(25.0, sum(aligned) * 2.0))
-    if quality < 75.0:
+    if quality < 75.0 or atr_pct <= 0:
         return None
     return {
         "source": "BINANCE", "symbol": symbol, "price": last,
-        "timeframe_minutes": timeframe, "direction": direction,
-        "evidence_quality": round(quality, 1), "indicator_checks": checks,
-        "ret_5m_pct": round(ret5, 4), "ret_15m_pct": round(ret15, 4),
-        "target_return_pct": round(target_return, 4),
-        "volume_ratio": round(volume_ratio, 3),
+        "timeframe_minutes": timeframe, "candle_interval": interval,
+        "direction": direction, "evidence_quality": round(quality, 1),
+        "indicator_checks": checks, "target_return_pct": round(target_return, 4),
+        "volume_ratio": round(volume_ratio, 3), "atr_pct": round(atr_pct, 5),
+        "suggested_stop_distance_pct": round(max(atr_pct * 1.5, 0.15), 5),
         "flow_imbalance": round(flow_imbalance, 4),
         "book_imbalance": round(book_imbalance, 4),
         "observed_at": utcnow().isoformat(),
     }
-
 
 def challenge_brain(asset, market):
     """Brain 2: independent Coinbase flow/book review; can abstain or veto."""
