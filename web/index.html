@@ -6391,14 +6391,14 @@ body,.shell{color:var(--obsidian-readable)}
   const stamp=Number(m.received_ts);
   const age=now-stamp;
   const evidence=Number(m.strength);
-  const risk=Number(m.flip_risk??m.flipRisk);
-  if(!allowedAssets.has(asset)||![5,15].includes(tf)||!["UP","DOWN"].includes(side))return null;
+  const risk=Number(m.risk??m.flip_risk??m.flipRisk);
+  if(String(m.venue||"").toUpperCase()!=="POLYMARKET"||!allowedAssets.has(asset)||![5,15].includes(tf)||!["UP","DOWN"].includes(side))return null;
   if(rule===cfg.scalp&&tf!==5)return null;
   if(!Number.isFinite(age)||age< -3||age>15||m.market_status==="STALE")return null;
   if(!Number.isFinite(evidence)||evidence<rule.min||evidence>100)return null;
   if(!Number.isFinite(risk)||risk<0||risk>rule.maxRisk)return null;
-  if(!action.includes("BUY")||action.includes("NO BUY"))return null;
-  const brains=Array.isArray(m.three_brains)?m.three_brains:[];
+  if((side==="UP"&&!action.startsWith("BUY"))||(side==="DOWN"&&!action.startsWith("SELL")))return null;
+  const brains=Array.isArray(m.initial_brains)?m.initial_brains:[];
   const aligned=brains.filter(b=>b&&b.available===true&&b.fresh===true&&String(b.side||"").toUpperCase()===side&&Number.isFinite(Number(b.confidence))&&Number(b.confidence)>=50);
   if(aligned.length<rule.minBrains)return null;
   const mapping=m.token_map||{};
@@ -6413,7 +6413,7 @@ body,.shell{color:var(--obsidian-readable)}
   if(rule===cfg.scalp){
    snipeEvidence=Number(side==="UP"?(m.snipe_up_evidence??m.snipe_up_confidence):(m.snipe_down_evidence??m.snipe_down_confidence));
    const snipeStatus=String(side==="UP"?(m.snipe_up||""):(m.snipe_down||"")).toUpperCase();
-   if(tf!==5||!Number.isFinite(snipeEvidence)||snipeEvidence<65||snipeStatus!=="CONFIRMED")return null;
+   if(tf!==5||!Number.isFinite(snipeEvidence)||snipeEvidence<65||snipeStatus!=="CONFIRMED"||String(m.snipe_selected_side||"").toUpperCase()!==side||String(m.snipe_selected_status||"").toUpperCase()!=="CONFIRMED")return null;
   }
   const avgBrain=aligned.reduce((sum,b)=>sum+Number(b.confidence),0)/aligned.length;
   return {m,asset,tf,side,evidence,risk,age,aligned:aligned.length,avgBrain,spread,up,down,snipeEvidence,rank:evidence+avgBrain*.15-risk*.45-spread*100};
