@@ -122,7 +122,6 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
 
         "payment_method_collection": "always",
         "billing_address_collection": "auto",
-        "automatic_tax[enabled]": "true",
         "subscription_data[metadata][user_id]": user["id"],
         "subscription_data[metadata][plan]": plan,
         "metadata[user_id]": user["id"],
@@ -132,6 +131,9 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "cancel_url": base + "/?billing=cancelled",
         "allow_promotion_codes": "true",
     }
+    if os.getenv("STRIPE_AUTOMATIC_TAX_ENABLED", "false").strip().lower() == "true":
+        # Enable only after Stripe Tax has been activated and registrations are configured.
+        fields["automatic_tax[enabled]"] = "true"
     if plan == "standard":
         # Standard alone receives the one-day introductory trial.
         fields["subscription_data[trial_period_days]"] = "1"
