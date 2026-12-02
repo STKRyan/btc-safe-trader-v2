@@ -23,6 +23,9 @@ from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
+from obsidian_risk_policy import (
+    PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
+)
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
@@ -427,6 +430,16 @@ def initialize(conn):
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_run_idx ON obsidian_practice_calls(run_id, outcome)")
     conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_due_idx ON obsidian_practice_calls(run_id, settle_at) WHERE outcome IS NULL")
+    conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS position_notional NUMERIC(24,10)")
+    conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS quantity NUMERIC(30,14)")
+    conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS stop_price NUMERIC(24,10)")
+    conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS target_price NUMERIC(24,10)")
+    conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS stop_distance_pct NUMERIC(12,6)")
+    conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS target_distance_pct NUMERIC(12,6)")
+    conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS peak_return_pct NUMERIC(12,6) NOT NULL DEFAULT 0")
+    conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS exit_reason TEXT")
+    conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS realized_pnl NUMERIC(16,8) NOT NULL DEFAULT 0")
+
     conn.execute("""
         CREATE TABLE IF NOT EXISTS obsidian_practice_launches (
           launch_token TEXT PRIMARY KEY,
@@ -481,14 +494,39 @@ def active_run(conn):
     print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=3 shared_web_research=90s target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
     return run_id
 
-def settle_due(conn, run_id):
-    due = conn.execute("""
-      SELECT id,symbol,direction,entry_price,entry_at,settle_at
+def paper_equity(conn, run_id):
+    row = conn.execute("""
+      SELECT COALESCE(sum(realized_pnl),0)
       FROM obsidian_practice_calls
-      WHERE run_id=%s AND outcome IS NULL AND settle_at <= now()
-      ORDER BY settle_at LIMIT 100
+      WHERE run_id=%s AND outcome IS NOT NULL
+    """, (run_id,)).fetchone()
+    return max(0.0, PAPER_STARTING_BALANCE + float(row[0] or 0))
+
+
+def daily_loss_guard_hit(conn, run_id):
+    today_start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    row = conn.execute("""
+      SELECT COALESCE(sum(realized_pnl) FILTER (WHERE settled_at < %s),0),
+             COALESCE(sum(realized_pnl) FILTER (WHERE settled_at >= %s),0)
+      FROM obsidian_practice_calls
+      WHERE run_id=%s AND outcome IS NOT NULL
+    """, (today_start, today_start, run_id)).fetchone()
+    day_start_equity = PAPER_STARTING_BALANCE + float(row[0] or 0)
+    today_pnl = float(row[1] or 0)
+    return daily_loss_limit_hit(day_start_equity, today_pnl), day_start_equity, today_pnl
+
+
+def settle_due(conn, run_id):
+    """Manage paper positions continuously; target/stop/trailing/time exits."""
+    due = conn.execute("""
+      SELECT id,symbol,direction,entry_price,settle_at,position_notional,
+             stop_distance_pct,target_distance_pct,peak_return_pct
+      FROM obsidian_practice_calls
+      WHERE run_id=%s AND outcome IS NULL
+      ORDER BY entry_at LIMIT 200
     """, (run_id,)).fetchall()
-    for call_id, symbol, direction, entry_price, entry_at, settle_at in due:
+    for (call_id, symbol, direction, entry_price, settle_at, notional,
+         stop_pct, target_pct, peak_pct) in due:
         try:
             ticker = fetch_json("ticker/price", {"symbol": symbol})
             exit_price = float(ticker["price"])
@@ -496,17 +534,38 @@ def settle_due(conn, run_id):
             gross = ((exit_price / entry) - 1.0) * 100.0
             if direction == "DOWN":
                 gross = -gross
-            # Conservative paper assumptions: 0.10% fee each side and
-            # 0.05% slippage each side. Net return is the scored outcome.
+            stop_pct = float(stop_pct or 0)
+            target_pct = float(target_pct or 0)
+            peak = max(float(peak_pct or 0), gross)
+            exit_reason = None
+            if stop_pct > 0 and gross <= -stop_pct:
+                exit_reason = "STOP_LOSS"
+            elif target_pct > 0 and gross >= target_pct:
+                exit_reason = "TAKE_PROFIT"
+            elif stop_pct > 0 and peak >= stop_pct * 0.75:
+                trail_gap = max(stop_pct * 0.5, 0.15)
+                if gross <= peak - trail_gap:
+                    exit_reason = "TRAILING_PROTECTION"
+            elif utcnow() >= settle_at:
+                exit_reason = "TIME_HORIZON"
+            if not exit_reason:
+                conn.execute("""
+                  UPDATE obsidian_practice_calls SET peak_return_pct=%s
+                  WHERE id=%s AND outcome IS NULL
+                """, (peak, call_id))
+                continue
             net = gross - 0.30
-            outcome = "WIN" if net > 0 else ("LOSS" if net < 0 else "TIE")
+            notional_value = float(notional or 0)
+            pnl = notional_value * net / 100.0
+            outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
             conn.execute("""
               UPDATE obsidian_practice_calls
               SET exit_price=%s,gross_return_pct=%s,net_return_pct=%s,
-                  outcome=%s,settled_at=now()
+                  outcome=%s,settled_at=now(),peak_return_pct=%s,
+                  exit_reason=%s,realized_pnl=%s
               WHERE id=%s AND outcome IS NULL
-            """, (exit_price, gross, net, outcome, call_id))
-            print(f"OBSIDIAN_PRACTICE_SETTLED id={call_id} {symbol} {direction} {outcome} net_pct={net:.4f}", flush=True)
+            """, (exit_price, gross, net, outcome, peak, exit_reason, pnl, call_id))
+            print(f"OBSIDIAN_PAPER_EXIT id={call_id} {symbol} {direction} {exit_reason} {outcome} net_pct={net:.4f} pnl={pnl:.4f}", flush=True)
         except Exception as exc:
             print(f"SETTLEMENT_RETRY id={call_id} error={type(exc).__name__}", flush=True)
 
@@ -543,7 +602,7 @@ def counts(conn, run_id):
 
 
 def scan_timeframe(conn, run_id, timeframe):
-    """Evaluate every asset for one horizon and record only its strongest primary call."""
+    """Evaluate a horizon, apply hard risk sizing, and record one paper position."""
     candidates = []
     for asset in ASSETS:
         if STOP:
@@ -551,16 +610,23 @@ def scan_timeframe(conn, run_id, timeframe):
         settled, pending, wins, losses, ties, total = counts(conn, run_id)
         if total >= MAX_CALLS:
             break
+        # Avoid stacking multiple horizon positions on the same underlying.
         active = conn.execute("""
           SELECT 1 FROM obsidian_practice_calls
-          WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s
-            AND outcome IS NULL LIMIT 1
-        """, (run_id, asset, timeframe)).fetchone()
+          WHERE run_id=%s AND asset=%s AND outcome IS NULL LIMIT 1
+        """, (run_id, asset)).fetchone()
         if active:
             continue
         try:
             evidence = three_brain_decision(asset, timeframe, conn)
             if not evidence:
+                continue
+            previous_exit = conn.execute("""
+              SELECT settled_at FROM obsidian_practice_calls
+              WHERE run_id=%s AND asset=%s AND outcome IS NOT NULL
+              ORDER BY settled_at DESC LIMIT 1
+            """, (run_id, asset)).fetchone()
+            if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
                 continue
             allowed, learning_sample, learning_rate = learned_pattern_gate(
                 conn, asset, timeframe, evidence["direction"]
@@ -579,25 +645,39 @@ def scan_timeframe(conn, run_id, timeframe):
     if not candidates or STOP:
         print(f"OBSIDIAN_NO_QUALIFIED_MARKET tf={timeframe}m scanned={len(ASSETS)}; sitting out", flush=True)
         return
+    loss_locked, day_start_equity, day_pnl = daily_loss_guard_hit(conn, run_id)
+    if loss_locked:
+        print(f"OBSIDIAN_DAILY_RISK_LOCK day_start_equity={day_start_equity:.2f} realized_pnl={day_pnl:.2f}; no new entries", flush=True)
+        return
     candidates.sort(key=lambda item: (item[0], item[1], item[2], item[3]), reverse=True)
     best_brain_votes, best_bot_sources, best_venues, best_quality, best_asset, evidence = candidates[0]
+    equity = paper_equity(conn, run_id)
+    stop_distance = float(evidence.get("suggested_stop_distance_pct") or 0)
+    plan = position_plan(equity, evidence["price"], stop_distance, evidence["direction"], strategy="primary")
+    if not plan:
+        print(f"OBSIDIAN_RISK_VETO asset={best_asset} tf={timeframe}m reason=position_size_unavailable", flush=True)
+        return
     now = utcnow()
     settle_at = now.timestamp() + timeframe * 60
-    strategy = "primary"
     conn.execute("""
       INSERT INTO obsidian_practice_calls
       (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
-       evidence_score,entry_price,entry_at,settle_at,evidence)
-      VALUES(%s,%s,%s,%s,%s,'Premium',%s,%s,%s,%s,
-             to_timestamp(%s),%s)
-    """, (run_id, best_asset, evidence["symbol"], timeframe, strategy,
+       evidence_score,entry_price,entry_at,settle_at,evidence,
+       position_notional,quantity,stop_price,target_price,
+       stop_distance_pct,target_distance_pct,peak_return_pct)
+      VALUES(%s,%s,%s,%s,'primary','Premium',%s,%s,%s,%s,
+             to_timestamp(%s),%s,%s,%s,%s,%s,%s,%s,0)
+    """, (run_id, best_asset, evidence["symbol"], timeframe,
           evidence["direction"], evidence["evidence_score"],
-          evidence["price"], now, settle_at, Jsonb(evidence)))
+          evidence["price"], now, settle_at, Jsonb(evidence),
+          plan.notional, plan.quantity, plan.stop_price, plan.target_price,
+          plan.stop_distance_pct, plan.target_distance_pct))
     print(
         f"OBSIDIAN_MARKET_SELECTED asset={best_asset} tf={timeframe}m "
         f"side={evidence['direction']} quality={best_quality} "
-        f"brain_votes={best_brain_votes}/3 bot_confirmations={best_bot_sources} venue_confirmations={best_venues} candidates={len(candidates)} "
-        f"snipe_secondary={bool(evidence.get('snipe_candidate'))}",
+        f"notional={plan.notional:.2f} risk_cap={plan.risk_budget:.2f} "
+        f"stop={plan.stop_price:.8f} target={plan.target_price:.8f} "
+        f"brain_votes={best_brain_votes}/3 bot_confirmations={best_bot_sources} venue_confirmations={best_venues} candidates={len(candidates)}",
         flush=True,
     )
 
