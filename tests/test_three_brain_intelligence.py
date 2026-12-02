@@ -30,6 +30,7 @@ class ThreeBrainTests(unittest.TestCase):
         )
         self.assertEqual(result["up"]["status"], "RISKY")
         self.assertIn("SNIPE RISKY", result["up"]["label"])
+        self.assertEqual(result["up"]["label"], "SNIPE RISKY — UP")
 
     def test_majority_cannot_bypass_legacy_gate(self):
         result = adjudicate_snipes(
