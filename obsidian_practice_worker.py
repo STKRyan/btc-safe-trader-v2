@@ -682,6 +682,93 @@ def scan_timeframe(conn, run_id, timeframe):
     )
 
 
+
+def scan_best_opportunity(conn, run_id):
+    """Compare all supported horizons before choosing one paper entry."""
+    options = []
+    for timeframe in (5, 15, 60, 240, 720, 1440):
+        for asset in ASSETS:
+            if STOP:
+                return
+            if conn.execute("""
+              SELECT 1 FROM obsidian_practice_calls
+              WHERE run_id=%s AND asset=%s AND outcome IS NULL LIMIT 1
+            """, (run_id, asset)).fetchone():
+                continue
+            try:
+                evidence = three_brain_decision(asset, timeframe, conn)
+                if not evidence:
+                    continue
+                previous_exit = conn.execute("""
+                  SELECT settled_at FROM obsidian_practice_calls
+                  WHERE run_id=%s AND asset=%s AND outcome IS NOT NULL
+                  ORDER BY settled_at DESC LIMIT 1
+                """, (run_id, asset)).fetchone()
+                if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
+                    continue
+                allowed, sample, rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
+                if not allowed:
+                    continue
+                stop_distance = float(evidence.get("suggested_stop_distance_pct") or 0)
+                # Prefer stronger confluence, with a modest penalty for wider stops.
+                risk_adjusted = float(evidence["evidence_score"]) / (1.0 + max(0.0, stop_distance))
+                options.append({
+                    "asset": asset, "timeframe": timeframe, "evidence": evidence,
+                    "risk_adjusted_score": risk_adjusted,
+                    "brain_votes": int(evidence.get("brain_consensus", {}).get("votes", 0) or 0),
+                    "bot_confirmations": int(evidence.get("bot_brain", {}).get("support_count", 0) or 0),
+                    "venue_confirmations": int(evidence.get("venue_confirmations", 0) or 0),
+                })
+            except Exception as exc:
+                conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
+                print(f"SCAN_RETRY asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
+    if not options:
+        print("OBSIDIAN_NO_QUALIFIED_OPPORTUNITY horizons=5,15,60,240,720,1440m; sitting out", flush=True)
+        return
+    locked, day_start_equity, day_pnl = daily_loss_guard_hit(conn, run_id)
+    if locked:
+        print(f"OBSIDIAN_DAILY_RISK_LOCK day_start_equity={day_start_equity:.2f} realized_pnl={day_pnl:.2f}; no new entries", flush=True)
+        return
+    options.sort(key=lambda x: (
+        x["risk_adjusted_score"], x["brain_votes"],
+        x["bot_confirmations"], x["venue_confirmations"],
+    ), reverse=True)
+    best = options[0]
+    evidence = best["evidence"]
+    equity = paper_equity(conn, run_id)
+    plan = position_plan(
+        equity, evidence["price"],
+        float(evidence.get("suggested_stop_distance_pct") or 0),
+        evidence["direction"], strategy="primary",
+    )
+    if not plan:
+        print(f"OBSIDIAN_RISK_VETO asset={best['asset']} tf={best['timeframe']}m reason=position_size_unavailable", flush=True)
+        return
+    now = utcnow()
+    settle_at = now.timestamp() + best["timeframe"] * 60
+    conn.execute("""
+      INSERT INTO obsidian_practice_calls
+      (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
+       evidence_score,entry_price,entry_at,settle_at,evidence,
+       position_notional,quantity,stop_price,target_price,
+       stop_distance_pct,target_distance_pct,peak_return_pct)
+      VALUES(%s,%s,%s,%s,'primary','Premium',%s,%s,%s,%s,
+             to_timestamp(%s),%s,%s,%s,%s,%s,%s,%s,0)
+    """, (run_id, best["asset"], evidence["symbol"], best["timeframe"],
+          evidence["direction"], evidence["evidence_score"],
+          evidence["price"], now, settle_at, Jsonb(evidence),
+          plan.notional, plan.quantity, plan.stop_price, plan.target_price,
+          plan.stop_distance_pct, plan.target_distance_pct))
+    print(
+        f"OBSIDIAN_BEST_OPPORTUNITY asset={best['asset']} tf={best['timeframe']}m "
+        f"side={evidence['direction']} evidence={evidence['evidence_score']} "
+        f"risk_adjusted={best['risk_adjusted_score']:.2f} notional={plan.notional:.2f} "
+        f"stop={plan.stop_price:.8f} target={plan.target_price:.8f} "
+        f"compared={len(options)}; remaining markets/timeframes will be reconsidered next scan",
+        flush=True,
+    )
+
+
 def main():
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
@@ -727,15 +814,9 @@ def main():
                     rate = (100.0 * wins / (wins + losses)) if wins + losses else 0.0
                     print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} settled={settled} total={total} wins={wins} losses={losses} ties={ties} win_rate={rate:.1f}%", flush=True)
                     break
-                # Each horizon is evaluated independently using candles from
-                # that horizon and its next-slower context timeframe.
-                for timeframe in (5, 15, 60, 240, 720, 1440):
-                    if STOP:
-                        break
-                    _, _, _, _, _, current_total = counts(conn, run_id)
-                    if current_total >= MAX_CALLS:
-                        break
-                    scan_timeframe(conn, run_id, timeframe)
+                # Compare qualified opportunities across all horizons before entry.
+                if total < MAX_CALLS:
+                    scan_best_opportunity(conn, run_id)
 
                 conn.execute("UPDATE obsidian_practice_runs SET last_scan_at=now() WHERE run_id=%s", (run_id,))
                 time.sleep(SCAN_SECONDS)
