@@ -120,6 +120,42 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
     return {"ok": True, "url": data["url"], "checkout_id": data.get("id")}
 
 
+@router.get("/referrals")
+def referral_dashboard(request: FastAPIRequest):
+    user = _current_user(request)
+    import secrets
+    with _db() as conn:
+        row = conn.execute("SELECT code FROM app_referral_codes WHERE user_id=%s", (user["id"],)).fetchone()
+        if not row:
+            for _ in range(5):
+                code = "OBS" + secrets.token_hex(4).upper()
+                try:
+                    conn.execute(
+                        "INSERT INTO app_referral_codes(user_id,code) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
+                        (user["id"], code),
+                    )
+                    break
+                except psycopg.errors.UniqueViolation:
+                    continue
+            row = conn.execute("SELECT code FROM app_referral_codes WHERE user_id=%s", (user["id"],)).fetchone()
+        totals = conn.execute(
+            """SELECT count(DISTINCT a.referred_user_id),
+                      COALESCE(sum(c.commission_amount_cents) FILTER (WHERE c.status IN ('pending','approved','paid')),0),
+                      COALESCE(sum(c.commission_amount_cents) FILTER (WHERE c.status='paid'),0)
+               FROM app_referral_attributions a
+               LEFT JOIN app_referral_commissions c ON c.referrer_user_id=a.referrer_user_id
+                 AND c.referred_user_id=a.referred_user_id
+               WHERE a.referrer_user_id=%s""",
+            (user["id"],),
+        ).fetchone()
+    base = _base_url()
+    return {"ok": True, "code": row[0] if row else None,
+            "link": base + "/?ref=" + (row[0] if row else ""),
+            "commission_rate": 10, "referred_members": int(totals[0] or 0),
+            "earned_cents": int(totals[1] or 0), "paid_cents": int(totals[2] or 0),
+            "note": "10% of eligible successful subscription payments; refunds and disputes are excluded."}
+
+
 @router.get("/status")
 def billing_status(request: FastAPIRequest):
     user = _current_user(request)
@@ -251,7 +287,24 @@ async def stripe_webhook(request: FastAPIRequest, stripe_signature: str | None =
         elif event_type == "invoice.paid":
             customer = obj.get("customer")
             if customer:
+                account = conn.execute(
+                    """SELECT b.user_id,a.referrer_user_id
+                       FROM app_billing_accounts b
+                       LEFT JOIN app_referral_attributions a ON a.referred_user_id=b.user_id
+                       WHERE b.stripe_customer_id=%s""", (customer,)
+                ).fetchone()
                 conn.execute("UPDATE app_billing_accounts SET status=CASE WHEN status='trialing' THEN status ELSE 'active' END,updated_at=now() WHERE stripe_customer_id=%s", (customer,))
+                amount_paid = max(0, int(obj.get("amount_paid") or 0))
+                invoice_id = str(obj.get("id") or "")
+                if account and account[1] and amount_paid > 0 and invoice_id:
+                    commission = amount_paid // 10
+                    if commission > 0:
+                        conn.execute(
+                            """INSERT INTO app_referral_commissions(invoice_id,referrer_user_id,referred_user_id,
+                               gross_amount_cents,commission_amount_cents,status)
+                               VALUES(%s,%s,%s,%s,%s,'pending') ON CONFLICT(invoice_id) DO NOTHING""",
+                            (invoice_id, account[1], account[0], amount_paid, commission),
+                        )
         elif event_type == "invoice.payment_failed":
             customer = obj.get("customer")
             if customer:
