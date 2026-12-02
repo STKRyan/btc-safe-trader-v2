@@ -270,8 +270,13 @@ def bot_brain_snapshot(conn, asset, timeframe):
 
 
 def three_brain_decision(asset, timeframe_minutes=15, conn=None):
-    """Three decision brains share one evidence packet for each 5m/15m call."""
-    timeframe = 5 if int(timeframe_minutes) == 5 else 15
+    """Three decision brains share one evidence packet for a supported horizon."""
+    try:
+        timeframe = int(timeframe_minutes)
+    except (TypeError, ValueError):
+        return None
+    if timeframe not in (5, 15, 60, 240, 720, 1440):
+        return None
     brain1 = market_brain(asset, timeframe)
     if not brain1:
         return None
@@ -359,6 +364,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
     return {
         "symbol": brain1["symbol"],
         "price": brain1["price"],
+        "suggested_stop_distance_pct": brain1.get("suggested_stop_distance_pct"),
+        "atr_pct": brain1.get("atr_pct"),
         "timeframe_minutes": timeframe,
         "direction": expected,
         "evidence_score": round(quality, 1),
@@ -640,18 +647,9 @@ def main():
                     rate = (100.0 * wins / (wins + losses)) if wins + losses else 0.0
                     print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} settled={settled} total={total} wins={wins} losses={losses} ties={ties} win_rate={rate:.1f}%", flush=True)
                     break
-                # After 20 decisive settlements, pause new entries if below the 79% target.
-                decisive = wins + losses
-                if decisive >= 20 and wins / decisive < 0.79:
-                    rate = 100.0 * wins / decisive
-                    conn.execute("UPDATE obsidian_practice_runs SET status='paused',finished_at=now() WHERE run_id=%s", (run_id,))
-                    print(f"OBSIDIAN_PRACTICE_PAUSED run_id={run_id} reason=below_79pct_target decisive={decisive} win_rate={rate:.1f}%", flush=True)
-                    break
-
-                # Evaluate the main 15m dashboard and the separate 5m section
-                # during every scan. Each horizon selects independently; neither
-                # borrows the other's call or forces an entry.
-                for timeframe in (15, 5):
+                # Each horizon is evaluated independently using candles from
+                # that horizon and its next-slower context timeframe.
+                for timeframe in (5, 15, 60, 240, 720, 1440):
                     if STOP:
                         break
                     _, _, _, _, _, current_total = counts(conn, run_id)
