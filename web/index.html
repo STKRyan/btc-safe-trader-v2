@@ -975,11 +975,45 @@ body.member-premium .nav-item.active{background:linear-gradient(100deg,#33204f,#
  #view-crypto-combo .combo-leg b{font-size:12px}
 }
 </style>
+
+<style id="tier-visual-upgrade">
+/* Make the paid tiers visibly different, not just a label. */
+body.member-standard .topbar{border-color:#276f91;box-shadow:0 8px 28px #087ca522}
+body.member-standard .brand h1{color:#b5edff}
+body.member-standard .panel,body.member-standard .asset,body.member-standard .master-panel{border-color:#23546d}
+body.member-standard .section-head h2,body.member-standard .section-head h3{color:#b9efff}
+body.member-premium .topbar{border-color:#8b6bd1;box-shadow:0 8px 34px #8d5bff30, inset 0 0 24px #8d5bff0a}
+body.member-premium .brand h1{color:#f1d9a2;text-shadow:0 0 18px #e6b95b55}
+body.member-premium .brand .brand-mark,body.member-premium .logo-mark{border-color:#b28a4c;box-shadow:0 0 22px #d6a94b44}
+body.member-premium .panel,body.member-premium .asset,body.member-premium .master-panel,body.member-premium .stat-card{border-color:#6d5797;box-shadow:0 12px 32px #07041188, inset 0 1px 0 #d7bdff12}
+body.member-premium .section-head h2,body.member-premium .section-head h3,body.member-premium .asset-name{color:#f0dfbc}
+body.member-premium .radar{filter:drop-shadow(0 0 13px #a56cff55)}
+body.member-premium .radar-ring{border-color:#a98af0}
+body.member-premium .radar-core{border-color:#c9a45e;background:radial-gradient(circle,#2a2140 0%,#11101d 74%)}
+body.member-premium .meter i{box-shadow:0 0 12px currentColor}
+body.member-premium .premium-badge,body.member-premium [data-membership-label]{color:#f2d49b;border-color:#a7834a;background:linear-gradient(135deg,#382a18,#1d1820)}
+body.member-premium .nav-item.active{border-color:#b58b52;background:linear-gradient(100deg,#392a1b,#221b31);color:#ffe5b3}
+.admin-members-panel{max-width:920px}
+.admin-search-row{display:grid;grid-template-columns:1fr auto;gap:9px;align-items:end}
+.admin-search-row label{grid-column:1/-1;color:#9eacc0;font-size:10px;font-weight:850;letter-spacing:.1em;text-transform:uppercase}
+.admin-search-row input{width:100%;min-width:0;padding:13px 14px;border:1px solid #3a506a;border-radius:9px;background:#0a111b;color:#f4f7fb;font:inherit}
+.admin-search-row input:focus{outline:2px solid #8b6bd1;outline-offset:1px}
+.admin-search-row .account-submit{margin:0;white-space:nowrap}
+.admin-member-note{color:#93a4b9;font-size:11px;line-height:1.5;margin:12px 0}
+.admin-member-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px 0;border-top:1px solid #27384c}
+.admin-member-row b{display:block;color:#edf4ff;font-size:12px;overflow-wrap:anywhere}
+.admin-member-row small{display:block;color:#91a3b8;font-size:10px;margin-top:4px}
+.admin-member-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.admin-member-actions button{border:1px solid #536b86;border-radius:7px;background:#172438;color:#dcecff;padding:8px 9px;font-size:9px;font-weight:850}
+.admin-member-actions button[data-admin-action="grant-premium"]{border-color:#a7834a;background:#302515;color:#ffe3a9}
+.admin-member-actions button[data-admin-action="revoke"]{border-color:#854e58;background:#291820;color:#ffb6c2}
+@media(max-width:560px){.admin-search-row{grid-template-columns:1fr}.admin-member-row{grid-template-columns:1fr}.admin-member-actions{justify-content:flex-start}.admin-member-actions button{flex:1}}
+</style>
 </head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <div class="account-modal" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle"><section class="account-card"><div class="account-head"><h2 id="accountTitle">JARVIS OBSIDIAN ACCOUNT</h2><button class="account-close" id="accountClose" type="button" aria-label="Close">✕</button></div><p class="account-hint">Create a free account to use Obsidian. No card or subscription is required. The Parlay Builder and practice slips are included with free access; Standard and Premium are optional upgrades for additional features.</p>
 <div class="account-plan-prompt"><div class="purchase-heading"><div><b>CHOOSE YOUR OBSIDIAN EXPERIENCE</b><span>Upgrade securely whenever you are ready. Your features unlock automatically after checkout.</span></div><i>SECURE CHECKOUT</i></div><div class="purchase-plan-grid"><button type="button" class="purchase-plan standard" data-billing-plan="standard"><span class="purchase-plan-kicker">STANDARD</span><strong>$15 <small>/ month</small></strong><span class="purchase-plan-copy">Advanced market radar, order-book tools, entry and risk indicators, and performance history.</span><em>Choose Standard <b>→</b></em></button><button type="button" class="purchase-plan premium" data-billing-plan="premium"><span class="purchase-plan-kicker">✦ PREMIUM · FLAGSHIP</span><strong>$25 <small>/ month</small></strong><span class="purchase-plan-copy">Full Jarvis AI cockpit, advanced multi-brain confirmation, premium radar suite, deeper analytics, and selective setups.</span><em>Choose Premium <b>→</b></em></button></div><small class="purchase-footnote">Both paid plans include a 1-day trial. Payment details are entered on Stripe’s secure checkout page. You can also create a free account without choosing a plan.</small></div><div class="account-tabs"><button type="button" class="active" data-account-tab="login">Sign in</button><button type="button" data-account-tab="signup">Create account</button><button type="button" data-account-tab="reset">Reset password</button><button type="button" data-account-tab="verify">Verify email</button></div><button class="account-google" id="googleSignIn" type="button">Continue with Google</button><form method="post" action="/api/v1/auth/login" class="account-form" id="accountLogin"><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="current-password" required></label><button class="account-submit" type="submit">Sign in securely</button></form><form method="post" action="/api/v1/auth/signup" class="account-form" id="accountSignup" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label><label>Referral code <span style="color:#8494a8">(optional)</span><input name="referral_code" id="signupReferralCode" type="text" maxlength="24" autocomplete="off" placeholder="Enter your invite code"></label><small>Use at least 12 characters, including letters and numbers. Email verification will be required.</small><button class="account-submit" type="submit">Create account</button></form><form method="post" action="/api/v1/auth/password-reset/request" class="account-form" id="accountReset" hidden><label>Email<input name="email" type="email" autocomplete="email" maxlength="320" required></label><button class="account-submit" type="submit">Send reset instructions</button><label>Reset code<input name="token" type="text" autocomplete="one-time-code"></label><label>New password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128"></label><button class="account-submit" type="button" id="accountResetConfirm">Confirm password reset</button></form><form method="post" action="/api/v1/auth/verify-email" class="account-form" id="accountVerify" hidden><label>Email address<input name="email" type="email" autocomplete="email" maxlength="320" required></label><button class="account-submit" id="resendVerification" type="button">Resend verification email</button><label>Email verification code<input name="token" type="text" autocomplete="one-time-code" required></label><button class="account-submit" type="submit">Verify email</button></form><form method="post" action="/api/v1/auth/mfa/verify" class="account-form" id="accountMfa" hidden><label>Authenticator or recovery code<input name="code" type="text" autocomplete="one-time-code" inputmode="numeric" minlength="6" maxlength="32" required></label><small>Enter the current code from your authenticator app, or one unused recovery code.</small><button class="account-submit" type="submit">Verify and sign in</button><div class="mfa-email-recovery" style="border-top:1px solid #26384a;margin-top:14px;padding-top:12px"><p style="font-size:12px;color:#ffcf82">Never set up an authenticator? Reset it using your verified email.</p><label>Email address<input id="mfaRecoveryEmail" type="email" autocomplete="email" maxlength="320"></label><label>Account password<input id="mfaRecoveryPassword" type="password" autocomplete="current-password" maxlength="128"></label><button class="account-submit" id="mfaRecoveryRequest" type="button">Email me a reset code</button><label style="margin-top:10px">Email reset code<input id="mfaRecoveryToken" type="text" autocomplete="one-time-code" maxlength="256"></label><button class="account-submit" id="mfaRecoveryConfirm" type="button">Reset authenticator</button></div></form><section class="account-security" id="accountSecurity" hidden><h3>ACCOUNT SECURITY</h3><p id="mfaStatus">Checking authenticator protection…</p><button class="account-submit" id="mfaStart" type="button">Set up authenticator 2FA</button><div id="mfaDisable" hidden><label>Current authenticator code<input id="mfaDisableCode" type="text" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6"></label><button class="account-submit" id="mfaDisableButton" type="button">Turn off authenticator 2FA</button></div><div id="mfaSetup" hidden><p>Save this authenticator key in your app:</p><code id="mfaSecret"></code><form method="post" action="/api/v1/auth/mfa/enroll/confirm" id="mfaConfirm" class="account-form"><label>6-digit authenticator code<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button class="account-submit" type="submit">Confirm and enable 2FA</button></form></div><p id="mfaRecovery" class="mfa-recovery" hidden></p></section><button class="account-submit" id="accountLogout" type="button" hidden>Sign out</button><p class="account-message" id="accountMessage" role="status" aria-live="polite"></p></section></div>
-<div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>JARVIS OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="five">◉ <span>5-Minute Markets</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="portfolio">▣ <span>My Portfolio</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><button class="nav-item" data-view="parlays">✦ <span>Parlay Builder</span></button><button class="nav-item" data-view="crypto-combo">◈ <span>Polymarket Combo Builder</span></button><button class="nav-item" data-view="master" hidden>◆ <span>Live Trader · Owner Test</span></button><button class="nav-item" data-view="logs">▣ <span>Activity &amp; Logs</span></button><div class="drawer-divider"></div><button class="nav-item" data-view="profile">◉ <span>My Profile</span></button><button class="nav-item" data-view="settings">⚙ <span>Settings &amp; Security</span></button><div class="drawer-foot">PRIVATE ACCOUNT · LIVE MARKET DATA</div></nav>
+<div class="drawer-shade" id="drawerShade"></div><nav class="drawer" id="drawer"><div class="drawer-head"><b>JARVIS OBSIDIAN</b><button id="menuClose" aria-label="Close menu">×</button></div><button class="nav-item active" data-view="radar">◉ <span>Market Radar</span></button><button class="nav-item" data-view="five">◉ <span>5-Minute Markets</span></button><button class="nav-item" data-view="charts">⌁ <span>Live Charts</span></button><button class="nav-item" data-view="book">▤ <span>Order Book</span></button><button class="nav-item" data-view="performance">▥ <span>Performance</span></button><button class="nav-item" data-view="portfolio">▣ <span>My Portfolio</span></button><button class="nav-item" data-view="intelligence">✳ <span>Intelligence</span></button><button class="nav-item" data-view="parlays">✦ <span>Parlay Builder</span></button><button class="nav-item" data-view="crypto-combo">◈ <span>Polymarket Combo Builder</span></button><button class="nav-item" data-view="master" hidden>◆ <span>Live Trader · Owner Test</span></button><button class="nav-item" data-view="admin" hidden>♛ <span>Owner Memberships</span></button><button class="nav-item" data-view="logs">▣ <span>Activity &amp; Logs</span></button><div class="drawer-divider"></div><button class="nav-item" data-view="profile">◉ <span>My Profile</span></button><button class="nav-item" data-view="settings">⚙ <span>Settings &amp; Security</span></button><div class="drawer-foot">PRIVATE ACCOUNT · LIVE MARKET DATA</div></nav>
 
 <section class="extra-view account-workspace" id="view-profile">
  <div class="view-heading"><div><div class="eyebrow">PRIVATE ACCOUNT · ONLY YOU CAN SEE THIS</div><h2>MY PROFILE</h2><p>Your personal identity and preferences inside Obsidian.</p></div><span class="master-chip">PRIVATE BY DEFAULT</span></div>
@@ -1197,7 +1231,17 @@ body.member-premium .nav-item.active{background:linear-gradient(100deg,#33204f,#
  <section class="logs-panel"><div class="logs-panel-head"><div><small>RECENT ACTIVITY</small><h3>Session timeline</h3></div><span>NEWEST FIRST</span></div><div id="activityFeed" class="activity-feed"><div class="activity-empty">Your recent activity will appear here as you move between tools.</div></div></section>
  <p class="logs-note">This page is for helpful status and session activity—not raw source code, API payloads, or private account credentials.</p>
 </section>
-<footer class="footer"><span>OBSIDIAN · MARKET PLAYGROUND</span><span>LIVE DATA · EXECUTION STATUS SHOWN PER TOOL</span></footer></main>
+<footer class="footer"><span>OBSIDIAN · MARKET PLAYGROUND</span><span>LIVE DATA · EXECUTION STATUS SHOWN PER TOOL</span></footer>
+<section class="extra-view account-workspace" id="view-admin">
+ <div class="view-heading"><div><div class="eyebrow">OWNER CONTROL · MEMBERSHIP ACCESS</div><h2>MEMBER ACCESS</h2><p>Grant or revoke Standard and Premium without charging a member.</p></div><span class="master-chip">OWNER ONLY</span></div>
+ <article class="master-panel admin-members-panel">
+  <div class="master-panel-head"><div><small>MEMBER LOOKUP</small><h3>Manage a member's tier</h3></div><span class="master-chip">NO STRIPE CHARGE</span></div>
+  <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="email" maxlength="320" autocomplete="off" placeholder="Enter the email used to register"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
+  <p class="admin-member-note" id="adminMemberStatus">Search for a registered member. Grants apply after their email is verified.</p>
+  <div id="adminMemberResults" class="admin-member-results"><div class="empty">Search for a member to manage their access.</div></div>
+ </article>
+</section>
+</main>
 <script>
 /* Keep shared links clean: remove external campaign attribution from the address bar. */
 (function(){
@@ -2264,14 +2308,14 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
    const r=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
    if(!r.ok){
     document.body.classList.remove('member-authenticated','member-owner');
-    document.querySelector('.nav-item[data-view="master"]').hidden=true;
+    document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;
     show();tab('login');say('Sign in or create your free account to enter Obsidian.');
     return false;
    }
    j=await r.json();
   }catch(_){
    document.body.classList.remove('member-authenticated','member-owner');
-   document.querySelector('.nav-item[data-view="master"]').hidden=true;
+   document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;
    show();tab('login');say('Could not verify your sign-in. Please refresh and try again.');
    return false;
   }
@@ -2281,6 +2325,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   hide(); // Close the sign-in overlay as soon as the session is accepted; it otherwise blocks dashboard taps.
   document.body.classList.toggle('member-owner',!!j.user.is_owner);
   document.querySelector('.nav-item[data-view="master"]').hidden=!j.user.is_owner;
+  document.querySelector('.nav-item[data-view="admin"]').hidden=!j.user.is_owner;
   const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;
   document.getElementById('accountOpen').textContent='My Profile';
   document.getElementById('accountLogout').hidden=false;
@@ -2377,7 +2422,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   try{const j=await post('password-reset/confirm',{token:form.elements.token.value.trim(),password:form.elements.password.value});status.textContent=j.message||'Password updated. Sign in again.';form.elements.token.value='';form.elements.password.value='';}
   catch(err){status.textContent=err.message;}
  });
- document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
+ document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
  checkMe();
  const authHash=new URLSearchParams(window.location.hash.replace(/^#/,''));
  if(authHash.has('google_mfa')){
@@ -2454,6 +2499,8 @@ async function refreshObsidianMembership(){
  }catch(_){}
 }
 window.addEventListener('obsidian-session-ready',refreshObsidianMembership);
+// Apply the tier on first page load too; the initial auth event may have fired before this listener existed.
+refreshObsidianMembership();
 document.getElementById('billingPortal')?.addEventListener('click',async()=>{
  try{
   const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';
@@ -3782,6 +3829,56 @@ body,.shell{color:var(--obsidian-readable)}
  document.querySelector('[data-view="crypto-combo"]')?.addEventListener("click",()=>setTimeout(render,0));
  setInterval(()=>{if($("view-crypto-combo")?.classList.contains("active"))render()},2000);
  window.renderCryptoCombo=render;
+})();
+</script>
+
+<script id="owner-membership-controls">
+(()=>{
+ const search=document.getElementById('adminMemberSearch');
+ const results=document.getElementById('adminMemberResults');
+ const status=document.getElementById('adminMemberStatus');
+ const searchButton=document.getElementById('adminSearchButton');
+ if(!search||!results||!status||!searchButton)return;
+ const csrfToken=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
+ async function loadMembers(){
+  const term=search.value.trim();
+  status.textContent='Searching registered members…';
+  results.innerHTML='<div class="empty">Loading member access…</div>';
+  try{
+   const response=await fetch('/api/v1/billing/admin/members?search='+encodeURIComponent(term),{credentials:'same-origin',cache:'no-store'});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||'Member lookup failed.');
+   const members=data.members||[];
+   status.textContent=members.length+' member'+(members.length===1?'':'s')+' found · grants do not charge the member.';
+   results.innerHTML=members.length?members.map(m=>{
+    const source=m.source==='manual'?'OWNER GRANT':m.source==='stripe'?'STRIPE SUBSCRIPTION':'FREE';
+    const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
+    return '<div class="admin-member-row"><div><b>'+escapeHtml(m.email)+'</b><small>'+escapeHtml(m.account_status.toUpperCase())+' · '+escapeHtml(m.plan.toUpperCase())+' · '+source+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(m.email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(m.email)+'">Give Premium</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(m.email)+'">Revoke grant</button></div></div>';
+   }).join(''):'<div class="empty">No registered member matched that email.</div>';
+  }catch(error){status.textContent=error.message;results.innerHTML='<div class="empty">Could not load member access.</div>';}
+ }
+ async function mutate(action,email){
+  const token=csrfToken();
+  if(!token){status.textContent='Your owner session expired. Sign in again.';return;}
+  const isRevoke=action==='revoke';
+  if(isRevoke&&!window.confirm('Remove the manual membership grant for '+email+'? Any paid Stripe subscription will remain unchanged.'))return;
+  const payload=isRevoke?{email}:{email,plan:action==='grant-premium'?'premium':'standard'};
+  try{
+   const response=await fetch('/api/v1/billing/admin/'+(isRevoke?'revoke':'grant'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload)});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||'Membership update failed.');
+   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):'Access granted: '+data.plan.toUpperCase()+' for '+email+'.';
+   await loadMembers();
+  }catch(error){status.textContent=error.message;}
+ }
+ searchButton.addEventListener('click',loadMembers);
+ search.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();loadMembers();}});
+ results.addEventListener('click',event=>{
+  const button=event.target.closest('button[data-admin-action]');
+  if(!button)return;
+  mutate(button.dataset.adminAction,button.dataset.email||'');
+ });
+ document.querySelector('.nav-item[data-view="admin"]')?.addEventListener('click',loadMembers);
 })();
 </script>
 </body></html>
