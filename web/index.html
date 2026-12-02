@@ -1688,6 +1688,10 @@ function buildRealSlip(){
  output.innerHTML=rows+'<b>'+size+'-LEG SPORTSBOOK REVIEW · '+combined.toFixed(2)+'x · Stake $'+stake.toFixed(2)+' · Estimated return $'+estimatedReturn.toFixed(2)+'</b><small>REVIEW ONLY · Nothing has been submitted to a sportsbook.</small>';
  recordActivity('Sportsbook review slip built',size+' selected legs prepared for manual sportsbook entry.');
 }
+function isVerifiedMarketLeg(p,minEdge=1.5){
+ const edge=Number(p?.market_price_gap_pct),fair=Number(p?.market_fair_probability);
+ return Number.isFinite(edge)&&edge>=minEdge&&Number.isFinite(fair)&&fair>0&&fair<1&&Number(p.consensus_books)>=2&&Number(p.books_compared)>=3;
+}
 function getStreakGuard(kind){
  const settled=practiceHistory.filter(x=>x.sport===activeSport&&x.kind===kind&&(x.result==='WIN'||x.result==='LOSS')).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
  const wins=settled.filter(x=>x.result==='WIN').length,winRate=settled.length?wins/settled.length*100:null;
@@ -1703,9 +1707,9 @@ function refreshParlayControls(){
  if(!el('safeSpin'))return;
  const safe=getStreakGuard('safe'),risky=getStreakGuard('risky'),crazy=getStreakGuard('crazy');
  const distinct=(pool)=>new Set(pool.map(p=>p.eventId)).size;
- const safePool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=safe.minEdge);
- const riskyPool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=risky.minEdge);
- const crazyPool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=crazy.minEdge);
+ const safePool=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,safe.minEdge));
+ const riskyPool=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,risky.minEdge));
+ const crazyPool=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,crazy.minEdge));
  const safeReady=distinct(safePool)>=4,riskyReady=distinct(riskyPool)>=5,crazyReady=distinct(crazyPool)>=10;
  // Keep controls tappable on mobile even when the live slate is thin.
  // The click handlers explain the evidence threshold and never invent picks.
@@ -2035,7 +2039,7 @@ async function loadSports(){
   autoSettlePracticeHistory(settlementGames);
   practiceCandidates=buildPracticeCandidates(d.odds_events||[],d.games||[]).concat(buildPlayerPropCandidates(d.player_props||[],d.games||[]));
   el('sportsGameCount').textContent=(d.games||[]).length;
-  const marketWatchlist=practiceCandidates.filter(p=>Number.isFinite(Number(p.market_price_gap_pct))&&Number(p.market_price_gap_pct)>=1.5&&Number(p.consensus_books)>=2&&Number(p.books_compared)>=3&&Number(p.market_fair_probability)>0&&Number(p.market_fair_probability)<1);
+  const marketWatchlist=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,1.5));
   el('qualifiedCount').textContent=marketWatchlist.length;
   el('sportsUpdated').textContent=new Date().toLocaleTimeString();
   el('sportsFeedTitle').textContent=d.player_props_connected?(d.odds_connected?'GETODDS + STATYX PLAYER PROPS CONNECTED':'STATYX PLAYER PROPS CONNECTED'):(d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED'));
@@ -2079,7 +2083,7 @@ function renderMarketInsights(rows,brains){
  node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
 }
 function renderTodayGames(d){
- const rows=practiceCandidates.filter(p=>Number.isFinite(Number(p.market_price_gap_pct))&&Number(p.market_price_gap_pct)>=1.5&&Number(p.consensus_books)>=2&&Number(p.books_compared)>=3&&Number(p.market_fair_probability)>0&&Number(p.market_fair_probability)<1).sort((a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct)).slice(0,8);
+ const rows=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,1.5)).sort((a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct)).slice(0,8);
  if(rows.length){
   el('todayPicks').innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best available '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book||'book unavailable')+'</small><div class="pick-prob">'+(Number(p.market_fair_probability)*100).toFixed(1)+'% <small>market consensus · not model probability</small></div><div class="pick-reason">'+Number(p.market_price_gap_pct).toFixed(2)+'% cross-book price gap · '+Number(p.consensus_books)+' independent comparison books · '+escapeHtml(p.gameStatus||'Scheduled')+'</div></article>').join('');
  }else{
@@ -2101,7 +2105,7 @@ function renderParlay(kind,legs){
 }
 function spinParlay(kind){
  if(window.obsidianSpinBusy)return;
- const guard=getStreakGuard(kind),pool=practiceCandidates.filter(p=>Number(p.market_price_gap_pct)>=guard.minEdge&&Number(p.market_fair_probability)>0);
+ const guard=getStreakGuard(kind),pool=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,guard.minEdge));
  const distinctCount=new Set(pool.map(p=>p.eventId)).size;
  const minNeeded=kind==='safe'?4:kind==='risky'?5:10;
  if(distinctCount<minNeeded){el(kind+'Note').textContent='SIT OUT · Need '+minNeeded+' distinct games with verified market evidence. No picks were forced.';refreshParlayControls();return}
