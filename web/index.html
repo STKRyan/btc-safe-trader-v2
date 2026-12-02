@@ -1020,7 +1020,7 @@ body.member-premium .nav-item.active{border-color:#d8ad55;background:linear-grad
 .pcc-state i{width:8px;height:8px;border-radius:50%;background:#ffca70;box-shadow:0 0 12px #ffca7066}
 .pcc-state[data-state="running"] i{background:#65f5b3;box-shadow:0 0 14px #65f5b399}
 .pcc-state small{grid-column:2;color:#897e9f;font-size:8px;font-weight:600;letter-spacing:.02em}
-.pcc-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px}
+.pcc-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
 .pcc-kpi{min-width:0;padding:14px 13px;border:1px solid #403458;border-radius:14px;background:linear-gradient(145deg,#211936,#100e1d)}
 .pcc-kpi small{display:block;color:#a89abb;font-size:8px;line-height:1.4;font-weight:950;letter-spacing:.11em}
 .pcc-kpi b{display:block;margin:8px 0 4px;color:#f8f1ff;font-size:clamp(19px,2vw,27px);line-height:1.1;letter-spacing:-.045em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -1049,7 +1049,7 @@ body.member-premium .nav-item.active{border-color:#d8ad55;background:linear-grad
 .pcc-footer{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:10px;margin-top:11px;padding:12px 14px;border:1px solid #403458;border-radius:13px;background:#0e0b18}
 .pcc-footer b{display:block;color:#d4baff;font-size:8px;letter-spacing:.13em}
 .pcc-footer span{display:block;margin-top:4px;color:#9e93af;font-size:9px;line-height:1.5;overflow-wrap:anywhere}
-@media(max-width:1100px){.pcc-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1100px){.pcc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.paper-command-center{padding:14px;margin:12px 0 16px}.pcc-heading{align-items:flex-start;flex-direction:column}.pcc-state{align-self:stretch;white-space:normal}.pcc-content{grid-template-columns:1fr}.pcc-footer{grid-template-columns:1fr}.pcc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.pcc-kpi{padding:11px 9px}.pcc-kpi small{font-size:7px}.pcc-horizons{grid-template-columns:repeat(2,minmax(0,1fr))}.pcc-position .pcc-position-levels{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
@@ -1067,6 +1067,8 @@ body.member-premium .nav-item.active{border-color:#d8ad55;background:linear-grad
   <article class="pcc-kpi"><small>VERIFIED WIN RATE</small><b id="pccWinRate">—</b><span>Settled wins ÷ decisive results</span></article>
   <article class="pcc-kpi"><small>REALIZED PAPER P&amp;L</small><b id="pccPnl">$0.00</b><span id="pccDailyPnl">Today: $0.00</span></article>
   <article class="pcc-kpi"><small>RISK PROTECTION</small><b id="pccRiskState">CHECKING</b><span id="pccRiskNote">Hard limits remain in force</span></article>
+  <article class="pcc-kpi"><small>CURRENT / BEST WIN STREAK</small><b id="pccStreak">—</b><span id="pccStreakNote">No settled streak recorded yet</span></article>
+  <article class="pcc-kpi"><small>THREE-BRAIN SAFETY GATE</small><b>2 OF 3</b><span>Independent confirmation required · veto enabled</span></article>
  </div>
  <div class="pcc-content">
   <article class="pcc-panel">
@@ -2492,7 +2494,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
    put('pccBalance',money(100));put('masterPaperBalance',money(100));
    put('pccOpen','0');put('masterPaperOpen','0');put('pccOpenNote','No open simulated positions');
    put('pccSettled','0');put('masterPaperSettled','0');put('pccOutcomeCounts','0 wins · 0 losses · 0 ties');put('masterPaperOutcomes','0 wins · 0 losses · 0 ties');
-   put('pccWinRate','—');put('pccPnl',money(0));put('pccDailyPnl','Today: '+money(0));
+   put('pccWinRate','—');put('pccPnl',money(0));put('pccDailyPnl','Today: '+money(0));put('pccStreak','—');put('pccStreakNote','No settled streak recorded yet');
    put('pccRiskState','PROTECTED');put('pccRiskNote','3% daily loss lock is configured');put('masterPaperRisk','PROTECTED');put('masterPaperRiskNote','3% daily loss circuit breaker active');
    put('pccRunId','No paper run recorded');
    document.getElementById('pccPositions').innerHTML='<div class="pcc-empty">No paper positions are open. Verified entries will appear here when the engine qualifies a setup.</div>';
@@ -2507,6 +2509,9 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   put('pccSettled',String(Number(run.settled||0)));put('masterPaperSettled',String(Number(run.settled||0)));
   put('pccOutcomeCounts',wins+' wins · '+losses+' losses · '+ties+' ties');put('masterPaperOutcomes',wins+' wins · '+losses+' losses · '+ties+' ties');
   put('pccWinRate',decisive?Number(run.win_rate).toFixed(1)+'%':'—');
+  const current=Number(run.current_streak||0),best=Number(run.best_win_streak||0),streakType=String(run.current_streak_type||'').toLowerCase();
+  put('pccStreak',current?current+' '+streakType:'—');
+  put('pccStreakNote','Best win streak: '+best);
   const pnl=Number(run.realized_pnl||0);put('pccPnl',(pnl>=0?'+':'')+money(pnl));
   put('pccDailyPnl','Today: '+(Number(run.daily_pnl||0)>=0?'+':'')+money(run.daily_pnl||0));
   const pnlNode=document.getElementById('pccPnl');if(pnlNode)pnlNode.style.color=pnl>=0?'#78f4b4':'#ff718f';
