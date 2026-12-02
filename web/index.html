@@ -1152,14 +1152,14 @@ body.member-premium .nav-item.active{border-color:#d8ad55;background:linear-grad
  </div>
  <div class="owner-test-status" id="ownerTestStatus" data-state="loading"><div><small>OBSIDIAN PAPER TEST · SAFETY MONITOR</small><b id="ownerTestStatusTitle">CHECKING CURRENT RUN</b><span id="ownerTestStatusDetail">Loading verified practice results…</span></div><span id="ownerTestStatusBadge">CHECKING</span></div>
  <div class="master-kpis">
-  <article class="master-kpi"><small>ACCOUNT CONNECTIONS</small><b>0 <em>/ 2</em></b><span>Polymarket · Kalshi</span></article>
-  <article class="master-kpi"><small>LIVE POSITIONS</small><b>—</b><span>No customer execution connected</span></article>
-  <article class="master-kpi"><small>REALIZED P&amp;L</small><b>—</b><span>Only verified settled trades appear</span></article>
-  <article class="master-kpi"><small>RISK STATUS</small><b class="master-wait">STANDBY</b><span>Per-account limits required</span></article>
+  <article class="master-kpi"><small>PAPER ACCOUNT BALANCE</small><b id="masterPaperBalance">$100.00</b><span>Verified simulated equity</span></article>
+  <article class="master-kpi"><small>OPEN PAPER POSITIONS</small><b id="masterPaperOpen">—</b><span>Simulated exposure only</span></article>
+  <article class="master-kpi"><small>SETTLED PAPER TRADES</small><b id="masterPaperSettled">—</b><span id="masterPaperOutcomes">Wins · losses · ties</span></article>
+  <article class="master-kpi"><small>RISK PROTECTION</small><b class="master-wait" id="masterPaperRisk">CHECKING</b><span id="masterPaperRiskNote">Hard limits remain active</span></article>
  </div>
  <div class="master-grid">
   <article class="master-panel master-brains">
-   <div class="master-panel-head"><div><small>THREE-BRAIN ENGINE</small><h3>Independent trade confirmation</h3></div><span class="master-chip">DESIGNED · NOT EXECUTING</span></div>
+   <div class="master-panel-head"><div><small>THREE-BRAIN ENGINE</small><h3>Independent trade confirmation</h3></div><span class="master-chip">PAPER ENGINE · 3 BRAINS</span></div>
    <div class="brain-card"><div class="brain-orb">01</div><div><b>MARKET FLOW & ORDER BOOK</b><span>Price structure, completed candles, liquidity, order-book pressure, and aggressive buyer/seller flow.</span></div><strong>ANALYZE</strong></div>
    <div class="brain-card"><div class="brain-orb violet">02</div><div><b>MULTI-TIMEFRAME CHARTS</b><span>Trend, momentum, VWAP, volatility, sweep/reclaim patterns, and higher-timeframe agreement.</span></div><strong>CONFIRM</strong></div>
    <div class="brain-card"><div class="brain-orb violet">03</div><div><b>INDEPENDENT CONTEXT CHECK</b><span>Cross-exchange flow, venue confirmation, existing bot consensus, and market-research risk flags can veto a weak setup.</span></div><strong>CHALLENGE</strong></div>
@@ -3996,7 +3996,13 @@ body,.shell{color:var(--obsidian-readable)}
    const wins=Number(run.wins||0),losses=Number(run.losses||0),ties=Number(run.ties||0),decisive=wins+losses;
    const positions=Array.isArray(run.positions)?run.positions:[];
    put('pccBalance',money(run.paper_balance??100));
+   put('masterPaperBalance',money(run.paper_balance??100));
    put('pccOpen',String(Number(run.open??positions.length)));
+   put('masterPaperOpen',String(Number(run.open??positions.length)));
+   put('masterPaperSettled',String(Number(run.settled||0)));
+   put('masterPaperOutcomes',wins+' wins · '+losses+' losses · '+ties+' ties');
+   put('masterPaperRisk',run.risk_locked?'DAILY LOCK':'PROTECTED');
+   put('masterPaperRiskNote',run.risk_locked?'Daily loss threshold reached':'3% daily loss circuit breaker active');
    put('pccOpenNote',positions.length?positions.length+' simulated position'+(positions.length===1?'':'s')+' being managed':'No simulated exposure right now');
    put('pccSettled',String(Number(run.settled||0)));
    put('pccOutcomeCounts',wins+' wins · '+losses+' losses · '+ties+' ties');
