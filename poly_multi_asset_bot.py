@@ -1282,9 +1282,8 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
     selected_side="UP" if best is result["up"] else "DOWN"
     # Anchor snipe direction to the active forecast. Do not bounce between two
     # merely-RISKY sides; switching requires a genuinely confirmed opposing snipe.
-    prior=c.execute("SELECT current_side FROM forecast_journal WHERE market_id=? AND timeframe=?",
-                    (str(market.get("id","")),tf)).fetchone()
-    prior_side=str(prior["current_side"] or "").upper() if prior else ""
+    market_key=str(market.get("id",""))
+    prior_side=bot_state_value(c,f"active_snipe:{market_key}:{tf}","").upper()
     if prior_side in ("UP","DOWN") and selected_side!=prior_side:
         held=result[prior_side.lower()]
         challenger=result[selected_side.lower()]
@@ -1292,8 +1291,12 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
             challenger["status"]=="CONFIRMED" and challenger["votes"]>=2 and challenger["flip_risk"]<60
         ):
             selected_side=prior_side
-    result["selected_side"]=selected_side if result[selected_side.lower()]["status"] in ("CONFIRMED","RISKY") else None
-    result["overall"]=best["label"] if best["status"] in ("CONFIRMED","RISKY") else "NO ACTIVE SNIPE · WAIT"
+    active_side=selected_side if result[selected_side.lower()]["status"] in ("CONFIRMED","RISKY") else None
+    result["selected_side"]=active_side
+    if active_side:
+        set_bot_state(c,f"active_snipe:{market_key}:{tf}",active_side)
+        c.commit()
+    result["overall"]=result[active_side.lower()]["label"] if active_side else "NO ACTIVE SNIPE · WAIT"
     result["evidence_is_probability"]=False
     return result
 
@@ -2706,6 +2709,8 @@ def cycle(c):
                 # are streamed independently from live_market_tape.py.
                 snipe_up=two_sided.get("up",{}) if isinstance(two_sided,dict) else {}
                 snipe_down=two_sided.get("down",{}) if isinstance(two_sided,dict) else {}
+                active_snipe_side=two_sided.get("selected_side") if isinstance(two_sided,dict) else None
+                active_snipe=two_sided.get(str(active_snipe_side or "").lower(),{}) if active_snipe_side in ("UP","DOWN") else {}
                 _queue_website_event({
                     "type":"signal_update","asset":asset,"timeframe":tf,"venue":"POLYMARKET",
                     "contract_id":str(m.get("id","")),"token_ids":[str(x) for x in tokens(m).values() if x],"token_map":tokens(m),"contract":str(m.get("question",m.get("title","")))[:180],
@@ -2713,7 +2718,13 @@ def cycle(c):
                     "risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
                     "bid":m.get("bestBid"),"ask":m.get("bestAsk"),"initial_call":initial_call.get("side"),
-                    "initial_votes":initial_call.get("votes"),"snipe_up":snipe_up.get("status","NO SNIPE"),
+                    "initial_votes":initial_call.get("votes"),"snipe_selected_side":active_snipe_side,
+                    "snipe_selected_status":active_snipe.get("status","NONE"),
+                    "snipe_selected_label":active_snipe.get("label","NO ACTIVE SNIPE"),
+                    "snipe_selected_evidence":active_snipe.get("evidence_score",0),
+                    "snipe_selected_confidence":active_snipe.get("confidence",0),
+                    "snipe_selected_flip_risk":active_snipe.get("flip_risk",100),
+                    "snipe_up":snipe_up.get("status","NO SNIPE"),
                     "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"snipe_up_evidence":snipe_up.get("evidence_score",0),"snipe_down_evidence":snipe_down.get("evidence_score",0),"three_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (two_sided.get("brains") or [])],"initial_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (initial_call.get("brains") or [])],"three_brain_up":snipe_up.get("votes",0),"three_brain_down":snipe_down.get("votes",0),"flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":(lambda matches: round(sum(float(b.get("confidence",0) or 0) for b in matches)/len(matches),1) if matches else round(55+7*max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0)),1))([b for b in initial_call.get("brains",[]) if b.get("side")==forecast_side and b.get("available") and b.get("fresh")]),"forecast_record":{"wins":forecast_record["wins"],"flips":forecast_record["flips"],"losses":forecast_record["losses"],"sample":forecast_record["sample"],"win_rate":forecast_record["win_rate"],"current_streak":forecast_record["current_streak"],"best_streak":forecast_record["best_streak"]},"snipe_record":{"wins":snipe_record["wins"],"losses":snipe_record["losses"],"sample":snipe_record["sample"],"win_rate":snipe_record["win_rate"],"current_streak":snipe_record["current_streak"],"best_streak":snipe_record["best_streak"]},"received_ts":time.time()
                 })
                 lr=learning_adjustment(c,asset,tf)
