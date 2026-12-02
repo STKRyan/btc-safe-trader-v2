@@ -1381,10 +1381,12 @@ def scalp_entry_price_supported(ask, target_roi):
 
 
 def scalp_profit_action(roi, target_roi, peak_price, bid, partial_taken,
-                        giveback=TRAILING_GIVEBACK):
-    """Take half at the adaptive target, hold a runner, then trail the remainder."""
+                        giveback=TRAILING_GIVEBACK, recovery_confirmed=False):
+    """Take half at target; let confirmed recovery protect the runner from premature exits."""
     if not partial_taken and roi >= target_roi:
         return "SCALP_TARGET_PARTIAL", 0.5
+    if partial_taken and recovery_confirmed:
+        return "SCALP_RUNNER_HOLD", 0.0
     if partial_taken and peak_price > 0 and bid <= peak_price * (1.0 - giveback):
         return "SCALP_TRAILING_EXIT", 1.0
     if partial_taken:
@@ -1637,7 +1639,7 @@ def manage_open_calls(c, asset, tech):
             elif early_invalidation: action="FAST SIGNAL INVALIDATION EXIT"; exit_qty=rem
             elif elapsed_minutes>=max_hold_minutes and not (recovery_confirmed and roi<target_roi): action="TIME LIMIT EXIT"; exit_qty=rem
             elif trade_type=="SCALP":
-                scalp_action,exit_fraction=scalp_profit_action(roi,target_roi,peak,bid,partial)
+                scalp_action,exit_fraction=scalp_profit_action(roi,target_roi,peak,bid,partial,recovery_confirmed=recovery_confirmed)
                 if exit_fraction>0:
                     action=("SCALP TARGET · SELL 50% / TRAIL RUNNER" if scalp_action=="SCALP_TARGET_PARTIAL"
                             else "SCALP TRAILING EXIT · PROFIT GIVEBACK")
