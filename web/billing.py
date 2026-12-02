@@ -320,10 +320,14 @@ def billing_portal(request: FastAPIRequest, x_csrf_token: str | None = Header(de
         ).fetchone()
     if not row or not row[0]:
         raise HTTPException(status_code=404, detail="No billing account is connected yet")
-    data = _stripe_post("billing_portal/sessions", {
+    portal_fields = {
         "customer": row[0],
         "return_url": base + "/",
-    })
+    }
+    portal_configuration = os.getenv("STRIPE_PORTAL_CONFIGURATION_ID", "").strip()
+    if portal_configuration:
+        portal_fields["configuration"] = portal_configuration
+    data = _stripe_post("billing_portal/sessions", portal_fields)
     if not data.get("url"):
         raise HTTPException(status_code=502, detail="The payment provider did not return a billing link")
     return {"ok": True, "url": data["url"]}
