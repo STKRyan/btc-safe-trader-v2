@@ -896,8 +896,12 @@ async def market_research(asset: str = "BTC", q: str = ""):
 
 
 @app.get("/api/v1/practice/performance")
-def practice_performance():
-    """Read-only summary of the latest Obsidian paper-practice run."""
+def practice_performance(request: FastAPIRequest):
+    """Owner-only, read-only summary of the latest Obsidian paper-practice run."""
+    from auth import _current_user
+    user = _current_user(request)
+    if not user.get("is_owner"):
+        raise HTTPException(status_code=403, detail="Owner access is required for this private paper-trading run.")
     if not DATABASE_URL:
         from fastapi import HTTPException
         raise HTTPException(status_code=503, detail="Practice performance database is not configured")
