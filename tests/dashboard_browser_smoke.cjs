@@ -225,7 +225,15 @@ const { chromium } = require('playwright');
     await authPage.goto(dashboardUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await authPage.locator('#accountLogin input[name="email"]').fill('login@example.test');
     await authPage.locator('#accountLogin input[name="password"]').fill('NotARealPassword123!');
-    await authPage.locator('#accountLogin button[type="submit"]').click();
+    const signInButton = authPage.locator('#accountLogin button[type="submit"]');
+    await signInButton.scrollIntoViewIfNeeded();
+    const receivesTap = await signInButton.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return !!hit && (hit === node || node.contains(hit));
+    });
+    if (!receivesTap) throw new Error('Mobile sign-in button is covered by another account element.');
+    await signInButton.tap({ timeout: 15000 });
     await authPage.waitForFunction(() => document.body.classList.contains('member-authenticated'), null, { timeout: 10000 });
     if (loginRequests !== 1) throw new Error('Email sign-in button did not submit exactly one login request.');
     if (await authPage.locator('#accountModal').evaluate(node => node.classList.contains('open'))) throw new Error('Account modal remained open after successful sign-in.');
