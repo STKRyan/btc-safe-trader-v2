@@ -546,7 +546,9 @@ def settle_due(conn, run_id):
                 trail_gap = max(stop_pct * 0.5, 0.15)
                 if gross <= peak - trail_gap:
                     exit_reason = "TRAILING_PROTECTION"
-            elif utcnow() >= settle_at:
+            # Horizon expiry must be checked even after a position has armed
+            # its trailing threshold but has not yet retraced far enough.
+            if exit_reason is None and utcnow() >= settle_at:
                 exit_reason = "TIME_HORIZON"
             if not exit_reason:
                 conn.execute("""
