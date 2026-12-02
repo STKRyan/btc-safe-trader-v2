@@ -186,6 +186,17 @@ const { chromium } = require('playwright');
     await page.locator('#safeSpin').click();
     const safeNote = await page.locator('#safeNote').textContent();
     if (!/SIT OUT/i.test(safeNote || '')) throw new Error('Safe parlay button did not produce its no-data explanation.');
+    await page.locator('#riskySpin').click();
+    const riskyNote = await page.locator('#riskyNote').textContent();
+    if (!/SIT OUT/i.test(riskyNote || '')) throw new Error('Risky parlay button did not produce its no-data explanation.');
+    const handoffUrls = await page.evaluate(() => {
+      const holder = document.createElement('div');
+      holder.innerHTML = sportsbookHandoffLinks();
+      return Array.from(holder.querySelectorAll('a')).map(link => link.href);
+    });
+    if (!handoffUrls.some(url => url.includes('sportsbook.fanatics.com')) || !handoffUrls.some(url => url.includes('polymarket.us'))) {
+      throw new Error('Sportsbook handoff links are missing or malformed.');
+    }
 
     // Verify that four manually entered player-prop legs can be added and saved.
     const legs = [
