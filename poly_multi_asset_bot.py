@@ -22,7 +22,7 @@ YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart"
 DB_PATH = os.getenv("POLY_BOT_DB", "poly_multi_asset.sqlite3")
 WEBHOOK = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 # Publish a fresh directional read on a 5-second cadence; a slow upstream API can still overrun a cycle.
-SCAN_SECONDS = 5.0
+SCAN_SECONDS = 3.0
 SIGNAL_REPEAT_SECONDS = int(os.getenv("SIGNAL_REPEAT_SECONDS", "30"))
 # Realistic paper portfolio only. These settings never place real orders.
 PAPER_STARTING_BANKROLL = max(1000.0, float(os.getenv("PAPER_STARTING_BANKROLL_USD", "100000")))
@@ -1305,7 +1305,7 @@ def format_two_sided_snipe(result):
     direction_fill="🟩" if side=="UP" else "🟥"
     flip_color="🔴" if flip_risk>=60 else "🟡" if flip_risk>=35 else "🟢"
     votes=int(item.get("votes",0) or 0)
-    evidence_build=max(1,min(99,round((votes/3.0)*70+(source_confidence*0.30))))
+    evidence_build=int(item.get("evidence_score") or 0)
     if status=="CONFIRMED":
         headline=f"🎯 **SNIPE CALL: {side}** · CONFIRMED"
     else:
@@ -2709,7 +2709,7 @@ def cycle(c):
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
                     "bid":m.get("bestBid"),"ask":m.get("bestAsk"),"initial_call":initial_call.get("side"),
                     "initial_votes":initial_call.get("votes"),"snipe_up":snipe_up.get("status","NO SNIPE"),
-                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"three_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (two_sided.get("brains") or [])],"initial_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (initial_call.get("brains") or [])],"three_brain_up":snipe_up.get("votes",0),"three_brain_down":snipe_down.get("votes",0),"flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":(lambda matches: round(sum(float(b.get("confidence",0) or 0) for b in matches)/len(matches),1) if matches else round(55+7*max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0)),1))([b for b in initial_call.get("brains",[]) if b.get("side")==forecast_side and b.get("available") and b.get("fresh")]),"forecast_record":{"wins":forecast_record["wins"],"flips":forecast_record["flips"],"losses":forecast_record["losses"],"sample":forecast_record["sample"],"win_rate":forecast_record["win_rate"],"current_streak":forecast_record["current_streak"],"best_streak":forecast_record["best_streak"]},"snipe_record":{"wins":snipe_record["wins"],"losses":snipe_record["losses"],"sample":snipe_record["sample"],"win_rate":snipe_record["win_rate"],"current_streak":snipe_record["current_streak"],"best_streak":snipe_record["best_streak"]},"received_ts":time.time()
+                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"snipe_up_evidence":snipe_up.get("evidence_score",0),"snipe_down_evidence":snipe_down.get("evidence_score",0),"three_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (two_sided.get("brains") or [])],"initial_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (initial_call.get("brains") or [])],"three_brain_up":snipe_up.get("votes",0),"three_brain_down":snipe_down.get("votes",0),"flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":(lambda matches: round(sum(float(b.get("confidence",0) or 0) for b in matches)/len(matches),1) if matches else round(55+7*max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0)),1))([b for b in initial_call.get("brains",[]) if b.get("side")==forecast_side and b.get("available") and b.get("fresh")]),"forecast_record":{"wins":forecast_record["wins"],"flips":forecast_record["flips"],"losses":forecast_record["losses"],"sample":forecast_record["sample"],"win_rate":forecast_record["win_rate"],"current_streak":forecast_record["current_streak"],"best_streak":forecast_record["best_streak"]},"snipe_record":{"wins":snipe_record["wins"],"losses":snipe_record["losses"],"sample":snipe_record["sample"],"win_rate":snipe_record["win_rate"],"current_streak":snipe_record["current_streak"],"best_streak":snipe_record["best_streak"]},"received_ts":time.time()
                 })
                 lr=learning_adjustment(c,asset,tf)
                 wr=(f" · recent {lr['win_rate']:.0f}%/{lr['sample']} · flips {lr['flip_rate']*100:.0f}%"
@@ -2804,7 +2804,7 @@ def main():
             if args.duration and time.time()-start>=args.duration:break
             elapsed=time.monotonic()-cycle_started
             if elapsed>SCAN_SECONDS:
-                print(f"5s scan target overrun · cycle took {elapsed:.2f}s · upstream/API work is slower than target",flush=True)
+                print(f"3s scan target overrun · cycle took {elapsed:.2f}s · upstream/API work is slower than target",flush=True)
             time.sleep(max(0.1,SCAN_SECONDS-elapsed))
     finally:c.close()
     return 0
