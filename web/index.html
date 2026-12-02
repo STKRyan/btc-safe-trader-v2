@@ -6356,11 +6356,11 @@ body,.shell{color:var(--obsidian-readable)}
  let mode="safe";
  const $=id=>document.getElementById(id);
  const cfg={
-  safe:{min:80,maxRisk:25,minBrains:3,maxSpread:0.06,label:"SAFE"},
-  risky:{min:70,maxRisk:45,minBrains:2,maxSpread:0.10,label:"RISKY"},
-  scalp:{min:65,maxRisk:35,minBrains:2,maxSpread:0.05,label:"SNIPE / SCALP"}
+  safe:{min:80,maxRisk:25,minBrains:3,maxSpread:0.025,minDepth:1000,label:"SAFE"},
+  risky:{min:70,maxRisk:45,minBrains:2,maxSpread:0.025,minDepth:1000,label:"RISKY"},
+  scalp:{min:65,maxRisk:35,minBrains:2,maxSpread:0.02,minDepth:1000,label:"SNIPE / SCALP"}
  };
- const allowedAssets=new Set(["BTC","ETH","SOL","XRP","DOGE"]);
+ const allowedAssets=new Set(["BTC","ETH","SOL","XRP","DOGE","BNB","HYPE"]);
  function levels(book,side){
   const raw=Array.isArray(book&&book[side])?book[side].slice(0,5):[];
   return raw.map(x=>{
@@ -6381,7 +6381,7 @@ body,.shell{color:var(--obsidian-readable)}
   const bidDepth=bids.reduce((sum,x)=>sum+x.price*x.size,0);
   const askDepth=asks.reduce((sum,x)=>sum+x.price*x.size,0);
   if(!(bidDepth>0&&askDepth>0))return null;
-  return {age,bestBid,bestAsk,spread:bestAsk-bestBid,bidDepth,askDepth};
+  return {age,bestBid,bestAsk,spread:bestAsk-bestBid,bidDepth,askDepth,depth:Math.min(bidDepth,askDepth)};
  }
  function inspect(m,rule,now){
   const asset=String(m.asset||"").toUpperCase();
@@ -6407,13 +6407,15 @@ body,.shell{color:var(--obsidian-readable)}
   if(!upId||!downId||upId===downId)return null;
   const up=bookFor(upId,now),down=bookFor(downId,now);
   if(!up||!down)return null;
+  if(up.depth<rule.minDepth||down.depth<rule.minDepth)return null;
   const spread=Math.max(up.spread,down.spread);
   if(spread>rule.maxSpread)return null;
   let snipeEvidence=null;
   if(rule===cfg.scalp){
    snipeEvidence=Number(side==="UP"?(m.snipe_up_evidence??m.snipe_up_confidence):(m.snipe_down_evidence??m.snipe_down_confidence));
    const snipeStatus=String(side==="UP"?(m.snipe_up||""):(m.snipe_down||"")).toUpperCase();
-   if(tf!==5||!Number.isFinite(snipeEvidence)||snipeEvidence<65||snipeStatus!=="CONFIRMED"||String(m.snipe_selected_side||"").toUpperCase()!==side||String(m.snipe_selected_status||"").toUpperCase()!=="CONFIRMED")return null;
+   const snipeRisk=Number(m.snipe_selected_flip_risk);
+   if(tf!==5||!Number.isFinite(snipeEvidence)||snipeEvidence<65||!Number.isFinite(snipeRisk)||snipeRisk>35||snipeStatus!=="CONFIRMED"||String(m.snipe_selected_side||"").toUpperCase()!==side||String(m.snipe_selected_status||"").toUpperCase()!=="CONFIRMED")return null;
   }
   const avgBrain=aligned.reduce((sum,b)=>sum+Number(b.confidence),0)/aligned.length;
   return {m,asset,tf,side,evidence,risk,age,aligned:aligned.length,avgBrain,spread,up,down,snipeEvidence,rank:evidence+avgBrain*.15-risk*.45-spread*100};
@@ -6430,7 +6432,7 @@ body,.shell{color:var(--obsidian-readable)}
   status.textContent=unique.length===3?"3 CONTRACTS QUALIFIED":unique.length?"PARTIAL · NO FORCED PICKS":"NO SAFE COMBO";
   legs.innerHTML=unique.length?unique.map((x,i)=>{
    const spread=(x.spread*100).toFixed(1);
-   const depth="UP $"+(x.up.bidDepth+x.up.askDepth).toFixed(0)+" / DOWN $"+(x.down.bidDepth+x.down.askDepth).toFixed(0)+" top-5 depth";
+   const depth="UP min-side $"+x.up.depth.toFixed(0)+" / DOWN min-side $"+x.down.depth.toFixed(0)+" top-5 depth";
    const reason=x.aligned+"/3 fresh brains agree · "+x.age.toFixed(1)+"s signal · "+spread+"¢ max spread · "+depth;
    const snipe=mode==="scalp"?" · Snipe "+x.snipeEvidence.toFixed(0)+"%":"";
    return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN · POLYMARKET</b><small>BUY '+x.side+' CONTRACT · '+(x.m.market_status||"LIVE SIGNAL")+'</small><small>Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, either book ages past 10s or spread widens.</small></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
