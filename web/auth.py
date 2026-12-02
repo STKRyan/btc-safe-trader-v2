@@ -42,7 +42,6 @@ class SignupBody(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=12, max_length=128)
     referral_code: str | None = Field(default=None, min_length=4, max_length=24)
-    referral_code: str | None = Field(default=None, min_length=4, max_length=24)
 
 
 class EmailBody(BaseModel):
@@ -288,18 +287,16 @@ def signup(body: SignupBody):
                            VALUES(%s,%s,%s) ON CONFLICT(referred_user_id) DO NOTHING""",
                         (referral[0], user_id, referral_code),
                     )
-            referral_code = (body.referral_code or "").strip().upper()
-            if referral_code:
-                referral = conn.execute(
-                    "SELECT user_id FROM app_referral_codes WHERE upper(code)=%s AND active=TRUE",
-                    (referral_code,),
-                ).fetchone()
-                if referral and str(referral[0]) != user_id:
-                    conn.execute(
-                        """INSERT INTO app_referral_attributions(referrer_user_id,referred_user_id,referral_code)
-                           VALUES(%s,%s,%s) ON CONFLICT(referred_user_id) DO NOTHING""",
-                        (referral[0], user_id, referral_code),
-                    )
+        else:
+            # A previous signup may have created the pending account but failed
+            # while delivering its verification email. Let the same owner retry
+            # signup to receive a fresh code without creating a duplicate account.
+            pending = conn.execute(
+                "SELECT id FROM app_users WHERE lower(email)=%s AND status='pending_email'",
+                (email,),
+            ).fetchone()
+            if pending:
+                raw_token = _issue_email_token(conn, str(pending[0]), "verify_email", 1440)
     if raw_token:
         try:
             _send_email(email, "Verify your Obsidian account",
@@ -365,6 +362,7 @@ def login(body: LoginBody):
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     _pepper()
     login_failed = False
+    login_pending = False
     raw_session = None
     user_id = None
     challenge = None
@@ -382,9 +380,10 @@ def login(body: LoginBody):
             except (VerifyMismatchError, VerificationError, InvalidHashError):
                 valid = False
         accepted = bool(valid and row and row[2] == "active" and row[3] is not None)
+        login_pending = bool(valid and row and row[2] == "pending_email")
         if not accepted:
             _audit(conn, "auth_login", "failure", email)
-            login_failed = True
+            login_failed = not login_pending
         elif row[4]:
             challenge = secrets.token_urlsafe(32)
             conn.execute(
@@ -403,6 +402,11 @@ def login(body: LoginBody):
                 (str(uuid.uuid4()), user_id, _digest(raw_session)),
             )
             conn.execute("UPDATE app_users SET last_login_at=now(),updated_at=now() WHERE id=%s", (user_id,))
+    if login_pending:
+        raise HTTPException(
+            status_code=403,
+            detail="Your email is not verified yet. Use Resend verification in the sign-in window to get a fresh code.",
+        )
     if login_failed:
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     if challenge:
