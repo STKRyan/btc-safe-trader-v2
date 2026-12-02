@@ -2642,55 +2642,43 @@ async function loadSessions(){
 
 })();
 let pendingBillingPlan=null;
+const obsidianCsrfToken=()=>{const match=document.cookie.match(/(?:^|;\\s*)obsidian_csrf=([^;]+)/);if(!match)return '';try{return decodeURIComponent(match[1]);}catch(_){return match[1];}};
+function showBillingReturnNotice(message,kind='info'){
+ let notice=document.getElementById('billingReturnNotice');
+ if(!notice){notice=document.createElement('div');notice.id='billingReturnNotice';notice.className='billing-return-notice';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');const header=document.querySelector('.topbar');if(header)header.insertAdjacentElement('afterend',notice);else document.body.prepend(notice);}
+ notice.dataset.kind=kind;notice.textContent=message;notice.hidden=false;
+}
 async function startObsidianCheckout(plan,button){
- const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';
- if(!csrf){
-  pendingBillingPlan=plan;
-  const modal=document.getElementById('accountModal');
-  if(modal){modal.classList.add('open');document.body.style.overflow='hidden';}
-  document.querySelector('[data-account-tab="signup"]')?.click();
-  const msg=document.getElementById('accountMessage');
-  if(msg)msg.textContent='Create your free account and verify your email. Your selected plan will open automatically after sign-in.';
-  return;
- }
- if(button){button.disabled=true;button.textContent='Opening secure Stripe checkout…';}
+ plan=String(plan||'').toLowerCase();
+ if(!['standard','premium'].includes(plan)){showBillingReturnNotice('Choose a valid membership plan.','error');return;}
+ const csrf=obsidianCsrfToken();
+ if(!csrf){pendingBillingPlan=plan;const modal=document.getElementById('accountModal');if(modal){modal.classList.add('open');document.body.style.overflow='hidden';}document.querySelector('[data-account-tab="signup"]')?.click();const msg=document.getElementById('accountMessage');if(msg){msg.textContent='Create your free account and verify your email. Your selected plan will open automatically after sign-in.';msg.classList.remove('error');}return;}
+ const original=button?.textContent||'';
+ if(button){button.disabled=true;button.setAttribute('aria-busy','true');button.textContent='Opening secure checkout…';}
  try{
-  const r=await fetch('/api/v1/billing/checkout',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':decodeURIComponent(csrf)},body:JSON.stringify({plan})});
-  const j=await r.json();if(!r.ok)throw new Error(j.detail||'Checkout could not start. Please try again.');
-  if(!j.url)throw new Error('Stripe did not return a checkout link.');
-  window.location.assign(j.url);
- }catch(err){
-  if(button){button.disabled=false;button.textContent=plan==='premium'?'✦ PREMIUM · $25 / MONTH':'STANDARD · $15 / MONTH';}
-  const msg=document.getElementById('accountMessage');if(msg){msg.textContent=err.message;msg.classList.add('error');}else alert(err.message);
- }
+  const response=await fetch('/api/v1/billing/checkout',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({plan})});
+  let data={};try{data=await response.json();}catch(_){}
+  if(!response.ok)throw new Error(data.detail||data.message||('Checkout could not start (HTTP '+response.status+').'));
+  if(!data.url||!/^https:\\/\\//i.test(data.url))throw new Error('Stripe did not return a secure checkout link.');
+  window.location.assign(data.url);
+ }catch(error){if(button){button.disabled=false;button.removeAttribute('aria-busy');button.textContent=original;}showBillingReturnNotice(error.message||'Checkout could not start. Please try again.','error');const msg=document.getElementById('accountMessage');if(msg){msg.textContent=error.message;msg.classList.add('error');}}
 }
 document.querySelectorAll('[data-billing-plan]').forEach(button=>button.addEventListener('click',()=>startObsidianCheckout(button.dataset.billingPlan,button)));
-window.addEventListener('obsidian-session-ready',()=>{
- if(pendingBillingPlan){const plan=pendingBillingPlan;pendingBillingPlan=null;startObsidianCheckout(plan,null);}
-});
+window.addEventListener('obsidian-session-ready',()=>{if(pendingBillingPlan){const plan=pendingBillingPlan;pendingBillingPlan=null;startObsidianCheckout(plan,null);}});
 async function refreshObsidianMembership(){
- try{
-  const r=await fetch('/api/v1/billing/status',{credentials:'same-origin',cache:'no-store'});
-  if(!r.ok)return;
-  const j=await r.json();
-  document.body.classList.remove('member-free','member-standard','member-premium');
-  const tier=(j.active&&['standard','premium'].includes(j.plan))?j.plan:'free';
-  document.body.classList.add('member-'+tier);
-  document.body.dataset.membership=tier;
-  document.querySelectorAll('[data-membership-label]').forEach(el=>el.textContent=tier.toUpperCase()+(j.status==='trialing'?' · FREE TRIAL':''));
- }catch(_){}
+ try{const response=await fetch('/api/v1/billing/status',{credentials:'same-origin',cache:'no-store'});if(!response.ok)return null;const data=await response.json();document.body.classList.remove('member-free','member-standard','member-premium');const tier=(data.active&&['standard','premium'].includes(data.plan))?data.plan:'free';document.body.classList.add('member-'+tier);document.body.dataset.membership=tier;document.querySelectorAll('[data-membership-label]').forEach(el=>el.textContent=tier.toUpperCase()+(data.status==='trialing'?' · FREE TRIAL':''));return data;}catch(_){return null;}
 }
-window.addEventListener('obsidian-session-ready',refreshObsidianMembership);
-// Apply the tier on first page load too; the initial auth event may have fired before this listener existed.
-refreshObsidianMembership();
-document.getElementById('billingPortal')?.addEventListener('click',async()=>{
- try{
-  const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';
-  if(!csrf)throw new Error('Sign in first to manage billing.');
-  const r=await fetch('/api/v1/billing/portal',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});
-  const j=await r.json();if(!r.ok)throw new Error(j.detail||'Billing management is not available yet.');
-  window.location.href=j.url;
- }catch(err){alert(err.message)}
+window.addEventListener('obsidian-session-ready',refreshObsidianMembership);refreshObsidianMembership();
+async function handleBillingReturn(){
+ const params=new URLSearchParams(window.location.search),result=params.get('billing');if(result!=='success'&&result!=='cancelled')return;
+ if(result==='cancelled')showBillingReturnNotice('Checkout was cancelled. No subscription was started; you can choose a plan whenever you are ready.','info');
+ else{showBillingReturnNotice('Payment received. Confirming your membership…','info');let status=null;for(let attempt=0;attempt<12;attempt++){status=await refreshObsidianMembership();if(status?.active&&['standard','premium'].includes(status.plan))break;await new Promise(resolve=>setTimeout(resolve,1500));}if(status?.active&&['standard','premium'].includes(status.plan))showBillingReturnNotice(status.plan.toUpperCase()+' is active. Your Obsidian membership is ready.','success');else showBillingReturnNotice('Stripe returned you successfully, but membership confirmation is still pending. Do not pay again. Refresh this page in a moment or contact support if it does not update.','warning');}
+ params.delete('billing');window.history.replaceState(window.history.state,'',window.location.pathname+(params.toString()?'?'+params.toString():'')+window.location.hash);
+}
+handleBillingReturn();
+document.getElementById('billingPortal')?.addEventListener('click',async event=>{
+ const button=event.currentTarget,original=button.textContent;
+ try{const csrf=obsidianCsrfToken();if(!csrf)throw new Error('Sign in first to manage billing.');button.disabled=true;button.textContent='Opening billing…';const response=await fetch('/api/v1/billing/portal',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':csrf}});let data={};try{data=await response.json();}catch(_){}if(!response.ok)throw new Error(data.detail||'Billing management is not available yet.');if(!data.url||!/^https:\\/\\//i.test(data.url))throw new Error('Stripe did not return a secure billing link.');window.location.assign(data.url);}catch(error){showBillingReturnNotice(error.message||'Could not open billing management.','error');}finally{button.disabled=false;button.textContent=original;}
 });
 </script><script>
 /* Independent sign-in fallback: keeps authentication working if the main dashboard script fails early. */
@@ -4070,4 +4058,17 @@ body,.shell{color:var(--obsidian-readable)}
  document.querySelector('.nav-item[data-view="admin"]')?.addEventListener('click',loadMembers);
 })();
 </script>
-</body></html>
+<style id="obsidian-mobile-and-checkout-fixes">
+html,body{max-width:100%;overflow-x:hidden}body{padding-bottom:env(safe-area-inset-bottom)}
+button,a,input,select,textarea{touch-action:manipulation}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #45dfff;outline-offset:2px}
+img,svg,canvas,video{max-width:100%}
+.shell,.main,.layout,.panel,.master-panel,.account-workspace,.view-heading,.section-head{min-width:0;max-width:100%}
+.table-wrap,.depth-list,.recent-trades,.chart-panel,.sports-table-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+input,select,textarea{max-width:100%;min-width:0}
+.billing-return-notice{position:sticky;top:0;z-index:120;margin:8px auto 12px;padding:12px 14px;max-width:1100px;border:1px solid #41677c;border-radius:11px;background:#102332;color:#dff8ff;font-size:12px;font-weight:800;line-height:1.5;box-shadow:0 10px 28px #0008}
+.billing-return-notice[data-kind="success"]{border-color:#35ff9a88;background:#0c2b1d;color:#aaffd1}.billing-return-notice[data-kind="warning"]{border-color:#d39b45;background:#302311;color:#ffe0a3}.billing-return-notice[data-kind="error"]{border-color:#ff718b88;background:#30141d;color:#ffc2cc}
+@media(max-width:900px){.shell{width:100%;margin:0!important}.topbar,.brand,.topright{min-width:0}.topbar{gap:8px;flex-wrap:wrap}.brand{flex:1 1 170px;gap:8px}.topright{flex:1 1 100%;justify-content:flex-start;flex-wrap:wrap;gap:7px}.topright .pill{max-width:100%;white-space:normal}.account-open,.combo-quick-open{min-height:42px}.view-heading{align-items:flex-start;flex-wrap:wrap}.layout,.side-stack,.intel-grid,.strategy-columns,.sports-summary{grid-template-columns:minmax(0,1fr)!important}.master-panel,.panel{width:100%;min-width:0}.section-head{gap:8px;flex-wrap:wrap}.chart-toolbar,.chart-top,.flow-head{align-items:flex-start;flex-wrap:wrap}.chart-controls,.indicator-controls{flex-wrap:wrap}}
+@media(max-width:650px){.shell{padding-left:max(10px,env(safe-area-inset-left))!important;padding-right:max(10px,env(safe-area-inset-right))!important}.topbar{align-items:center}.brand{flex:1 1 100%;align-items:center}.brand h1{font-size:clamp(13px,4vw,17px);letter-spacing:.12em}.topright{display:flex;flex:1 1 100%;align-items:stretch}.topright .pill{font-size:9px;padding:7px 8px}.topright .account-open,.topright .combo-quick-open{flex:1 1 auto;min-width:0}.hero h2{font-size:clamp(25px,8vw,34px)!important;line-height:1.05;overflow-wrap:anywhere}.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.asset-grid{grid-template-columns:minmax(0,1fr)!important}.asset,.stat,.platform,.big-call,.master-panel{min-width:0}.asset-foot,.gold-momentum,.book-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}.purchase-plan-grid,.plan-grid,.strategy-modes,.sports-tabs,.sports-summary{grid-template-columns:minmax(0,1fr)!important}.purchase-plan,.plan-card{width:100%;min-width:0}.account-modal,.account-card,.account-dialog{width:calc(100vw - 20px)!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px)!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch}.account-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.account-tabs button,.account-submit,.account-google{min-height:44px}.account-form label{min-width:0}.account-form input,.account-form select,.account-form textarea{width:100%;min-width:0;font-size:16px}.admin-search-row{grid-template-columns:minmax(0,1fr)!important}.admin-member-row{grid-template-columns:minmax(0,1fr)!important}.admin-member-actions{justify-content:stretch}.admin-member-actions button{min-height:42px}.footer{overflow-wrap:anywhere}.billing-return-notice{margin:8px 0;padding:11px;font-size:11px}#priceChart{max-width:100%;touch-action:pan-y}}
+@media(max-width:380px){.pill{font-size:8px!important}.brand h1{font-size:13px}.mark{width:36px!important;height:36px!important}.stats{gap:6px}.stat{padding:8px!important}.stat strong{font-size:18px!important}}
+</style></body></html>
