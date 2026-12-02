@@ -199,9 +199,14 @@ def billing_status(request: FastAPIRequest):
             "SELECT plan,status,current_period_end,trial_end FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
         ).fetchone()
+    # The configured site owner receives the full Premium experience without a
+    # paid subscription. This is an owner entitlement, not a Stripe subscription.
+    if user.get("is_owner"):
+        return {"ok": True, "plan": "premium", "status": "owner", "active": True,
+                "trial_end": None, "current_period_end": None, "is_owner": True}
     if not row:
         return {"ok": True, "plan": "free", "status": "inactive", "active": False,
-                "trial_end": None, "current_period_end": None}
+                "trial_end": None, "current_period_end": None, "is_owner": False}
     plan, status, period_end, trial_end = row
     active = status in ("active", "trialing")
     return {
