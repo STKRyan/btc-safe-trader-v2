@@ -165,82 +165,90 @@ def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
 
 
 def chart_brain(asset, timeframe_minutes=15):
-    """Brain 2: horizon-specific MACD, RSI, VWAP, EMA, volume and context review."""
-    timeframe = 5 if int(timeframe_minutes) == 5 else 15
+    """Horizon-specific chart confluence; incomplete/stale horizons abstain."""
+    horizon_map = {
+        5: ("5m", "15m"), 15: ("15m", "1h"),
+        60: ("1h", "4h"), 240: ("4h", "12h"),
+        720: ("12h", "1d"), 1440: ("1d", "1w"),
+    }
+    try:
+        timeframe = int(timeframe_minutes)
+    except (TypeError, ValueError):
+        return {"decision": "VETO", "reason": "Unsupported timeframe", "source": "CHART"}
+    if timeframe not in horizon_map:
+        return {"decision": "VETO", "reason": "Unsupported timeframe", "source": "CHART"}
+    primary_interval, context_interval = horizon_map[timeframe]
     symbol = asset.upper() + "USDT"
-    five = _get(BINANCE + "klines", {"symbol": symbol, "interval": "5m", "limit": 100})
-    fifteen = _get(BINANCE + "klines", {"symbol": symbol, "interval": "15m", "limit": 80})
-    if len(five) < 60 or len(fifteen) < 55:
-        return {"decision": "VETO", "reason": "Not enough 5m/15m candle history", "source": "CHART"}
-    # Ignore the currently-forming candle to avoid repainting signals.
-    f, q = five[:-1], fifteen[:-1]
-    primary = f if timeframe == 5 else q
-    context = q if timeframe == 5 else f
-    if len(primary) < 55 or len(context) < 55:
-        return {"decision": "VETO", "reason": "Timeframe history is incomplete", "source": "CHART"}
-    closes = [float(x[4]) for x in primary]
-    highs = [float(x[2]) for x in primary]
-    lows = [float(x[3]) for x in primary]
-    volumes = [float(x[5]) for x in primary]
-    context_closes = [float(x[4]) for x in context]
-    if min(closes[-55:]) <= 0 or min(context_closes[-55:]) <= 0:
-        return {"decision": "VETO", "reason": "Invalid candle values", "source": "CHART"}
-    e20, e50 = _ema(closes, 20), _ema(closes, 50)
-    c20, c50 = _ema(context_closes, 20), _ema(context_closes, 50)
-    macd, macd_signal = _macd(closes)
-    rsi = _rsi(closes)
-    if not e20 or not e50 or not c20 or not c50 or macd is None or rsi is None:
-        return {"decision": "VETO", "reason": "Indicator warm-up incomplete", "source": "CHART"}
-    typical = [(float(x[2]) + float(x[3]) + float(x[4])) / 3.0 for x in primary[-20:]]
-    vwap_vol = volumes[-20:]
-    vwap = sum(p * v for p, v in zip(typical, vwap_vol)) / max(sum(vwap_vol), 1e-12)
-    last = closes[-1]
-    vol_base = sum(volumes[-21:-1]) / 20.0
-    vol_ratio = volumes[-1] / max(vol_base, 1e-12)
-    context_direction = "UP" if c20[-1] > c50[-1] else "DOWN"
-    checks = {
-        "macd": "UP" if macd > macd_signal else "DOWN",
-        "rsi": "UP" if rsi >= 52 else ("DOWN" if rsi <= 48 else None),
-        "ema_trend": "UP" if e20[-1] > e50[-1] else "DOWN",
-        "vwap": "UP" if last > vwap else "DOWN",
-        "context_trend": context_direction,
-    }
-    up = sum(v == "UP" for v in checks.values())
-    down = sum(v == "DOWN" for v in checks.values())
-    direction = "UP" if up >= 4 else ("DOWN" if down >= 4 else None)
-    # A 5m entry must agree with the slower 15m trend. A 15m call is primary;
-    # short-term 5m disagreement is shown as context, not allowed to flip it.
-    if timeframe == 5 and direction and context_direction != direction:
-        direction = None
-    prior_high, prior_low = max(highs[-13:-1]), min(lows[-13:-1])
-    last_high, last_low = highs[-1], lows[-1]
-    sweep = None
-    if last_low < prior_low and last > prior_low and vol_ratio >= 1.5:
-        sweep = "LOW_SWEEP_RECLAIM"
-    elif last_high > prior_high and last < prior_high and vol_ratio >= 1.5:
-        sweep = "HIGH_SWEEP_REJECT"
-    quality = min(95.0, 70.0 + 5.0 * max(up, down) + min(7.0, max(0.0, vol_ratio - 1.0) * 4.0))
-    if timeframe == 15 and context_direction and direction and context_direction != direction:
-        quality = max(0.0, quality - 4.0)
-    if direction is None or quality < 85.0:
-        return {
-            "decision": "VETO", "reason": f"{timeframe}m technical confluence below threshold",
-            "source": "CHART", "timeframe_minutes": timeframe,
-            "checks": checks, "rsi": round(rsi, 2),
-            "macd": round(macd, 8), "macd_signal": round(macd_signal, 8),
-            "vwap": round(vwap, 8), "volume_ratio": round(vol_ratio, 3),
-            "sweep": sweep, "evidence_quality": round(quality, 1),
+    try:
+        primary_rows = _get(BINANCE + "klines", {"symbol": symbol, "interval": primary_interval, "limit": 100})
+        context_rows = _get(BINANCE + "klines", {"symbol": symbol, "interval": context_interval, "limit": 100})
+        if len(primary_rows) < 60 or len(context_rows) < 55:
+            return {"decision": "VETO", "reason": "Not enough horizon-specific candle history", "source": "CHART"}
+        # Exclude currently-forming candles on both horizons.
+        primary, context = primary_rows[:-1], context_rows[:-1]
+        closes = [float(x[4]) for x in primary]
+        highs = [float(x[2]) for x in primary]
+        lows = [float(x[3]) for x in primary]
+        volumes = [float(x[5]) for x in primary]
+        context_closes = [float(x[4]) for x in context]
+        if min(closes[-55:]) <= 0 or min(context_closes[-55:]) <= 0:
+            return {"decision": "VETO", "reason": "Invalid candle values", "source": "CHART"}
+        e20, e50 = _ema(closes, 20), _ema(closes, 50)
+        c20, c50 = _ema(context_closes, 20), _ema(context_closes, 50)
+        macd, macd_signal = _macd(closes)
+        rsi = _rsi(closes)
+        if not e20 or not e50 or not c20 or not c50 or macd is None or rsi is None:
+            return {"decision": "VETO", "reason": "Indicator warm-up incomplete", "source": "CHART"}
+        typical = [(float(x[2]) + float(x[3]) + float(x[4])) / 3.0 for x in primary[-20:]]
+        vwap_vol = volumes[-20:]
+        vwap = sum(p * v for p, v in zip(typical, vwap_vol)) / max(sum(vwap_vol), 1e-12)
+        last = closes[-1]
+        vol_base = sum(volumes[-21:-1]) / 20.0
+        vol_ratio = volumes[-1] / max(vol_base, 1e-12)
+        context_direction = "UP" if c20[-1] > c50[-1] else "DOWN"
+        checks = {
+            "macd": "UP" if macd > macd_signal else "DOWN",
+            "rsi": "UP" if rsi >= 52 else ("DOWN" if rsi <= 48 else None),
+            "ema_trend": "UP" if e20[-1] > e50[-1] else "DOWN",
+            "vwap": "UP" if last > vwap else "DOWN",
+            "higher_timeframe_trend": context_direction,
         }
-    return {
-        "decision": direction, "direction": direction, "source": "CHART",
-        "timeframe_minutes": timeframe, "evidence_quality": round(quality, 1),
-        "checks": checks, "rsi": round(rsi, 2), "macd": round(macd, 8),
-        "macd_signal": round(macd_signal, 8), "vwap": round(vwap, 8),
-        "volume_ratio": round(vol_ratio, 3), "sweep": sweep,
-        "snipe_candidate": bool(sweep and checks["rsi"] == direction and checks["macd"] == direction),
-        "observed_at": time.time(),
-    }
-
+        up = sum(v == "UP" for v in checks.values())
+        down = sum(v == "DOWN" for v in checks.values())
+        direction = "UP" if up >= 4 else ("DOWN" if down >= 4 else None)
+        # Require the next slower timeframe to agree for every horizon.
+        if direction and context_direction != direction:
+            direction = None
+        prior_high, prior_low = max(highs[-13:-1]), min(lows[-13:-1])
+        last_high, last_low = highs[-1], lows[-1]
+        sweep = None
+        if last_low < prior_low and last > prior_low and vol_ratio >= 1.5:
+            sweep = "LOW_SWEEP_RECLAIM"
+        elif last_high > prior_high and last < prior_high and vol_ratio >= 1.5:
+            sweep = "HIGH_SWEEP_REJECT"
+        quality = min(95.0, 70.0 + 5.0 * max(up, down) + min(7.0, max(0.0, vol_ratio - 1.0) * 4.0))
+        if direction is None or quality < 85.0:
+            return {
+                "decision": "VETO", "reason": f"{timeframe}m technical confluence below threshold",
+                "source": "CHART", "timeframe_minutes": timeframe,
+                "checks": checks, "rsi": round(rsi, 2),
+                "macd": round(macd, 8), "macd_signal": round(macd_signal, 8),
+                "vwap": round(vwap, 8), "volume_ratio": round(vol_ratio, 3),
+                "sweep": sweep, "evidence_quality": round(quality, 1),
+            }
+        return {
+            "decision": direction, "direction": direction, "source": "CHART",
+            "timeframe_minutes": timeframe, "primary_interval": primary_interval,
+            "context_interval": context_interval, "evidence_quality": round(quality, 1),
+            "checks": checks, "rsi": round(rsi, 2), "macd": round(macd, 8),
+            "macd_signal": round(macd_signal, 8), "vwap": round(vwap, 8),
+            "volume_ratio": round(vol_ratio, 3), "sweep": sweep,
+            "snipe_candidate": bool(timeframe <= 15 and sweep and checks["rsi"] == direction and checks["macd"] == direction),
+            "observed_at": time.time(),
+        }
+    except Exception as exc:
+        return {"decision": "VETO", "reason": "Chart feed error: " + type(exc).__name__,
+                "source": "CHART", "timeframe_minutes": timeframe}
 
 def okx_flow_snapshot(asset, reference_price):
     """Third independent venue: public OKX book + recent aggressor trades."""
