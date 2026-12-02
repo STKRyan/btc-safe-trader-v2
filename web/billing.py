@@ -98,6 +98,9 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "line_items[0][quantity]": "1",
 
         "subscription_data[trial_period_days]": "1",
+        "payment_method_collection": "always",
+        "billing_address_collection": "auto",
+        "subscription_data[trial_settings][end_behavior][missing_payment_method]": "cancel",
         "subscription_data[metadata][user_id]": user["id"],
         "subscription_data[metadata][plan]": plan,
         "metadata[user_id]": user["id"],
@@ -115,6 +118,29 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
     if not data.get("url"):
         raise HTTPException(status_code=502, detail="The payment provider did not return a checkout link")
     return {"ok": True, "url": data["url"], "checkout_id": data.get("id")}
+
+
+@router.get("/status")
+def billing_status(request: FastAPIRequest):
+    user = _current_user(request)
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT plan,status,current_period_end,trial_end FROM app_billing_accounts WHERE user_id=%s",
+            (user["id"],),
+        ).fetchone()
+    if not row:
+        return {"ok": True, "plan": "free", "status": "inactive", "active": False,
+                "trial_end": None, "current_period_end": None}
+    plan, status, period_end, trial_end = row
+    active = status in ("active", "trialing")
+    return {
+        "ok": True,
+        "plan": plan if active and plan in PLANS else "free",
+        "status": status,
+        "active": active,
+        "trial_end": trial_end.isoformat() if trial_end else None,
+        "current_period_end": period_end.isoformat() if period_end else None,
+    }
 
 
 @router.post("/portal")
