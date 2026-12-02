@@ -2739,6 +2739,38 @@ def cycle(c):
                     decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
                     decision_tech["adaptive_flip"]=forecast_note
                 action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True)
+                # Attach the currently managed paper position to its own asset/timeframe
+                # card so the member dashboard never has to guess entry, target or stop.
+                position_row=c.execute(
+                    "SELECT * FROM calls WHERE market_id=? AND asset=? AND timeframe=? AND status='OPEN' ORDER BY id DESC LIMIT 1",
+                    (str(m.get("id","")),asset,tf)
+                ).fetchone()
+                position_view={"position_open":False}
+                if position_row:
+                    try:
+                        position_features=json.loads(position_row["features"] or "{}")
+                    except Exception:
+                        position_features={}
+                    position_entry=float(position_row["entry"] or 0)
+                    position_mode=str(position_features.get("trade_mode","HOLD")).upper()
+                    position_target=float(position_features.get("trade_target_roi",SCALP_MIN_TARGET_ROI if position_mode=="SCALP" else TARGET_PROFIT_ROI))
+                    position_stop=max(-0.14,float(position_features.get("trade_stop_roi",SCALP_STOP_ROI if position_mode=="SCALP" else STOP_ROI)))
+                    position_book=book_stats(position_row["token_id"])
+                    position_bid=float(position_book["bid"]) if position_book and position_book.get("bid") is not None else None
+                    position_roi=((position_bid/position_entry)-1)*100 if position_bid is not None and position_entry>0 else None
+                    position_peak=float(position_row["peak_mark"] or position_entry)
+                    position_view={
+                        "position_open":True,"entry_price":position_entry,
+                        "take_profit_price":min(0.99,position_entry*(1+position_target)),
+                        "stop_loss_price":max(0.01,position_entry*(1+position_stop)),
+                        "position_roi_pct":round(position_roi,2) if position_roi is not None else None,
+                        "position_peak_roi_pct":round((position_peak/position_entry-1)*100,2) if position_entry>0 else None,
+                        "position_trade_mode":position_mode,
+                        "position_target_roi_pct":round(position_target*100,1),
+                        "position_stop_roi_pct":round(position_stop*100,1),
+                        "position_action":str(position_row["last_action"] or "HOLD"),
+                        "position_recovery_status":"RECOVERY CONFIRMED · "+str(position_features.get("recovery_sources",0))+"/4 SOURCES" if position_features.get("recovery_confirmed") else "NO RECOVERY CONFIRMED",
+                    }
                 # Each live card gets its own settled record for this exact asset + timeframe.
                 forecast_record=asset_paper_stats(c,asset,False,tf)
                 snipe_record=asset_paper_stats(c,asset,True,tf)
@@ -2754,7 +2786,7 @@ def cycle(c):
                     "side":forecast_side,"score":decision_tech.get("score",0),"action":action,
                     "risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
-                    "bid":m.get("bestBid"),"ask":m.get("bestAsk"),"initial_call":initial_call.get("side"),
+                    "bid":m.get("bestBid"),"ask":m.get("bestAsk"),**position_view,"initial_call":initial_call.get("side"),
                     "initial_votes":initial_call.get("votes"),"snipe_selected_side":active_snipe_side,
                     "snipe_selected_status":active_snipe.get("status","NONE"),
                     "snipe_selected_label":active_snipe.get("label","NO ACTIVE SNIPE"),
