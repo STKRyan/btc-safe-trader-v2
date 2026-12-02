@@ -952,7 +952,7 @@ def practice_performance():
                 ORDER BY settled_at DESC,id DESC
             """, (run_id,)).fetchall()
             timeframes = {}
-            for timeframe in (5, 15):
+            for timeframe in (5, 15, 60, 240, 720, 1440):
                 outcomes = [outcome for tf, outcome in timeframe_outcomes if int(tf) == timeframe]
                 tf_wins = outcomes.count("WIN")
                 tf_losses = outcomes.count("LOSS")
