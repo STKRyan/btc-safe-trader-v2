@@ -1074,7 +1074,7 @@ body.member-premium .nav-item.active{border-color:#d8ad55;background:linear-grad
   <div class="master-live-pill"><i></i> MARKET INTELLIGENCE · LIVE FEEDS</div>
  </div>
  <div class="master-status-banner">
-  <div class="master-status-icon">◆</div><div><b>OWNER TEST MODE · BTC / ETH / SOL PAPER TEST</b><span>Your private test workspace displays live market feeds and the audited paper-trader status. Real-money orders and withdrawals are disabled. Paper entries are also held when the 79% safety gate is not met.</span></div>
+  <div class="master-status-icon">◆</div><div><b>OWNER TEST MODE · BTC / ETH / SOL PAPER TEST</b><span>Your private test workspace displays live market feeds and the audited paper-trader status. Real-money orders and withdrawals are disabled. Paper entries require fresh, aligned evidence from three independent brains and must pass every hard risk rule.</span></div>
   <strong>OWNER PREVIEW</strong>
  </div>
  <div class="owner-test-status" id="ownerTestStatus" data-state="loading"><div><small>OBSIDIAN PAPER TEST · SAFETY MONITOR</small><b id="ownerTestStatusTitle">CHECKING CURRENT RUN</b><span id="ownerTestStatusDetail">Loading verified practice results…</span></div><span id="ownerTestStatusBadge">CHECKING</span></div>
@@ -1086,7 +1086,7 @@ body.member-premium .nav-item.active{border-color:#d8ad55;background:linear-grad
  </div>
  <div class="master-grid">
   <article class="master-panel master-brains">
-   <div class="master-panel-head"><div><small>DUAL-BRAIN ENGINE</small><h3>Independent trade confirmation</h3></div><span class="master-chip">DESIGNED · NOT EXECUTING</span></div>
+   <div class="master-panel-head"><div><small>THREE-BRAIN ENGINE</small><h3>Independent trade confirmation</h3></div><span class="master-chip">DESIGNED · NOT EXECUTING</span></div>
    <div class="brain-card"><div class="brain-orb">01</div><div><b>MARKET INTELLIGENCE</b><span>Price action, candles, liquidity, order books, order flow, volatility, news, and existing bot signals.</span></div><strong>ANALYZE</strong></div>
    <div class="brain-card"><div class="brain-orb violet">02</div><div><b>DECISION INTELLIGENCE</b><span>Independently challenges the setup, checks risk and evidence, and can reject a trade or choose HOLD.</span></div><strong>CONFIRM</strong></div>
    <div class="master-rule"><span>◆</span> No forced trades. No martingale. Conflicting or stale data means HOLD.</div>
@@ -2389,8 +2389,8 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
    const decisive=Number(run.wins||0)+Number(run.losses||0),rate=decisive?((Number(run.wins||0)/decisive)*100).toFixed(1):'—';
    const state=String(run.status||'unknown').toLowerCase();
    box.dataset.state=state==='paused'?'paused':(state==='running'?'running':'idle');
-   document.getElementById('ownerTestStatusTitle').textContent=state==='paused'?'PAUSED BY THE 79% SAFETY GATE':state==='running'?'PAPER TEST ACTIVE':state==='completed'?'PAPER TEST COMPLETED':'PAPER TEST · '+state.toUpperCase();
-   document.getElementById('ownerTestStatusDetail').textContent=Number(run.wins||0)+' wins · '+Number(run.losses||0)+' losses · '+rate+'% of '+decisive+' decisive results. '+(state==='paused'?'New entries are held for review; the safety gate will not auto-resume this run.':'Only simulated paper results are recorded.');
+   document.getElementById('ownerTestStatusTitle').textContent=state==='paused'?'PAPER TEST PAUSED FOR REVIEW':state==='running'?'PAPER TEST ACTIVE':state==='completed'?'PAPER TEST COMPLETED':'PAPER TEST · '+state.toUpperCase();
+   document.getElementById('ownerTestStatusDetail').textContent=Number(run.wins||0)+' wins · '+Number(run.losses||0)+' losses · '+rate+'% of '+decisive+' decisive results. '+(state==='paused'?'New entries are held for manual review; the run will not auto-resume.':'Only simulated paper results are recorded.');
    document.getElementById('ownerTestStatusBadge').textContent=state.toUpperCase();
   }catch(err){box.dataset.state='idle';document.getElementById('ownerTestStatusTitle').textContent='STATUS UNAVAILABLE';document.getElementById('ownerTestStatusDetail').textContent=err.message;document.getElementById('ownerTestStatusBadge').textContent='CHECK';}
  }
