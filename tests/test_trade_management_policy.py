@@ -49,6 +49,13 @@ class TradeManagementPolicyTests(unittest.TestCase):
         self.assertEqual(action, "SCALP_HOLD")
         self.assertEqual(fraction, 0.0)
 
+    def test_confirmed_recovery_keeps_the_scalp_runner_open(self):
+        action, fraction = scalp_profit_action(
+            0.24, 0.20, 0.65, 0.60, True, recovery_confirmed=True
+        )
+        self.assertEqual(action, "SCALP_RUNNER_HOLD")
+        self.assertEqual(fraction, 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
