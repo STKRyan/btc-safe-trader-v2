@@ -40,6 +40,9 @@ class MembershipRevokeBody(BaseModel):
 
 def _stripe_secret() -> str:
     value = os.getenv("STRIPE_SECRET_KEY", "").strip()
+    live_required = os.getenv("STRIPE_LIVE_MODE_REQUIRED", "false").strip().lower() == "true"
+    if live_required and not value.startswith("sk_live_"):
+        raise HTTPException(status_code=503, detail="Live Stripe payments are not enabled yet. Add the live secret key in the hosting environment.")
     if not value.startswith("sk_"):
         raise HTTPException(status_code=503, detail="Subscription checkout is not configured yet")
     return value
@@ -69,9 +72,11 @@ def billing_readiness():
         "ok": True,
         "stripe_secret_configured": secret.startswith("sk_"),
         "stripe_mode": "live" if secret.startswith("sk_live_") else ("test" if secret.startswith("sk_test_") else "missing"),
+        "live_mode_required": os.getenv("STRIPE_LIVE_MODE_REQUIRED", "false").strip().lower() == "true",
         "webhook_configured": webhook.startswith("whsec_"),
         "base_url_configured": base.startswith("https://"),
         "database_connected": database_connected,
+        "checkout_ready": secret.startswith("sk_live_") and webhook.startswith("whsec_") and database_connected if os.getenv("STRIPE_LIVE_MODE_REQUIRED", "false").strip().lower() == "true" else secret.startswith("sk_") and webhook.startswith("whsec_") and database_connected,
         "automatic_tax_enabled": os.getenv("STRIPE_AUTOMATIC_TAX_ENABLED", "false").strip().lower() == "true",
     }
 
