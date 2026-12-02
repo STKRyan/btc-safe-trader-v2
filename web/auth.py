@@ -41,7 +41,7 @@ EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 class SignupBody(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=12, max_length=128)
-    referral_code: str | None = Field(default=None, min_length=4, max_length=24)
+    referral_code: str | None = Field(default=None, max_length=24)
 
 
 class EmailBody(BaseModel):
@@ -271,6 +271,9 @@ def signup(body: SignupBody):
         raise HTTPException(status_code=503, detail="Email verification is not configured")
     if len(body.password) < 12 or not re.search(r"[A-Za-z]", body.password) or not re.search(r"\d", body.password):
         raise HTTPException(status_code=400, detail="Password must be at least 12 characters and include letters and numbers")
+    referral_code = (body.referral_code or "").strip().upper()
+    if referral_code and len(referral_code) < 4:
+        raise HTTPException(status_code=400, detail="Referral code must be at least 4 characters, or leave it blank")
     user_id = str(uuid.uuid4())
     raw_token = None
     with _db() as conn:
@@ -286,7 +289,6 @@ def signup(body: SignupBody):
         _audit(conn, "auth_signup", "notice" if inserted else "blocked", email)
         if inserted:
             raw_token = _issue_email_token(conn, user_id, "verify_email", 1440)
-            referral_code = (body.referral_code or "").strip().upper()
             if referral_code:
                 referral = conn.execute(
                     "SELECT user_id FROM app_referral_codes WHERE upper(code)=%s AND active=TRUE",
