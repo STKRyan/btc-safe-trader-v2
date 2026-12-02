@@ -921,6 +921,40 @@ def practice_performance():
                 FROM obsidian_practice_calls WHERE run_id=%s
             """, (run_id,)).fetchone()
             settled,wins,losses,ties,open_calls = [int(v or 0) for v in stats]
+            # Read-only account snapshot for the owner paper command center.
+            pnl_row = conn.execute("""
+                SELECT COALESCE(sum(realized_pnl),0),
+                       COALESCE(sum(realized_pnl) FILTER (WHERE settled_at >= date_trunc('day', now())),0)
+                FROM obsidian_practice_calls
+                WHERE run_id=%s AND outcome IS NOT NULL
+            """, (run_id,)).fetchone()
+            realized_pnl = float(pnl_row[0] or 0)
+            daily_pnl = float(pnl_row[1] or 0)
+            paper_starting_balance = 100.0
+            paper_balance = max(0.0, paper_starting_balance + realized_pnl)
+            day_start_equity = paper_starting_balance + realized_pnl - daily_pnl
+            daily_loss_limit = day_start_equity * 0.03
+            risk_locked = daily_pnl <= -daily_loss_limit
+            open_rows = conn.execute("""
+                SELECT asset,timeframe_minutes,direction,entry_price,position_notional,
+                       stop_price,target_price,stop_distance_pct,target_distance_pct,
+                       peak_return_pct,entry_at,settle_at
+                FROM obsidian_practice_calls
+                WHERE run_id=%s AND outcome IS NULL
+                ORDER BY entry_at DESC LIMIT 20
+            """, (run_id,)).fetchall()
+            positions = [{
+                "asset": row[0], "timeframe": int(row[1]), "direction": row[2],
+                "entry": float(row[3]) if row[3] is not None else None,
+                "notional": float(row[4]) if row[4] is not None else None,
+                "stop": float(row[5]) if row[5] is not None else None,
+                "target": float(row[6]) if row[6] is not None else None,
+                "stop_pct": float(row[7]) if row[7] is not None else None,
+                "target_pct": float(row[8]) if row[8] is not None else None,
+                "peak_pct": float(row[9] or 0),
+                "entry_at": row[10].isoformat() if row[10] else None,
+                "settle_at": row[11].isoformat() if row[11] else None,
+            } for row in open_rows]
             breakdown_rows = conn.execute("""
                 SELECT CASE
                          WHEN asset='BTC' AND timeframe_minutes=5 THEN 'BTC 5M'
@@ -1028,6 +1062,21 @@ def practice_performance():
                     "current_streak": current_streak,
                     "current_streak_type": (settled_rows[0][0] if settled_rows and settled_rows[0][0] in ("WIN","LOSS") else None),
                     "best_win_streak": best_win_streak,
+                    "paper_starting_balance": paper_starting_balance,
+                    "paper_balance": round(paper_balance, 2),
+                    "realized_pnl": round(realized_pnl, 4),
+                    "daily_pnl": round(daily_pnl, 4),
+                    "daily_loss_limit": round(daily_loss_limit, 2),
+                    "risk_locked": risk_locked,
+                    "positions": positions,
+                    "risk_policy": {
+                        "max_allocation_pct": 10.0,
+                        "normal_risk_pct": 1.0,
+                        "scalp_risk_pct": 0.5,
+                        "daily_loss_pct": 3.0,
+                        "target_r_multiple": 1.5,
+                        "round_trip_cost_pct": 0.30
+                    },
                     "started_at": started_at.isoformat() if started_at else None,
                     "finished_at": finished_at.isoformat() if finished_at else None,
                 },
