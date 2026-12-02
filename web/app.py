@@ -1109,6 +1109,8 @@ async def ingest(websocket: WebSocket):
                 token_id = str(event.get("token_id", ""))
                 if token_id:
                     latest_contracts[token_id] = event
+                    if len(latest_contracts) > 400:
+                        latest_contracts.pop(next(iter(latest_contracts)))
             await broadcast(event)
     except WebSocketDisconnect:
         pass
