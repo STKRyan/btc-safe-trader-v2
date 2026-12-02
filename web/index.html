@@ -1253,7 +1253,7 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
 <div class="free-parlay-access panel"><b>FREE FOR EVERY ACCOUNT</b><span>Open the builder, browse available markets, create practice slips, and review your picks without buying Standard or Premium. Paid plans are optional upgrades—not an entry requirement.</span></div>
 <div class="sports-tabs" id="sportsTabs"><button class="active" data-sport="nba">NBA</button><button data-sport="nfl">NFL</button><button data-sport="ncaaf">COLLEGE FOOTBALL</button></div>
 <div class="sports-status panel"><span class="sports-live-dot"></span><div><b id="sportsFeedTitle">CONNECTING SPORTS DATA</b><small id="sportsFeedDetail">Loading today's games and available market lines.</small></div><span id="sportsUpdated">—</span></div>
-<div class="sports-summary"><div class="panel"><small>TODAY'S GAMES</small><b id="sportsGameCount">—</b></div><div class="panel"><small>QUALIFIED PICKS</small><b id="qualifiedCount">0</b></div><div class="panel"><small>WIN-RATE GOAL</small><b>80%+</b><em class="goal-note">UNVERIFIED · NOT PROMISED</em></div></div>
+<div class="sports-summary"><div class="panel"><small>TODAY'S GAMES</small><b id="sportsGameCount">—</b></div><div class="panel"><small>PRICE-GAP WATCHLIST</small><b id="qualifiedCount">0</b></div><div class="panel"><small>WIN-RATE GOAL</small><b>80%+</b><em class="goal-note">UNVERIFIED · NOT PROMISED</em></div></div>
 <div class="sports-section-head available-head"><div><h3>AVAILABLE LEGS · START HERE</h3><p>LIVE ODDS · MONEYLINE · SPREAD · GAME TOTAL · ONE LEG PER GAME</p></div><span id="availableLegCount">0 OPTIONS</span></div><div id="availableLegs" class="available-leg-grid"><div class="empty">Waiting for verified pre-game markets.</div></div>
 <section class="manual-slip-builder panel" aria-label="Custom slip builder">
  <div class="manual-slip-head"><div><span class="eyebrow">CUSTOM SLIP COMPOSER</span><h3>Build a slip your way</h3><p>Choose 4, 6, or 10 legs, add one selection from each game, then save a practice slip or build a live-odds review slip.</p></div><span id="manualSlipCount" class="manual-slip-count">0 LEGS SELECTED</span></div>
@@ -1267,8 +1267,8 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
  <div id="manualSlipPreview" class="empty">Your practice slip preview will appear here.</div><div id="liveSlipPreview" class="empty">Your sportsbook review slip will appear here after you build it.</div><div class="manual-slip-actions"><button id="copyLiveSlip" type="button">COPY LIVE SLIP DETAILS</button><a class="account-submit" href="https://sportsbook.fanatics.com" target="_blank" rel="noopener">OPEN FANATICS TO PLACE</a></div>
  <p class="manual-slip-note">Build a practice slip now from live odds or manually entered sportsbook lines. The sportsbook review slip is a handoff: open Fanatics, verify every selection and current price, then place it yourself. This website does not submit wagers.</p>
 </section>
-<div class="sports-section-head"><div><h3>FULL SPORTS SLATE</h3><p>LIVE SCHEDULE · MATCHUPS · BOOK PRICES · RESEARCH</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S PICKS</h3><p>MODEL PICKS · DISABLED UNTIL VALIDATED</p></div></div>
-<div id="todayPicks" class="sports-picks"><div class="empty">Waiting for verified player/team projections and sportsbook prices. No sample picks are shown.</div></div>
+<div class="sports-section-head"><div><h3>FULL SPORTS SLATE</h3><p>LIVE SCHEDULE · MATCHUPS · BOOK PRICES · RESEARCH</p></div></div><div id="sportsSlate" class="sports-picks"><div class="empty">Loading games.</div></div><div class="sports-section-head"><div><h3>TODAY'S MARKET OPPORTUNITIES</h3><p>CROSS-BOOK PRICE GAPS · NOT MODEL PREDICTIONS</p></div></div>
+<div id="todayPicks" class="sports-picks"><div class="empty">Waiting for current cross-book price comparisons. No picks or win probabilities are invented.</div></div>
 <div class="sports-section-head"><div><h3>FREE MARKET BRAIN · PRICE WATCHLIST</h3><p>CROSS-BOOK CONSENSUS · NOT PREDICTIVE PICKS</p></div></div>
 <div id="marketInsights" class="sports-picks"><div class="empty">Waiting for market comparisons.</div></div>
 <div class="panel practice-banner"><b>● PRACTICE MODE · ALWAYS ON</b><span>Every spin generates a fresh combination from current cross-book prices. Practice slips never place wagers; results stay separate from real slips.</span><div class="practice-stats" id="practiceStats">0 SPINS · 0 SETTLED · 0 WINS · 0 LOSSES</div></div>
@@ -2012,7 +2012,8 @@ async function loadSports(){
   autoSettlePracticeHistory(settlementGames);
   practiceCandidates=buildPracticeCandidates(d.odds_events||[],d.games||[]).concat(buildPlayerPropCandidates(d.player_props||[],d.games||[]));
   el('sportsGameCount').textContent=(d.games||[]).length;
-  el('qualifiedCount').textContent=qualifiedPicks.length;
+  const marketWatchlist=practiceCandidates.filter(p=>Number.isFinite(Number(p.market_price_gap_pct))&&Number(p.market_price_gap_pct)>=1.5&&Number(p.consensus_books)>=2&&Number(p.books_compared)>=3&&Number(p.market_fair_probability)>0&&Number(p.market_fair_probability)<1);
+  el('qualifiedCount').textContent=marketWatchlist.length;
   el('sportsUpdated').textContent=new Date().toLocaleTimeString();
   el('sportsFeedTitle').textContent=d.player_props_connected?(d.odds_connected?'GETODDS + STATYX PLAYER PROPS CONNECTED':'STATYX PLAYER PROPS CONNECTED'):(d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED'));
   el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'')+(d.player_props_error?' · Player props: '+d.player_props_error:'');
@@ -2055,12 +2056,12 @@ function renderMarketInsights(rows,brains){
  node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
 }
 function renderTodayGames(d){
- const picks=qualifiedPicks;
- if(picks.length){
-  el('todayPicks').innerHTML=picks.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection||p.name||'Qualified pick')+'</b><small>'+escapeHtml(p.event||'')+' · '+escapeHtml(p.market||'')+'</small><div class="pick-prob">'+Number(p.model_probability*100).toFixed(1)+'%</div><div class="pick-reason">'+escapeHtml(p.reason||'Projection and price checks passed')+'</div></article>').join('');
+ const rows=practiceCandidates.filter(p=>Number.isFinite(Number(p.market_price_gap_pct))&&Number(p.market_price_gap_pct)>=1.5&&Number(p.consensus_books)>=2&&Number(p.books_compared)>=3&&Number(p.market_fair_probability)>0&&Number(p.market_fair_probability)<1).sort((a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct)).slice(0,8);
+ if(rows.length){
+  el('todayPicks').innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best available '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book||'book unavailable')+'</small><div class="pick-prob">'+(Number(p.market_fair_probability)*100).toFixed(1)+'% <small>market consensus · not model probability</small></div><div class="pick-reason">'+Number(p.market_price_gap_pct).toFixed(2)+'% cross-book price gap · '+Number(p.consensus_books)+' independent comparison books · '+escapeHtml(p.gameStatus||'Scheduled')+'</div></article>').join('');
  }else{
   const games=d.games||[];
-  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No pick has passed the model probability, price-edge and Second Brain checks yet.':'No games found for this sport today.')+'</div>';
+  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No sufficiently supported cross-book price gaps right now. Browse the available live lines below; the builder will not invent picks.':'No games found for this sport today.')+'</div>';
  }
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -3960,7 +3961,7 @@ body,.shell{color:var(--obsidian-readable)}
   if(!count||!legs)return;
   if($("cryptoComboWins"))$("cryptoComboWins").textContent="—";
   if($("cryptoComboSettled"))$("cryptoComboSettled").textContent="NOT TRACKED";
-  if($("cryptoComboWinRate"))$("cryptoComboWinRate").textContent="79% TARGET · UNVERIFIED";
+  if($("cryptoComboWinRate"))$("cryptoComboWinRate").textContent="UNVERIFIED · NO SETTLED SAMPLE";
   count.textContent=unique.length+" / 3";
   label.textContent=rule.label;
   status.textContent=unique.length===3?"3 CONTRACTS QUALIFIED":unique.length?"PARTIAL · NO FORCED PICKS":"NO QUALIFIED COMBO · CHECK LIVE GATES";
