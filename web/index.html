@@ -2642,7 +2642,7 @@ async function loadSessions(){
 
 })();
 let pendingBillingPlan=null;
-const obsidianCsrfToken=()=>{const match=document.cookie.match(/(?:^|;\\s*)obsidian_csrf=([^;]+)/);if(!match)return '';try{return decodeURIComponent(match[1]);}catch(_){return match[1];}};
+const obsidianCsrfToken=()=>{const part=document.cookie.split(';').map(value=>value.trim()).find(value=>value.startsWith('obsidian_csrf='));if(!part)return '';const value=part.slice('obsidian_csrf='.length);try{return decodeURIComponent(value);}catch(_){return value;}};
 function showBillingReturnNotice(message,kind='info'){
  let notice=document.getElementById('billingReturnNotice');
  if(!notice){notice=document.createElement('div');notice.id='billingReturnNotice';notice.className='billing-return-notice';notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');const header=document.querySelector('.topbar');if(header)header.insertAdjacentElement('afterend',notice);else document.body.prepend(notice);}
@@ -2659,7 +2659,7 @@ async function startObsidianCheckout(plan,button){
   const response=await fetch('/api/v1/billing/checkout',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({plan})});
   let data={};try{data=await response.json();}catch(_){}
   if(!response.ok)throw new Error(data.detail||data.message||('Checkout could not start (HTTP '+response.status+').'));
-  if(!data.url||!/^https:\\/\\//i.test(data.url))throw new Error('Stripe did not return a secure checkout link.');
+  if(!data.url||!data.url.startsWith('https://'))throw new Error('Stripe did not return a secure checkout link.');
   window.location.assign(data.url);
  }catch(error){if(button){button.disabled=false;button.removeAttribute('aria-busy');button.textContent=original;}showBillingReturnNotice(error.message||'Checkout could not start. Please try again.','error');const msg=document.getElementById('accountMessage');if(msg){msg.textContent=error.message;msg.classList.add('error');}}
 }
@@ -2678,7 +2678,7 @@ async function handleBillingReturn(){
 handleBillingReturn();
 document.getElementById('billingPortal')?.addEventListener('click',async event=>{
  const button=event.currentTarget,original=button.textContent;
- try{const csrf=obsidianCsrfToken();if(!csrf)throw new Error('Sign in first to manage billing.');button.disabled=true;button.textContent='Opening billing…';const response=await fetch('/api/v1/billing/portal',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':csrf}});let data={};try{data=await response.json();}catch(_){}if(!response.ok)throw new Error(data.detail||'Billing management is not available yet.');if(!data.url||!/^https:\\/\\//i.test(data.url))throw new Error('Stripe did not return a secure billing link.');window.location.assign(data.url);}catch(error){showBillingReturnNotice(error.message||'Could not open billing management.','error');}finally{button.disabled=false;button.textContent=original;}
+ try{const csrf=obsidianCsrfToken();if(!csrf)throw new Error('Sign in first to manage billing.');button.disabled=true;button.textContent='Opening billing…';const response=await fetch('/api/v1/billing/portal',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':csrf}});let data={};try{data=await response.json();}catch(_){}if(!response.ok)throw new Error(data.detail||'Billing management is not available yet.');if(!data.url||!data.url.startsWith('https://'))throw new Error('Stripe did not return a secure billing link.');window.location.assign(data.url);}catch(error){showBillingReturnNotice(error.message||'Could not open billing management.','error');}finally{button.disabled=false;button.textContent=original;}
 });
 </script><script>
 /* Independent sign-in fallback: keeps authentication working if the main dashboard script fails early. */
