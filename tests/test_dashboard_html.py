@@ -17,6 +17,10 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r'<html\b', source, re.I)), 1)
         self.assertTrue(source.rstrip().endswith('</html>'))
 
+    def test_risky_snipe_status_uses_consistent_wording(self):
+        source = (ROOT / 'three_brain_intelligence.py').read_text(encoding='utf-8')
+        self.assertIn('label = f"SNIPE RISKY — {side}"', source)
+
     def test_signin_is_presented_before_membership_prompts(self):
         source = HTML.read_text(encoding='utf-8')
         self.assertLess(source.index('id="accountLogin"'), source.index('class="account-plan-prompt"'))
