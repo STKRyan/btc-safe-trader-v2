@@ -1072,6 +1072,13 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
 .position-management-note strong{font-size:14px}.position-management-note p{margin:7px 0 4px;color:#e5effa;font-size:10px;font-weight:850}
 .position-management-note small{color:#94a8bd;font-size:8px;line-height:1.4}
 @media(max-width:520px){.snipe-evidence-grid{grid-template-columns:1fr 1fr}.snipe-evidence-card{padding:7px}}
+</style><style id="account-touch-fix">
+.account-modal{pointer-events:auto!important}
+.account-modal .account-card{position:relative;z-index:1;pointer-events:auto!important}
+.account-modal .account-form{position:relative;z-index:2;isolation:isolate;pointer-events:auto!important}
+.account-modal .account-form label{position:relative;z-index:1;pointer-events:auto!important}
+.account-modal .account-form input{position:relative;z-index:2;pointer-events:auto!important;touch-action:manipulation}
+.account-modal .account-form button[type="submit"]{position:relative;z-index:5;display:block;min-height:50px;width:100%;pointer-events:auto!important;touch-action:manipulation}
 </style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <section class="paper-command-center" id="paperCommandCenter" hidden aria-label="Owner paper trading command center">
