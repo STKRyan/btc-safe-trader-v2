@@ -1479,7 +1479,7 @@ function renderMarkets(){
    const target=el(targetId);if(!target)return;
    target.innerHTML=assets.map(asset=>{
      const market=liveMarkets[asset+':'+timeframe];
-     return market?renderMarket(market):renderMarket({asset,timeframe,side:'WAIT',action:'NO MARKET',strength:0,flip_risk:100,market_status:'NO MARKET'});
+     return market?renderMarket(market):renderMarket({asset,timeframe,side:'WAIT',action:'NO MARKET',strength:10,signal_confidence:10,flip_risk:100,market_status:'NO MARKET',reason:'No fresh verified market data · minimum display only'});
    }).join('');
  };
  renderHorizon(15,'markets',true);
