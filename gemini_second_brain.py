@@ -78,8 +78,8 @@ def sanitize_code_diff(diff: str) -> str:
     for line in clean.splitlines():
         if re.search(r"(?i)(^|/)(\\.env(?:\\.|$)|secrets?\\.|credentials?\\.)", line):
             continue
-        if re.search(r"(?i)(/Users/|/home/|C:\\\\Users\\\\)", line):
-            line = re.sub(r"(?i)(/Users/|/home/|C:\\\\Users\\\\)[^\\s]+", "[LOCAL_PATH]", line)
+        if re.search(r"(?i)(/Users/|/home/|C:\\Users\\)", line):
+            line = re.sub(r"(?i)(/Users/|/home/|C:\\Users\\)[^\\s]+", "[LOCAL_PATH]", line)
         lines.append(line)
     return "\\n".join(lines)
 
