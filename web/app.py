@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit, parse_qsl
 
 ROOT = Path(__file__).resolve().parent
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
@@ -91,6 +91,34 @@ async def prevent_auth_and_page_caching(request, call_next):
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
     return response
+
+@app.middleware("http")
+async def redact_sensitive_query_parameters(request, call_next):
+    # Access logs must never retain credentials, reset tokens, API secrets, or
+    # OAuth authorization codes from a URL. Referral and OAuth error hints are
+    # the only query values the dashboard intentionally reads.
+    raw_query = request.scope.get("query_string", b"")
+    if raw_query:
+        try:
+            params = parse_qsl(raw_query.decode("latin-1"), keep_blank_values=True)
+        except Exception:
+            params = []
+        path = request.url.path
+        if path == "/api/v1/auth/google/callback":
+            request.scope.setdefault("state", {})["original_auth_query"] = dict(params)
+            safe_params = []
+        elif path == "/":
+            safe_params = [(key, value) for key, value in params if key.lower() in {"ref", "auth_error"}]
+        else:
+            sensitive_keys = {
+                "email", "password", "token", "code", "state", "secret",
+                "secret_key", "private_key", "private_key_pem", "api_key",
+                "api_key_id", "client_secret", "access_token", "refresh_token",
+            }
+            safe_params = [(key, value) for key, value in params if key.lower() not in sensitive_keys]
+        request.scope["query_string"] = urlencode(safe_params, doseq=True).encode("ascii")
+    return await call_next(request)
+
 
 viewers: set[WebSocket] = set()
 latest_signals: dict[str, dict] = {}
