@@ -145,6 +145,15 @@ const { chromium } = require('playwright');
     await page.goto(dashboardUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
     await page.waitForFunction(() => document.body.classList.contains('member-authenticated'), null, { timeout: 10000 });
 
+    // The worded market display must show the original call and snipe in the same market card.
+    await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('QUICK READ'), null, { timeout: 8000 });
+    const marketCard = page.locator('#markets5 .asset').first();
+    const marketText = await marketCard.textContent();
+    for (const label of ['▲ UP', 'QUICK READ', 'MARKET DIRECTION', 'ENTRY STATUS', 'STRENGTH OF EVIDENCE', 'CHANCE OF A SIGNAL CHANGE', 'ACTIVE SNIPE', 'UP SNIPE', 'DOWN SNIPE']) {
+      if (!marketText.includes(label)) throw new Error('Market display is missing required wording: ' + label);
+    }
+    if (/undefined|NaN/.test(marketText)) throw new Error('Market display contains an invalid placeholder.');
+
     // The mobile drawer and its navigation must respond to taps.
     await page.locator('#menuToggle').click();
     await page.waitForFunction(() => document.body.classList.contains('menu-open'));
