@@ -1646,7 +1646,7 @@ def manage_open_calls(c, asset, tech):
             elif trade_type=="SCALP":
                 scalp_action,exit_fraction=scalp_profit_action(roi,target_roi,peak,bid,partial,recovery_confirmed=recovery_confirmed)
                 if exit_fraction>0:
-                    action=("SCALP TARGET · SELL 50% / TRAIL RUNNER" if scalp_action=="SCALP_TARGET_PARTIAL"
+                    action=("SCALP TARGET PARTIAL · SELL 50% / TRAIL RUNNER" if scalp_action=="SCALP_TARGET_PARTIAL"
                             else "SCALP TRAILING EXIT · PROFIT GIVEBACK")
                     exit_qty=rem*exit_fraction
                 elif scalp_action=="SCALP_RUNNER_HOLD":
