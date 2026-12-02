@@ -28,7 +28,7 @@ jobs:
       - name: Wait for latest Obsidian UI to reach Render
         run: |
           for i in $(seq 1 36); do
-            if curl -fsS https://obsidian-live-market-intelligence.onrender.com/ | grep -q "no-blank-wait-v4"; then
+            if curl -fsS https://obsidian-live-market-intelligence.onrender.com/ | grep -q "no-blank-wait-v5"; then
               exit 0
             fi
             sleep 5
@@ -39,6 +39,22 @@ jobs:
         run: node tests/dashboard_browser_smoke.cjs
         env:
           DASHBOARD_URL: https://obsidian-live-market-intelligence.onrender.com/
+      - name: Report Stripe checkout configuration readiness
+        run: |
+          curl -fsS https://obsidian-live-market-intelligence.onrender.com/api/v1/billing/health -o /tmp/obsidian-billing-health.json
+          python - <<'PY'
+          import json
+          with open("/tmp/obsidian-billing-health.json", encoding="utf-8") as handle:
+              data = json.load(handle)
+          for key in ("stripe_secret_configured", "webhook_configured", "base_url_configured", "database_connected"):
+              print(f"{key}: {bool(data.get(key))}")
+          print("Stripe mode:", data.get("stripe_mode", "unknown"))
+          print("Automatic tax:", bool(data.get("automatic_tax_enabled")))
+          if not data.get("stripe_secret_configured") or not data.get("webhook_configured") or not data.get("database_connected"):
+              print("BILLING NOT READY: missing Stripe secret, webhook signing secret, or database connection.")
+          else:
+              print("Billing configuration prerequisites are present.")
+          PY
       # One-time live-feed verification requested for the NBA schedule and Statyx props.
       - name: Probe live NBA odds and player-prop provider access
         if: github.event.head_commit.message == 'Verify live NBA sports feed'
