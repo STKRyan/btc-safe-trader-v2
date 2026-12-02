@@ -319,7 +319,10 @@ def discover(asset, tf):
     slot = int(time.time()) // seconds * seconds
     cache_key = (asset, tf, slot)
     cached = _DISCOVERY_CACHE.get(cache_key)
-    if cached and time.time() - cached[0] < 4:
+    # A verified contract is stable for its 5m/15m round. Reuse it across
+    # scan cycles; the slot in cache_key changes automatically at rollover.
+    # Negative results stay short-lived so newly listed markets are detected quickly.
+    if cached and time.time() - cached[0] < (60.0 if cached[1] else 3.0):
         return cached[1]
 
     now_ts = time.time()
@@ -436,7 +439,9 @@ def tokens(m):
 def reference_candles(asset):
     if asset in SYMBOLS:
         cached=_CANDLE_CACHE.get(asset)
-        if cached and time.time()-cached[0]<3: return cached[1]
+        # 1m candles do not need a REST download on every full scanner pass.
+        # Refresh periodically while the live Binance stream supplies faster ticks.
+        if cached and time.time()-cached[0]<15: return cached[1]
         rows=get("https://data-api.binance.vision/api/v3/klines", {"symbol":SYMBOLS[asset],"interval":"1m","limit":100})
         candles=[(float(r[4]),float(r[5]),float(r[2]),float(r[3])) for r in rows[:-1]]
         _CANDLE_CACHE[asset]=(time.time(),candles)
