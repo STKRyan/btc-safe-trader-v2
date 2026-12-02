@@ -1235,7 +1235,7 @@ async def stream(websocket: WebSocket):
 def dashboard():
     return FileResponse(ROOT / "index.html")
 
-app.mount("/assets", StaticFiles(directory=str(ROOT)), name="assets")
+app.mount("/assets", StaticFiles(directory=str(ROOT / "assets"), check_dir=False), name="assets")
 
 # Account routes are isolated from the existing market and trading endpoints.
 from auth import router as auth_router
