@@ -27,11 +27,11 @@ _MARKET_FIELDS = {
     "book_age_seconds", "evidence_timestamp", "source_names", "risk_flags",
 }
 _SECRET_PATTERNS = [
-    re.compile(r"(?i)(api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password|secret)\\s*[:=]\\s*[^\\s,;]+"),
-    re.compile(r"(?i)bearer\\s+[A-Za-z0-9._~+/=-]+"),
+    re.compile(r"(?i)(api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|password|secret)\s*[:=]\s*[^\s,;]+"),
+    re.compile(r"(?i)bearer\s+[A-Za-z0-9._~+/=-]+"),
     re.compile(r"AIza[0-9A-Za-z_-]{20,}"),
-    re.compile(r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
-    re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", re.I),
+    re.compile(r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", re.I),
 ]
 
 
@@ -76,12 +76,12 @@ def sanitize_code_diff(diff: str) -> str:
     # Drop likely local machine paths and environment-file lines altogether.
     lines = []
     for line in clean.splitlines():
-        if re.search(r"(?i)(^|/)(\\.env(?:\\.|$)|secrets?\\.|credentials?\\.)", line):
+        if re.search(r"(?i)(^|/)(\.env(?:\.|$)|secrets?\.|credentials?\.)", line):
             continue
-        if re.search(r"(?i)(/Users/|/home/|C:\\Users\\)", line):
-            line = re.sub(r"(?i)(/Users/|/home/|C:\\Users\\)[^\\s]+", "[LOCAL_PATH]", line)
+        if re.search(r"(?i)(/Users/|/home/|C:\Users\)", line):
+            line = re.sub(r"(?i)(/Users/|/home/|C:\Users\)[^\s]+", "[LOCAL_PATH]", line)
         lines.append(line)
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _generate(prompt: str, *, max_output_tokens: int = 700) -> Dict[str, Any]:
@@ -138,7 +138,7 @@ def review_trade_candidate(packet: Dict[str, Any]) -> Dict[str, Any]:
         "contradictions (array of max 4 short strings). APPROVE means only that no "
         "material objection was found; existing strategy and hard safety gates still apply. "
         "VETO means block this new entry. REVIEW means do not confirm it yet. "
-        "Never claim a probability of winning. Evidence:\\n" + json.dumps(safe, separators=(",", ":"))
+        "Never claim a probability of winning. Evidence:\n" + json.dumps(safe, separators=(",", ":"))
     )
     try:
         result = _generate(prompt)
@@ -171,7 +171,7 @@ def review_code_diff(diff: str, context: str = "") -> Dict[str, Any]:
         "summary (max 400 chars), findings (array max 10; each has severity "
         "(critical/high/medium/low), file, line (integer or null), issue (max 300 chars), "
         "suggestion (max 300 chars)). Do not repeat secrets or personal information. "
-        f"Context: {safe_context}\\nDiff:\\n{safe_diff}"
+        f"Context: {safe_context}\nDiff:\n{safe_diff}"
     )
     try:
         result = _generate(prompt, max_output_tokens=1200)
