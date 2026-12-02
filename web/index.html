@@ -2470,13 +2470,69 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   }catch(err){box.dataset.state='idle';document.getElementById('ownerTestStatusTitle').textContent='STATUS UNAVAILABLE';document.getElementById('ownerTestStatusDetail').textContent=err.message;document.getElementById('ownerTestStatusBadge').textContent='CHECK';}
  }
  async function refreshPaperCommandCenter(){
-  const root=document.getElementById('paperCommandCenter');
-  if(!root)return;
-  const isOwner=document.body.classList.contains('member-owner');
-  root.hidden=!isOwner;
-  if(!isOwner)return;
-  const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
-  const money=value=>' async function loadSessions(){
+ const root=document.getElementById('paperCommandCenter');
+ if(!root)return;
+ const isOwner=document.body.classList.contains('member-owner');
+ root.hidden=!isOwner;
+ if(!isOwner)return;
+ const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
+ const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(value||0));
+ const tfLabel=value=>({5:'5 MIN',15:'15 MIN',60:'1 HOUR',240:'4 HOURS',720:'12 HOURS',1440:'24 HOURS'}[Number(value)]||String(value)+' MIN');
+ try{
+  const response=await fetch('/api/v1/practice/performance',{credentials:'same-origin',cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'Paper account data is temporarily unavailable.');
+  const run=data.run;
+  const state=String(run?.status||'idle').toLowerCase();
+  const stateNode=document.querySelector('.pcc-state');
+  if(stateNode)stateNode.dataset.state=state;
+  put('pccRunState',run?(state==='running'?'PAPER ENGINE RUNNING':state.toUpperCase()):'NO ACTIVE PAPER RUN');
+  put('pccUpdated','Updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+  if(!run){
+   put('pccBalance',money(100));put('masterPaperBalance',money(100));
+   put('pccOpen','0');put('masterPaperOpen','0');put('pccOpenNote','No open simulated positions');
+   put('pccSettled','0');put('masterPaperSettled','0');put('pccOutcomeCounts','0 wins · 0 losses · 0 ties');put('masterPaperOutcomes','0 wins · 0 losses · 0 ties');
+   put('pccWinRate','—');put('pccPnl',money(0));put('pccDailyPnl','Today: '+money(0));
+   put('pccRiskState','PROTECTED');put('pccRiskNote','3% daily loss lock is configured');put('masterPaperRisk','PROTECTED');put('masterPaperRiskNote','3% daily loss circuit breaker active');
+   put('pccRunId','No paper run recorded');
+   document.getElementById('pccPositions').innerHTML='<div class="pcc-empty">No paper positions are open. Verified entries will appear here when the engine qualifies a setup.</div>';
+   document.getElementById('pccHorizons').innerHTML=[5,15,60,240,720,1440].map(tf=>'<article class="pcc-horizon"><small>'+tfLabel(tf)+'</small><b>—</b><span>0 settled · 0 open<br>Waiting for results</span></article>').join('');
+   return;
+  }
+  const wins=Number(run.wins||0),losses=Number(run.losses||0),ties=Number(run.ties||0),decisive=wins+losses;
+  const positions=Array.isArray(run.positions)?run.positions:[];
+  put('pccBalance',money(run.paper_balance??100));put('masterPaperBalance',money(run.paper_balance??100));
+  put('pccOpen',String(Number(run.open??positions.length)));put('masterPaperOpen',String(Number(run.open??positions.length)));
+  put('pccOpenNote',positions.length?positions.length+' simulated position'+(positions.length===1?'':'s')+' being managed':'No simulated exposure right now');
+  put('pccSettled',String(Number(run.settled||0)));put('masterPaperSettled',String(Number(run.settled||0)));
+  put('pccOutcomeCounts',wins+' wins · '+losses+' losses · '+ties+' ties');put('masterPaperOutcomes',wins+' wins · '+losses+' losses · '+ties+' ties');
+  put('pccWinRate',decisive?Number(run.win_rate).toFixed(1)+'%':'—');
+  const pnl=Number(run.realized_pnl||0);put('pccPnl',(pnl>=0?'+':'')+money(pnl));
+  put('pccDailyPnl','Today: '+(Number(run.daily_pnl||0)>=0?'+':'')+money(run.daily_pnl||0));
+  const pnlNode=document.getElementById('pccPnl');if(pnlNode)pnlNode.style.color=pnl>=0?'#78f4b4':'#ff718f';
+  put('pccRiskState',run.risk_locked?'DAILY LOCK':'PROTECTED');
+  put('pccRiskNote',run.risk_locked?'Daily loss threshold reached · new entries blocked':'Daily loss limit '+money(run.daily_loss_limit)+' · 3% maximum');
+  put('masterPaperRisk',run.risk_locked?'DAILY LOCK':'PROTECTED');put('masterPaperRiskNote',run.risk_locked?'Daily loss threshold reached':'3% daily loss circuit breaker active');
+  put('pccRunId',String(run.run_id||'').slice(0,18)+' · '+Number(run.settled||0)+' / '+Number(run.target_settled||0)+' settled');
+  document.getElementById('pccPositions').innerHTML=positions.length?positions.map(p=>{
+   const entry=p.entry===null?'—':Number(p.entry).toLocaleString(undefined,{maximumFractionDigits:8});
+   const stop=p.stop===null?'—':Number(p.stop).toLocaleString(undefined,{maximumFractionDigits:8});
+   const target=p.target===null?'—':Number(p.target).toLocaleString(undefined,{maximumFractionDigits:8});
+   return '<article class="pcc-position"><div><b>'+escapeHtml(p.asset)+' · '+tfLabel(p.timeframe)+'</b><small>'+escapeHtml(p.direction)+' · Entry '+entry+' · Position '+money(p.notional)+'</small></div><strong>OPEN · PAPER</strong><div class="pcc-position-levels"><span>ENTRY<b>'+entry+'</b></span><span>STOP<b>'+stop+'</b></span><span>TARGET<b>'+target+'</b></span></div></article>';
+  }).join(''):'<div class="pcc-empty">No open positions. The engine is waiting for a qualified setup rather than forcing an entry.</div>';
+  const horizons=data.timeframes||{};
+  document.getElementById('pccHorizons').innerHTML=[5,15,60,240,720,1440].map(tf=>{
+   const x=horizons[String(tf)]||{},n=Number(x.wins||0)+Number(x.losses||0);
+   const rate=n?Number(x.win_rate).toFixed(1)+'%':'—';
+   const streak=Number(x.current_streak||0)?Number(x.current_streak)+' '+String(x.current_streak_type||'').toLowerCase():'—';
+   return '<article class="pcc-horizon"><small>'+tfLabel(tf)+'</small><b>'+rate+'</b><span>'+Number(x.wins||0)+'W · '+Number(x.losses||0)+'L · '+Number(x.open||0)+' open<br>'+Number(x.settled||0)+' settled · streak '+streak+'</span></article>';
+  }).join('');
+ }catch(err){
+  put('pccRunState','DATA CONNECTION ISSUE');put('pccUpdated',err.message||'Retrying automatically');
+  const positions=document.getElementById('pccPositions');if(positions)positions.innerHTML='<div class="pcc-empty">Verified paper data is temporarily unavailable. No sample values are shown; automatic retry is enabled.</div>';
+ }
+}
+async function loadSessions(){
   const node=document.getElementById('sessionsList');if(!node)return;
   try{const r=await fetch('/api/v1/auth/sessions',{credentials:'same-origin',cache:'no-store'}),j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not load sessions.');
    const rows=j.sessions||[];node.innerHTML=rows.length?rows.map(x=>'<div class="session-row"><div><b>'+(x.current?'THIS DEVICE':'SIGNED-IN DEVICE')+'</b><small>Last active '+new Date(x.last_seen_at).toLocaleString()+' · Expires '+new Date(x.expires_at).toLocaleDateString()+'</small></div><button type="button" data-revoke-session="'+escapeHtml(x.id)+'">'+(x.current?'Sign out':'Revoke')+'</button></div>').join(''):'<div class="empty">No active sessions found.</div>';
