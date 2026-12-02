@@ -1343,6 +1343,55 @@ def adaptive_scalp_target(brain, confidence, tech, side):
     return round(SCALP_MIN_TARGET_ROI+(SCALP_MAX_TARGET_ROI-SCALP_MIN_TARGET_ROI)*quality,3)
 
 
+def normalize_trade_controls(trade_type, target_roi, stop_roi):
+    """Enforce the contract-ROI limits stored on every open paper position."""
+    mode = str(trade_type or "HOLD").upper()
+    try:
+        target = float(target_roi)
+    except (TypeError, ValueError):
+        target = SCALP_MIN_TARGET_ROI if mode == "SCALP" else TARGET_PROFIT_ROI
+    if not math.isfinite(target):
+        target = SCALP_MIN_TARGET_ROI if mode == "SCALP" else TARGET_PROFIT_ROI
+    if mode == "SCALP":
+        target = max(SCALP_MIN_TARGET_ROI, min(SCALP_MAX_TARGET_ROI, target))
+    try:
+        stop = float(stop_roi)
+    except (TypeError, ValueError):
+        stop = SCALP_STOP_ROI if mode == "SCALP" else STOP_ROI
+    if not math.isfinite(stop):
+        stop = SCALP_STOP_ROI if mode == "SCALP" else STOP_ROI
+    # A configured stop can never exceed a 14% loss or become a positive stop.
+    stop = min(0.0, max(-0.14, stop))
+    return round(target, 6), round(stop, 6)
+
+
+def scalp_entry_price_supported(ask, target_roi):
+    """Evaluate the full 1–99% contract range, but reject entries without upside room."""
+    try:
+        price = float(ask)
+        target = float(target_roi)
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(price) or not math.isfinite(target):
+        return False
+    if not 0.01 <= price <= 0.99:
+        return False
+    # A binary contract cannot realize a target above its $0.99 executable ceiling.
+    return price * (1.0 + target) < 0.99
+
+
+def scalp_profit_action(roi, target_roi, peak_price, bid, partial_taken,
+                        giveback=TRAILING_GIVEBACK):
+    """Take half at the adaptive target, hold a runner, then trail the remainder."""
+    if not partial_taken and roi >= target_roi:
+        return "SCALP_TARGET_PARTIAL", 0.5
+    if partial_taken and peak_price > 0 and bid <= peak_price * (1.0 - giveback):
+        return "SCALP_TRAILING_EXIT", 1.0
+    if partial_taken:
+        return "SCALP_RUNNER_HOLD", 0.0
+    return "SCALP_HOLD", 0.0
+
+
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     side=tech["side"]
     if side not in ("UP","DOWN"):return "WAIT · mixed indicators"
@@ -1379,7 +1428,12 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     if signed_imb< -0.10:reasons.append("selected-token order book opposes signal")
     if stats["spread"]>MAX_SPREAD:reasons.append("spread too wide")
     if stats["depth"]<MIN_DEPTH:reasons.append("book too thin")
-    if not MIN_ASK<=stats["ask"]<=MAX_ASK:reasons.append("contract price outside entry band")
+    scalp_target_roi=adaptive_scalp_target(brain,confidence,tech,side) if trade_type=="SCALP" else None
+    if trade_type=="SCALP":
+        if not scalp_entry_price_supported(stats["ask"],scalp_target_roi):
+            reasons.append("snipe price is outside 1–99% or lacks room for its 20–50% target")
+    elif not MIN_ASK<=stats["ask"]<=MAX_ASK:
+        reasons.append("hold contract price outside conservative entry band")
     if learn["pause"]:reasons.append("learning safety pause after weak recent results")
     day_pnl=daily_paper_pnl(c)
     if day_pnl<=-DAILY_LOSS_LIMIT:reasons.append(f"daily paper loss limit reached ({day_pnl:+.2f}/{-DAILY_LOSS_LIMIT:.2f} USD)")
@@ -1406,8 +1460,8 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
                 f"remaining budget ${exposure_remaining:,.2f}")
     qty=stake/stats["ask"]
     # A confirmed 5m snipe is the quick in/out SCALP; sustained/15m entries are HOLDs.
-    target_roi=TARGET_PROFIT_ROI if trade_type=="HOLD" else adaptive_scalp_target(brain,confidence,tech,side)
-    stop_roi=STOP_ROI if trade_type=="HOLD" else SCALP_STOP_ROI
+    target_roi=TARGET_PROFIT_ROI if trade_type=="HOLD" else scalp_target_roi
+    target_roi,stop_roi=normalize_trade_controls(trade_type,target_roi,SCALP_STOP_ROI if trade_type=="SCALP" else STOP_ROI)
     max_hold_minutes=int(tf)*(2 if trade_type=="HOLD" else 1)
     trade_features=dict(tech)
     trade_features.update({"trade_mode":trade_type,"trade_target_roi":target_roi,
@@ -1512,9 +1566,17 @@ def manage_open_calls(c, asset, tech):
             try: call_features=json.loads(r["features"] or "{}")
             except Exception: call_features={}
             trade_type="SCALP" if str(call_features.get("trade_mode","HOLD")).upper()=="SCALP" else "HOLD"
-            target_roi=float(call_features.get("trade_target_roi",SCALP_MIN_TARGET_ROI if trade_type=="SCALP" else TARGET_PROFIT_ROI))
-            stop_roi=max(-0.14,float(call_features.get("trade_stop_roi",SCALP_STOP_ROI if trade_type=="SCALP" else STOP_ROI)))
-            max_hold_minutes=int(call_features.get("max_hold_minutes",int(r["timeframe"])*(1 if trade_type=="SCALP" else 2)))
+            target_roi,stop_roi=normalize_trade_controls(
+                trade_type,
+                call_features.get("trade_target_roi",SCALP_MIN_TARGET_ROI if trade_type=="SCALP" else TARGET_PROFIT_ROI),
+                call_features.get("trade_stop_roi",SCALP_STOP_ROI if trade_type=="SCALP" else STOP_ROI),
+            )
+            call_features["trade_target_roi"]=target_roi
+            call_features["trade_stop_roi"]=stop_roi
+            try:
+                max_hold_minutes=max(1,int(call_features.get("max_hold_minutes",int(r["timeframe"])*(1 if trade_type=="SCALP" else 2))))
+            except (TypeError,ValueError):
+                max_hold_minutes=max(1,int(r["timeframe"])*(1 if trade_type=="SCALP" else 2))
             try: elapsed_minutes=max(0.0,(now()-datetime.fromisoformat(str(r["created_at"]).replace("Z","+00:00"))).total_seconds()/60.0)
             except Exception: elapsed_minutes=0.0
             realized=float(r["realized_pnl"] or 0.0); partial=int(r["partial_taken"] or 0)
@@ -1570,11 +1632,19 @@ def manage_open_calls(c, asset, tech):
             early_invalidation=((opposing_sources>=2 and not recovery_confirmed) or
                 (opposing_sources>=1 and not brain.get("agrees") and position_risk>=78 and roi<=0 and not recovery_confirmed))
             exit_qty=0.0; action="HOLD"
-            partial_threshold=SCALP_PARTIAL_PROFIT_ROI if trade_type=="SCALP" else min(PARTIAL_PROFIT_ROI,target_roi*0.5)
+            partial_threshold=target_roi if trade_type=="SCALP" else min(PARTIAL_PROFIT_ROI,target_roi*0.5)
             if roi<=stop_roi: action="FAST PROTECTIVE EXIT · HARD STOP"; exit_qty=rem
             elif early_invalidation: action="FAST SIGNAL INVALIDATION EXIT"; exit_qty=rem
-            elif roi>=target_roi: action="TARGET EXIT · PROFIT CAP"; exit_qty=rem
             elif elapsed_minutes>=max_hold_minutes and not (recovery_confirmed and roi<target_roi): action="TIME LIMIT EXIT"; exit_qty=rem
+            elif trade_type=="SCALP":
+                scalp_action,exit_fraction=scalp_profit_action(roi,target_roi,peak,bid,partial)
+                if exit_fraction>0:
+                    action=("SCALP TARGET · SELL 50% / TRAIL RUNNER" if scalp_action=="SCALP_TARGET_PARTIAL"
+                            else "SCALP TRAILING EXIT · PROFIT GIVEBACK")
+                    exit_qty=rem*exit_fraction
+                elif scalp_action=="SCALP_RUNNER_HOLD":
+                    action="SCALP RUNNER HOLD · TRAILING PROFIT PROTECTED"
+            elif roi>=target_roi: action="TARGET EXIT · PROFIT CAP"; exit_qty=rem
             elif partial and bid<=peak*(1.0-TRAILING_GIVEBACK) and not recovery_confirmed: action="TRAILING PROFIT EXIT · MOMENTUM FADED"; exit_qty=rem
             elif roi>=0.02 and (position_risk>=70 or opposing<-0.12 or aligned<=-2) and not recovery_confirmed:
                 action="PROTECT OPEN PROFIT · MARKET TURNING"; exit_qty=rem
