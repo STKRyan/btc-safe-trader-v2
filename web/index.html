@@ -1357,7 +1357,7 @@ async function refreshSnapshot(){
      if(!old||Number(event.received_ts||0)>=Number(old.received_ts||0))liveMarkets[key]=event;
    }
    for(const event of (snapshot.spot||[])){liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);if(event.type==='spot_book')liveSpot[event.symbol].book_received_ts=Number(event.received_ts||0)}
-   for(const event of (snapshot.contracts||[])){contractTokens[String(event.token_id||'')]=event;if(event.type==='contract_book')contractBooks[String(event.token_id||'')]=event;}
+   for(const event of (snapshot.contracts||[])){contractTokens[String(event.token_id||'')]=event;if(event.type==='contract_book')contractBooks[String(event.token_id||'')]=event;}for(const event of (snapshot.contract_books||[])){contractBooks[String(event.token_id||'')]=event;}
    renderMarkets();
    if(Object.keys(liveMarkets).length)setFeed(true,'LIVE MARKETS');
  }catch(e){}
