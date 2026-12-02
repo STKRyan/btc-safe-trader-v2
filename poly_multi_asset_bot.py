@@ -2703,7 +2703,7 @@ def cycle(c):
                 snipe_down=two_sided.get("down",{}) if isinstance(two_sided,dict) else {}
                 _queue_website_event({
                     "type":"signal_update","asset":asset,"timeframe":tf,"venue":"POLYMARKET",
-                    "contract_id":str(m.get("id","")),"token_ids":[str(x) for x in tokens(m).values() if x],"contract":str(m.get("question",m.get("title","")))[:180],
+                    "contract_id":str(m.get("id","")),"token_ids":[str(x) for x in tokens(m).values() if x],"token_map":tokens(m),"contract":str(m.get("question",m.get("title","")))[:180],
                     "side":forecast_side,"score":decision_tech.get("score",0),"action":action,
                     "risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
