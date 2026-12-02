@@ -86,12 +86,19 @@ def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
         if age < 0 or age > max_age_seconds:
             continue
         raw_timeframe = payload.get("timeframe", payload.get("timeframe_minutes", timeframe))
-        if isinstance(raw_timeframe, str) and raw_timeframe.strip().lower().endswith("m"):
-            raw_timeframe = raw_timeframe.strip().lower()[:-1]
-        try:
-            event_tf = int(raw_timeframe)
-        except (TypeError, ValueError):
-            continue
+        if isinstance(raw_timeframe, str):
+            label = raw_timeframe.strip().lower()
+            units = {"m": 1, "h": 60, "d": 1440}
+            suffix = label[-1:] if label else ""
+            try:
+                event_tf = int(float(label[:-1]) * units[suffix]) if suffix in units else int(label)
+            except (TypeError, ValueError):
+                continue
+        else:
+            try:
+                event_tf = int(raw_timeframe)
+            except (TypeError, ValueError):
+                continue
         if event_tf != timeframe:
             continue
         source = str(
