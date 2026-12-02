@@ -323,7 +323,7 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 .account-modal{position:fixed;inset:0;z-index:1000;background:#02050bd9;display:none;align-items:center;justify-content:center;padding:16px}
 .account-modal.open{display:flex}
 body:not(.member-authenticated) .account-modal{display:flex!important}body:not(.member-authenticated) .account-close{display:none}body:not(.member-authenticated) .shell> :not(.account-modal){visibility:hidden;pointer-events:none;user-select:none}
-.account-card{width:min(100%,440px);background:#0d1420;border:1px solid #2b4057;border-radius:18px;padding:22px;box-shadow:0 25px 90px #000b}
+.account-card{width:min(100%,440px);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;background:#0d1420;border:1px solid #2b4057;border-radius:18px;padding:22px;box-shadow:0 25px 90px #000b}
 .account-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
 .account-head h2{font-size:18px;margin:0;letter-spacing:.08em}
 .account-close{background:transparent;border:1px solid #34465a;border-radius:9px;padding:5px 10px;cursor:pointer}
