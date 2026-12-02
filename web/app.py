@@ -47,7 +47,7 @@ async def require_member_for_market_data(request, call_next):
         path, request.headers.get("x-obsidian-research-token", "")
     )
     if path.startswith("/api/v1/") and not (
-        path.startswith("/api/v1/auth/") or path == "/api/v1/health"
+        path.startswith("/api/v1/auth/") or path == "/api/v1/health" or path == "/api/v1/billing/health"
         or path == "/api/v1/ingest/gold" or path == "/api/v1/billing/webhook"
         or internal_research
     ):
