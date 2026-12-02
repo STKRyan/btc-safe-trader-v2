@@ -20,7 +20,7 @@ class TradeManagementPolicyTests(unittest.TestCase):
 
     def test_stop_can_never_exceed_14_percent_or_be_positive(self):
         self.assertEqual(normalize_trade_controls("HOLD", 0.10, -0.30)[1], -0.14)
-        self.assertEqual(normalize_trade_controls("SCALP", 0.20, 0.05)[1], 0.0)
+        self.assertEqual(normalize_trade_controls("SCALP", 0.20, 0.05)[1], -0.08)
 
     def test_full_contract_range_is_evaluated_but_target_needs_headroom(self):
         self.assertTrue(scalp_entry_price_supported(0.01, 0.20))
