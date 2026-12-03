@@ -135,14 +135,17 @@ def _account(conn, user_id):
            WHERE user_id=%s AND status='CLOSED' AND outcome IS NOT NULL
            ORDER BY closed_at DESC,id DESC LIMIT 200""", (user_id,)
     ).fetchall()]
-    streak_type = outcomes[0] if outcomes and outcomes[0] in ("WIN", "LOSS") else None
+    # FLIPs and ties are tracked separately; they do not become losses or
+    # interrupt a win/loss streak. Streaks use only settled directional outcomes.
+    directional = [value for value in outcomes if value in ("WIN", "LOSS")]
+    streak_type = directional[0] if directional else None
     current_streak = 0
-    for outcome in outcomes:
+    for outcome in directional:
         if outcome != streak_type:
             break
         current_streak += 1
     best, run = 0, 0
-    for outcome in reversed(outcomes):
+    for outcome in reversed(directional):
         run = run + 1 if outcome == "WIN" else 0
         best = max(best, run)
     unrealized = sum(float(p.get("unrealized_pnl") or 0) for p in positions)
@@ -298,6 +301,8 @@ def close_paper_position(position_id: str, request: FastAPIRequest,
                WHERE id=%s AND user_id=%s AND status='OPEN'""",
             (exit_price, pnl, net, outcome, position_id, user["id"]),
         )
+        if updated.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Position was already closed")
     return {"ok": True, "outcome": outcome, "realized_pnl": round(pnl, 4),
             "net_return_pct": round(net, 4), "note": "Simulated position closed at the latest available price."}
 
