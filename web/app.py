@@ -1185,7 +1185,12 @@ async def ingest(websocket: WebSocket):
                 latest_signals[key] = event
                 asyncio.create_task(persist_signal(event))
             elif kind in ("spot_trade", "spot_book", "spot_candle"):
-                latest_spot[str(event.get("symbol",""))] = event
+                # Keep the latest trade, book and candle separately. A busy trade
+                # stream must not overwrite the most recent depth snapshot.
+                symbol = str(event.get("symbol", "")).upper()
+                latest_spot[f"{symbol}:{kind}"] = event
+                if len(latest_spot) > 64:
+                    latest_spot.pop(next(iter(latest_spot)))
             elif kind in ("contract_quote", "contract_book", "contract_trade"):
                 token_id = str(event.get("token_id", ""))
                 if token_id:
