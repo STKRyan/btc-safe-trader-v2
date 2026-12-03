@@ -515,6 +515,21 @@ def billing_portal(request: FastAPIRequest, x_csrf_token: str | None = Header(de
     return {"ok": True, "url": data["url"]}
 
 
+def _subscription_plan(obj: dict) -> str:
+    metadata_plan = str((obj.get("metadata") or {}).get("plan") or "").strip().lower()
+    if metadata_plan in PLANS:
+        return metadata_plan
+    items = ((obj.get("items") or {}).get("data") or [])
+    for item in items:
+        price = item.get("price") or {}
+        amount = price.get("unit_amount")
+        if amount is not None:
+            for plan_name, plan in PLANS.items():
+                if int(amount) == int(plan["amount"]):
+                    return plan_name
+    return ""
+
+
 def _verify_signature(payload: bytes, header: str, secret: str) -> bool:
     parts = {}
     for item in (header or "").split(","):
@@ -569,7 +584,7 @@ async def stripe_webhook(request: FastAPIRequest, stripe_signature: str | None =
                        ON CONFLICT(user_id) DO UPDATE SET stripe_customer_id=EXCLUDED.stripe_customer_id,
                          stripe_subscription_id=EXCLUDED.stripe_subscription_id,plan=EXCLUDED.plan,status=EXCLUDED.status,updated_at=now()""",
                     (user_id, customer, subscription, plan if plan in PLANS else None,
-                     "trialing" if plan == "standard" else "active"),
+                     "active" if str(obj.get("payment_status") or "").lower() in ("paid", "no_payment_required") else "incomplete"),
                 )
 
         elif event_type in ("customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"):
@@ -580,7 +595,7 @@ async def stripe_webhook(request: FastAPIRequest, stripe_signature: str | None =
             status = str(obj.get("status") or "inactive")
             if event_type.endswith(".deleted"):
                 status = "canceled"
-            plan = str(metadata.get("plan") or "").lower()
+            plan = _subscription_plan(obj)
             period = obj.get("current_period_end")
             trial = obj.get("trial_end")
             period_at = datetime.fromtimestamp(int(period), timezone.utc) if period else None
