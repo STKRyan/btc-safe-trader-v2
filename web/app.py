@@ -933,12 +933,13 @@ async def market_research(asset: str = "BTC", q: str = ""):
 @app.get("/api/v1/practice/performance")
 def practice_performance(request: FastAPIRequest):
     """Owner-only, read-only summary of the latest Obsidian paper-practice run."""
+    from fastapi import HTTPException as FastAPIHTTPException
     from auth import _current_user
     user = _current_user(request)
     if not user.get("is_owner"):
-        raise HTTPException(status_code=403, detail="Owner access is required for this private paper-trading run.")
+        raise FastAPIHTTPException(status_code=403, detail="Owner access is required for this private paper-trading run.")
     if not DATABASE_URL:
-        raise HTTPException(status_code=503, detail="Practice performance database is not configured")
+        raise FastAPIHTTPException(status_code=503, detail="Practice performance database is not configured")
     try:
         import psycopg
         with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
@@ -1124,7 +1125,7 @@ def practice_performance(request: FastAPIRequest):
             }
     except Exception as exc:
         print("Practice performance read failed: " + type(exc).__name__)
-        raise HTTPException(status_code=503, detail="Practice performance is temporarily unavailable")
+        raise FastAPIHTTPException(status_code=503, detail="Practice performance is temporarily unavailable")
 
 @app.get("/api/v1/health")
 def health():
