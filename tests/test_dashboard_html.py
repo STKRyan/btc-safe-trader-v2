@@ -60,7 +60,7 @@ class DashboardHtmlTests(unittest.TestCase):
         auth = (ROOT / 'web' / 'auth.py').read_text(encoding='utf-8')
         self.assertIn('AUTH_EMAIL_VERIFICATION_REQUIRED", "false"', auth)
         self.assertIn('verification_required', auth)
-        self.assertIn('status=COALESCE(email_verified_at,now())', auth)
+        self.assertIn('email_verified_at=COALESCE(email_verified_at,now())', auth)
 
     def test_separate_15_minute_commodity_markets_are_explicit(self):
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
