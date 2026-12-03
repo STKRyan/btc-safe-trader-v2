@@ -32,6 +32,7 @@ class CheckoutBody(BaseModel):
 class MembershipGrantBody(BaseModel):
     email: str
     plan: str
+    duration_days: int | None = None
     note: str | None = None
 
 
@@ -440,6 +441,9 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
     plan = (body.plan or "").strip().lower()
     if plan not in PLANS:
         raise HTTPException(status_code=400, detail="Choose Standard, Premium, or Insane")
+    duration_days = body.duration_days
+    if duration_days is not None and not 1 <= duration_days <= 3650:
+        raise HTTPException(status_code=400, detail="Grant duration must be between 1 and 3650 days, or omitted for permanent access")
     note = (body.note or "").strip()[:200]
     with _db() as conn:
         member = conn.execute(
@@ -452,17 +456,18 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
             raise HTTPException(status_code=409, detail="The member must verify their email before a tier can be granted")
         conn.execute(
             """INSERT INTO app_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
-               VALUES(%s,%s,%s,now(),NULL,%s)
+               VALUES(%s,%s,%s,now(),CASE WHEN %s IS NULL THEN NULL
+                    ELSE now() + (%s * interval '1 day') END,%s)
                ON CONFLICT(user_id) DO UPDATE SET plan=EXCLUDED.plan,granted_by=EXCLUDED.granted_by,
-                 granted_at=now(),expires_at=NULL,note=EXCLUDED.note""",
-            (member[0], plan, owner["id"], note),
+                 granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note""",
+            (member[0], plan, owner["id"], duration_days, duration_days, note),
         )
         conn.execute(
             """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
                VALUES(%s,'membership.granted','success',%s::jsonb)""",
-            (member[0], json.dumps({"plan": plan, "granted_by": owner["id"]})),
+            (member[0], json.dumps({"plan": plan, "duration_days": duration_days, "granted_by": owner["id"]})),
         )
-    return {"ok": True, "email": email, "plan": plan, "status": "granted"}
+    return {"ok": True, "email": email, "plan": plan, "status": "granted", "duration_days": duration_days}
 
 
 @router.post("/admin/revoke")
