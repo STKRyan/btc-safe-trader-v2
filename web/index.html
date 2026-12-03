@@ -2995,7 +2995,7 @@ async function refreshObsidianMembership(){
    const end=data.current_period_end?new Date(data.current_period_end).toLocaleDateString():null;
    const trial=data.trial_end?new Date(data.trial_end).toLocaleDateString():null;
    detailNode.textContent=isOwner?'Owner access is active. All membership features are available without a Stripe charge.':
-    data.manual_grant?'Your access was granted by the owner. No subscription payment is being collected.':
+    data.manual_grant?'Your access was granted by the owner. No subscription payment is being collected.'+(end?' This grant expires '+end+'.':' This grant remains active until the owner revokes it.'):
     data.active&&tier!=='free'?'Your '+tier.toUpperCase()+' membership is active.'+(end?' Current period ends '+end+'.':''):
     data.active?'Your Free access is active'+(trial?' through '+trial:'')+'. No card or subscription is required.':
     'Your Free access period has ended. Choose a paid plan to restore member access.';
