@@ -2865,7 +2865,9 @@ def cycle(c):
                 active_snipe=two_sided.get(str(active_snipe_side or "").lower(),{}) if active_snipe_side in ("UP","DOWN") else {}
                 _queue_website_event({
                     "type":"signal_update","asset":asset,"timeframe":tf,"venue":"POLYMARKET",
-                    "contract_id":str(m.get("id","")),"token_ids":[str(x) for x in tokens(m).values() if x],"token_map":tokens(m),"contract":str(m.get("question",m.get("title","")))[:180],
+                    "contract_id":str(m.get("id","")),"token_ids":[str(x) for x in tokens(m).values() if x],"token_map":tokens(m),
+                    "event_slug":str(m.get("_verified_event_slug") or m.get("slug") or ""),
+                    "contract":str(m.get("question",m.get("title","")))[:180],
                     "side":forecast_side,"score":decision_tech.get("score",0),"action":action,
                     "risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
