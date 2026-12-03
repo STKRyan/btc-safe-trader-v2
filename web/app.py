@@ -40,6 +40,36 @@ def _valid_member_session(raw_session: str) -> bool:
     except Exception:
         return False
 
+def _valid_paid_member_session(raw_session: str) -> bool:
+    """Require an active Stripe trial/subscription, a current owner entitlement, or a manual grant."""
+    if not raw_session or not DATABASE_URL:
+        return False
+    try:
+        import psycopg
+        from auth import _digest
+        owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
+        with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+            row = conn.execute(
+                """SELECT 1
+                   FROM app_sessions s
+                   JOIN app_users u ON u.id=s.user_id
+                   LEFT JOIN app_billing_accounts b ON b.user_id=u.id
+                   LEFT JOIN app_membership_grants g ON g.user_id=u.id
+                     AND (g.expires_at IS NULL OR g.expires_at > now())
+                   WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
+                     AND u.status='active' AND u.email_verified_at IS NOT NULL
+                     AND (
+                       (b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane'))
+                       OR g.user_id IS NOT NULL
+                       OR (%s <> '' AND lower(u.email)=%s)
+                     )
+                   LIMIT 1""",
+                (_digest(raw_session), owner_email, owner_email),
+            ).fetchone()
+        return bool(row)
+    except Exception:
+        return False
+
 @app.middleware("http")
 async def require_member_for_market_data(request, call_next):
     path = request.url.path
@@ -48,12 +78,15 @@ async def require_member_for_market_data(request, call_next):
     )
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health" or path == "/api/v1/billing/health"
-        or path == "/api/v1/ingest/gold" or path == "/api/v1/billing/webhook"
+        or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/")
         or internal_research
     ):
         if not _valid_member_session(request.cookies.get("obsidian_session", "")):
             from fastapi.responses import JSONResponse
-            return JSONResponse({"detail": "Sign in or create a free account to access Obsidian."}, status_code=401)
+            return JSONResponse({"detail": "Sign in and verify your email to access Obsidian."}, status_code=401)
+        if not _valid_paid_member_session(request.cookies.get("obsidian_session", "")):
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "An active trial or paid membership is required. Choose Standard, Premium, or Insane to continue."}, status_code=402)
     return await call_next(request)
 
 
@@ -1210,8 +1243,8 @@ async def ingest(websocket: WebSocket):
 
 @app.websocket("/api/v1/stream")
 async def stream(websocket: WebSocket):
-    if not _valid_member_session(websocket.cookies.get("obsidian_session", "")):
-        await websocket.close(code=4401)
+    if not _valid_paid_member_session(websocket.cookies.get("obsidian_session", "")):
+        await websocket.close(code=4403)
         return
     await websocket.accept()
     viewers.add(websocket)
