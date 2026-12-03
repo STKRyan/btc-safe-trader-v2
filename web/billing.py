@@ -360,7 +360,7 @@ def billing_status(request: FastAPIRequest):
             (user["id"],),
         ).fetchone()
         grant = conn.execute(
-            """SELECT plan,expires_at FROM app_membership_grants
+            """SELECT plan,expires_at,note FROM app_membership_grants
                WHERE user_id=%s AND (expires_at IS NULL OR expires_at > now())""",
             (user["id"],),
         ).fetchone()
@@ -378,8 +378,10 @@ def billing_status(request: FastAPIRequest):
     # A manually granted tier overrides the paid tier until its optional expiry.
     if grant:
         return {"ok": True, "plan": grant[0], "status": "granted", "active": True,
-                "trial_end": None, "current_period_end": grant[1].isoformat() if grant[1] else None,
-                "is_owner": False, "manual_grant": True}
+                "trial_end": grant[1].isoformat() if grant[1] and grant[2] == "promo_24h_premium_trial" else None,
+                "current_period_end": grant[1].isoformat() if grant[1] else None,
+                "is_owner": False, "manual_grant": True,
+                "premium_trial": grant[2] == "promo_24h_premium_trial"}
     if not row:
         free_until = free_access[0] if free_access else None
         free_active = bool(free_access and free_access[1])
@@ -471,6 +473,44 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
     return {"ok": True, "email": email, "plan": plan, "status": "granted",
             "duration_days": duration_days,
             "expires_at": grant[0].isoformat() if grant and grant[0] else None}
+
+
+@router.post("/admin/grant-premium-trial-all")
+def grant_premium_trial_to_all_members(request: FastAPIRequest,
+                                       x_csrf_token: str | None = Header(default=None)):
+    """Grant every currently active, verified member one complimentary 24-hour Premium upgrade."""
+    _require_csrf(request, x_csrf_token)
+    owner = _current_user(request)
+    _require_owner(owner)
+    note = "promo_24h_premium_trial"
+    with _db() as conn:
+        rows = conn.execute(
+            """INSERT INTO app_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
+               SELECT u.id,'premium',%s,now(),now() + interval '24 hours',%s
+               FROM app_users u
+               WHERE u.status='active' AND u.email_verified_at IS NOT NULL
+                 AND NOT EXISTS (
+                   SELECT 1 FROM app_membership_grants g
+                   WHERE g.user_id=u.id AND (g.expires_at IS NULL OR g.expires_at > now())
+                 )
+               ON CONFLICT(user_id) DO UPDATE SET
+                 plan=EXCLUDED.plan,granted_by=EXCLUDED.granted_by,
+                 granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note
+               RETURNING user_id,expires_at""",
+            (owner["id"], note),
+        ).fetchall()
+        for user_id, expires_at in rows:
+            conn.execute(
+                """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
+                   VALUES(%s,'membership.premium_trial_granted','success',%s::jsonb)""",
+                (user_id, json.dumps({"plan": "premium", "duration_hours": 24,
+                                      "granted_by": owner["id"],
+                                      "expires_at": expires_at.isoformat() if expires_at else None})),
+            )
+    expires_at = rows[0][1].isoformat() if rows else None
+    return {"ok": True, "granted_count": len(rows), "plan": "premium",
+            "duration_hours": 24, "expires_at_sample": expires_at,
+            "note": "Active verified members without an existing active owner grant received a complimentary 24-hour Premium upgrade."}
 
 
 @router.post("/admin/revoke")
