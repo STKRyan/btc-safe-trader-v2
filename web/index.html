@@ -1101,6 +1101,23 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
 .pt-radar-empty{padding:18px;text-align:center;color:#a99f8d;font-size:9px}
 @media(max-width:900px){.pt-radar-matrix{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.pt-radar-matrix-head{align-items:flex-start;flex-direction:column}.pt-radar-matrix-head>span{text-align:left}.pt-radar-cell{padding:8px}.pt-radar-cell strong{font-size:13px}}
+</style><style id="pt-trade-progress-visual">
+.pt-position-live{display:flex!important;align-items:flex-start;gap:14px}
+.pt-position-main{flex:1;min-width:0}
+.pt-position-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pt-live-chip{font-size:7px;font-weight:950;letter-spacing:.12em;color:#82e0b4;border:1px solid #3e8b6c;border-radius:99px;padding:4px 7px;background:#10271e}
+.pt-trade-progress{margin:12px 0 10px;padding:10px 11px;border:1px solid #354652;border-radius:10px;background:linear-gradient(120deg,#111b23,#151b20)}
+.pt-trade-progress-head{display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:8px}
+.pt-trade-progress-head span{font-size:8px;color:#9eafbd;font-weight:850;letter-spacing:.04em}
+.pt-trade-progress-head b{font-size:10px;color:#86dfb4;font-variant-numeric:tabular-nums}
+.pt-trade-progress.adverse .pt-trade-progress-head b{color:#ff9b9f}
+.pt-trade-progress-track{height:7px;border-radius:99px;background:#303c44;overflow:hidden;box-shadow:inset 0 1px 3px #0008}
+.pt-trade-progress-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#318e72,#8de5b6);box-shadow:0 0 12px #58d6a055;transition:width .7s ease}
+.pt-trade-progress.adverse .pt-trade-progress-track i{background:linear-gradient(90deg,#a74755,#ff9298);box-shadow:0 0 12px #ff647c55}
+.pt-position-prices{display:flex;gap:8px;flex-wrap:wrap;margin:7px 0 9px}
+.pt-position-prices span{padding:6px 8px;border:1px solid #35434e;border-radius:7px;background:#111a21;color:#91a2b1;font-size:7px;font-weight:900;letter-spacing:.08em}
+.pt-position-prices b{display:block;margin-top:3px;color:#e8edf2;font-size:10px;font-variant-numeric:tabular-nums}
+@media(max-width:560px){.pt-position-live{flex-direction:column}.pt-position-values{display:flex;gap:6px;flex-wrap:wrap;width:100%}.pt-position-values button{flex:1}.pt-trade-progress-head{align-items:flex-start;flex-direction:column}}
 </style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <section class="paper-command-center" id="paperCommandCenter" hidden aria-label="Owner paper trading command center">
@@ -4462,8 +4479,19 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
  }
  function renderPositions(){
   const root=$('ptPositions'),rows=account.positions||[];
-  root.innerHTML=rows.length?rows.map(p=>'<article class="pt-position-card"><div><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><small>'+p.timeframe+'m · Entry $'+Number(p.entry).toLocaleString()+' · Size $'+Number(p.notional).toFixed(2)+'<br>Stop $'+Number(p.stop||0).toLocaleString()+' · Target $'+Number(p.target||0).toLocaleString()+'<br>Live $'+Number(p.mark_price||p.entry).toLocaleString()+' · Floating '+(Number(p.unrealized_pnl||0)>=0?'+':'')+'$'+Number(p.unrealized_pnl||0).toFixed(2)+'</small><details class="pt-reason-details"><summary>WHY THIS TRADE?</summary><p>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.brain_consensus?.reason||'Member-selected practice entry')+'</p><p>Evidence score: '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'Member choice')+' · Brain votes: '+esc(p.reasoning?.brain_consensus?.votes??p.reasoning?.member_auto_entry?.brain_votes??'—')+'/3</p><p>Risk: '+esc(p.reasoning?.risk?.stop_pct??p.reasoning?.risk?.stop_distance_pct??'—')+'% stop · '+esc(p.reasoning?.risk?.target_pct??p.reasoning?.risk?.target_distance_pct??'—')+'% target</p></details></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>').join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium background scanning.</div>';
-  root.querySelectorAll('[data-pt-close]').forEach(btn=>btn.addEventListener('click',()=>closePosition(btn.dataset.ptClose,btn)));root.querySelectorAll('[data-pt-flip]').forEach(btn=>btn.addEventListener('click',()=>flipPosition(btn.dataset.ptFlip,btn)));
+  root.innerHTML=rows.length?rows.map(p=>{
+   const entry=Number(p.entry||0),mark=Number(p.mark_price||p.entry||0),target=Number(p.target||0),stop=Number(p.stop||0);
+   const isUp=p.direction==='UP';
+   const towardTarget=target>0&&target!==entry?(isUp?(mark-entry)/(target-entry):(entry-mark)/(entry-target))*100:0;
+   const towardStop=stop>0&&stop!==entry?(isUp?(entry-mark)/(entry-stop):(mark-entry)/(stop-entry))*100:0;
+   const favorable=towardTarget>=0;
+   const progress=Math.max(0,Math.min(100,favorable?towardTarget:towardStop));
+   const progressLabel=favorable?progress.toFixed(0)+'% of path to target':Math.max(0,Math.min(100,towardStop)).toFixed(0)+'% of path to stop';
+   const floating=Number(p.unrealized_pnl||0),floatingPct=Number(p.current_return_pct||0);
+   return '<article class="pt-position-card pt-position-live"><div class="pt-position-main"><div class="pt-position-title"><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><span class="pt-live-chip">● LIVE SIM</span></div><small>'+p.timeframe+'m horizon · Virtual size $'+Number(p.notional).toFixed(2)+' · Entry $'+entry.toLocaleString()+'</small><div class="pt-trade-progress '+(favorable?'favorable':'adverse')+'"><div class="pt-trade-progress-head"><span>'+esc(progressLabel)+'</span><b>'+(floating>=0?'+':'')+'$'+floating.toFixed(2)+' · '+(floatingPct>=0?'+':'')+floatingPct.toFixed(3)+'%</b></div><div class="pt-trade-progress-track"><i style="width:'+progress.toFixed(1)+'%"></i></div></div><div class="pt-position-prices"><span>LIVE <b>$'+mark.toLocaleString()+'</b></span><span>STOP <b>$'+stop.toLocaleString()+'</b></span><span>TARGET <b>$'+target.toLocaleString()+'</b></span></div><details class="pt-reason-details"><summary>WHY THIS TRADE?</summary><p>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.brain_consensus?.reason||'Member-selected practice entry')+'</p><p>Evidence score: '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'Member choice')+' · Brain votes: '+esc(p.reasoning?.brain_consensus?.votes??p.reasoning?.member_auto_entry?.brain_votes??'—')+'/3</p><p>Risk: '+esc(p.reasoning?.risk?.stop_pct??p.reasoning?.risk?.stop_distance_pct??'—')+'% stop · '+esc(p.reasoning?.risk?.target_pct??p.reasoning?.risk?.target_distance_pct??'—')+'% target</p></details></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>';
+  }).join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium background scanning.</div>';
+  root.querySelectorAll('[data-pt-close]').forEach(btn=>btn.addEventListener('click',()=>closePosition(btn.dataset.ptClose,btn)));
+  root.querySelectorAll('[data-pt-flip]').forEach(btn=>btn.addEventListener('click',()=>flipPosition(btn.dataset.ptFlip,btn)));
  }
  function renderHistory(){
   const root=$('ptHistory'),rows=(account.history||[]).filter(x=>x.status==='CLOSED');
