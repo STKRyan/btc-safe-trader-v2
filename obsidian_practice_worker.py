@@ -833,13 +833,15 @@ def scan_member_auto_paper_trades(conn):
              (SELECT count(*) FROM obsidian_member_paper_positions x
               WHERE x.user_id=p.user_id AND x.status='OPEN') AS open_count
       FROM obsidian_member_paper_preferences p
+      JOIN app_users u ON u.id=p.user_id
       LEFT JOIN app_membership_grants g ON g.user_id=p.user_id
         AND (g.expires_at IS NULL OR g.expires_at>now())
       LEFT JOIN app_billing_accounts b ON b.user_id=p.user_id
       WHERE p.auto_trade=true
-        AND (g.plan='premium' OR (b.plan='premium' AND b.status IN ('active','trialing')))
+        AND (g.plan='premium' OR (b.plan='premium' AND b.status IN ('active','trialing'))
+             OR lower(u.email)=lower(%s))
       ORDER BY p.updated_at DESC LIMIT 250
-    """).fetchall()
+    """, (os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower(),)).fetchall()
     evidence_cache = {}
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
