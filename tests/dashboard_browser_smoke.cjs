@@ -6,6 +6,7 @@ const { chromium } = require('playwright');
   const pageErrors = [];
   const consoleErrors = [];
   let parlayApiCalls = 0;
+  let ownerGrantPayload = null;
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
@@ -45,6 +46,16 @@ const { chromium } = require('playwright');
     const path = url.pathname;
     let body = { ok: true };
     if (path === '/api/v1/parlays/games') parlayApiCalls += 1;
+    if (path === '/api/v1/billing/admin/members') {
+      body = { ok: true, members: [{ email: 'member@example.test', account_status: 'active', plan: 'free', source: 'free', billing_status: null, expires_at: null }] };
+    } else if (path === '/api/v1/billing/admin/grant' && route.request().method() === 'POST') {
+      ownerGrantPayload = route.request().postDataJSON();
+      body = { ok: true, email: ownerGrantPayload.email, plan: ownerGrantPayload.plan, duration_days: ownerGrantPayload.duration_days, status: 'granted' };
+    } else if (path === '/api/v1/billing/admin/payments') {
+      body = { ok: true, invoices: [], has_more: false };
+    } else if (path === '/api/v1/billing/admin/stripe-status') {
+      body = { ok: true, checkout_ready: false, stripe_mode: 'missing', webhook: {}, plans: {} };
+    }
     if (path === '/api/v1/market/research') {
       body = {
         ok: true,
@@ -143,6 +154,8 @@ const { chromium } = require('playwright');
   try {
     const dashboardUrl = process.env.DASHBOARD_URL || 'http://127.0.0.1:8765/';
     await page.goto(dashboardUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    const siteHostForOwner = new URL(dashboardUrl).hostname;
+    await page.context().addCookies([{ name: 'obsidian_csrf', value: 'a'.repeat(64), domain: siteHostForOwner, path: '/', secure: true, sameSite: 'Lax' }]);
     await page.waitForFunction(() => document.body.classList.contains('member-authenticated'), null, { timeout: 10000 });
     const mobileWidth = await page.evaluate(() => ({ viewport: window.innerWidth, page: document.documentElement.scrollWidth }));
     if (mobileWidth.page > mobileWidth.viewport + 2) throw new Error('Mobile page has horizontal overflow: ' + JSON.stringify(mobileWidth));
@@ -244,6 +257,18 @@ const { chromium } = require('playwright');
       if (view === 'intelligence') {
         await page.locator('#marketResearchRun').click();
         await page.waitForFunction(() => document.querySelector('#marketResearchResults')?.textContent.includes('Bitcoin ETF inflows accelerate'));
+      }
+      if (view === 'admin') {
+        await page.locator('#adminMemberSearch').fill('member@example.test');
+        await page.locator('#adminSearchButton').click();
+        await page.waitForFunction(() => document.querySelector('#adminMemberResults')?.textContent.includes('member@example.test'));
+        await page.locator('#adminGrantDuration').selectOption('custom');
+        await page.locator('#adminGrantCustomDays').fill('45');
+        await page.locator('#adminMemberResults [data-admin-action="grant-premium"]').click();
+        await page.waitForFunction(() => !!document.querySelector('#adminMemberStatus')?.textContent.includes('45 days'));
+        if (ownerGrantPayload?.email !== 'member@example.test' || ownerGrantPayload?.plan !== 'premium' || ownerGrantPayload?.duration_days !== 45) {
+          throw new Error('Owner grant did not submit the selected member, tier, and 45-day duration.');
+        }
       }
     }
 
