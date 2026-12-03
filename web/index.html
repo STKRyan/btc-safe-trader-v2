@@ -1161,7 +1161,26 @@ body.member-premium .pt-standard-only,body.member-owner .pt-standard-only{displa
 .pt-depth-empty{padding:15px;text-align:center;color:#8e9eaa;font-size:9px}
 .pt-depth-footnote{margin:10px 0 0;color:#8999a3;font-size:8px;line-height:1.45}
 @media(max-width:560px){.pt-live-depth{gap:6px}.pt-depth-side{padding:7px}.pt-depth-level{grid-template-columns:minmax(0,1fr) 42px;gap:4px;padding:4px}.pt-depth-level span,.pt-depth-level b{font-size:8px}.pt-live-depth-head{align-items:flex-start;flex-direction:column}}
-</style></head><body><main class="shell">
+</style><style id="obsidian-interaction-repair">
+/* Keep primary controls reachable on touch screens and visibly interactive. */
+button,.nav-item,[data-combo-mode],[data-billing-plan]{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:not(:disabled),.nav-item,[data-combo-mode],[data-billing-plan]{cursor:pointer;pointer-events:auto}
+.purchase-plan,[data-combo-mode],#ptSavePreferences,#ptOpenUp,#ptOpenDown,#cryptoComboRefresh{position:relative;z-index:2;min-height:42px}
+.purchase-plan:focus-visible,[data-combo-mode]:focus-visible,.nav-item:focus-visible{outline:2px solid #79e8ff;outline-offset:3px}
+#view-crypto-combo .combo-mode-grid{position:relative;z-index:3}
+#view-crypto-combo .combo-mode{min-height:64px;pointer-events:auto;touch-action:manipulation}
+#drawerShade.drawer-shade:not(body.menu-open #drawerShade){pointer-events:none}
+.pt-choice{cursor:pointer;touch-action:manipulation;min-height:42px}
+.pt-choice input{accent-color:#65f0bd}
+.pt-position-values button:disabled,.pt-control-actions button:disabled{opacity:.55;cursor:wait}
+@media(max-width:620px){
+ .purchase-plan-grid{grid-template-columns:minmax(0,1fr)}
+ .pt-kpis article{min-width:0;overflow-wrap:anywhere}
+ .pt-choice-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .combo-mode-grid{grid-template-columns:1fr}
+}
+</style>
+</head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <section class="paper-command-center" id="paperCommandCenter" hidden aria-label="Owner paper trading command center">
  <div class="pcc-heading">
