@@ -4526,20 +4526,13 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
      const renderSide=(levels,kind)=>{
       const parsed=levels.map(parseLevel).filter(x=>Number.isFinite(x[0])&&Number.isFinite(x[1])&&x[0]>0&&x[1]>0);
       const max=Math.max(1,...parsed.map(x=>x[0]*x[1]));
-      return '<section class="pt-depth-side '+kind+'"><h4><span>'+kind.toUpperCase()+'</span><span>PRICE · SIZE</span></h4>'+parsed.map(x=>'<div class="pt-depth-level"><i style="width:'+Math.max(2,Math.min(100,x[0]*x[1]/max*100)).toFixed(1)+'%"></i><span>
-     const label=x.fresh&&x.confidence!==null?x.side:'WAIT';
-     const cls=label==='UP'?'up':label==='DOWN'?'down':'wait';
-     const conf=x.fresh&&x.confidence!==null?x.confidence:0;
-     const bookText=x.imbalance===null?'Book unavailable':(x.imbalance>=0?'+':'')+(x.imbalance*100).toFixed(1)+'% '+(x.imbalance>.08?'bid pressure':x.imbalance<-.08?'ask pressure':'balanced');
-     const flowText=x.buyPct===null?'Tape unavailable':x.buyPct.toFixed(0)+'% executed buys · 60s';
-     const signalText=x.fresh&&x.confidence!==null?conf.toFixed(0)+'% model score':'No fresh signal';
-     const freshness=x.fresh?'Signal '+Math.max(0,x.age).toFixed(1)+'s old':'Signal stale / missing';
-     return '<article class="pt-radar-cell '+cls+'"><div class="pt-radar-cell-top"><b>'+esc(x.asset)+'</b><span>'+esc(label)+'</span></div><strong>'+esc(signalText)+'</strong><div class="pt-radar-meter"><i style="width:'+conf+'%"></i></div><small>'+esc(freshness)+'</small><small>'+esc(bookText)+'</small><small>'+esc(flowText)+'</small><small class="pt-radar-reason">'+esc(x.reason.slice(0,170))+'</small></article>';
-    }).join('');
-   }
-  }catch(_){if(matrix)matrix.innerHTML='<div class="pt-radar-empty">Live intelligence matrix is temporarily unavailable. No values have been fabricated.</div>';if(standard)standard.innerHTML='<div class="pt-radar-empty">Market Lab is temporarily unavailable. No values have been fabricated.</div>'}
- }
-+x[0].toLocaleString(undefined,{maximumFractionDigits:5})+'</span><b>'+x[1].toLocaleString(undefined,{maximumFractionDigits:5})+'</b></div>').join('')+'</section>';
+      const rowsHtml=parsed.map(x=>{
+       const width=Math.max(2,Math.min(100,x[0]*x[1]/max*100)).toFixed(1);
+       const price=x[0].toLocaleString(undefined,{maximumFractionDigits:5});
+       const size=x[1].toLocaleString(undefined,{maximumFractionDigits:5});
+       return '<div class="pt-depth-level"><i style="width:'+width+'%"></i><span>'+price+'</span><b>'+size+'</b></div>';
+      }).join('');
+      return '<section class="pt-depth-side '+kind+'"><h4><span>'+kind.toUpperCase()+'</span><span>PRICE · SIZE</span></h4>'+rowsHtml+'</section>';
      };
      depthRoot.innerHTML=renderSide(depthSource.depthLevels.bids,'bids')+renderSide(depthSource.depthLevels.asks,'asks');
     }
