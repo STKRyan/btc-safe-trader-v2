@@ -272,6 +272,10 @@ const { chromium } = require('playwright');
       }
     }
 
+    if (!(await page.locator('.owner-quickbar').isVisible())) throw new Error('Owner quick-access bar did not appear after owner sign-in.');
+    await page.locator('.owner-quick-action[data-view="admin"]').tap();
+    await page.waitForFunction(() => document.querySelector('#view-admin')?.classList.contains('active'));
+
     // The top-bar combo shortcut and its safe/risky/scalp controls must remain usable.
     await page.locator('#comboQuickOpen').tap();
     await page.waitForFunction(() => document.querySelector('#view-crypto-combo')?.classList.contains('active'));
