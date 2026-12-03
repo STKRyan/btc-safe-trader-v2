@@ -61,6 +61,7 @@ def _valid_paid_member_session(raw_session: str) -> bool:
                      AND (
                        (b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane'))
                        OR g.user_id IS NOT NULL
+                       OR u.created_at >= now() - interval '11 days'
                        OR (%s <> '' AND lower(u.email)=%s)
                      )
                    LIMIT 1""",
@@ -86,7 +87,7 @@ async def require_member_for_market_data(request, call_next):
             return JSONResponse({"detail": "Sign in and verify your email to access Obsidian."}, status_code=401)
         if not _valid_paid_member_session(request.cookies.get("obsidian_session", "")):
             from fastapi.responses import JSONResponse
-            return JSONResponse({"detail": "An active trial or paid membership is required. Choose Standard, Premium, or Insane to continue."}, status_code=402)
+            return JSONResponse({"detail": "Your 11-day free access has ended. Choose a membership to continue using the live platform."}, status_code=402)
     return await call_next(request)
 
 
