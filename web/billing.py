@@ -372,7 +372,7 @@ def billing_status(request: FastAPIRequest):
     # The configured site owner receives the full Premium experience without a
     # paid subscription. This is an owner entitlement, not a Stripe subscription.
     if user.get("is_owner"):
-        return {"ok": True, "plan": "premium", "status": "owner", "active": True,
+        return {"ok": True, "plan": "insane", "status": "owner", "active": True,
                 "trial_end": None, "current_period_end": None, "is_owner": True}
     # A manually granted tier overrides the paid tier until its optional expiry.
     if grant:
@@ -488,6 +488,100 @@ def revoke_membership(body: MembershipRevokeBody, request: FastAPIRequest,
         )
     return {"ok": True, "email": email, "revoked": bool(deleted),
             "note": "Any active Stripe subscription remains unchanged."}
+
+
+@router.get("/admin/payments")
+def admin_payments(request: FastAPIRequest):
+    """Owner-only recent invoice history; never returns payment credentials or card data."""
+    owner = _current_user(request)
+    _require_owner(owner)
+    data = _stripe_get("invoices", {"limit": 50})
+    invoices = data.get("data") or []
+    customer_ids = list(dict.fromkeys(
+        str(item.get("customer")) for item in invoices if item.get("customer")
+    ))
+    accounts = {}
+    if customer_ids:
+        with _db() as conn:
+            rows = conn.execute(
+                """SELECT u.email,b.stripe_customer_id,b.plan,b.status
+                   FROM app_billing_accounts b JOIN app_users u ON u.id=b.user_id
+                   WHERE b.stripe_customer_id = ANY(%s)""",
+                (customer_ids,),
+            ).fetchall()
+        accounts = {
+            str(row[1]): {"email": row[0], "plan": row[2], "subscription_status": row[3]}
+            for row in rows
+        }
+    rows = []
+    for invoice in invoices:
+        customer = str(invoice.get("customer") or "")
+        account = accounts.get(customer, {})
+        created = invoice.get("created")
+        rows.append({
+            "id": invoice.get("id"),
+            "number": invoice.get("number"),
+            "email": account.get("email") or invoice.get("customer_email") or invoice.get("customer_name") or "Customer email unavailable",
+            "plan": account.get("plan") or "—",
+            "subscription_status": account.get("subscription_status") or "—",
+            "status": invoice.get("status") or "unknown",
+            "amount_paid_cents": int(invoice.get("amount_paid") or 0),
+            "currency": str(invoice.get("currency") or "usd").upper(),
+            "created_at": datetime.fromtimestamp(int(created), timezone.utc).isoformat() if created else None,
+            "hosted_invoice_url": invoice.get("hosted_invoice_url"),
+            "invoice_pdf": invoice.get("invoice_pdf"),
+        })
+    return {"ok": True, "invoices": rows, "has_more": bool(data.get("has_more"))}
+
+
+@router.post("/admin/restrict")
+def restrict_member(body: MembershipRevokeBody, request: FastAPIRequest,
+                    x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    owner = _current_user(request)
+    _require_owner(owner)
+    email = _normalized_member_email(body.email)
+    if email == owner["email"].strip().lower():
+        raise HTTPException(status_code=400, detail="The owner account cannot be restricted here")
+    with _db() as conn:
+        member = conn.execute("SELECT id FROM app_users WHERE lower(email)=%s", (email,)).fetchone()
+        if not member:
+            raise HTTPException(status_code=404, detail="No registered member was found with that email")
+        conn.execute("UPDATE app_users SET status='suspended',updated_at=now() WHERE id=%s", (member[0],))
+        conn.execute("UPDATE app_sessions SET revoked_at=now() WHERE user_id=%s AND revoked_at IS NULL", (member[0],))
+        conn.execute(
+            """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
+               VALUES(%s,'membership.account_restricted','success',%s::jsonb)""",
+            (member[0], json.dumps({"restricted_by": owner["id"]})),
+        )
+    return {"ok": True, "email": email, "account_status": "suspended"}
+
+
+@router.post("/admin/restore")
+def restore_member(body: MembershipRevokeBody, request: FastAPIRequest,
+                   x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    owner = _current_user(request)
+    _require_owner(owner)
+    email = _normalized_member_email(body.email)
+    if email == owner["email"].strip().lower():
+        raise HTTPException(status_code=400, detail="The owner account does not need restoration")
+    with _db() as conn:
+        member = conn.execute("SELECT id,status FROM app_users WHERE lower(email)=%s", (email,)).fetchone()
+        if not member:
+            raise HTTPException(status_code=404, detail="No registered member was found with that email")
+        conn.execute(
+            """UPDATE app_users SET status='active',email_verified_at=COALESCE(email_verified_at,now()),
+               updated_at=now() WHERE id=%s AND status='suspended'""",
+            (member[0],),
+        )
+        conn.execute(
+            """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
+               VALUES(%s,'membership.account_restored','success',%s::jsonb)""",
+            (member[0], json.dumps({"restored_by": owner["id"]})),
+        )
+    return {"ok": True, "email": email, "account_status": "active",
+            "note": "The member must sign in again because existing sessions were revoked."}
 
 
 @router.post("/portal")
