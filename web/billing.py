@@ -457,7 +457,7 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
         conn.execute(
             """INSERT INTO app_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
                VALUES(%s,%s,%s,now(),CASE WHEN %s IS NULL THEN NULL
-                    ELSE now() + (%s * interval '1 day') END,%s)
+                    ELSE now() + make_interval(days => %s) END,%s)
                ON CONFLICT(user_id) DO UPDATE SET plan=EXCLUDED.plan,granted_by=EXCLUDED.granted_by,
                  granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note""",
             (member[0], plan, owner["id"], duration_days, duration_days, note),
