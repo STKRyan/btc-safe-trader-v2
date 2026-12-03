@@ -46,5 +46,30 @@ class DashboardHtmlTests(unittest.TestCase):
                 result = subprocess.run(['node', '--check', handle.name], text=True, capture_output=True, check=False)
             self.assertEqual(result.returncode, 0, f'Inline script {index} failed syntax check: {result.stderr}')
 
+    def test_owner_payments_restrictions_and_insane_grants_are_present(self):
+        billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
+        migration = (ROOT / 'migrations' / '016_insane_owner_membership_grants.sql').read_text(encoding='utf-8')
+        self.assertIn('@router.get("/admin/payments")', billing)
+        self.assertIn('@router.post("/admin/restrict")', billing)
+        self.assertIn('@router.post("/admin/restore")', billing)
+        self.assertIn('"insane"', billing)
+        self.assertIn("'insane'", migration)
+        self.assertIn('ownerPaymentsList', HTML.read_text(encoding='utf-8'))
+
+    def test_password_signup_can_work_without_email_verification(self):
+        auth = (ROOT / 'web' / 'auth.py').read_text(encoding='utf-8')
+        self.assertIn('AUTH_EMAIL_VERIFICATION_REQUIRED", "false"', auth)
+        self.assertIn('verification_required', auth)
+        self.assertIn('status=COALESCE(email_verified_at,now())', auth)
+
+    def test_separate_15_minute_commodity_markets_are_explicit(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('@app.get("/api/v1/commodities/15m")', app)
+        for asset in ('GOLD', 'SILVER', 'COPPER', 'NATURAL_GAS'):
+            self.assertIn(asset, app)
+        self.assertIn('id="commodities15mGrid"', source)
+        self.assertIn('no executable order book connected', source)
+
 if __name__ == '__main__':
     unittest.main()
