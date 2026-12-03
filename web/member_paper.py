@@ -116,7 +116,7 @@ def _account(conn, user_id):
             positions.append(item)
     outcomes = [r[0] for r in conn.execute(
         """SELECT outcome FROM obsidian_member_paper_positions
-           WHERE user_id=%s AND status='CLOSED' AND outcome IN ('WIN','LOSS')
+           WHERE user_id=%s AND status='CLOSED' AND outcome IS NOT NULL
            ORDER BY closed_at DESC,id DESC LIMIT 200""", (user_id,)
     ).fetchall()]
     streak_type = outcomes[0] if outcomes else None
