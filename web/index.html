@@ -1484,7 +1484,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
   <div class="pt-standard-footer"><span>Included: expanded market selection · scalp / snipe / hold · 5m / 15m / 1h · personal paper record</span><button type="button" data-billing-plan="premium">VIEW PREMIUM TOOLS ↗</button></div>
  </div>
  <div class="pt-premium-console pt-premium-only">
-  <div class="pt-premium-head"><div><small>✦ PREMIUM / OWNER UNLOCKED</small><h3>OBSIDIAN ADVANCED COMMAND DECK</h3><p>A richer view of what Premium actually adds — not a color-only theme.</p></div><span>FULL INTELLIGENCE SUITE</span></div>
+  <div class="pt-premium-head"><div><small>✦ PREMIUM / OWNER UNLOCKED</small><h3>OBSIDIAN ADVANCED COMMAND DECK</h3><p>A richer view of what Premium actually adds — not a color-only theme.</p></div><span>FULL INTELLIGENCE SUITE</span></div><div class="pt-tier-chart-wrap" id="ptTierChartWrap"><div class="pt-tier-chart-head"><div><small>LIVE ADVANCED CHART</small><b>TradingView market workspace</b><span>Interactive candles · indicators · drawing tools · real-time provider quotes</span></div><label class="pt-tier-chart-select">MARKET<select id="ptTierChartSymbol"><option value="BINANCE:BTCUSDT">BTC / USDT</option><option value="BINANCE:ETHUSDT">ETH / USDT</option><option value="BINANCE:SOLUSDT">SOL / USDT</option><option value="BINANCE:XRPUSDT">XRP / USDT</option><option value="BINANCE:DOGEUSDT">DOGE / USDT</option><option value="COMEX:GC1!">GOLD · GC1!</option><option value="COMEX:SI1!">SILVER · SI1!</option><option value="NYMEX:NG1!">NATURAL GAS · NG1!</option><option value="NYMEX:CL1!">WTI CRUDE · CL1!</option></select></label></div><iframe id="ptTierTradingView" title="Live TradingView advanced chart" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen src="about:blank"></iframe><p>Chart prices are supplied by TradingView and may differ from exchange-specific execution prices. Commodity futures are indicative contracts; availability and delay depend on the data provider.</p></div>
   <div class="pt-live-snapshot" id="ptLiveSnapshot"><div><small>BEST LIVE SIGNAL</small><b>Waiting for fresh market data</b></div><div><small>ORDER BOOK PRESSURE</small><b>Awaiting live depth</b></div><div><small>EXECUTED FLOW · 60S</small><b>Awaiting trade tape</b></div><p>Live values are displayed only when the source feed is fresh. Order-book liquidity is not the same as executed trades.</p></div><div class="pt-radar-matrix-wrap"><div class="pt-radar-matrix-head"><div><small>SEVEN-MARKET LIVE SCAN</small><b>Opportunity &amp; liquidity matrix</b></div><span>FRESH FEEDS ONLY · AUTO-REFRESH</span></div><div class="pt-radar-matrix" id="ptRadarMatrix"><div class="pt-radar-empty">Waiting for live market feeds…</div></div></div>
   <div class="pt-live-depth-wrap"><div class="pt-live-depth-head"><div><small>LIVE ORDER BOOK · TOP 5 LEVELS</small><b id="ptDepthTitle">Waiting for a fresh depth feed</b></div><span id="ptDepthFreshness">NO FEED</span></div><div id="ptLiveDepth" class="pt-live-depth"><div class="pt-radar-empty">Real bid and ask levels will appear when fresh exchange depth is available.</div></div><p class="pt-depth-footnote">Displayed resting orders can be cancelled and are not proof of executed buying or selling. Prices and quantities are from the public exchange feed.</p></div><div class="pt-premium-grid">
    <article><div class="pt-mini-radar"><i></i><i></i><i></i><b>AI</b></div><div><small>THREE-BRAIN BACKGROUND SCAN</small><b>Independent confirmation</b><span>Market flow, multi-timeframe chart structure, and independent context challenge each candidate. Weak or conflicting setups are skipped.</span></div></article>
@@ -5003,4 +5003,38 @@ body.member-insane .pt-standard-only{display:none!important}
 .quick-nav{position:sticky!important;top:0!important;z-index:80!important;display:flex!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:thin!important;touch-action:pan-x!important;-webkit-overflow-scrolling:touch!important}
 .quick-nav-btn{flex:0 0 auto!important;min-height:44px!important;touch-action:manipulation!important;pointer-events:auto!important}
 </style>
-</body></html>
+<style id="obsidian-tier-command-deck">
+.pt-tier-chart-wrap{margin:14px 0 16px;padding:13px;border:1px solid #a88b55;border-radius:15px;background:linear-gradient(145deg,#211d15,#0d121a);box-shadow:0 12px 32px #0006}
+.pt-tier-chart-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.pt-tier-chart-head>div{display:grid;gap:4px;min-width:0}.pt-tier-chart-head small{font-size:8px;letter-spacing:.16em;font-weight:950;color:#e8d19e}.pt-tier-chart-head b{font-size:15px;color:#fff0c9;letter-spacing:.02em}.pt-tier-chart-head span{font-size:9px;color:#a9a18e}.pt-tier-chart-select{display:grid;gap:4px;color:#d6c49d;font-size:8px;letter-spacing:.12em;font-weight:900}.pt-tier-chart-select select{min-width:150px;padding:9px 10px;border:1px solid #8c7448;border-radius:8px;background:#10151d;color:#fff0c9;font-weight:800}
+#ptTierTradingView{display:block;width:100%;height:520px;border:1px solid #514832;border-radius:10px;background:#080c12}.pt-tier-chart-wrap>p{margin:8px 2px 0;color:#8e99a8;font-size:8px;line-height:1.5}
+body.member-premium .pt-premium-console,body.member-owner .pt-premium-console{border-color:#b7a16c;background:radial-gradient(ellipse at 88% 0,#c8ad6b24,transparent 48%),linear-gradient(135deg,#29271f,#131820 60%,#101419)}
+body.member-premium .pt-premium-head small,body.member-owner .pt-premium-head small{color:#e6d39e}body.member-premium .pt-premium-head h3,body.member-owner .pt-premium-head h3{color:#f3e8c9}body.member-premium .pt-premium-head>span,body.member-owner .pt-premium-head>span{border-color:#b8a16d;color:#e9d7a8}
+body.member-premium .pt-live-depth-wrap,body.member-owner .pt-live-depth-wrap,body.member-premium .pt-live-snapshot,body.member-owner .pt-live-snapshot{border-color:#8f7b52}
+body.member-insane .pt-premium-only{display:block!important}body.member-insane .pt-upgrade-prompt{display:none!important}
+body.member-insane .pt-premium-console{border:1px solid #ff3156;background:radial-gradient(ellipse at 88% 0,#ff174833,transparent 48%),linear-gradient(145deg,#260b16,#100b14 62%,#080a10);box-shadow:0 0 34px #ff174822,inset 0 0 35px #ff17480d}
+body.member-insane .pt-premium-head small,body.member-insane .pt-premium-head>span{color:#ff8da2;border-color:#ff3156}body.member-insane .pt-premium-head h3{color:#fff0f3;text-shadow:0 0 18px #ff315655}body.member-insane .pt-premium-head p{color:#c69aa6}
+body.member-insane .pt-live-snapshot,body.member-insane .pt-live-depth-wrap,body.member-insane .pt-radar-matrix-wrap{border-color:#a52643;background:linear-gradient(110deg,#240d18,#110b13)}
+body.member-insane .pt-live-depth-head small,body.member-insane .pt-radar-matrix-head small{color:#ff8da2}
+body.member-insane .pt-tier-chart-wrap{border-color:#ff3156;background:radial-gradient(ellipse at 90% 0,#ff174822,transparent 50%),linear-gradient(145deg,#220b15,#0b0c13);box-shadow:0 0 24px #ff17481a}
+body.member-insane .pt-tier-chart-head small,body.member-insane .pt-tier-chart-head b{color:#ffdce4}body.member-insane .pt-tier-chart-head span,body.member-insane .pt-tier-chart-select{color:#d99aa9}body.member-insane .pt-tier-chart-select select{border-color:#b52b4c;color:#ffe5eb;background:#160b12}body.member-insane #ptTierTradingView{border-color:#7f1e39}
+body.member-insane .pt-premium-grid article{border-color:#8e2944;background:linear-gradient(145deg,#210d17,#100b13)}body.member-insane .pt-premium-grid article small{color:#ff8da2}
+@media(max-width:650px){.pt-tier-chart-head{align-items:stretch;flex-direction:column}.pt-tier-chart-select select{width:100%}#ptTierTradingView{height:430px}}
+</style>
+<script id="obsidian-tier-chart-loader">
+(function(){
+ const frame=document.getElementById('ptTierTradingView'),select=document.getElementById('ptTierChartSymbol');
+ if(!frame||!select)return;
+ let loadedSymbol='';
+ function loadChart(){
+  const tier=document.body.dataset.membership;
+  if(!['premium','insane','owner'].includes(tier))return;
+  const symbol=select.value||'BINANCE:BTCUSDT';
+  if(loadedSymbol===symbol&&frame.src!=='about:blank')return;
+  const params=new URLSearchParams({symbol,interval:'1',theme:'dark',style:'1',timezone:'Etc/UTC',withdateranges:'1',hide_side_toolbar:'0',allow_symbol_change:'1',saveimage:'0',details:'1',hotlist:'0',calendar:'0',hideideas:'1',locale:'en'});
+  frame.src='https://www.tradingview.com/widgetembed/?'+params.toString();loadedSymbol=symbol;
+ }
+ select.addEventListener('change',loadChart);window.addEventListener('obsidian-session-ready',loadChart);
+ const observer=new MutationObserver(loadChart);observer.observe(document.body,{attributes:true,attributeFilter:['class','data-membership']});
+ if(document.body.dataset.membership)loadChart();
+})();
+</script></body></html>
