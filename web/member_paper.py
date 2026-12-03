@@ -279,7 +279,7 @@ def close_paper_position(position_id: str, request: FastAPIRequest,
     with _db() as conn:
         row = conn.execute(
             """SELECT symbol,direction,entry_price,notional FROM obsidian_member_paper_positions
-               WHERE id=%s AND user_id=%s AND status='OPEN'""", (position_id, user["id"])
+               WHERE id=%s AND user_id=%s AND status='OPEN' FOR UPDATE""", (position_id, user["id"])
         ).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Open paper position not found")
@@ -294,7 +294,7 @@ def close_paper_position(position_id: str, request: FastAPIRequest,
         net = gross - 0.30
         pnl = float(row[3]) * net / 100
         outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
-        conn.execute(
+        updated = conn.execute(
             """UPDATE obsidian_member_paper_positions
                SET status='CLOSED',exit_price=%s,realized_pnl=%s,net_return_pct=%s,
                    outcome=%s,exit_reason='MEMBER_CLOSED',closed_at=now()
@@ -316,7 +316,7 @@ def flip_paper_position(position_id: str, request: FastAPIRequest,
         row = conn.execute(
             """SELECT asset,symbol,direction,strategy,timeframe_minutes,entry_price,notional
                FROM obsidian_member_paper_positions
-               WHERE id=%s AND user_id=%s AND status='OPEN'""",
+               WHERE id=%s AND user_id=%s AND status='OPEN' FOR UPDATE""",
             (position_id, user["id"]),
         ).fetchone()
         if not row:
