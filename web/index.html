@@ -1002,6 +1002,7 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
 @keyframes obsidianGoldPulse{0%,100%{opacity:.78;filter:drop-shadow(0 0 2px #d6a33a33)}50%{opacity:1;filter:drop-shadow(0 0 10px #e8bd5d88)}}
 @media(prefers-reduced-motion:reduce){body.member-premium .radar-ring{animation:none}}
 .admin-grant-duration{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,260px) minmax(130px,180px);gap:10px;align-items:center;margin:12px 0;padding:12px;border:1px solid #2e425a;border-radius:10px;background:#0c1420}.admin-grant-duration label{color:#aebbd0;font-size:11px;font-weight:800}.admin-grant-duration select,.admin-grant-duration input{width:100%;min-width:0;padding:10px 12px;border:1px solid #3a506a;border-radius:8px;background:#0a111b;color:#f4f7fb;font:inherit}.admin-grant-duration input[hidden]{display:none}@media(max-width:560px){.admin-grant-duration{grid-template-columns:1fr}}
+.owner-quickbar{display:none;max-width:1500px;margin:10px auto 14px;padding:0 22px;gap:8px;flex-wrap:wrap}.owner-quick-action{border:1px solid #354b62;border-radius:9px;background:linear-gradient(135deg,#152336,#101923);color:#cfe7ff;padding:10px 13px;font-size:10px;font-weight:900;letter-spacing:.07em;min-height:40px;cursor:pointer;touch-action:manipulation}.owner-quick-action:hover,.owner-quick-action:focus-visible{border-color:#69d9f2;color:#fff;outline:none;box-shadow:0 0 0 2px #69d9f233}@media(min-width:0px){body.member-owner .owner-quickbar{display:flex}}@media(max-width:620px){.owner-quickbar{padding:0 12px;gap:6px}.owner-quick-action{flex:1 1 calc(50% - 6px);font-size:9px;padding:9px 7px}}
 .admin-members-panel{max-width:920px}
 .admin-search-row{display:grid;grid-template-columns:1fr auto;gap:9px;align-items:end}
 .admin-search-row label{grid-column:1/-1;color:#9eacc0;font-size:10px;font-weight:850;letter-spacing:.1em;text-transform:uppercase}
@@ -1207,6 +1208,15 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 @media(max-width:580px){.account-plan-dismiss{width:34px;height:34px}}
 </style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
+<nav class="owner-quickbar" aria-label="Owner quick access">
+ <button type="button" class="owner-quick-action" data-view="radar">LIVE RADAR</button>
+ <button type="button" class="owner-quick-action" data-view="book">ORDER BOOK</button>
+ <button type="button" class="owner-quick-action" data-view="five">5-MIN MARKETS</button>
+ <button type="button" class="owner-quick-action" data-view="parlays">PARLAY BUILDER</button>
+ <button type="button" class="owner-quick-action" data-view="crypto-combo">POLYMARKET COMBOS</button>
+ <button type="button" class="owner-quick-action" data-view="admin">MEMBERS &amp; PAYMENTS</button>
+ <button type="button" class="owner-quick-action" data-view="billing">PLANS &amp; BILLING</button>
+</nav>
 <section class="paper-command-center" id="paperCommandCenter" hidden aria-label="Owner paper trading command center">
  <div class="pcc-heading">
   <div><div class="pcc-eyebrow">OWNER LAB · PAPER ONLY · NO LIVE ORDERS</div><h2>Paper Trading Command Center</h2><p>Live, database-backed results from the active $100 simulated account. No sample numbers.</p></div>
@@ -1912,7 +1922,7 @@ function closeMenu(){document.body.classList.remove('menu-open');const t=el('men
 el('menuToggle').setAttribute('aria-expanded','false');
 el('menuToggle').addEventListener('click',()=>{const open=document.body.classList.toggle('menu-open');el('menuToggle').setAttribute('aria-expanded',String(open));el('menuToggle').setAttribute('aria-label',open?'Close navigation':'Open navigation')});
 el('menuClose').addEventListener('click',closeMenu);el('drawerShade').addEventListener('click',closeMenu);el('comboQuickOpen')?.addEventListener('click',()=>activateObsidianView('crypto-combo',document.querySelector('[data-view="crypto-combo"]')));
-document.addEventListener('click',event=>{const btn=event.target.closest('.nav-item[data-view],.parlay-launch-button,.premium-compare-link');if(!btn)return;event.preventDefault();activateObsidianView(btn.dataset.view,btn)});
+document.addEventListener('click',event=>{const btn=event.target.closest('.nav-item[data-view],.owner-quick-action[data-view],.parlay-launch-button,.premium-compare-link');if(!btn)return;event.preventDefault();activateObsidianView(btn.dataset.view,btn)});
 const activityItems=[];
 function recordActivity(title,detail){
  const item={title,detail,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})};
