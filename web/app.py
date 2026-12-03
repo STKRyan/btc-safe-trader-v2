@@ -1242,6 +1242,8 @@ app.mount("/assets", StaticFiles(directory=str(ROOT / "assets"), check_dir=False
 from auth import router as auth_router
 from billing import router as billing_router
 from portfolio import router as portfolio_router
+from member_paper import router as member_paper_router
 app.include_router(auth_router)
 app.include_router(billing_router)
 app.include_router(portfolio_router)
+app.include_router(member_paper_router)
