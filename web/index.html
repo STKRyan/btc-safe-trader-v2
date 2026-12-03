@@ -3003,6 +3003,10 @@ document.getElementById('billingPortal')?.addEventListener('click',async event=>
  const button=event.currentTarget,original=button.textContent;
  try{const csrf=obsidianCsrfToken();if(!csrf)throw new Error('Sign in first to manage billing.');button.disabled=true;button.textContent='Opening billing…';const response=await fetch('/api/v1/billing/portal',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':csrf}});let data={};try{data=await response.json();}catch(_){}if(!response.ok)throw new Error(data.detail||'Billing management is not available yet.');if(!data.url||!data.url.startsWith('https://'))throw new Error('Stripe did not return a secure billing link.');window.location.assign(data.url);}catch(error){showBillingReturnNotice(error.message||'Could not open billing management.','error');}finally{button.disabled=false;button.textContent=original;}
 });
+document.getElementById('billingPortalMember')?.addEventListener('click',async event=>{
+ const button=event.currentTarget,original=button.textContent;
+ try{const csrf=obsidianCsrfToken();if(!csrf)throw new Error('Sign in first to manage billing.');button.disabled=true;button.textContent='Opening billing…';const response=await fetch('/api/v1/billing/portal',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':csrf}});let data={};try{data=await response.json();}catch(_){}if(!response.ok)throw new Error(data.detail||'Billing management is not available yet.');if(!data.url||!data.url.startsWith('https://'))throw new Error('Stripe did not return a secure billing link.');window.location.assign(data.url);}catch(error){showBillingReturnNotice(error.message||'Could not open billing management.','error');}finally{button.disabled=false;button.textContent=original;}
+});
 </script><script>
 /* Independent sign-in fallback: keeps authentication working if the main dashboard script fails early. */
 (()=>{
