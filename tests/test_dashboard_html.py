@@ -62,6 +62,14 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('verification_required', auth)
         self.assertIn('email_verified_at=COALESCE(email_verified_at,now())', auth)
 
+    def test_insane_paper_profile_is_scalp_and_snipe_only(self):
+        paper = (ROOT / 'web' / 'member_paper.py').read_text(encoding='utf-8')
+        self.assertIn('if plan == "insane":', paper)
+        self.assertIn('"strategies": ["scalp", "snipe"]', paper)
+        self.assertIn('"timeframes": [5, 15]', paper)
+        self.assertIn('billing[0] in ("standard", "premium", "insane")', paper)
+        self.assertIn('return "insane"', paper)
+
     def test_separate_15_minute_commodity_markets_are_explicit(self):
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
         source = HTML.read_text(encoding='utf-8')
