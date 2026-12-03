@@ -1011,6 +1011,7 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
 .admin-member-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px 0;border-top:1px solid #27384c}
 .admin-member-row b{display:block;color:#edf4ff;font-size:12px;overflow-wrap:anywhere}
 .admin-member-row small{display:block;color:#91a3b8;font-size:10px;margin-top:4px}
+.admin-access-badge{display:inline-flex;align-items:center;gap:5px;margin:0 5px 5px 0;padding:5px 8px;border:1px solid #3d5871;border-radius:999px;font-size:8px;font-weight:950;letter-spacing:.1em;line-height:1;text-transform:uppercase;white-space:nowrap}.admin-access-badge.paid{color:#8df2c7;border-color:#347c66;background:#10271f}.admin-access-badge.granted{color:#ffe3a3;border-color:#a7834a;background:#302515}.admin-access-badge.trial{color:#8de7ff;border-color:#347b91;background:#102733}.admin-access-badge.expired{color:#ffb6c2;border-color:#854e58;background:#291820}.admin-access-badge.owner{color:#d4c1ff;border-color:#7761ad;background:#241c3b}.billing-origin-badge{display:inline-flex;margin:2px 6px 2px 0;padding:6px 10px;border-radius:999px;font-size:9px;font-weight:950;letter-spacing:.1em;border:1px solid #3d5871;background:#101b29;color:#b9d8ef}.billing-origin-badge.paid{color:#8df2c7;border-color:#347c66;background:#10271f}.billing-origin-badge.granted{color:#ffe3a3;border-color:#a7834a;background:#302515}.billing-origin-badge.trial{color:#8de7ff;border-color:#347b91;background:#102733}.billing-origin-badge.expired{color:#ffb6c2;border-color:#854e58;background:#291820}.billing-origin-badge.owner{color:#d4c1ff;border-color:#7761ad;background:#241c3b}
 .admin-member-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .admin-member-actions button{border:1px solid #536b86;border-radius:7px;background:#172438;color:#dcecff;padding:8px 9px;font-size:9px;font-weight:850}
 .admin-member-actions button[data-admin-action="grant-premium"]{border-color:#a7834a;background:#302515;color:#ffe3a9}
@@ -3031,15 +3032,20 @@ async function refreshObsidianMembership(){
   // Insane has its own interface and must not inherit Premium-only UI.
   if(isOwner)document.body.classList.add('member-owner');
   document.body.dataset.membership=isOwner?'owner':tier;
-  const label=isOwner?'OWNER · INSANE ACCESS':tier.toUpperCase()+(data.status==='trialing'?' · FREE TRIAL':'');
+  const isManual=data.manual_grant===true;
+  const isPaid=!isOwner&&!isManual&&data.active===true&&['active','trialing'].includes(data.status)&&['standard','premium','insane'].includes(data.plan);
+  const isTrial=!isOwner&&!isManual&&!isPaid&&data.active===true&&['free_trial','trialing'].includes(data.status);
+  const origin=isOwner?'OWNER ACCESS':isManual?'FREE ACCESS · OWNER GRANT':isPaid?'PAID SUBSCRIPTION':isTrial?'FREE TRIAL':(data.status==='canceled'?'CANCELED':'EXPIRED / INACTIVE');
+  const originKind=isOwner?'owner':isManual?'granted':isPaid?'paid':isTrial?'trial':'expired';
+  const label=isOwner?'OWNER · INSANE ACCESS':tier.toUpperCase();
   document.querySelectorAll('[data-membership-label]').forEach(el=>el.textContent=label);
   const statusNode=document.getElementById('billingMembershipStatus');
   const planNode=document.getElementById('billingCurrentPlan');
   const stateNode=document.getElementById('billingCurrentState');
   const detailNode=document.getElementById('billingCurrentDetail');
-  if(statusNode)statusNode.textContent=label;
+  if(statusNode){statusNode.textContent=origin;statusNode.className='billing-origin-badge '+originKind;}
   if(planNode)planNode.textContent=isOwner?'Owner · Insane access':tier.charAt(0).toUpperCase()+tier.slice(1)+' membership';
-  if(stateNode)stateNode.textContent=String(data.status||'unknown').replaceAll('_',' ').toUpperCase();
+  if(stateNode)stateNode.textContent=isOwner?'OWNER':isManual?'OWNER GRANTED':isPaid?(data.status==='trialing'?'PAID · TRIAL PERIOD':'PAID · ACTIVE'):isTrial?'FREE TRIAL':String(data.status||'inactive').replaceAll('_',' ').toUpperCase();
   if(detailNode){
    const end=data.current_period_end?new Date(data.current_period_end).toLocaleDateString():null;
    const trial=data.trial_end?new Date(data.trial_end).toLocaleDateString():null;
@@ -4534,9 +4540,11 @@ body,.shell{color:var(--obsidian-readable)}
    results.innerHTML=members.map(m=>{
     const email=String(m.email||'');
     const accountStatus=String(m.account_status||'unknown');
-    const source=m.source==='manual'?'OWNER GRANT':m.source==='stripe'?'STRIPE SUBSCRIPTION':'FREE';
+    const source=m.source==='manual'?'OWNER GRANT':m.source==='stripe'?'STRIPE SUBSCRIPTION':'FREE ACCESS';
     const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
-    return '<div class="admin-member-row"><div><b>'+escapeHtml(email)+'</b><small>'+escapeHtml(accountStatus.toUpperCase())+' · '+escapeHtml(String(m.plan||'free').toUpperCase())+' · '+source+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(email)+'">Revoke grant</button><button type="button" data-admin-action="'+(accountStatus==='locked'?'restore':'restrict')+'" data-email="'+escapeHtml(email)+'">'+(accountStatus==='locked'?'Restore account':'Restrict account')+'</button></div></div>';
+    const badgeKind=m.source==='manual'?'granted':m.source==='stripe'?'paid':(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'expired':'trial');
+    const badgeText=m.source==='manual'?'FREE ACCESS · OWNER GRANTED':m.source==='stripe'?'PAID SUBSCRIPTION':(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'CANCELED / EXPIRED':'FREE / TRIAL');
+    return '<div class="admin-member-row"><div><b>'+escapeHtml(email)+'</b><span class="admin-access-badge '+badgeKind+'">'+escapeHtml(badgeText)+'</span><small>'+escapeHtml(accountStatus.toUpperCase())+' · '+escapeHtml(String(m.plan||'free').toUpperCase())+' · '+escapeHtml(source)+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(email)+'">Revoke grant</button><button type="button" data-admin-action="'+(accountStatus==='locked'?'restore':'restrict')+'" data-email="'+escapeHtml(email)+'">'+(accountStatus==='locked'?'Restore account':'Restrict account')+'</button></div></div>';
    }).join('');
   }catch(error){
    const timedOut=error&&error.name==='AbortError';
