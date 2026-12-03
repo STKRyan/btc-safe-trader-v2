@@ -1558,6 +1558,11 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
   </div>
   <p class="admin-member-note">Free access is 11 days with no card. Paid subscriptions begin only after the member selects a plan and completes Stripe Checkout. A successful configuration check is not a substitute for a completed test purchase.</p>
  </article>
+ <article class="master-panel" id="ownerPaymentsPanel">
+  <div class="master-panel-head"><div><small>REVENUE · RECENT PURCHASES</small><h3>Member payments &amp; invoices</h3></div><button type="button" class="account-submit" id="ownerPaymentsRefresh">Refresh purchases</button></div>
+  <p class="admin-member-note" id="ownerPaymentsStatus">Recent Stripe invoices and subscription payments. Card numbers and payment credentials are never displayed.</p>
+  <div id="ownerPaymentsList"><div class="empty">Purchase history will appear here when Stripe invoices are available.</div></div>
+ </article>
 </section>
 </main>
 <script>
@@ -4263,32 +4268,54 @@ body,.shell{color:var(--obsidian-readable)}
    results.innerHTML=members.length?members.map(m=>{
     const source=m.source==='manual'?'OWNER GRANT':m.source==='stripe'?'STRIPE SUBSCRIPTION':'FREE';
     const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
-    return '<div class="admin-member-row"><div><b>'+escapeHtml(m.email)+'</b><small>'+escapeHtml(m.account_status.toUpperCase())+' · '+escapeHtml(m.plan.toUpperCase())+' · '+source+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(m.email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(m.email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(m.email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(m.email)+'">Revoke grant</button></div></div>';
+    return '<div class="admin-member-row"><div><b>'+escapeHtml(m.email)+'</b><small>'+escapeHtml(m.account_status.toUpperCase())+' · '+escapeHtml(m.plan.toUpperCase())+' · '+source+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(m.email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(m.email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(m.email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(m.email)+'">Revoke grant</button><button type="button" data-admin-action="'+(m.account_status==='suspended'?'restore':'restrict')+'" data-email="'+escapeHtml(m.email)+'">'+(m.account_status==='suspended'?'Restore account':'Restrict account')+'</button></div></div>';
    }).join(''):'<div class="empty">No registered member matched that email.</div>';
   }catch(error){status.textContent=error.message;results.innerHTML='<div class="empty">Could not load member access.</div>';}
  }
  async function mutate(action,email){
   const token=csrfToken();
   if(!token){status.textContent='Your owner session expired. Sign in again.';return;}
-  const isRevoke=action==='revoke';
-  if(isRevoke&&!window.confirm('Remove the manual membership grant for '+email+'? Any paid Stripe subscription will remain unchanged.'))return;
-  const payload=isRevoke?{email}:{email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard'};
+  const isRevoke=action==='revoke',isRestrict=action==='restrict',isRestore=action==='restore';
+  if((isRevoke||isRestrict)&&!window.confirm(isRevoke?'Remove the manual membership grant for '+email+'? Any paid Stripe subscription will remain unchanged.':'Restrict '+email+' and revoke all active sign-in sessions?'))return;
+  const endpoint=isRevoke?'revoke':isRestrict?'restrict':isRestore?'restore':'grant';
+  const payload=(isRevoke||isRestrict||isRestore)?{email}:{email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard'};
   try{
-   const response=await fetch('/api/v1/billing/admin/'+(isRevoke?'revoke':'grant'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload)});
+   const response=await fetch('/api/v1/billing/admin/'+endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload)});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||'Membership update failed.');
-   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):'Access granted: '+data.plan.toUpperCase()+' for '+email+'.';
+   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+'.';
    await loadMembers();
   }catch(error){status.textContent=error.message;}
  }
+ async function loadPayments(){
+  const list=document.getElementById('ownerPaymentsList'),note=document.getElementById('ownerPaymentsStatus'),refresh=document.getElementById('ownerPaymentsRefresh');
+  if(!list||!note)return;
+  if(refresh){refresh.disabled=true;refresh.textContent='Loading…';}
+  list.innerHTML='<div class="empty">Loading recent Stripe purchases…</div>';
+  try{
+   const response=await fetch('/api/v1/billing/admin/payments',{credentials:'same-origin',cache:'no-store'});
+   const data=await response.json();if(!response.ok)throw new Error(data.detail||'Payment history is unavailable.');
+   const invoices=data.invoices||[];
+   note.textContent=invoices.length+' recent invoice'+(invoices.length===1?'':'s')+' · '+(data.has_more?'showing the latest 50':'latest available records');
+   list.innerHTML=invoices.length?invoices.map(item=>{
+    const amount=(Number(item.amount_paid_cents||0)/100).toLocaleString(undefined,{style:'currency',currency:item.currency||'USD'});
+    const date=item.created_at?new Date(item.created_at).toLocaleString():'Date unavailable';
+    const links=(item.hosted_invoice_url?'<a href="'+esc(item.hosted_invoice_url)+'" target="_blank" rel="noopener noreferrer">Open receipt ↗</a>':'')+(item.invoice_pdf?' · <a href="'+esc(item.invoice_pdf)+'" target="_blank" rel="noopener noreferrer">PDF ↗</a>':'');
+    return '<div class="admin-member-row"><div><b>'+esc(item.email)+'</b><small>'+esc(String(item.plan||'—').toUpperCase())+' · '+esc(String(item.status||'unknown').toUpperCase())+' · '+esc(date)+' · '+esc(item.number||item.id||'Invoice')+'</small></div><div class="admin-member-actions"><b>'+esc(amount)+'</b>'+(links?'<span>'+links+'</span>':'')+'</div></div>';
+   }).join(''):'<div class="empty">No Stripe invoices have been recorded yet. Completed checkouts will appear after Stripe sends the invoice events.</div>';
+  }catch(error){note.textContent=error.message;list.innerHTML='<div class="empty">Could not load purchase history. Check the Stripe connection above.</div>';}
+  finally{if(refresh){refresh.disabled=false;refresh.textContent='Refresh purchases';}}
+ }
  searchButton.addEventListener('click',loadMembers);
+ document.getElementById('ownerPaymentsRefresh')?.addEventListener('click',loadPayments);
+ window.addEventListener('obsidian-session-ready',()=>{if(document.body.classList.contains('member-owner'))loadPayments();});
  search.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();loadMembers();}});
  results.addEventListener('click',event=>{
   const button=event.target.closest('button[data-admin-action]');
   if(!button)return;
   mutate(button.dataset.adminAction,button.dataset.email||'');
  });
- document.querySelector('.nav-item[data-view="admin"]')?.addEventListener('click',loadMembers);
+ document.querySelector('.nav-item[data-view="admin"]')?.addEventListener('click',()=>{loadMembers();loadPayments();});
 })();
 </script>
 <style id="obsidian-mobile-and-checkout-fixes">
