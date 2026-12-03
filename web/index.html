@@ -2941,7 +2941,7 @@ async function startObsidianCheckout(plan,button){
 document.querySelectorAll('[data-billing-plan]').forEach(button=>button.addEventListener('click',()=>startObsidianCheckout(button.dataset.billingPlan,button)));
 window.addEventListener('obsidian-session-ready',()=>{if(pendingBillingPlan){const plan=pendingBillingPlan;pendingBillingPlan=null;startObsidianCheckout(plan,null);}});
 async function refreshObsidianMembership(){
- try{const response=await fetch('/api/v1/billing/status',{credentials:'same-origin',cache:'no-store'});if(!response.ok)return null;const data=await response.json();document.body.classList.remove('member-free','member-standard','member-premium','member-insane','member-owner');const isOwner=data.is_owner===true;const tier=(data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free';document.body.classList.add('member-'+tier);if(tier==='insane')document.body.classList.add('member-premium');if(isOwner)document.body.classList.add('member-owner');document.body.dataset.membership=isOwner?'owner':tier;document.querySelectorAll('[data-membership-label]').forEach(el=>el.textContent=isOwner?'OWNER · PREMIUM ACCESS':tier.toUpperCase()+(data.status==='trialing'?' · FREE TRIAL':''));return data;}catch(_){return null;}
+ try{const response=await fetch('/api/v1/billing/status',{credentials:'same-origin',cache:'no-store'});if(!response.ok)return null;const data=await response.json();document.body.classList.remove('member-free','member-standard','member-premium','member-insane','member-owner');const isOwner=data.is_owner===true;const tier=(data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free';document.body.classList.add('member-'+tier);if(tier==='insane')document.body.classList.add('member-premium');if(isOwner)document.body.classList.add('member-owner');document.body.dataset.membership=isOwner?'owner':tier;document.querySelectorAll('[data-membership-label]').forEach(el=>el.textContent=isOwner?'OWNER · INSANE ACCESS':tier.toUpperCase()+(data.status==='trialing'?' · FREE TRIAL':''));return data;}catch(_){return null;}
 }
 window.addEventListener('obsidian-session-ready',refreshObsidianMembership);refreshObsidianMembership();
 async function handleBillingReturn(){
@@ -4832,4 +4832,17 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
  window.addEventListener('obsidian-session-ready',()=>{if(document.body.classList.contains('member-owner'))load();});
 })();
 </script>
+<style id="obsidian-insane-tier">
+/* Insane is a distinct strategy tier, not a recolored Premium badge. */
+body.member-insane{--tier-accent:#ff9d54;--tier-glow:#ff9d5430}
+body.member-insane .topbar{border-color:#ff9d54aa;box-shadow:0 8px 38px #ff8b3a30,inset 0 0 24px #ff9d5412}
+body.member-insane .brand h1{color:#ffd0a5;text-shadow:0 0 22px #ff9d5477}
+body.member-insane .brand .mark,body.member-insane .logo-mark{border-color:#ffad70;box-shadow:0 0 25px #ff9d5466}
+body.member-insane .panel,body.member-insane .asset,body.member-insane .master-panel,body.member-insane .stat{border-color:#8d5434;box-shadow:0 14px 36px #09060499,inset 0 1px 0 #ffd0a522}
+body.member-insane .section-head h2,body.member-insane .section-head h3,body.member-insane .asset-name{color:#ffd0a5}
+body.member-insane .nav-item.active{background:linear-gradient(105deg,#4a2818,#241923);border-color:#ffad70;color:#fff0e5;box-shadow:0 0 20px #ff9d5433,inset 3px 0 #ffad70}
+body.member-insane .radar-ring{border-color:#ffad70;box-shadow:0 0 15px #ff9d5466;animation:obsidianGoldPulse 2.2s ease-in-out infinite}
+body.member-insane .membership-tier-label{color:#ffc18e}
+body.member-insane .pt-standard-only{display:none!important}
+</style>
 </body></html>
