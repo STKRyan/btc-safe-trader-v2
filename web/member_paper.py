@@ -154,6 +154,11 @@ def _account(conn, user_id):
            WHERE user_id=%s AND status='CLOSED' AND outcome IS NOT NULL
            ORDER BY closed_at DESC,id DESC LIMIT 1000""", (user_id,)
     ).fetchall()
+    open_strategy_rows = conn.execute(
+        """SELECT strategy,count(*) FROM obsidian_member_paper_positions
+           WHERE user_id=%s AND status='OPEN' GROUP BY strategy""", (user_id,)
+    ).fetchall()
+    open_by_strategy = {name: int(count or 0) for name, count in open_strategy_rows}
     strategy_stats = {}
     for strategy in ("scalp", "snipe", "hold", "mixed"):
         strategy_outcomes = [value for name, value in strategy_rows if name == strategy]
@@ -173,7 +178,9 @@ def _account(conn, user_id):
         flips_for_strategy = strategy_outcomes.count("FLIP")
         ties_for_strategy = strategy_outcomes.count("TIE")
         strategy_stats[strategy] = {
-            "settled": len(strategy_outcomes), "wins": wins_for_strategy,
+            "settled": len(strategy_outcomes), "open": open_by_strategy.get(strategy, 0),
+            "total": len(strategy_outcomes) + open_by_strategy.get(strategy, 0),
+            "wins": wins_for_strategy,
             "losses": losses_for_strategy, "flips": flips_for_strategy,
             "ties": ties_for_strategy, "current_streak": current_run,
             "current_streak_type": current_type, "best_win_streak": best_run,
