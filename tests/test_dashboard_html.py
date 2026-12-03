@@ -83,6 +83,14 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('OPEN POLYMARKET', source)
         self.assertIn('target="_blank" rel="noopener noreferrer"', source)
 
+    def test_owner_quick_access_avoids_hamburger_navigation(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('class="owner-quickbar"', source)
+        self.assertIn('body.member-owner .owner-quickbar', source)
+        self.assertIn('.owner-quick-action[data-view]', source)
+        for destination in ('admin', 'billing', 'parlays', 'crypto-combo', 'book'):
+            self.assertIn('data-view="' + destination + '"', source)
+
     def test_live_polymarket_signal_publishes_verified_event_slug(self):
         bot = (ROOT / 'poly_multi_asset_bot.py').read_text(encoding='utf-8')
         self.assertIn('"event_slug":str(m.get("_verified_event_slug") or m.get("slug") or "")', bot)
