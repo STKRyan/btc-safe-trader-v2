@@ -229,7 +229,7 @@ def admin_stripe_status(request: FastAPIRequest):
             "missing_events": missing_events,
         },
         "plans": {
-            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "trial_days": 1},
+            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "trial_days": 10},
             "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
             "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
         },
@@ -282,8 +282,8 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         # Enable only after Stripe Tax has been activated and registrations are configured.
         fields["automatic_tax[enabled]"] = "true"
     if plan == "standard":
-        # Standard alone receives the one-day introductory trial.
-        fields["subscription_data[trial_period_days]"] = "1"
+         # Standard alone receives the 10-day introductory trial with a card collected up front; Stripe automatically starts billing at trial end.
+        fields["subscription_data[trial_period_days]"] = "10"
         fields["subscription_data[trial_settings][end_behavior][missing_payment_method]"] = "cancel"
     if account and account[0]:
         fields["customer"] = account[0]
