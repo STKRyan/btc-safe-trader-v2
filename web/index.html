@@ -4573,7 +4573,7 @@ body,.shell{color:var(--obsidian-readable)}
    results.innerHTML=members.map(m=>{
     const email=String(m.email||'');
     const accountStatus=String(m.account_status||'unknown');
-    const source=m.source==='manual'?'OWNER GRANT':m.source==='stripe'?'STRIPE SUBSCRIPTION':'FREE ACCESS';
+    const source=m.source==='promo'?'COMPLIMENTARY PREMIUM TRIAL':m.source==='manual'?'OWNER GRANT':m.source==='stripe'?'STRIPE SUBSCRIPTION':'FREE ACCESS';
     const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
     const badgeKind=m.premium_trial?'trial':m.source==='manual'?'granted':m.source==='stripe'?(billing==='TRIALING'?'trial':'paid'):(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'expired':'trial');
     const badgeText=m.premium_trial?'FREE PREMIUM TRIAL · 24H':m.source==='manual'?'FREE ACCESS · OWNER GRANTED':m.source==='stripe'?(billing==='TRIALING'?'STRIPE TRIAL · NOT YET PAID':'PAID SUBSCRIPTION'):(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'CANCELED / EXPIRED':'FREE / TRIAL');
