@@ -76,11 +76,24 @@ def _limits(plan):
             "max_open": 1, "max_notional": 100}
 
 
-def _account(conn, user_id):
-    conn.execute(
+def _ensure_preferences(conn, user_id, plan):
+    inserted = conn.execute(
         """INSERT INTO obsidian_member_paper_preferences(user_id) VALUES(%s)
-           ON CONFLICT(user_id) DO NOTHING""", (user_id,)
-    )
+           ON CONFLICT(user_id) DO NOTHING RETURNING user_id""", (user_id,)
+    ).fetchone()
+    if inserted:
+        limits = _limits(plan)
+        conn.execute(
+            """UPDATE obsidian_member_paper_preferences
+               SET assets=%s,strategies=%s,timeframes=%s,auto_trade=%s,updated_at=now()
+               WHERE user_id=%s""",
+            (limits["assets"], limits["strategies"], limits["timeframes"],
+             limits["auto_trade"], user_id),
+        )
+
+
+def _account(conn, user_id, plan="free"):
+    _ensure_preferences(conn, user_id, plan)
     row = conn.execute(
         """SELECT assets,strategies,timeframes,auto_trade
            FROM obsidian_member_paper_preferences WHERE user_id=%s""", (user_id,)
@@ -218,7 +231,7 @@ def paper_dashboard(request: FastAPIRequest):
     with _db() as conn:
         plan = _entitlement(conn, user)
         limits = _limits(plan)
-        account = _account(conn, user["id"])
+        account = _account(conn, user["id"], plan)
     return {"ok": True, "plan": plan, "limits": limits, "account": account,
             "engine": {"mode": "SIMULATED_ONLY", "worker_settlement": True}}
 
@@ -251,7 +264,7 @@ def save_preferences(body: PreferencesBody, request: FastAPIRequest,
                  auto_trade=EXCLUDED.auto_trade,updated_at=now()""",
             (user["id"], assets, strategies, timeframes, body.auto_trade),
         )
-        account = _account(conn, user["id"])
+        account = _account(conn, user["id"], plan)
     return {"ok": True, "plan": plan, "account": account}
 
 
@@ -266,7 +279,7 @@ def open_paper_position(body: OpenPositionBody, request: FastAPIRequest,
         limits = _limits(plan)
         if asset not in limits["assets"] or body.strategy not in limits["strategies"] or body.timeframe_minutes not in limits["timeframes"]:
             raise HTTPException(status_code=403, detail="This market or strategy is not included in your plan")
-        conn.execute("INSERT INTO obsidian_member_paper_preferences(user_id) VALUES(%s) ON CONFLICT DO NOTHING", (user["id"],))
+        _ensure_preferences(conn, user["id"], plan)
         selected = conn.execute(
             "SELECT assets,strategies,timeframes FROM obsidian_member_paper_preferences WHERE user_id=%s",
             (user["id"],)
@@ -278,7 +291,7 @@ def open_paper_position(body: OpenPositionBody, request: FastAPIRequest,
         ).fetchone()[0]
         if int(open_count) >= limits["max_open"]:
             raise HTTPException(status_code=409, detail="Your plan's open-position limit has been reached")
-        account = _account(conn, user["id"])
+        account = _account(conn, user["id"], plan)
         notional = min(float(body.notional), float(limits["max_notional"]), max(0.0, account["balance"] * 0.10))
         if notional < 5:
             raise HTTPException(status_code=409, detail="Your virtual balance is too low for another position")
