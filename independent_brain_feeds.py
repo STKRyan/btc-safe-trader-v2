@@ -21,7 +21,7 @@ _PRODUCTS = {
     "SOL": "SOL-USD",
     "XRP": "XRP-USD",
     "DOGE": "DOGE-USD",
-    "BNB": "BNB-USD",
+    "HYPE": "HYPE-USD",
 }
 _LOCK = threading.RLock()
 _STATE = {}
