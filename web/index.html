@@ -4262,6 +4262,15 @@ body,.shell{color:var(--obsidian-readable)}
   if(!(bidDepth>0&&askDepth>0))return null;
   return {age,bestBid,bestAsk,spread:bestAsk-bestBid,bidDepth,askDepth,depth:Math.min(bidDepth,askDepth)};
  }
+ function polymarketLink(m,asset,timeframe){
+  const supplied=String(m.market_url||m.event_url||m.url||"").trim();
+  if(supplied){
+   try{const parsed=new URL(supplied);if(parsed.protocol==="https:"&&["polymarket.com","www.polymarket.com","polymarket.us","www.polymarket.us"].includes(parsed.hostname))return parsed.href;}catch(_){}
+  }
+  const slug=String(m.event_slug||m.market_slug||m.slug||"").trim();
+  if(/^[a-z0-9-]{3,180}$/i.test(slug))return "https://polymarket.com/event/"+encodeURIComponent(slug);
+  return "https://polymarket.com/";
+ }
  function inspect(m,rule,now){
   const asset=String(m.asset||"").toUpperCase();
   const tf=Number(m.timeframe);
@@ -4327,7 +4336,8 @@ body,.shell{color:var(--obsidian-readable)}
    const depth="UP min-side $"+x.up.depth.toFixed(0)+" / DOWN min-side $"+x.down.depth.toFixed(0)+" top-5 depth";
    const reason=x.aligned+" aligned brains · "+x.age.toFixed(1)+"s signal · "+spread+"¢ max spread · "+depth;
    const snipe=mode==="scalp"?" · Snipe "+x.snipeEvidence.toFixed(0)+"%":"";
-   return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN · POLYMARKET</b><small>BUY '+x.side+' CONTRACT · '+(x.m.market_status||"LIVE SIGNAL")+'</small><small>Filter score <b class="combo-filter-score">'+x.filterScore+'/100</b> · Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, either book ages past 10s or spread widens.</small></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
+   const marketUrl=polymarketLink(x.m,x.asset,x.tf);
+   return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN · POLYMARKET</b><small>BUY '+x.side+' CONTRACT · '+(x.m.market_status||"LIVE SIGNAL")+'</small><small>Filter score <b class="combo-filter-score">'+x.filterScore+'/100</b> · Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, either book ages past 10s or spread widens.</small><a class="combo-market-link" href="'+escapeHtml(marketUrl)+'" target="_blank" rel="noopener noreferrer">OPEN POLYMARKET ↗</a></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
   }).join(""):'<div class="empty"><b>NO SAFE POLYMARKET COMBO RIGHT NOW</b><p>The builder is running, but it will not invent legs or force entries. It needs a qualified signal, aligned brains, fresh UP and DOWN order books, enough depth, and a tight spread.</p>'+(blockerRows?'<small>CURRENT SIGNAL READS</small><ul class="combo-diagnostics">'+blockerRows+'</ul>':'<small>Waiting for the signed-in live market stream to deliver fresh signals.</small>')+'<small>79% is the performance target, not a verified result. Combo settlement tracking is not active yet.</small></div>';
  }
  document.querySelectorAll("[data-combo-mode]").forEach(b=>b.addEventListener("click",()=>{mode=b.dataset.comboMode;document.querySelectorAll("[data-combo-mode]").forEach(x=>x.classList.toggle("active",x===b));render()}));
