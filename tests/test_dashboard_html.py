@@ -84,17 +84,17 @@ class DashboardHtmlTests(unittest.TestCase):
     def test_owner_can_set_expiring_or_permanent_membership_grants(self):
         billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
         source = HTML.read_text(encoding='utf-8')
-        self.assertIn('duration_days: int | None = None', billing)
+        self.assertIn('duration_days: int | None = Field(default=30, ge=1, le=3650)', billing)
         self.assertIn('1 <= duration_days <= 3650', billing)
-        self.assertIn('make_interval(days => %s::integer)', billing)
+        self.assertIn('make_interval(days => %s)', billing)
         self.assertIn('expires_at=EXCLUDED.expires_at', billing)
         self.assertIn('id="adminGrantDuration"', source)
         self.assertIn('id="adminGrantCustomDays"', source)
-        self.assertIn('duration_days:selectedGrantDuration()', source)
+        self.assertIn('duration_days:durationDays', source)
 
     def test_qualified_polymarket_combo_legs_link_out_safely(self):
         source = HTML.read_text(encoding='utf-8')
-        self.assertIn('function polymarketLink(m,asset,timeframe)', source)
+        self.assertIn('function polymarketLink(m)', source)
         self.assertIn('m.market_url||m.event_url||m.url', source)
         self.assertIn('OPEN POLYMARKET', source)
         self.assertIn('target="_blank" rel="noopener noreferrer"', source)
@@ -116,9 +116,9 @@ class DashboardHtmlTests(unittest.TestCase):
 
     def test_owner_quick_access_avoids_hamburger_navigation(self):
         source = HTML.read_text(encoding='utf-8')
-        self.assertIn('class="owner-quickbar"', source)
-        self.assertIn('body.member-owner .owner-quickbar', source)
-        self.assertIn('.owner-quick-action[data-view]', source)
+        self.assertIn('id="quickAdminNav"', source)
+        self.assertIn('class="quick-nav"', source)
+        self.assertIn("document.getElementById('quickAdminNav').hidden=!j.user.is_owner", source)
         for destination in ('admin', 'billing', 'parlays', 'crypto-combo', 'book'):
             self.assertIn('data-view="' + destination + '"', source)
 
