@@ -1327,7 +1327,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
   <article class="master-panel master-plan-panel">
    <div class="master-panel-head"><div><small>MEMBERSHIP</small><h3>Choose your analysis level</h3></div><span class="master-chip">FREE ACCOUNT FIRST</span></div>
    <div class="plan-grid">
-    <div class="plan-card"><div class="plan-name">STANDARD</div><b>$15<small>/ month</small></b><p>Core market intelligence, live market radar, trade confirmations, paper-trade tracking, account monitoring, and verified performance history.</p><span>11-day Free access is separate. $15/month begins only after you choose Standard and complete checkout.</span><button type="button" class="account-submit" data-billing-plan="standard">Choose Standard · $15/month after trial</button></div>
+    <div class="plan-card"><div class="plan-name">STANDARD</div><b>$15<small>/ month</small></b><p>Core market intelligence, live market radar, trade confirmations, paper-trade tracking, account monitoring, and verified performance history.</p><span>11-day Free access is separate. $15/month begins only after you choose Standard and complete checkout.</span><button type="button" class="account-submit" data-billing-plan="standard">Choose Standard · $15/month</button></div>
     <div class="plan-card premium"><div class="plan-name">PREMIUM <i>✦</i></div><b>$25<small>/ month</small></b><p>Everything in Standard, plus deeper multi-brain confirmation, more selective premium signals, enhanced liquidity and order-book analysis, advanced strategy insights, and richer performance analytics.</p><span>$25/month, billed only after you choose Premium and complete checkout. Cancel anytime before renewal.</span><button type="button" class="account-submit" data-billing-plan="premium">Activate Premium · $25/month</button></div>
     <div class="plan-card" style="border-color:#c17a43;background:linear-gradient(145deg,#2d2118,#11151c)"><div class="plan-name" style="color:#ffc184">INSANE · HIGH RISK</div><b>$50<small>/ month</small></b><p>Advanced scalp and snipe strategy tier with strict evidence checks, selective entries, and enhanced risk controls. No evidence, no trade.</p><span>$50/month, billed only after you choose Insane and complete checkout.</span><button type="button" class="account-submit" data-billing-plan="insane">Activate Insane · $50/month</button></div>
    </div>
@@ -1552,10 +1552,10 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
   <div class="stripe-status-toolbar"><span id="ownerStripeOverall" class="stripe-state pending">CHECKING CONNECTION</span><button type="button" class="account-submit" id="ownerStripeRefresh">Refresh Stripe status</button></div>
   <div id="ownerStripeStatus" class="stripe-status-grid"><div class="empty">Checking the live Stripe connection…</div></div>
   <div class="stripe-plan-grid">
-   <div class="stripe-plan"><small>STANDARD</small><b>$15 <em>/ month</em></b><span>1-day introductory trial</span></div>
+   <div class="stripe-plan"><small>STANDARD</small><b>$15 <em>/ month</em></b><span>11-day Free access is separate</span></div>
    <div class="stripe-plan premium"><small>PREMIUM</small><b>$25 <em>/ month</em></b><span>Starts billing immediately after checkout</span></div>
   </div>
-  <p class="admin-member-note">Checkout creates the monthly recurring price when a member selects a plan; pre-created Stripe Products and Prices are not required. A successful configuration check is not a substitute for a completed test purchase.</p>
+  <p class="admin-member-note">Free access is 11 days with no card. Paid subscriptions begin only after the member selects a plan and completes Stripe Checkout. A successful configuration check is not a substitute for a completed test purchase.</p>
  </article>
 </section>
 </main>
@@ -2884,6 +2884,12 @@ async function startObsidianCheckout(plan,button){
  try{
   const response=await fetch('/api/v1/billing/checkout',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify({plan})});
   let data={};try{data=await response.json();}catch(_){}
+  if(response.status===409){
+   const portalResponse=await fetch('/api/v1/billing/portal',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'X-CSRF-Token':csrf}});
+   let portalData={};try{portalData=await portalResponse.json();}catch(_){}
+   if(portalResponse.ok&&portalData.url&&portalData.url.startsWith('https://')){window.location.assign(portalData.url);return;}
+   throw new Error((data.detail||'You already have an active subscription.')+' Use Manage subscription to change or cancel your current plan.');
+  }
   if(!response.ok)throw new Error(data.detail||data.message||('Checkout could not start (HTTP '+response.status+').'));
   if(!data.url||!data.url.startsWith('https://'))throw new Error('Stripe did not return a secure checkout link.');
   window.location.assign(data.url);
