@@ -772,6 +772,163 @@ def scan_best_opportunity(conn, run_id):
     )
 
 
+
+def settle_member_paper_positions(conn):
+    """Settle each member's independent virtual positions from live spot prices."""
+    rows = conn.execute("""
+      SELECT id,symbol,direction,entry_price,stop_price,target_price,
+             notional,expires_at
+      FROM obsidian_member_paper_positions
+      WHERE status='OPEN'
+      ORDER BY opened_at LIMIT 500
+    """).fetchall()
+    now = utcnow()
+    for position_id, symbol, direction, entry_price, stop_price, target_price, notional, expires_at in rows:
+        try:
+            ticker = fetch_json("ticker/price", {"symbol": symbol})
+            live_price = float(ticker.get("price") or 0)
+            entry = float(entry_price)
+            if live_price <= 0 or entry <= 0:
+                continue
+            stop = float(stop_price)
+            target = float(target_price)
+            exit_reason = None
+            exit_price = live_price
+            if direction == "UP":
+                if live_price <= stop:
+                    exit_reason, exit_price = "STOP_LOSS", stop
+                elif live_price >= target:
+                    exit_reason, exit_price = "TAKE_PROFIT", target
+                gross = (exit_price / entry - 1.0) * 100.0
+            else:
+                if live_price >= stop:
+                    exit_reason, exit_price = "STOP_LOSS", stop
+                elif live_price <= target:
+                    exit_reason, exit_price = "TAKE_PROFIT", target
+                gross = (entry / exit_price - 1.0) * 100.0
+            if exit_reason is None and now >= expires_at:
+                exit_reason = "TIME_HORIZON"
+            if not exit_reason:
+                continue
+            net = gross - 0.30
+            pnl = float(notional) * net / 100.0
+            outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
+            conn.execute("""
+              UPDATE obsidian_member_paper_positions
+              SET status='CLOSED',exit_price=%s,realized_pnl=%s,
+                  net_return_pct=%s,outcome=%s,exit_reason=%s,closed_at=now()
+              WHERE id=%s AND status='OPEN'
+            """, (exit_price, pnl, net, outcome, exit_reason, position_id))
+            print(f"MEMBER_PAPER_SETTLED id={position_id} symbol={symbol} exit={exit_reason} outcome={outcome} net_pct={net:.4f}", flush=True)
+        except Exception as exc:
+            print(f"MEMBER_PAPER_SETTLE_RETRY id={position_id} error={type(exc).__name__}", flush=True)
+
+
+def scan_member_auto_paper_trades(conn):
+    """Premium members opt in to their own background simulated strategy."""
+    members = conn.execute("""
+      SELECT p.user_id,p.assets,p.strategies,p.timeframes,
+             COALESCE((SELECT sum(realized_pnl) FROM obsidian_member_paper_positions x
+                       WHERE x.user_id=p.user_id AND x.status='CLOSED'),0) AS pnl,
+             (SELECT count(*) FROM obsidian_member_paper_positions x
+              WHERE x.user_id=p.user_id AND x.status='OPEN') AS open_count
+      FROM obsidian_member_paper_preferences p
+      LEFT JOIN app_membership_grants g ON g.user_id=p.user_id
+        AND (g.expires_at IS NULL OR g.expires_at>now())
+      LEFT JOIN app_billing_accounts b ON b.user_id=p.user_id
+      WHERE p.auto_trade=true
+        AND (g.plan='premium' OR (b.plan='premium' AND b.status IN ('active','trialing')))
+      ORDER BY p.updated_at DESC LIMIT 250
+    """).fetchall()
+    evidence_cache = {}
+    for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
+        try:
+            if int(open_count or 0) >= 5:
+                continue
+            equity = max(0.0, 10000.0 + float(realized_pnl or 0))
+            if equity < 50:
+                continue
+            for asset in list(assets or []):
+                if STOP:
+                    return
+                if conn.execute("""
+                  SELECT 1 FROM obsidian_member_paper_positions
+                  WHERE user_id=%s AND asset=%s AND status='OPEN' LIMIT 1
+                """, (user_id, asset)).fetchone():
+                    continue
+                chosen = None
+                for strategy in list(strategies or []):
+                    if strategy == "scalp":
+                        candidate_timeframes = [5]
+                    elif strategy == "snipe":
+                        candidate_timeframes = [5]
+                    elif strategy == "hold":
+                        candidate_timeframes = [15, 60, 240]
+                    else:
+                        candidate_timeframes = list(timeframes or [])
+                    for timeframe in candidate_timeframes:
+                        if timeframe not in set(timeframes or []):
+                            continue
+                        if timeframe not in (5, 15, 60, 240):
+                            continue
+                        key = (asset, timeframe)
+                        if key not in evidence_cache:
+                            try:
+                                evidence_cache[key] = three_brain_decision(asset, timeframe, conn)
+                            except Exception:
+                                evidence_cache[key] = None
+                        evidence = evidence_cache[key]
+                        if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
+                            continue
+                        votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
+                        score = float(evidence.get("evidence_score") or 0)
+                        if votes < 2 or score < 65:
+                            continue
+                        allowed, sample, prior_rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
+                        if not allowed:
+                            continue
+                        chosen = (strategy, timeframe, evidence)
+                        break
+                    if chosen:
+                        break
+                if not chosen:
+                    continue
+                strategy, timeframe, evidence = chosen
+                price = float(evidence.get("price") or 0)
+                stop_pct = min(2.0, max(0.25, float(evidence.get("suggested_stop_distance_pct") or 0.5)))
+                if price <= 0:
+                    continue
+                notional = min(1000.0, equity * 0.10)
+                if notional < 5:
+                    continue
+                target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
+                sign = 1 if evidence["direction"] == "UP" else -1
+                stop = price * (1 - sign * stop_pct / 100.0)
+                target = price * (1 + sign * target_pct / 100.0)
+                opened = utcnow()
+                expires = opened.timestamp() + int(timeframe) * 60
+                reason = dict(evidence)
+                reason["member_auto_entry"] = {
+                    "strategy": strategy, "brain_votes": votes,
+                    "evidence_score": score, "required_score": 65,
+                    "explanation": "Opt-in Premium paper engine: fresh evidence passed the multi-brain and learning gates.",
+                    "risk": {"stop_pct": stop_pct, "target_pct": target_pct,
+                             "max_allocation_pct": 10.0, "estimated_cost_pct": 0.30},
+                }
+                conn.execute("""
+                  INSERT INTO obsidian_member_paper_positions
+                    (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,
+                     entry_price,notional,stop_price,target_price,opened_at,expires_at,reasoning)
+                  VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,to_timestamp(%s),%s)
+                """, (str(uuid.uuid4()), user_id, asset, asset + "USDT",
+                      evidence["direction"], strategy, timeframe, price, notional,
+                      stop, target, opened, expires, Jsonb(reason)))
+                print(f"MEMBER_PAPER_AUTO_ENTRY user={user_id} asset={asset} tf={timeframe} side={evidence['direction']} score={score:.1f} votes={votes}/3", flush=True)
+                break
+        except Exception as exc:
+            print(f"MEMBER_PAPER_SCAN_RETRY user={user_id} error={type(exc).__name__}", flush=True)
+
+
 def main():
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
