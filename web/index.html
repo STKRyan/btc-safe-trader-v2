@@ -1833,7 +1833,7 @@ function onEvent(event){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
    const stamp=Number(event.received_ts||Date.now()/1000),price=Number(event.price),qty=Number(event.quantity||0);
    const h=priceHistory[event.symbol]||(priceHistory[event.symbol]=[]);if(price>0){h.push({t:stamp,p:price,q:qty});if(h.length>5000)h.splice(0,h.length-5000)}
-   const tape=tradeTape[event.symbol]||(tradeTape[event.symbol]=[]);if(price>0&&qty>0){tape.unshift({t:stamp,side:String(event.side||'UNKNOWN').toUpperCase(),price,qty,notional:price*qty});if(tape.length>60)tape.length=60}
+   const tape=tradeTape[event.symbol]||(tradeTape[event.symbol]=[]);if(price>0&&qty>0){tape.unshift({t:stamp,side:String(event.side||'UNKNOWN').toUpperCase(),price,qty,notional:price*qty});if(tape.length>5000)tape.length=5000;while(tape.length&&stamp-Number(tape[tape.length-1].t)>60)tape.pop();}
    renderMarkets();if(el('view-charts').classList.contains('active'))renderChart();if(el('view-book').classList.contains('active'))renderBook();
  }else if(event.type==='spot_candle'){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
