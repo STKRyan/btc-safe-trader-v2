@@ -1951,8 +1951,10 @@ function matchScheduleGame(event,games){
 function isPastThirdQuarter(game){
  if(!game)return true;
  const state=String(game.state||'').toLowerCase(),status=String(game.status||'').toLowerCase();
- if(game.completed||state==='post'||/\b(final|completed|overtime|ot)\b/.test(status))return true;
- return (state==='in'||/\b(3rd|4th|third quarter|fourth quarter)\b/.test(status))&&(Number(game.period||0)>=3||/\b(3rd|4th|third quarter|fourth quarter)\b/.test(status));
+ if(game.completed||state==='post'||/\b(final|completed|overtime|\bot\b)\b/.test(status))return true;
+ const period=Number(game.period??game.quarter??game.period_number??0);
+ const fourthQuarter=/\b(4th|fourth quarter|q4)\b/.test(status);
+ return (state==='in'||/\b(3rd|4th|third quarter|fourth quarter|q[34])\b/.test(status))&&(period>=4||fourthQuarter);
 }
 function buildPracticeCandidates(events,games){
  const rows=[],marketLabels={h2h:'Moneyline',spreads:'Spread',totals:'Total'};
