@@ -187,10 +187,10 @@ const { chromium } = require('playwright');
       throw new Error('Missing market must remain visible as WAIT at 10%. Card text: ' + missingMarket.text.slice(0, 900) + ' | score=' + missingMarket.score);
     }
 
-    // The mobile drawer and its navigation must respond to taps.
-    await page.locator('#menuToggle').click();
-    await page.waitForFunction(() => document.body.classList.contains('menu-open'));
-    await page.locator('.nav-item[data-view="parlays"]').first().click();
+    // The hamburger is removed: the sticky quick navigation is the only navigation surface.
+    if (await page.locator('#menuToggle').isVisible()) throw new Error('Hamburger navigation should not be required or shown.');
+    if (!(await page.locator('.quick-nav').isVisible())) throw new Error('Direct navigation bar is not visible.');
+    await page.locator('.quick-nav-btn[data-view="parlays"]').tap();
     await page.waitForFunction(() => document.querySelector('#view-parlays')?.classList.contains('active'));
 
     // The parlay workspace must load and keep manual entry usable without a live slate.
@@ -248,16 +248,12 @@ const { chromium } = require('playwright');
     if (!saved.length || saved[0].legs?.length !== 4) throw new Error('Four-leg player-prop practice slip was not saved.');
 
     // Every primary navigation button must open its corresponding view.
-    const navViews = await page.locator('.nav-item[data-view]').evaluateAll(nodes =>
+    const navViews = await page.locator('.quick-nav-btn[data-view]:visible').evaluateAll(nodes =>
       [...new Set(nodes.map(node => node.dataset.view))].filter(view => document.getElementById('view-' + view))
     );
     for (const view of navViews) {
-      if (!(await page.locator('body').evaluate(node => node.classList.contains('menu-open')))) {
-        await page.locator('#menuToggle').click();
-        await page.waitForFunction(() => document.body.classList.contains('menu-open'));
-      }
-      await page.locator('.nav-item[data-view="' + view + '"]:visible').first().click();
-      await page.waitForFunction(viewName => document.querySelector('.nav-item[data-view="' + viewName + '"]')?.classList.contains('active'), view);
+      await page.locator('.quick-nav-btn[data-view="' + view + '"]:visible').first().tap();
+      await page.waitForFunction(viewName => document.querySelector('.quick-nav-btn[data-view="' + viewName + '"]')?.classList.contains('active'), view);
       if (view === 'intelligence') {
         await page.locator('#marketResearchRun').click();
         await page.waitForFunction(() => document.querySelector('#marketResearchResults')?.textContent.includes('Bitcoin ETF inflows accelerate'));
@@ -358,8 +354,7 @@ const { chromium } = require('playwright');
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, url: 'https://checkout.stripe.com/c/pay/cs_test_mobile_smoke' }) });
     });
     await page.route('https://checkout.stripe.com/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Stripe Checkout Mock</title>' }));
-    await page.locator('#menuToggle').click();
-    await page.locator('.nav-item[data-view="billing"]').click();
+    await page.locator('.quick-nav-btn[data-view="billing"]').tap();
     await page.locator('#view-billing [data-billing-plan="standard"]').click();
     await page.waitForURL('https://checkout.stripe.com/**', { timeout: 8000 });
     if (checkoutPlan !== 'standard') throw new Error('Standard checkout button did not submit the Standard plan.');
