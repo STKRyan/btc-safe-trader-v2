@@ -4427,55 +4427,68 @@ body,.shell{color:var(--obsidian-readable)}
 
 <script id="crypto-combo-confirmation-engine">
 (()=>{
- const $=id=>document.getElementById(id);
- const body=$("cryptoComboReviewBody");
+ const body=document.getElementById("cryptoComboReviewBody");
  if(!body)return;
- let confirmed=null,lastSelection="";
- const escape=value=>String(value??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
- function bestBook(tokenId,now){
-  const b=contractBooks[String(tokenId||"")];if(!b)return null;
+ let confirmed=null,lastSignature="";
+ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ function book(id,now){
+  const b=(window.contractBooks||{})[String(id||"")];if(!b)return null;
   const age=now-Number(b.received_ts||0);if(!Number.isFinite(age)||age< -3||age>10)return null;
-  const levels=side=>(Array.isArray(b[side])?b[side].slice(0,5):[]).map(v=>({p:Number(Array.isArray(v)?v[0]:v&&v.price),q:Number(Array.isArray(v)?v[1]:v&&v.size)})).filter(v=>Number.isFinite(v.p)&&Number.isFinite(v.q)&&v.p>0&&v.p<=1&&v.q>0);
+  const levels=k=>(Array.isArray(b[k])?b[k].slice(0,5):[]).map(v=>({p:Number(Array.isArray(v)?v[0]:v&&v.price),q:Number(Array.isArray(v)?v[1]:v&&v.size)})).filter(v=>Number.isFinite(v.p)&&Number.isFinite(v.q)&&v.p>0&&v.p<=1&&v.q>0);
   const bids=levels("bids"),asks=levels("asks");if(!bids.length||!asks.length)return null;
-  const bid=Math.max(...bids.map(v=>v.p)),ask=Math.min(...asks.map(v=>v.p));
-  if(ask<bid)return null;
-  const bidDepth=bids.reduce((s,v)=>s+v.p*v.q,0),askDepth=asks.reduce((s,v)=>s+v.p*v.q,0);
-  return {age,bid,ask,spread:ask-bid,depth:Math.min(bidDepth,askDepth)};
+  const bid=Math.max(...bids.map(v=>v.p)),ask=Math.min(...asks.map(v=>v.p));if(ask<bid)return null;
+  return {age,ask,spread:ask-bid,depth:Math.min(bids.reduce((s,v)=>s+v.p*v.q,0),asks.reduce((s,v)=>s+v.p*v.q,0))};
  }
- function selected(){
-  return [...document.querySelectorAll("#cryptoComboLegs [data-combo-select]")].filter(b=>b.textContent.includes("REMOVE FROM COMBO")).map(b=>b.dataset.comboSelect).filter(Boolean);
- }
- function inspect(key,now){
+ function selectedKeys(){return [...document.querySelectorAll("#cryptoComboLegs [data-combo-select]")].filter(b=>b.textContent.includes("REMOVE FROM COMBO")).map(b=>b.dataset.comboSelect).filter(Boolean)}
+ function verify(key,now){
   const [asset,tfText]=key.split(":"),tf=Number(tfText);
-  const m=Object.values(liveMarkets||{}).find(v=>String(v.asset||"").toUpperCase()===asset&&Number(v.timeframe)===tf&&String(v.venue||"").toUpperCase()==="POLYMARKET");
+  const m=Object.values(window.liveMarkets||{}).find(v=>String(v.asset||"").toUpperCase()===asset&&Number(v.timeframe)===tf&&String(v.venue||"").toUpperCase()==="POLYMARKET");
   if(!m)return null;
-  const side=String(m.side||"").toUpperCase(),age=now-Number(m.received_ts||0),mode=document.querySelector("[data-combo-mode].active")?.dataset.comboMode||"safe";
-  const min=mode==="safe"?80:mode==="risky"?70:65,maxRisk=mode==="safe"?25:mode==="risky"?45:35,minBrains=mode==="safe"?3:2,maxSpread=mode==="scalp" ? 0.02 : 0.025;
+  const side=String(m.side||"").toUpperCase(),age=now-Number(m.received_ts||0);
+  const mode=document.querySelector("[data-combo-mode].active")?.dataset.comboMode||"safe";
+  const min=mode==="safe"?80:mode==="risky"?70:65,maxRisk=mode==="safe"?25:mode==="risky"?45:35,minBrains=mode==="safe"?3:2,maxSpread=mode==="scalp"?.02:.025;
   const evidence=Number(m.strength??(Math.abs(Number(m.score||0))*20)),risk=Number(m.risk??m.flip_risk??m.flipRisk);
   if(!["UP","DOWN"].includes(side)||!Number.isFinite(age)||age< -3||age>15||!String(m.action||"").toUpperCase().startsWith("QUALIFIED CANDIDATE")||!Number.isFinite(evidence)||evidence<min||!Number.isFinite(risk)||risk>maxRisk)return null;
   if(mode==="scalp"&&tf!==5)return null;
   const aligned=(Array.isArray(m.initial_brains)?m.initial_brains:[]).filter(v=>v&&v.available===true&&v.fresh===true&&String(v.side||"").toUpperCase()===side&&Number(v.confidence)>=50);
   if(aligned.length<minBrains)return null;
-  const map=m.token_map||{},up=bestBook(map.UP,now),down=bestBook(map.DOWN,now);
+  const map=m.token_map||{},up=book(map.UP,now),down=book(map.DOWN,now);
   if(!up||!down||up.depth<1000||down.depth<1000||Math.max(up.spread,down.spread)>maxSpread)return null;
   if(mode==="scalp"){
    const se=Number(side==="UP"?(m.snipe_up_evidence??m.snipe_up_confidence):(m.snipe_down_evidence??m.snipe_down_confidence));
    if(!Number.isFinite(se)||se<65||String(m.snipe_selected_side||"").toUpperCase()!==side||String(m.snipe_selected_status||"").toUpperCase()!=="CONFIRMED")return null;
   }
-  const chosen=side==="UP"?up:down;
-  const supplied=String(m.market_url||m.event_url||m.url||"");
-  let url="";
-  try{const u=new URL(supplied);if(u.protocol==="https:"&&["polymarket.com","www.polymarket.com","polymarket.us","www.polymarket.us"].includes(u.hostname))url=u.href}catch(_){}
+  let url="";try{const u=new URL(String(m.market_url||m.event_url||m.url||""));if(u.protocol==="https:"&&["polymarket.com","www.polymarket.com"].includes(u.hostname))url=u.href}catch(_){}
   const slug=String(m.event_slug||m.market_slug||m.slug||"");
   if(!url&&/^[a-z0-9-]{3,180}$/i.test(slug))url="https://polymarket.com/event/"+encodeURIComponent(slug);
   if(!url)url="https://polymarket.com/search?q="+encodeURIComponent(asset+" "+tf+" minute");
-  return {asset,tf,side,ask:chosen.ask,risk,aligned:aligned.length,url};
+  return {asset,tf,side,ask:(side==="UP"?up:down).ask,risk,aligned:aligned.length,url};
  }
  function render(){
-  const keys=selected(),signature=keys.slice().sort().join("|");
-  if(signature!==lastSelection){confirmed=null;lastSelection=signature}
+  const keys=selectedKeys(),signature=keys.slice().sort().join("|");
+  if(signature!==lastSignature){confirmed=null;lastSignature=signature}
   if(confirmed){
-   body.innerHTML='<div class="combo-ticket-status">CONFIRMED PAPER COMBO · '+new Date(confirmed.at).toLocaleTimeString()+'</div><p>Paper confirmation only. No funds were moved and no live orders were placed.</p>'+confirmed.legs.map((x,i)=>'<div class="combo-ticket-leg"><b>'+(i+1)+'. '+escape(x.asset)+' · '+x.tf+'m · BUY '+x.side+'</b><span>'+ (x.ask*100).toFixed(1)+'¢ entry ask</span><a class="combo-market-link" href="'+escape(x.url)+'" target="_blank" rel="noopener noreferrer">OPEN THIS MARKET ↗</a></div>').join("")+'<p><b>Indicative entry cost:</b> 
+   body.innerHTML='<div class="combo-ticket-status">CONFIRMED PAPER COMBO · '+new Date(confirmed.at).toLocaleTimeString()+'</div><p>Paper confirmation only. No funds were moved and no live orders were placed.</p>'+confirmed.legs.map((x,i)=>'<div class="combo-ticket-leg"><b>'+(i+1)+'. '+esc(x.asset)+' · '+x.tf+'m · BUY '+x.side+'</b><span>'+(x.ask*100).toFixed(1)+'¢ entry ask · '+x.aligned+' aligned brains · '+x.risk.toFixed(0)+'% flip risk</span><a class="combo-market-link" href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">OPEN THIS MARKET ↗</a></div>').join("")+'<p><b>Indicative entry cost:</b> $'+confirmed.total.toFixed(2)+' for one share of each contract at the checked asks. Not a combined order or guaranteed fill.</p><button type="button" class="combo-select-leg" id="comboBuildAnother">BUILD ANOTHER COMBO</button>';
+   document.getElementById("comboBuildAnother")?.addEventListener("click",()=>{confirmed=null;render()});return;
+  }
+  if(!keys.length){body.innerHTML='<p>Select at least two distinct qualified assets to build a combo. A confirmation is paper-only.</p>';return}
+  const now=Date.now()/1000,legs=keys.map(k=>verify(k,now));
+  if(legs.some(x=>!x)){body.innerHTML='<p class="combo-review-error">One or more selected legs no longer pass live checks. Remove and reselect the stale leg.</p>';return}
+  const total=legs.reduce((s,x)=>s+x.ask,0);
+  body.innerHTML='<div class="combo-ticket-status">'+legs.length+' SELECTED · LIVE REVIEW</div>'+legs.map((x,i)=>'<div class="combo-ticket-leg"><b>'+(i+1)+'. '+esc(x.asset)+' · '+x.tf+'m · BUY '+x.side+'</b><span>Best ask '+(x.ask*100).toFixed(1)+'¢ · '+x.aligned+' aligned brains · '+x.risk.toFixed(0)+'% flip risk</span><a class="combo-market-link" href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">OPEN MARKET ↗</a></div>').join("")+'<p><b>Indicative entry cost:</b> $'+total.toFixed(2)+' for one share of each selected contract. This is not a combined Polymarket order.</p><button type="button" class="combo-confirm-button" id="comboConfirmPaper">CONFIRM PAPER COMBO</button><p class="combo-review-footnote">Confirmation rechecks signal age, brain agreement, both outcome books, top-five depth and spread. No real-money order is placed.</p>';
+  document.getElementById("comboConfirmPaper")?.addEventListener("click",()=>{
+   const checked=keys.map(k=>verify(k,Date.now()/1000));
+   if(checked.some(x=>!x)||checked.length<2||new Set(checked.map(x=>x.asset)).size!==checked.length){body.innerHTML='<p class="combo-review-error">CONFIRMATION BLOCKED · A leg failed the final live safety check. Rebuild the combo.</p>';return}
+   confirmed={at:Date.now(),legs:checked,total:checked.reduce((s,x)=>s+x.ask,0)};render();
+  });
+ }
+ document.addEventListener("click",e=>{if(e.target.closest("#cryptoComboLegs [data-combo-select], [data-combo-mode]")){confirmed=null;setTimeout(render,0)}});
+ document.getElementById("cryptoComboRefresh")?.addEventListener("click",()=>setTimeout(render,0));
+ document.querySelector('[data-view="crypto-combo"]')?.addEventListener("click",()=>setTimeout(render,50));
+ setInterval(()=>{if(document.getElementById("view-crypto-combo")?.classList.contains("active"))render()},2000);
+ render();
+})();
+</script>
 (()=>{
  const search=document.getElementById('adminMemberSearch');
  const results=document.getElementById('adminMemberResults');
