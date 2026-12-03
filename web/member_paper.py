@@ -217,6 +217,12 @@ def open_paper_position(body: OpenPositionBody, request: FastAPIRequest,
         if asset not in limits["assets"] or body.strategy not in limits["strategies"] or body.timeframe_minutes not in limits["timeframes"]:
             raise HTTPException(status_code=403, detail="This market or strategy is not included in your plan")
         conn.execute("INSERT INTO obsidian_member_paper_preferences(user_id) VALUES(%s) ON CONFLICT DO NOTHING", (user["id"],))
+        selected = conn.execute(
+            "SELECT assets,strategies,timeframes FROM obsidian_member_paper_preferences WHERE user_id=%s",
+            (user["id"],)
+        ).fetchone()
+        if asset not in selected[0] or body.strategy not in selected[1] or body.timeframe_minutes not in selected[2]:
+            raise HTTPException(status_code=400, detail="Choose a market, style and timeframe from your saved personal settings first")
         open_count = conn.execute(
             "SELECT count(*) FROM obsidian_member_paper_positions WHERE user_id=%s AND status='OPEN'", (user["id"],)
         ).fetchone()[0]
