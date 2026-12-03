@@ -65,6 +65,25 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("'insane'", migration)
         self.assertIn('ownerPaymentsList', HTML.read_text(encoding='utf-8'))
 
+    def test_direct_navigation_works_without_hamburger(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('id="quickAdminNav"', source)
+        self.assertIn('class="quick-nav"', source)
+        self.assertIn("quick-nav-btn[data-view]", source)
+        self.assertIn("#menuToggle{display:none!important}", source)
+        for view in ('radar', 'book', 'parlays', 'crypto-combo', 'billing', 'admin'):
+            self.assertIn('data-view="' + view + '"', source)
+            self.assertIn('id="view-' + view + '"', source)
+
+    def test_owner_membership_grants_have_configurable_expiration(self):
+        billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('duration_days: int | None = Field(default=30, ge=1, le=3650)', billing)
+        self.assertIn('make_interval(days => %s)', billing)
+        self.assertIn('id="adminGrantDuration"', source)
+        self.assertIn('duration_days:durationDays', source)
+        self.assertIn('lifetime', source)
+
     def test_password_signup_can_work_without_email_verification(self):
         auth = (ROOT / 'web' / 'auth.py').read_text(encoding='utf-8')
         self.assertIn('AUTH_EMAIL_VERIFICATION_REQUIRED", "false"', auth)
