@@ -336,6 +336,13 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "side": brain2.get("decision") if brain2.get("decision") in ("UP", "DOWN") else None,
         "confidence": float(brain2.get("evidence_quality") or 0),
         "evidence_quality": float(brain2.get("evidence_quality") or 0),
+        "snipe_candidate": bool(brain2.get("snipe_candidate")),
+        "snipe_evidence": {
+            "sweep": brain2.get("sweep"),
+            "rsi": brain2.get("rsi"),
+            "macd": brain2.get("macd"),
+            "checks": brain2.get("checks"),
+        },
         "shared_evidence": shared_evidence,
     }
     brain3_report = build_context_brain(coinbase, okx, bot_brain, research)
@@ -904,10 +911,20 @@ def scan_member_auto_paper_trades(conn):
                         score = float(evidence.get("evidence_score") or 0)
                         if votes < 2 or score < 65:
                             continue
+                        # A snipe is a distinct sweep/reversal setup, not simply
+                        # any 5-minute scalp. Require the chart brain's explicit tag.
+                        if strategy == "snipe" and not bool((evidence.get("brain2") or {}).get("snipe_candidate")):
+                            continue
                         allowed, sample, prior_rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
                         if not allowed:
                             continue
-                        chosen = (strategy, timeframe, evidence)
+                        selected_strategy = strategy
+                        if strategy == "mixed":
+                            selected_strategy = (
+                                "snipe" if bool((evidence.get("brain2") or {}).get("snipe_candidate"))
+                                else ("scalp" if timeframe == 5 else "hold")
+                            )
+                        chosen = (selected_strategy, timeframe, evidence)
                         break
                     if chosen:
                         break
