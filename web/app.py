@@ -79,7 +79,7 @@ async def require_member_for_market_data(request, call_next):
     )
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health" or path == "/api/v1/billing/health"
-        or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/")
+        or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/") or path == "/api/v1/market/overview"
         or internal_research
     ):
         if not _valid_member_session(request.cookies.get("obsidian_session", "")):
@@ -1196,6 +1196,77 @@ def health():
         "database_status": database_status,
         "publisher_configured": bool(FEED_TOKEN)
     }
+
+# Public spot-market overview. This contains exchange spot quotes only, not prediction-contract execution data.
+_market_overview_cache: tuple[float, dict] | None = None
+_MARKET_OVERVIEW_SYMBOLS = {
+    "BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT",
+    "XRP": "XRPUSDT", "DOGE": "DOGEUSDT",
+}
+
+@app.get("/api/v1/market/overview")
+async def market_overview():
+    """Fresh public Binance spot prices and top-of-book quotes for the five core assets."""
+    global _market_overview_cache
+    now = time.time()
+    if _market_overview_cache and now - _market_overview_cache[0] < 8:
+        return _market_overview_cache[1]
+    symbols = list(_MARKET_OVERVIEW_SYMBOLS.values())
+    params = urlencode({"symbols": json.dumps(symbols, separators=(",", ":"))})
+    base = "https://data-api.binance.vision/api/v3/"
+    try:
+        tickers, books = await asyncio.gather(
+            asyncio.to_thread(_request_json, base + "ticker/24hr?" + params),
+            asyncio.to_thread(_request_json, base + "ticker/bookTicker?" + params),
+        )
+        ticker_map = {str(row.get("symbol")): row for row in tickers if isinstance(row, dict)}
+        book_map = {str(row.get("symbol")): row for row in books if isinstance(row, dict)}
+        markets = []
+        for asset, symbol in _MARKET_OVERVIEW_SYMBOLS.items():
+            ticker, book = ticker_map.get(symbol, {}), book_map.get(symbol, {})
+            try:
+                price = float(ticker["lastPrice"])
+                bid, ask = float(book["bidPrice"]), float(book["askPrice"])
+                if min(price, bid, ask) <= 0 or ask < bid:
+                    raise ValueError("Invalid quote")
+                markets.append({
+                    "asset": asset, "symbol": symbol, "price": price,
+                    "change_24h_pct": float(ticker["priceChangePercent"]),
+                    "high_24h": float(ticker["highPrice"]),
+                    "low_24h": float(ticker["lowPrice"]),
+                    "quote_volume_usd": float(ticker["quoteVolume"]),
+                    "bid": bid, "ask": ask,
+                    "spread_bps": ((ask - bid) / ((ask + bid) / 2)) * 10000,
+                    "status": "LIVE", "source": "Binance spot",
+                })
+            except (KeyError, TypeError, ValueError):
+                markets.append({
+                    "asset": asset, "symbol": symbol, "price": None,
+                    "change_24h_pct": None, "high_24h": None, "low_24h": None,
+                    "quote_volume_usd": None, "bid": None, "ask": None,
+                    "spread_bps": None, "status": "UNAVAILABLE", "source": "Binance spot",
+                })
+        payload = {
+            "ok": any(row["status"] == "LIVE" for row in markets),
+            "source": "Binance public spot ticker and best bid/ask",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "markets": markets,
+        }
+    except Exception as exc:
+        payload = {
+            "ok": False, "source": "Binance public spot ticker and best bid/ask",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "markets": [{
+                "asset": asset, "symbol": symbol, "price": None,
+                "change_24h_pct": None, "high_24h": None, "low_24h": None,
+                "quote_volume_usd": None, "bid": None, "ask": None,
+                "spread_bps": None, "status": "UNAVAILABLE", "source": "Binance spot",
+            } for asset, symbol in _MARKET_OVERVIEW_SYMBOLS.items()],
+            "note": "Live spot quotes are temporarily unavailable (" + type(exc).__name__ + ").",
+        }
+    _market_overview_cache = (now, payload)
+    return payload
+
 
 # Short-lived cache for historical chart candles; live updates continue over the WebSocket.
 _market_history_cache: dict[str, tuple[float, list[dict]]] = {}
