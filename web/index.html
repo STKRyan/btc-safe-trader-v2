@@ -4388,8 +4388,8 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
 +Number(p.entry).toLocaleString()+' · Size 
 +Number(p.notional).toFixed(2)+'<br>Stop 
 +Number(p.reasoning?.stop_price||0).toLocaleString()+' · Target 
-+Number(p.reasoning?.target_price||0).toLocaleString()+' · OPEN</small></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>').join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium background scanning.</div>';
-  root.querySelectorAll('[data-pt-close]').forEach(btn=>btn.addEventListener('click',()=>closePosition(btn.dataset.ptClose,btn)));
++Number(p.reasoning?.target_price||0).toLocaleString()+' · OPEN</small></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>').join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium background scanning.</div>';
+  root.querySelectorAll('[data-pt-close]').forEach(btn=>btn.addEventListener('click',()=>closePosition(btn.dataset.ptClose,btn)));root.querySelectorAll('[data-pt-flip]').forEach(btn=>btn.addEventListener('click',()=>flipPosition(btn.dataset.ptFlip,btn)));
  }
  function renderHistory(){
   const root=$('ptHistory'),rows=(account.history||[]).filter(x=>x.status==='CLOSED');
@@ -4415,6 +4415,11 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
   try{const result=await api('/positions','POST',body);$('ptSaveStatus').textContent=result.asset+' '+result.direction+' simulated at '+Number(result.entry_price).toLocaleString()+'. No real order sent.';await refresh();}
   catch(error){$('ptSaveStatus').textContent=error.message}
   finally{button.disabled=false;button.textContent=button.dataset.old||'SIMULATE'}
+ }
+ async function flipPosition(id,button){
+  button.disabled=true;button.textContent='FLIPPING…';
+  try{const result=await api('/positions/'+encodeURIComponent(id)+'/flip','POST',{});$('ptSaveStatus').textContent='Original call recorded as FLIP. New '+result.new_direction+' paper position opened.';await refresh();}
+  catch(error){$('ptSaveStatus').textContent=error.message;button.disabled=false;button.textContent='FLIP CALL'}
  }
  async function closePosition(id,button){
   button.disabled=true;button.textContent='CLOSING…';
