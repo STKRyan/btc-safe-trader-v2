@@ -1539,7 +1539,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 </section>
 <footer class="footer"><span>OBSIDIAN · MARKET PLAYGROUND</span><span>LIVE DATA · EXECUTION STATUS SHOWN PER TOOL</span></footer>
 <section class="extra-view account-workspace" id="view-admin">
- <div class="view-heading"><div><div class="eyebrow">OWNER CONTROL · MEMBERSHIP ACCESS</div><h2>MEMBER ACCESS</h2><p>Grant or revoke Standard and Premium without charging a member.</p></div><span class="master-chip">OWNER ONLY</span></div>
+ <div class="view-heading"><div><div class="eyebrow">OWNER CONTROL · MEMBERSHIP ACCESS</div><h2>MEMBER ACCESS</h2><p>Grant or revoke Free, Standard, Premium, and Insane access without charging a member.</p></div><span class="master-chip">OWNER ONLY</span></div>
  <article class="master-panel admin-members-panel">
   <div class="master-panel-head"><div><small>MEMBER LOOKUP</small><h3>Manage a member's tier</h3></div><span class="master-chip">NO STRIPE CHARGE</span></div>
   <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="email" maxlength="320" autocomplete="off" placeholder="Enter the email used to register"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
@@ -1554,6 +1554,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
   <div class="stripe-plan-grid">
    <div class="stripe-plan"><small>STANDARD</small><b>$15 <em>/ month</em></b><span>11-day Free access is separate</span></div>
    <div class="stripe-plan premium"><small>PREMIUM</small><b>$25 <em>/ month</em></b><span>Starts billing immediately after checkout</span></div>
+   <div class="stripe-plan"><small>INSANE</small><b>$50 <em>/ month</em></b><span>High-risk tier · starts after checkout</span></div>
   </div>
   <p class="admin-member-note">Free access is 11 days with no card. Paid subscriptions begin only after the member selects a plan and completes Stripe Checkout. A successful configuration check is not a substitute for a completed test purchase.</p>
  </article>
@@ -4262,7 +4263,7 @@ body,.shell{color:var(--obsidian-readable)}
    results.innerHTML=members.length?members.map(m=>{
     const source=m.source==='manual'?'OWNER GRANT':m.source==='stripe'?'STRIPE SUBSCRIPTION':'FREE';
     const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
-    return '<div class="admin-member-row"><div><b>'+escapeHtml(m.email)+'</b><small>'+escapeHtml(m.account_status.toUpperCase())+' · '+escapeHtml(m.plan.toUpperCase())+' · '+source+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(m.email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(m.email)+'">Give Premium</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(m.email)+'">Revoke grant</button></div></div>';
+    return '<div class="admin-member-row"><div><b>'+escapeHtml(m.email)+'</b><small>'+escapeHtml(m.account_status.toUpperCase())+' · '+escapeHtml(m.plan.toUpperCase())+' · '+source+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(m.email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(m.email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(m.email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(m.email)+'">Revoke grant</button></div></div>';
    }).join(''):'<div class="empty">No registered member matched that email.</div>';
   }catch(error){status.textContent=error.message;results.innerHTML='<div class="empty">Could not load member access.</div>';}
  }
@@ -4271,7 +4272,7 @@ body,.shell{color:var(--obsidian-readable)}
   if(!token){status.textContent='Your owner session expired. Sign in again.';return;}
   const isRevoke=action==='revoke';
   if(isRevoke&&!window.confirm('Remove the manual membership grant for '+email+'? Any paid Stripe subscription will remain unchanged.'))return;
-  const payload=isRevoke?{email}:{email,plan:action==='grant-premium'?'premium':'standard'};
+  const payload=isRevoke?{email}:{email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard'};
   try{
    const response=await fetch('/api/v1/billing/admin/'+(isRevoke?'revoke':'grant'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload)});
    const data=await response.json();
