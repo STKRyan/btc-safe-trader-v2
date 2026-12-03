@@ -1644,8 +1644,8 @@ body.member-premium .brand h1{color:#ffe8ae;text-shadow:0 0 20px #d9ad4d66}
 </style>
 <div id="premiumTrialNotice" class="premium-trial-toast" role="status" aria-live="polite" hidden>
  <div class="premium-trial-toast-head"><div class="premium-trial-toast-icon">✦</div><div><small style="display:block;color:#d8b86f;font-size:8px;font-weight:950;letter-spacing:.18em">OBSIDIAN MEMBERSHIP UPGRADE</small><h3>YOUR 24-HOUR PREMIUM PASS IS ACTIVE</h3></div></div>
- <p>Enjoy the full Premium experience for the next 24 hours — expanded tools, premium market views and advanced analysis. Your screen has switched to the Premium look automatically. This complimentary pass does not start a paid subscription.</p>
- <button type="button" id="dismissPremiumTrialNotice">GOT IT</button>
+ <p>Your complimentary 24-hour Premium pass is ready. <strong>Refresh this page now</strong> to load your Premium appearance and unlock all Premium tools. Your 24-hour pass is already active and the timer does not restart when you refresh. No payment or paid subscription is required.</p>
+ <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap"><button type="button" id="dismissPremiumTrialNotice" style="background:transparent">LATER</button><button type="button" id="refreshPremiumTrialPage">REFRESH NOW ↻</button></div>
 </div>
 <script>
 /* Keep shared links clean: remove external campaign attribution from the address bar. */
@@ -3039,6 +3039,7 @@ async function startObsidianCheckout(plan,button){
  }catch(error){if(button){button.disabled=false;button.removeAttribute('aria-busy');button.textContent=original;}showBillingReturnNotice(error.message||'Checkout could not start. Please try again.','error');const msg=document.getElementById('accountMessage');if(msg){msg.textContent=error.message;msg.classList.add('error');}}
 }
 document.getElementById('dismissPremiumTrialNotice')?.addEventListener('click',()=>{const notice=document.getElementById('premiumTrialNotice');if(notice)notice.hidden=true;});
+document.getElementById('refreshPremiumTrialPage')?.addEventListener('click',()=>window.location.reload());
 document.querySelectorAll('[data-billing-plan]').forEach(button=>button.addEventListener('click',()=>startObsidianCheckout(button.dataset.billingPlan,button)));
 window.addEventListener('obsidian-session-ready',()=>{if(pendingBillingPlan){const plan=pendingBillingPlan;pendingBillingPlan=null;startObsidianCheckout(plan,null);}});
 async function refreshObsidianMembership(){
