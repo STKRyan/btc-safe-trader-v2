@@ -4,12 +4,28 @@ import re
 import subprocess
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT / 'web' / 'index.html'
 
 class DashboardHtmlTests(unittest.TestCase):
+    def test_html_ids_and_named_script_modules_are_unique(self):
+        source = HTML.read_text(encoding='utf-8')
+        class IdCollector(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids = []
+            def handle_starttag(self, tag, attrs):
+                value = dict(attrs).get('id')
+                if value:
+                    self.ids.append(value)
+        collector = IdCollector()
+        collector.feed(source)
+        duplicates = sorted({value for value in collector.ids if collector.ids.count(value) > 1})
+        self.assertEqual(duplicates, [], 'Duplicate HTML IDs can send taps and updates to the wrong section.')
+
     def test_single_complete_document(self):
         source = HTML.read_text(encoding='utf-8')
         self.assertEqual(len(re.findall(r'</body\s*>', source, re.I)), 1)
