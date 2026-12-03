@@ -83,6 +83,11 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('OPEN POLYMARKET', source)
         self.assertIn('target="_blank" rel="noopener noreferrer"', source)
 
+    def test_members_see_owner_grant_expiration(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('This grant expires ', source)
+        self.assertIn('This grant remains active until the owner revokes it.', source)
+
     def test_owner_quick_access_avoids_hamburger_navigation(self):
         source = HTML.read_text(encoding='utf-8')
         self.assertIn('class="owner-quickbar"', source)
