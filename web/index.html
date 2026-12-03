@@ -3057,8 +3057,8 @@ async function refreshObsidianMembership(){
   const isPaid=!isOwner&&!isManual&&data.active===true&&data.status==='active'&&['standard','premium','insane'].includes(data.plan);
   const isStripeTrial=!isOwner&&!isManual&&data.active===true&&data.status==='trialing'&&['standard','premium','insane'].includes(data.plan);
   const isTrial=!isOwner&&!isManual&&!isPaid&&!isStripeTrial&&data.active===true&&data.status==='free_trial';
-  const origin=isOwner?'OWNER ACCESS':isManual?'FREE ACCESS · OWNER GRANT':isPaid?'PAID SUBSCRIPTION':isStripeTrial?'STRIPE TRIAL · NOT YET PAID':isTrial?'FREE TRIAL':(data.status==='canceled'?'CANCELED':'EXPIRED / INACTIVE');
-  const originKind=isOwner?'owner':isManual?'granted':isPaid?'paid':(isStripeTrial||isTrial)?'trial':'expired';
+  const origin=isOwner?'OWNER ACCESS':data.premium_trial?'FREE PREMIUM TRIAL · 24 HOURS':isManual?'FREE ACCESS · OWNER GRANT':isPaid?'PAID SUBSCRIPTION':isStripeTrial?'STRIPE TRIAL · NOT YET PAID':isTrial?'FREE TRIAL':(data.status==='canceled'?'CANCELED':'EXPIRED / INACTIVE');
+  const originKind=isOwner?'owner':data.premium_trial?'trial':isManual?'granted':isPaid?'paid':(isStripeTrial||isTrial)?'trial':'expired';
   const label=isOwner?'OWNER · INSANE ACCESS':tier.toUpperCase();
   document.querySelectorAll('[data-membership-label]').forEach(el=>el.textContent=label);
   const statusNode=document.getElementById('billingMembershipStatus');
