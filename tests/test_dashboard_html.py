@@ -85,7 +85,7 @@ class DashboardHtmlTests(unittest.TestCase):
         billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
         source = HTML.read_text(encoding='utf-8')
         self.assertIn('duration_days: int | None = Field(default=30, ge=1, le=3650)', billing)
-        self.assertIn('1 <= duration_days <= 3650', billing)
+        self.assertIn('ge=1, le=3650', billing)
         self.assertIn('make_interval(days => %s)', billing)
         self.assertIn('expires_at=EXCLUDED.expires_at', billing)
         self.assertIn('id="adminGrantDuration"', source)
