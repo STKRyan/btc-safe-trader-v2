@@ -119,7 +119,7 @@ def _account(conn, user_id):
                 if mark > 0:
                     gross_now = (mark / float(r[5]) - 1) * 100
                     if r[2] == "DOWN":
-                        gross_now = -gross_now
+                        gross_now = (float(r[5]) - mark) / float(r[5]) * 100
                     net_now = gross_now - 0.30
                     item["mark_price"] = mark
                     item["unrealized_pnl"] = round(float(r[7]) * net_now / 100, 4)
@@ -135,7 +135,7 @@ def _account(conn, user_id):
            WHERE user_id=%s AND status='CLOSED' AND outcome IS NOT NULL
            ORDER BY closed_at DESC,id DESC LIMIT 200""", (user_id,)
     ).fetchall()]
-    streak_type = outcomes[0] if outcomes else None
+    streak_type = outcomes[0] if outcomes and outcomes[0] in ("WIN", "LOSS") else None
     current_streak = 0
     for outcome in outcomes:
         if outcome != streak_type:
