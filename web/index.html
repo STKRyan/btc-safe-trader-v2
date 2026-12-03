@@ -4958,4 +4958,11 @@ body.member-insane .radar-ring{border-color:#ffad70;box-shadow:0 0 15px #ff9d546
 body.member-insane .membership-tier-label{color:#ffc18e}
 body.member-insane .pt-standard-only{display:none!important}
 </style>
+
+<style id="obsidian-direct-navigation-only">
+/* Mobile and desktop navigation is the visible sticky quick-nav; no hamburger/drawer is required. */
+#menuToggle.menu-trigger,#drawer.drawer,#drawerShade.drawer-shade{display:none!important;visibility:hidden!important;pointer-events:none!important}
+.quick-nav{position:sticky!important;top:0!important;z-index:80!important;display:flex!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:thin!important;touch-action:pan-x!important;-webkit-overflow-scrolling:touch!important}
+.quick-nav-btn{flex:0 0 auto!important;min-height:44px!important;touch-action:manipulation!important;pointer-events:auto!important}
+</style>
 </body></html>
