@@ -1213,7 +1213,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 .quick-nav-btn.owner{border-color:#8066ac;color:#d7c6ff;background:#1c1730}
 .quick-nav-btn[hidden]{display:none!important}
 @media(max-width:760px){.quick-nav{margin-left:-10px;margin-right:-10px;padding:9px 10px 12px}.quick-nav-btn{min-height:42px;padding:10px 13px}}
-.admin-grant-settings{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 4px;padding:12px;border:1px solid #29384b;border-radius:11px;background:#0b121c}
+.admin-grant-settings{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 4px;padding:12px;border:1px solid #29384b;border-radius:11px;background:#0b121c}.admin-grant-settings input{width:100%;max-width:220px;margin:8px 0;padding:9px 11px;border:1px solid #3a506a;border-radius:8px;background:#0a111b;color:#f4f7fb}.admin-grant-settings input[hidden]{display:none}
 .admin-grant-settings label{font-size:10px;color:#a9bbce;font-weight:800;letter-spacing:.08em}
 .admin-grant-settings select{min-width:190px;padding:10px 12px;border:1px solid #3a526b;border-radius:9px;background:#111c2a;color:#e8f2ff}
 .admin-grant-settings small{color:#8294a9;font-size:10px}
@@ -1597,7 +1597,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
  <article class="master-panel admin-members-panel">
   <div class="master-panel-head"><div><small>MEMBER LOOKUP</small><h3>Manage a member's tier</h3></div><span class="master-chip">NO STRIPE CHARGE</span></div>
   <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="email" maxlength="320" autocomplete="off" placeholder="Enter the email used to register"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
-<div class="admin-grant-settings"><label for="adminGrantDuration">ACCESS DURATION FOR THE NEXT GRANT</label><select id="adminGrantDuration"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="lifetime">No expiry · lifetime grant</option></select><small>Every manual Standard, Premium, or Insane grant uses this duration. Change it before each member.</small></div>
+<div class="admin-grant-settings"><label for="adminGrantDuration">ACCESS DURATION FOR THE NEXT GRANT</label><select id="adminGrantDuration"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="custom">Custom days…</option><option value="lifetime">No expiry · lifetime grant</option></select><input id="adminGrantCustomDays" type="number" min="1" max="3650" step="1" placeholder="Enter 1–3650 days" hidden><small>Every manual Standard, Premium, or Insane grant uses this duration. Change it before each member.</small></div>
   <p class="admin-member-note" id="adminMemberStatus">Search for a registered member. You can grant a tier, restrict access, or restore an account.</p>
   <div id="adminMemberResults" class="admin-member-results"><div class="empty">Search for a member to manage their access.</div></div>
  </article>
@@ -4374,6 +4374,10 @@ body,.shell{color:var(--obsidian-readable)}
  const status=document.getElementById('adminMemberStatus');
  const searchButton=document.getElementById('adminSearchButton');
  if(!search||!results||!status||!searchButton)return;
+ const durationSelect=document.getElementById('adminGrantDuration');
+ const customDays=document.getElementById('adminGrantCustomDays');
+ if(!durationSelect||!customDays)return;
+ durationSelect.addEventListener('change',()=>{customDays.hidden=durationSelect.value!=='custom';if(!customDays.hidden)customDays.focus();});
  const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const csrfToken=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
  async function loadMembers(){
@@ -4399,15 +4403,19 @@ body,.shell{color:var(--obsidian-readable)}
   const isRevoke=action==='revoke',isRestrict=action==='restrict',isRestore=action==='restore';
   if((isRevoke||isRestrict)&&!window.confirm(isRevoke?'Remove the manual membership grant for '+email+'? Any paid Stripe subscription will remain unchanged.':'Restrict '+email+' and revoke all active sign-in sessions?'))return;
   const endpoint=isRevoke?'revoke':isRestrict?'restrict':isRestore?'restore':'grant';
-  const durationValue=document.getElementById('adminGrantDuration')?.value||'30';
-   const durationDays=durationValue==='lifetime'?null:Number(durationValue);
+  const durationValue=durationSelect.value||'30';
+   let durationDays=durationValue==='lifetime'?null:Number(durationValue);
+   if(durationValue==='custom'){
+    durationDays=Number(customDays.value);
+    if(!Number.isInteger(durationDays)||durationDays<1||durationDays>3650){status.textContent='Enter a custom grant duration from 1 to 3650 days.';return;}
+   }
    const payload=(isRevoke||isRestrict||isRestore)?{email}:{email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard',duration_days:durationDays};
   try{
    const response=await fetch('/api/v1/billing/admin/'+endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload)});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||'Membership update failed.');
-   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+(data.expires_at?' until '+new Date(data.expires_at).toLocaleDateString():' with no expiry')+'.';
    await loadMembers();
+   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+(data.duration_days?' for '+data.duration_days+' days':'')+(data.expires_at?' · expires '+new Date(data.expires_at).toLocaleDateString():' · no expiry')+'.';
   }catch(error){status.textContent=error.message;}
  }
  async function loadPayments(){
