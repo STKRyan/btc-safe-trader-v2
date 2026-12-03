@@ -148,6 +148,38 @@ def _account(conn, user_id):
     for outcome in reversed(directional):
         run = run + 1 if outcome == "WIN" else 0
         best = max(best, run)
+
+    strategy_rows = conn.execute(
+        """SELECT strategy,outcome FROM obsidian_member_paper_positions
+           WHERE user_id=%s AND status='CLOSED' AND outcome IS NOT NULL
+           ORDER BY closed_at DESC,id DESC LIMIT 1000""", (user_id,)
+    ).fetchall()
+    strategy_stats = {}
+    for strategy in ("scalp", "snipe", "hold", "mixed"):
+        strategy_outcomes = [value for name, value in strategy_rows if name == strategy]
+        directional_strategy = [value for value in strategy_outcomes if value in ("WIN", "LOSS")]
+        current_type = directional_strategy[0] if directional_strategy else None
+        current_run = 0
+        for value in directional_strategy:
+            if value != current_type:
+                break
+            current_run += 1
+        best_run = run_length = 0
+        for value in reversed(directional_strategy):
+            run_length = run_length + 1 if value == "WIN" else 0
+            best_run = max(best_run, run_length)
+        wins_for_strategy = strategy_outcomes.count("WIN")
+        losses_for_strategy = strategy_outcomes.count("LOSS")
+        flips_for_strategy = strategy_outcomes.count("FLIP")
+        ties_for_strategy = strategy_outcomes.count("TIE")
+        strategy_stats[strategy] = {
+            "settled": len(strategy_outcomes), "wins": wins_for_strategy,
+            "losses": losses_for_strategy, "flips": flips_for_strategy,
+            "ties": ties_for_strategy, "current_streak": current_run,
+            "current_streak_type": current_type, "best_win_streak": best_run,
+            "win_rate": round(100 * wins_for_strategy / (wins_for_strategy + losses_for_strategy), 1)
+                if wins_for_strategy + losses_for_strategy else None,
+        }
     unrealized = sum(float(p.get("unrealized_pnl") or 0) for p in positions)
     return {
         "starting_balance": 10000.0, "balance": round(balance + unrealized, 2),
@@ -158,7 +190,9 @@ def _account(conn, user_id):
         "win_rate": round(100 * int(wins or 0) / (int(wins or 0) + int(losses or 0)), 1)
             if int(wins or 0) + int(losses or 0) else None,
         "current_streak": current_streak, "current_streak_type": streak_type,
-        "best_win_streak": best, "preferences": {
+        "best_win_streak": best, "strategy_stats": strategy_stats,
+        "snipe_stats": strategy_stats["snipe"],
+        "preferences": {
             "assets": list(row[0]), "strategies": list(row[1]),
             "timeframes": list(row[2]), "auto_trade": bool(row[3]),
         }, "positions": positions, "history": history,
