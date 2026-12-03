@@ -359,6 +359,11 @@ def billing_status(request: FastAPIRequest):
             "SELECT plan,status,current_period_end,trial_end FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
         ).fetchone()
+        promotion = conn.execute(
+            """SELECT plan,expires_at FROM app_membership_promotions
+               WHERE user_id=%s AND expires_at > now()""",
+            (user["id"],),
+        ).fetchone()
         grant = conn.execute(
             """SELECT plan,expires_at,note FROM app_membership_grants
                WHERE user_id=%s AND (expires_at IS NULL OR expires_at > now())""",
@@ -375,6 +380,11 @@ def billing_status(request: FastAPIRequest):
     if user.get("is_owner"):
         return {"ok": True, "plan": "insane", "status": "owner", "active": True,
                 "trial_end": None, "current_period_end": None, "is_owner": True}
+    # A promotional Premium entitlement sits above existing access without overwriting it.
+    if promotion:
+        return {"ok": True, "plan": "premium", "status": "granted", "active": True,
+                "trial_end": promotion[1].isoformat(), "current_period_end": promotion[1].isoformat(),
+                "is_owner": False, "manual_grant": False, "premium_trial": True}
     # A manually granted tier overrides the paid tier until its optional expiry.
     if grant:
         return {"ok": True, "plan": grant[0], "status": "granted", "active": True,
@@ -411,14 +421,17 @@ def admin_members(request: FastAPIRequest, search: str = ""):
     with _db() as conn:
         rows = conn.execute(
             """SELECT u.email,u.status,
-                      CASE WHEN g.user_id IS NOT NULL THEN g.plan
+                      CASE WHEN p.user_id IS NOT NULL THEN p.plan
+                           WHEN g.user_id IS NOT NULL THEN g.plan
                            WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
                            ELSE 'free' END AS plan,
-                      CASE WHEN g.user_id IS NOT NULL THEN 'manual'
+                      CASE WHEN p.user_id IS NOT NULL THEN 'promo'
+                           WHEN g.user_id IS NOT NULL THEN 'manual'
                            WHEN b.status IN ('active','trialing') THEN 'stripe'
                            ELSE 'free' END AS source,
-                      b.status,g.expires_at,g.note
+                      b.status,COALESCE(p.expires_at,g.expires_at),p.user_id IS NOT NULL
                FROM app_users u
+               LEFT JOIN app_membership_promotions p ON p.user_id=u.id AND p.expires_at > now()
                LEFT JOIN app_membership_grants g ON g.user_id=u.id
                     AND (g.expires_at IS NULL OR g.expires_at > now())
                LEFT JOIN app_billing_accounts b ON b.user_id=u.id
@@ -429,7 +442,7 @@ def admin_members(request: FastAPIRequest, search: str = ""):
     return {"ok": True, "members": [
         {"email": row[0], "account_status": row[1], "plan": row[2], "source": row[3],
          "billing_status": row[4], "expires_at": row[5].isoformat() if row[5] else None,
-         "premium_trial": row[6] == "promo_24h_premium_trial"}
+         "premium_trial": bool(row[6])}
         for row in rows
     ]}
 
@@ -483,22 +496,21 @@ def grant_premium_trial_to_all_members(request: FastAPIRequest,
     _require_csrf(request, x_csrf_token)
     owner = _current_user(request)
     _require_owner(owner)
-    note = "promo_24h_premium_trial"
     with _db() as conn:
         rows = conn.execute(
-            """INSERT INTO app_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
-               SELECT u.id,'premium',%s,now(),now() + interval '24 hours',%s
+            """INSERT INTO app_membership_promotions(user_id,plan,granted_by,granted_at,expires_at,note)
+               SELECT u.id,'premium',%s,now(),now() + interval '24 hours','promo_24h_premium_trial'
                FROM app_users u
                WHERE u.status='active' AND u.email_verified_at IS NOT NULL
                  AND NOT EXISTS (
-                   SELECT 1 FROM app_membership_grants g
-                   WHERE g.user_id=u.id AND (g.expires_at IS NULL OR g.expires_at > now())
+                   SELECT 1 FROM app_membership_promotions p
+                   WHERE p.user_id=u.id AND p.expires_at > now()
                  )
                ON CONFLICT(user_id) DO UPDATE SET
                  plan=EXCLUDED.plan,granted_by=EXCLUDED.granted_by,
                  granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note
                RETURNING user_id,expires_at""",
-            (owner["id"], note),
+            (owner["id"],),
         ).fetchall()
         for user_id, expires_at in rows:
             conn.execute(
@@ -511,7 +523,7 @@ def grant_premium_trial_to_all_members(request: FastAPIRequest,
     expires_at = rows[0][1].isoformat() if rows else None
     return {"ok": True, "granted_count": len(rows), "plan": "premium",
             "duration_hours": 24, "expires_at_sample": expires_at,
-            "note": "Active verified members without an existing active owner grant received a complimentary 24-hour Premium upgrade."}
+            "note": "All active verified members received a complimentary 24-hour Premium upgrade. Existing owner grants and paid subscriptions are preserved."}
 
 
 @router.post("/admin/revoke")
