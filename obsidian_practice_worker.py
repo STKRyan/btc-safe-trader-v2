@@ -805,7 +805,7 @@ def settle_member_paper_positions(conn):
                     exit_reason, exit_price = "STOP_LOSS", stop
                 elif live_price <= target:
                     exit_reason, exit_price = "TAKE_PROFIT", target
-                gross = (entry / exit_price - 1.0) * 100.0
+                gross = ((entry - exit_price) / entry) * 100.0
             if exit_reason is None and now >= expires_at:
                 exit_reason = "TIME_HORIZON"
             if not exit_reason:
