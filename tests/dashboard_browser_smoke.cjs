@@ -61,8 +61,10 @@ const { chromium } = require('playwright');
         ok: true,
         updated_at: '2026-12-01T22:40:00Z',
         cached: false,
-        sources: [{ name: 'Binance 24h ticker' }, { name: 'Google News RSS' }],
+        sources: [{ name: 'Binance 24h ticker' }, { name: 'CoinGecko market data' }, { name: 'Alternative.me Fear & Greed' }, { name: 'Google News RSS' }],
         market: { symbol: 'BTCUSDT', last_price: 95000, change_percent_24h: 1.4, high_24h: 96000, low_24h: 93000, quote_volume_24h: 123456789, trade_count_24h: 12345 },
+        market_context: { source: 'CoinGecko', market_cap_usd: 1800000000000, market_cap_rank: 1, total_volume_usd: 42000000000, change_24h_pct: 1.4, change_7d_pct: 4.2, circulating_supply: 19800000 },
+        sentiment: { source: 'Alternative.me', value: '62', classification: 'Greed', timestamp: '1796083200' },
         articles: [{ title: 'Bitcoin ETF inflows accelerate in latest market update', published: 'Tue, 01 Dec 2026 22:30:00 GMT', summary: 'Mock headline for browser testing.', url: 'https://example.test/news' }],
         errors: []
       };
@@ -259,6 +261,10 @@ const { chromium } = require('playwright');
       if (view === 'intelligence') {
         await page.locator('#marketResearchRun').click();
         await page.waitForFunction(() => document.querySelector('#marketResearchResults')?.textContent.includes('Bitcoin ETF inflows accelerate'));
+        const researchText = await page.locator('#marketResearchResults').textContent();
+        if (!researchText.includes('COINGECKO') || !researchText.includes('ALTERNATIVE.ME') || !researchText.includes('62/100')) {
+          throw new Error('Independent market metrics and attributed sentiment were not rendered.');
+        }
       }
       if (view === 'admin') {
         await page.locator('#adminMemberSearch').fill('member@example.test');
