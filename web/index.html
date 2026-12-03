@@ -1604,6 +1604,7 @@ window.safeUiError = function(_value, fallback) {
  <article class="master-panel admin-members-panel">
   <div class="master-panel-head"><div><small>MEMBER LOOKUP</small><h3>Manage a member's tier</h3></div><span class="master-chip">NO STRIPE CHARGE</span></div>
   <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="email" maxlength="320" autocomplete="off" placeholder="Enter the email used to register"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
+<div class="premium-trial-promo"><div><b>24-HOUR PREMIUM PASS</b><small>Give every currently active, verified member a complimentary Premium upgrade for 24 hours. Existing active owner grants are left untouched. No Stripe charge.</small></div><button type="button" class="account-submit" id="adminGrantPremiumTrialAll">Grant Premium to Everyone · 24h</button></div>
 <div class="admin-grant-settings"><label for="adminGrantDuration">ACCESS DURATION FOR THE NEXT GRANT</label><select id="adminGrantDuration"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="custom">Custom days…</option><option value="lifetime">No expiry · lifetime grant</option></select><input id="adminGrantCustomDays" type="number" min="1" max="3650" step="1" placeholder="Enter 1–3650 days" hidden><small>Every manual Standard, Premium, or Insane grant uses this duration. Change it before each member.</small></div>
   <p class="admin-member-note" id="adminMemberStatus">Search for a registered member. You can grant a tier, restrict access, or restore an account.</p>
   <div id="adminMemberResults" class="admin-member-results"><div class="empty">Search for a member to manage their access.</div></div>
@@ -1627,6 +1628,25 @@ window.safeUiError = function(_value, fallback) {
  </article>
 </section>
 </main>
+<style id="premium-trial-polish">
+body.member-premium{--member-accent:#e9c46a;--member-accent-soft:#ffe8ae}
+body.member-premium .topbar,body.member-premium .panel,body.member-premium .master-panel,body.member-premium .asset,body.member-premium .chart-panel,body.member-premium .extra-view .panel{border-color:#8c713f!important;box-shadow:0 12px 34px #0008,inset 0 1px #ffe8ae14}
+body.member-premium .nav-item.active,body.member-premium .account-submit,body.member-premium .chart-controls button.active{border-color:#d6b15e!important;background:linear-gradient(135deg,#493719,#21190e)!important;color:#ffe8ae!important}
+body.member-premium .eyebrow,body.member-premium .section-head h3,body.member-premium .view-heading h2,body.member-premium .panel-title h4{color:#f5d995}
+body.member-premium .brand h1{color:#ffe8ae;text-shadow:0 0 20px #d9ad4d66}
+.premium-trial-toast{position:fixed;z-index:9999;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));padding:17px 18px 16px;border:1px solid #d4ad5a;border-radius:18px;background:radial-gradient(ellipse at 0 0,#a77a2e55,transparent 55%),linear-gradient(145deg,#201a10,#0a111a 78%);box-shadow:0 24px 70px #000c,0 0 30px #d6ad4a22;color:#fff3d1}
+.premium-trial-toast[hidden]{display:none}.premium-trial-toast-head{display:flex;align-items:center;gap:12px}.premium-trial-toast-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border:1px solid #c49a4d;border-radius:13px;background:#493719;color:#ffe5a4;font-size:22px}
+.premium-trial-toast h3{margin:0;color:#ffe7ad;font-size:15px;letter-spacing:.06em}.premium-trial-toast p{margin:10px 0 12px;color:#d5c7a8;font-size:12px;line-height:1.55}.premium-trial-toast button{display:block;margin-left:auto;padding:8px 13px;border:1px solid #b88d43;border-radius:9px;background:#493719;color:#ffedc2;font-weight:900}
+.premium-trial-promo{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:14px 0;padding:15px;border:1px solid #b58a45;border-radius:14px;background:radial-gradient(ellipse at 0 0,#87612b55,transparent 55%),linear-gradient(135deg,#2c2112,#101721);box-shadow:0 12px 30px #0005}
+.premium-trial-promo b{display:block;color:#ffe5a7;font-size:12px;letter-spacing:.12em}.premium-trial-promo small{display:block;margin-top:5px;max-width:520px;color:#d4c6a8;font-size:10px;line-height:1.5}
+.premium-trial-promo button{margin:0;flex:0 0 auto;border-color:#c39b53;background:linear-gradient(135deg,#6a4a1b,#30220e);color:#ffedc7}
+@media(max-width:650px){.premium-trial-promo{align-items:stretch;flex-direction:column}.premium-trial-promo button{width:100%}.premium-trial-toast{top:calc(8px + env(safe-area-inset-top));padding:14px}.premium-trial-toast h3{font-size:13px}}
+</style>
+<div id="premiumTrialNotice" class="premium-trial-toast" role="status" aria-live="polite" hidden>
+ <div class="premium-trial-toast-head"><div class="premium-trial-toast-icon">✦</div><div><small style="display:block;color:#d8b86f;font-size:8px;font-weight:950;letter-spacing:.18em">OBSIDIAN MEMBERSHIP UPGRADE</small><h3>YOUR 24-HOUR PREMIUM PASS IS ACTIVE</h3></div></div>
+ <p>Enjoy the full Premium experience for the next 24 hours — expanded tools, premium market views and advanced analysis. Your screen has switched to the Premium look automatically. This complimentary pass does not start a paid subscription.</p>
+ <button type="button" id="dismissPremiumTrialNotice">GOT IT</button>
+</div>
 <script>
 /* Keep shared links clean: remove external campaign attribution from the address bar. */
 (function(){
@@ -3018,6 +3038,7 @@ async function startObsidianCheckout(plan,button){
   window.location.assign(data.url);
  }catch(error){if(button){button.disabled=false;button.removeAttribute('aria-busy');button.textContent=original;}showBillingReturnNotice(error.message||'Checkout could not start. Please try again.','error');const msg=document.getElementById('accountMessage');if(msg){msg.textContent=error.message;msg.classList.add('error');}}
 }
+document.getElementById('dismissPremiumTrialNotice')?.addEventListener('click',()=>{const notice=document.getElementById('premiumTrialNotice');if(notice)notice.hidden=true;});
 document.querySelectorAll('[data-billing-plan]').forEach(button=>button.addEventListener('click',()=>startObsidianCheckout(button.dataset.billingPlan,button)));
 window.addEventListener('obsidian-session-ready',()=>{if(pendingBillingPlan){const plan=pendingBillingPlan;pendingBillingPlan=null;startObsidianCheckout(plan,null);}});
 async function refreshObsidianMembership(){
@@ -3046,11 +3067,21 @@ async function refreshObsidianMembership(){
   const detailNode=document.getElementById('billingCurrentDetail');
   if(statusNode){statusNode.textContent=origin;statusNode.className='billing-origin-badge '+originKind;}
   if(planNode)planNode.textContent=isOwner?'Owner · Insane access':tier.charAt(0).toUpperCase()+tier.slice(1)+' membership';
-  if(stateNode)stateNode.textContent=isOwner?'OWNER':isManual?'OWNER GRANTED':isPaid?'PAID · ACTIVE':isStripeTrial?'STRIPE TRIAL':isTrial?'FREE TRIAL':String(data.status||'inactive').replaceAll('_',' ').toUpperCase();
+  if(stateNode)stateNode.textContent=isOwner?'OWNER':data.premium_trial?'PREMIUM TRIAL · 24H':isManual?'OWNER GRANTED':isPaid?'PAID · ACTIVE':isStripeTrial?'STRIPE TRIAL':isTrial?'FREE TRIAL':String(data.status||'inactive').replaceAll('_',' ').toUpperCase();
+  if(data.premium_trial){
+   try{
+    const noticeKey='obsidian-premium-trial-notice-'+String(data.current_period_end||'active');
+    if(!sessionStorage.getItem(noticeKey)){
+     const notice=document.getElementById('premiumTrialNotice');
+     if(notice){notice.hidden=false;sessionStorage.setItem(noticeKey,'shown');}
+    }
+   }catch(_){}
+  }
   if(detailNode){
    const end=data.current_period_end?new Date(data.current_period_end).toLocaleDateString():null;
    const trial=data.trial_end?new Date(data.trial_end).toLocaleDateString():null;
    detailNode.textContent=isOwner?'Owner access is active. All membership features are available without a Stripe charge.':
+    data.premium_trial?'Your complimentary Premium upgrade is active for 24 hours. Premium plan access is unlocked; no payment method or subscription charge is involved.'+(end?' It expires '+new Date(data.current_period_end).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.':''):
     data.manual_grant?'Your access was granted by the owner. No subscription payment is being collected.'+(end?' This grant expires '+end+'.':' This grant remains active until the owner revokes it.'):
     data.active&&tier!=='free'?'Your '+tier.toUpperCase()+' membership is active.'+(end?' Current period ends '+end+'.':''):
     data.active?'Your Free access is active'+(trial?' through '+trial:'')+'. No card or subscription is required.':
@@ -4511,6 +4542,7 @@ body,.shell{color:var(--obsidian-readable)}
  if(!search||!results||!status||!searchButton)return;
  const durationSelect=document.getElementById('adminGrantDuration');
  const customDays=document.getElementById('adminGrantCustomDays');
+ const bulkPremiumButton=document.getElementById('adminGrantPremiumTrialAll');
  if(!durationSelect||!customDays)return;
  durationSelect.addEventListener('change',()=>{customDays.hidden=durationSelect.value!=='custom';if(!customDays.hidden)customDays.focus();});
  const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -4543,8 +4575,8 @@ body,.shell{color:var(--obsidian-readable)}
     const accountStatus=String(m.account_status||'unknown');
     const source=m.source==='manual'?'OWNER GRANT':m.source==='stripe'?'STRIPE SUBSCRIPTION':'FREE ACCESS';
     const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
-    const badgeKind=m.source==='manual'?'granted':m.source==='stripe'?(billing==='TRIALING'?'trial':'paid'):(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'expired':'trial');
-    const badgeText=m.source==='manual'?'FREE ACCESS · OWNER GRANTED':m.source==='stripe'?(billing==='TRIALING'?'STRIPE TRIAL · NOT YET PAID':'PAID SUBSCRIPTION'):(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'CANCELED / EXPIRED':'FREE / TRIAL');
+    const badgeKind=m.premium_trial?'trial':m.source==='manual'?'granted':m.source==='stripe'?(billing==='TRIALING'?'trial':'paid'):(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'expired':'trial');
+    const badgeText=m.premium_trial?'FREE PREMIUM TRIAL · 24H':m.source==='manual'?'FREE ACCESS · OWNER GRANTED':m.source==='stripe'?(billing==='TRIALING'?'STRIPE TRIAL · NOT YET PAID':'PAID SUBSCRIPTION'):(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'CANCELED / EXPIRED':'FREE / TRIAL');
     return '<div class="admin-member-row"><div><b>'+escapeHtml(email)+'</b><span class="admin-access-badge '+badgeKind+'">'+escapeHtml(badgeText)+'</span><small>'+escapeHtml(accountStatus.toUpperCase())+' · '+escapeHtml(String(m.plan||'free').toUpperCase())+' · '+escapeHtml(source)+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(email)+'">Revoke grant</button><button type="button" data-admin-action="'+(accountStatus==='locked'?'restore':'restrict')+'" data-email="'+escapeHtml(email)+'">'+(accountStatus==='locked'?'Restore account':'Restrict account')+'</button></div></div>';
    }).join('');
   }catch(error){
@@ -4596,6 +4628,20 @@ body,.shell{color:var(--obsidian-readable)}
   finally{if(refresh){refresh.disabled=false;refresh.textContent='Refresh purchases';}}
  }
  searchButton.addEventListener('click',loadMembers);
+ bulkPremiumButton?.addEventListener('click',async()=>{
+  if(!window.confirm('Grant a complimentary 24-hour Premium pass to every currently active, verified member who does not already have an active owner grant? This does not charge anyone.'))return;
+  const token=csrfToken();
+  if(!token){status.textContent='Your owner session expired. Sign in again.';return;}
+  bulkPremiumButton.disabled=true;const original=bulkPremiumButton.textContent;bulkPremiumButton.textContent='Granting Premium…';
+  try{
+   const response=await fetch('/api/v1/billing/admin/grant-premium-trial-all',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':token}});
+   const data=await response.json();
+   if(!response.ok)throw new Error(data.detail||'The Premium trial could not be granted.');
+   status.textContent=data.granted_count+' members received a complimentary 24-hour Premium pass. Their Premium theme and feature access activate the next time they load the site.';
+   bulkPremiumButton.textContent='Granted to '+data.granted_count+' members';
+  }catch(error){status.textContent=safeUiError(error,'Could not grant the complimentary Premium trial.');bulkPremiumButton.textContent=original;}
+  finally{bulkPremiumButton.disabled=false;}
+ });
  document.getElementById('ownerPaymentsRefresh')?.addEventListener('click',loadPayments);
  window.addEventListener('obsidian-session-ready',()=>{if(document.body.classList.contains('member-owner'))loadPayments();});
  search.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();loadMembers();}});
