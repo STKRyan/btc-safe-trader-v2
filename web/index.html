@@ -1693,6 +1693,14 @@ function renderMarkets(){
 async function refreshPracticePerformance(){
  const status=el('practicePerformanceStatus'),kpis=el('practicePerformanceKpis'),history=el('practicePerformanceHistory');
  if(!status||!kpis||!history)return;
+ if(!document.body.classList.contains('member-authenticated')){
+  status.textContent='Sign in to view your private paper-trading performance.';
+  kpis.innerHTML='<div class="empty">Your wins, losses, flips and streaks appear here after sign-in.</div>';
+  history.innerHTML='<tr><td colspan="7">Sign in to load your private trade history.</td></tr>';
+  const breakdown=el('practicePerformanceBreakdown');
+  if(breakdown)breakdown.innerHTML='<div class="empty">Private performance data is available after sign-in.</div>';
+  return;
+ }
  try{
   const response=await fetch('/api/v1/practice/performance',{cache:'no-store'});
   const data=await response.json();
@@ -1723,8 +1731,9 @@ async function refreshPracticePerformance(){
  }
 }
 el('refreshPracticePerformance')?.addEventListener('click',refreshPracticePerformance);
+window.addEventListener('obsidian-session-ready',refreshPracticePerformance);
 refreshPracticePerformance();
-setInterval(refreshPracticePerformance,15000);
+setInterval(()=>{if(document.body.classList.contains('member-authenticated'))refreshPracticePerformance()},15000);
 
 function onEvent(event){
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
