@@ -998,6 +998,15 @@ def main():
             except Exception as exc:
                 print(f"WORKER_LOOP_RETRY error={type(exc).__name__}", flush=True)
                 time.sleep(SCAN_SECONDS)
+        if run_id and not STOP:
+            print("OBSIDIAN_GLOBAL_TEST_FINISHED member_paper_engine=continues", flush=True)
+            while not STOP:
+                try:
+                    settle_member_paper_positions(conn)
+                    scan_member_auto_paper_trades(conn)
+                except Exception as exc:
+                    print(f"MEMBER_PAPER_ENGINE_RETRY error={type(exc).__name__}", flush=True)
+                time.sleep(SCAN_SECONDS)
         print(f"OBSIDIAN_PRACTICE_STOPPED run_id={run_id}", flush=True)
 
 
