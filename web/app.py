@@ -869,6 +869,11 @@ async def parlay_provider_status():
     }
 
 _MARKET_RESEARCH_ASSETS = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}
+_MARKET_RESEARCH_COINGECKO_IDS = {
+    "BTC": "bitcoin", "ETH": "ethereum", "SOL": "solana",
+    "XRP": "ripple", "DOGE": "dogecoin", "BNB": "binancecoin",
+    "HYPE": "hyperliquid",
+}
 
 @app.get("/api/v1/market/research")
 async def market_research(asset: str = "BTC", q: str = ""):
@@ -888,6 +893,46 @@ async def market_research(asset: str = "BTC", q: str = ""):
             )
         except Exception as exc:
             ticker_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+        market_context, coingecko_error = None, None
+        try:
+            coin_id = _MARKET_RESEARCH_COINGECKO_IDS[asset]
+            def load_coingecko():
+                payload = _request_json(
+                    "https://api.coingecko.com/api/v3/coins/markets?" +
+                    urlencode({"vs_currency": "usd", "ids": coin_id,
+                               "price_change_percentage": "24h,7d"})
+                )
+                return payload[0] if isinstance(payload, list) and payload else None
+            coin, _ = _cached_json("coingecko-market:" + asset, 60, load_coingecko)
+            if isinstance(coin, dict):
+                market_context = {
+                    "source": "CoinGecko",
+                    "market_cap_usd": coin.get("market_cap"),
+                    "market_cap_rank": coin.get("market_cap_rank"),
+                    "total_volume_usd": coin.get("total_volume"),
+                    "circulating_supply": coin.get("circulating_supply"),
+                    "change_24h_pct": coin.get("price_change_percentage_24h"),
+                    "change_7d_pct": coin.get("price_change_percentage_7d_in_currency"),
+                    "last_updated": coin.get("last_updated"),
+                }
+        except Exception as exc:
+            coingecko_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+        sentiment, sentiment_error = None, None
+        try:
+            def load_fear_greed():
+                payload = _request_json("https://api.alternative.me/fng/?limit=1&format=json")
+                values = payload.get("data") or []
+                return values[0] if values else None
+            latest_sentiment, _ = _cached_json("crypto-fear-greed:latest", 3600, load_fear_greed)
+            if isinstance(latest_sentiment, dict):
+                sentiment = {
+                    "source": "Alternative.me",
+                    "value": latest_sentiment.get("value"),
+                    "classification": latest_sentiment.get("value_classification"),
+                    "timestamp": latest_sentiment.get("timestamp"),
+                }
+        except Exception as exc:
+            sentiment_error = f"{type(exc).__name__}: {str(exc)[:120]}"
         articles, news_error = [], None
         try:
             articles = _google_news_research(search_query)
@@ -908,13 +953,18 @@ async def market_research(asset: str = "BTC", q: str = ""):
         sources = []
         if market:
             sources.append({"name": "Binance public 24h ticker", "type": "exchange market data"})
+        if market_context:
+            sources.append({"name": "CoinGecko market data", "type": "market capitalization, volume and 7-day context"})
+        if sentiment:
+            sources.append({"name": "Alternative.me Fear & Greed", "type": "daily market-wide sentiment"})
         if articles:
             sources.append({"name": "Google News search", "type": "recent indexed reporting"})
         return {
-            "ok": bool(market or articles), "asset": asset,
+            "ok": bool(market or market_context or sentiment or articles), "asset": asset,
             "updated_at": datetime.now(timezone.utc).isoformat(),
-            "market": market, "articles": articles, "sources": sources,
-            "errors": [x for x in (ticker_error, news_error) if x],
+            "market": market, "market_context": market_context, "sentiment": sentiment,
+            "articles": articles, "sources": sources,
+            "errors": [x for x in (ticker_error, coingecko_error, sentiment_error, news_error) if x],
             "note": "Research is contextual evidence only. It does not silently override the live bot signal or represent a calibrated probability.",
         }
     try:
