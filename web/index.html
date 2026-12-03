@@ -4399,12 +4399,14 @@ body,.shell{color:var(--obsidian-readable)}
   const isRevoke=action==='revoke',isRestrict=action==='restrict',isRestore=action==='restore';
   if((isRevoke||isRestrict)&&!window.confirm(isRevoke?'Remove the manual membership grant for '+email+'? Any paid Stripe subscription will remain unchanged.':'Restrict '+email+' and revoke all active sign-in sessions?'))return;
   const endpoint=isRevoke?'revoke':isRestrict?'restrict':isRestore?'restore':'grant';
-  const payload=(isRevoke||isRestrict||isRestore)?{email}:{email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard'};
+  const durationValue=document.getElementById('adminGrantDuration')?.value||'30';
+   const durationDays=durationValue==='lifetime'?null:Number(durationValue);
+   const payload=(isRevoke||isRestrict||isRestore)?{email}:{email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard',duration_days:durationDays};
   try{
    const response=await fetch('/api/v1/billing/admin/'+endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload)});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||'Membership update failed.');
-   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+'.';
+   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+(data.expires_at?' until '+new Date(data.expires_at).toLocaleDateString():' with no expiry')+'.';
    await loadMembers();
   }catch(error){status.textContent=error.message;}
  }
@@ -4436,7 +4438,7 @@ body,.shell{color:var(--obsidian-readable)}
   if(!button)return;
   mutate(button.dataset.adminAction,button.dataset.email||'');
  });
- document.querySelector('.nav-item[data-view="admin"]')?.addEventListener('click',()=>{loadMembers();loadPayments();});
+ document.querySelectorAll('[data-view="admin"]').forEach(button=>button.addEventListener('click',()=>{loadMembers();loadPayments();}));
 })();
 </script>
 <style id="obsidian-mobile-and-checkout-fixes">
