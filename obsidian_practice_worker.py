@@ -848,6 +848,16 @@ def scan_member_auto_paper_trades(conn):
             equity = max(0.0, 10000.0 + float(realized_pnl or 0))
             if equity < 50:
                 continue
+            day_start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+            prior_pnl, today_pnl = conn.execute("""
+              SELECT COALESCE(sum(realized_pnl) FILTER (WHERE closed_at < %s),0),
+                     COALESCE(sum(realized_pnl) FILTER (WHERE closed_at >= %s),0)
+              FROM obsidian_member_paper_positions
+              WHERE user_id=%s AND status='CLOSED'
+            """, (day_start, day_start, user_id)).fetchone()
+            day_start_equity = max(0.0, 10000.0 + float(prior_pnl or 0))
+            if float(today_pnl or 0) <= -(day_start_equity * 0.03):
+                continue
             for asset in list(assets or []):
                 if STOP:
                     return
