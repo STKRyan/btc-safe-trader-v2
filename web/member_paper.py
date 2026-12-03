@@ -41,6 +41,12 @@ class OpenPositionBody(BaseModel):
 def _entitlement(conn, user):
     if user.get("is_owner"):
         return "insane"
+    promotion = conn.execute(
+        "SELECT plan FROM app_membership_promotions WHERE user_id=%s AND expires_at>now()",
+        (user["id"],),
+    ).fetchone()
+    if promotion:
+        return promotion[0]
     grant = conn.execute(
         "SELECT plan FROM app_membership_grants WHERE user_id=%s AND (expires_at IS NULL OR expires_at>now())",
         (user["id"],),
