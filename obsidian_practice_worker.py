@@ -34,7 +34,8 @@ TARGET_SETTLED = max(30, min(200, int(os.getenv("PRACTICE_TARGET_SETTLED", "200"
 MAX_CALLS = max(TARGET_SETTLED, min(400, int(os.getenv("PRACTICE_MAX_CALLS", "400"))))
 LAUNCH_TOKEN = os.getenv("PRACTICE_LAUNCH_TOKEN", "").strip()
 FRESH_RUN = os.getenv("PRACTICE_FRESH_RUN", "false").strip().lower() == "true"
-SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "20")))
+SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "15")))
+SCAN_TIMEFRAMES = (5, 15)  # Keep the active strategy focused on the requested fast horizons.
 BASE = "https://data-api.binance.vision/api/v3/"
 ASSETS = ("BTC", "ETH", "SOL")
 STOP = False
@@ -491,7 +492,7 @@ def active_run(conn):
       INSERT INTO obsidian_practice_runs(run_id,status,mode,target_settled,max_calls)
       VALUES(%s,'running','paper',%s,%s)
     """, (run_id, TARGET_SETTLED, MAX_CALLS))
-    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=3 shared_web_research=90s target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
+    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=3 horizons=5,15m assets=BTC,ETH,SOL shared_web_research=90s target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
     return run_id
 
 def paper_equity(conn, run_id):
@@ -688,7 +689,7 @@ def scan_timeframe(conn, run_id, timeframe):
 def scan_best_opportunity(conn, run_id):
     """Compare all supported horizons before choosing one paper entry."""
     options = []
-    for timeframe in (5, 15, 60, 240, 720, 1440):
+    for timeframe in SCAN_TIMEFRAMES:
         for asset in ASSETS:
             if STOP:
                 return
@@ -725,7 +726,7 @@ def scan_best_opportunity(conn, run_id):
                 conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
                 print(f"SCAN_RETRY asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
     if not options:
-        print("OBSIDIAN_NO_QUALIFIED_OPPORTUNITY horizons=5,15,60,240,720,1440m; sitting out", flush=True)
+        print("OBSIDIAN_NO_QUALIFIED_OPPORTUNITY horizons=5,15m; sitting out", flush=True)
         return
     locked, day_start_equity, day_pnl = daily_loss_guard_hit(conn, run_id)
     if locked:
@@ -816,7 +817,7 @@ def main():
                     rate = (100.0 * wins / (wins + losses)) if wins + losses else 0.0
                     print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} settled={settled} total={total} wins={wins} losses={losses} ties={ties} win_rate={rate:.1f}%", flush=True)
                     break
-                # Compare qualified opportunities across all horizons before entry.
+                # Compare all BTC/ETH/SOL opportunities on the 5m and 15m horizons before entry.
                 if total < MAX_CALLS and settled < TARGET_SETTLED:
                     scan_best_opportunity(conn, run_id)
 
