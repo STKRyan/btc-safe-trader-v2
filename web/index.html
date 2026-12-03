@@ -1432,7 +1432,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 <section class="panel snipe"><div class="panel-title"><h4>PRECISION SNIPE</h4><span>STRICT ENTRY GATE</span></div><div class="big-call snipe"><div class="label">TWO-SIDED SNIPE ENGINE</div><h3 id="snipeCall">NO SNIPE</h3><p id="snipeDetail">A snipe only appears when fresh flow, chart, and executable contract evidence agree.</p><div class="snipe-meter"><span>Evidence strength</span><strong id="snipeStrength">—</strong></div><div class="meter"><i id="snipeBar"></i></div><div class="snipe-meter"><span>Flip risk</span><strong id="snipeRisk">—</strong></div></div></section><section class="panel parlay-launch-card"><div class="panel-title"><h4>PARLAY BUILDER</h4><span>SPORTS EDGE</span></div><div class="parlay-launch-art">✦</div><h3>Build your next practice slip</h3><p>Explore available NBA, NFL and college-football markets. Review each leg and its odds before building a slip.</p><button type="button" class="nav-item parlay-launch-button" data-view="parlays"><span>OPEN PARLAY BUILDER</span><span>→</span></button></section></aside></div>
 <section class="premium-value-strip" aria-label="Why upgrade to Obsidian"><div class="premium-value-head"><div><span>OBSIDIAN MEMBERSHIP</span><h3>More than a dashboard. A clearer trading decision.</h3><p>Choose the level of market intelligence that fits how you trade.</p></div><button type="button" class="premium-compare-link" data-view="profile">COMPARE MEMBERSHIPS ↗</button></div><div class="premium-value-grid"><article><i>✦</i><b>Signals with context</b><p>See the direction, confidence, risk and the evidence behind a call—not just a green or red arrow.</p></article><article><i>⌁</i><b>Charts that explain the move</b><p>Follow live candles, trend indicators, momentum and price structure in one workspace.</p></article><article><i>◈</i><b>Know your risk</b><p>Review order-book pressure, liquidity and flip risk before deciding whether to act.</p></article><article class="premium-highlight"><i>◆</i><b>Premium: deeper confirmation</b><p>More selective multi-brain analysis, advanced market context and richer strategy insights for members who want an extra layer of review.</p></article></div><div class="premium-value-foot"><span><b>STANDARD</b> $15/month · core live intelligence</span><span><b>PREMIUM</b> $25/month · deeper analysis + advanced tools</span></div></section>
 <div class="overview-bottom-grid">
- <section class="overview-venue"><div class="section-head"><div><h3>CONNECTED MARKETS</h3><p>Where contract prices and settlement data come from</p></div></div><div class="panel"><div class="platforms"><div class="platform"><b>POLYMARKET</b><p>Prediction-market prices and order book</p><div class="state" id="polyStatus">ADAPTER PENDING</div></div><div class="platform"><b>KALSHI</b><p>Event contracts and official settlement</p><div class="state" id="kalshiStatus">ADAPTER PENDING</div></div></div></div></section>
+ <section class="overview-venue"><div class="section-head"><div><h3>CONNECTED MARKETS</h3><p>Where contract prices and settlement data come from</p></div></div><div class="panel"><div class="platforms"><div class="platform"><b>POLYMARKET</b><p>Prediction-market prices and order book</p><div class="state" id="polyStatus">CHECKING CONTRACT FEED</div></div><div class="platform"><b>KALSHI</b><p>Event contracts and official settlement</p><div class="state" id="kalshiStatus">CHECKING CONTRACT FEED</div></div></div></div><div class="spot-overview-panel panel"><div class="spot-overview-head"><div><b>LIVE SPOT MARKETS</b><small>Real exchange quotes · Binance · top five assets</small></div><span id="spotOverviewUpdated">CONNECTING</span></div><div class="spot-overview-grid" id="obsidianSpotOverview"><article class="spot-quote"><b>BTC</b><strong>LOADING LIVE PRICE</strong><small>Binance spot</small></article><article class="spot-quote"><b>ETH</b><strong>LOADING LIVE PRICE</strong><small>Binance spot</small></article><article class="spot-quote"><b>SOL</b><strong>LOADING LIVE PRICE</strong><small>Binance spot</small></article><article class="spot-quote"><b>XRP</b><strong>LOADING LIVE PRICE</strong><small>Binance spot</small></article><article class="spot-quote"><b>DOGE</b><strong>LOADING LIVE PRICE</strong><small>Binance spot</small></article></div><p class="spot-source-note" id="spotOverviewSource">Waiting for a verified exchange response. No prices are estimated or invented.</p></div></section>
  <section class="overview-positions"><div class="section-head"><div><h3>OPEN PAPER TRADES</h3><p>Practice positions only · no real orders</p></div><div class="section-meta" id="positionCount">0 OPEN</div></div><section class="panel table-wrap"><table><thead><tr><th>ASSET / VENUE</th><th>CONTRACT</th><th>CALL</th><th>ENTRY</th><th>MARK / BID</th><th>PAPER P&amp;L</th><th>STATE</th></tr></thead><tbody id="positions"><tr><td colspan="7"><div class="empty">No live feed yet.</div></td></tr></tbody></table></section></section>
  <section class="overview-performance"><div class="section-head"><div><h3>VERIFIED PERFORMANCE</h3><p>Settled outcomes only · unresolved calls excluded</p></div></div><section class="panel table-wrap"><table><thead><tr><th>TRACKER</th><th>SETTLED</th><th>WINS</th><th>LOSSES</th><th>WIN RATE</th><th>STATUS</th></tr></thead><tbody id="performance"><tr><td colspan="6"><div class="empty">Waiting for settled forecast and brain journals from the primary engine.</div></td></tr></tbody></table></section></section>
 </div>
@@ -4489,6 +4489,7 @@ body,.shell{color:var(--obsidian-readable)}
  render();
 })();
 </script>
+<script id="owner-admin-actions">
 (()=>{
  const search=document.getElementById('adminMemberSearch');
  const results=document.getElementById('adminMemberResults');
@@ -5879,6 +5880,98 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
   }
  }
  load();document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});setInterval(load,30000);
+})();
+</script>
+<style id="obsidian-real-data-overview-style">
+.spot-overview-panel{margin-top:10px;padding:13px;border-color:#57436f;background:linear-gradient(145deg,#171426,#0c111a)}
+.spot-overview-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:11px}
+.spot-overview-head b{display:block;font-size:10px;letter-spacing:.14em;color:#e6d4ff}
+.spot-overview-head small,.spot-source-note{display:block;margin-top:5px;color:#9d91b5;font-size:9px;line-height:1.5}
+.spot-overview-head>span{font-size:8px;color:#9ce9c2;font-weight:900;letter-spacing:.1em}
+.spot-overview-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.spot-quote{min-width:0;padding:9px 8px;border:1px solid #3b344f;border-radius:9px;background:#0d111b}
+.spot-quote>b{display:block;color:#b9a4d8;font-size:9px;letter-spacing:.12em}
+.spot-quote>strong{display:block;margin:7px 0 5px;color:#f5f0ff;font-size:clamp(11px,1.2vw,15px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.spot-quote>small{display:block;color:#8f9caf;font-size:8px}
+.spot-quote .up{color:#72e6a9}.spot-quote .down{color:#ff8e9e}
+.spot-quote .spot-bidask{margin-top:5px;line-height:1.5}
+.overview-positions .empty,.overview-performance .empty{padding:15px 12px;text-align:center;line-height:1.6;color:#b4c1d1}
+.overview-positions td,.overview-performance td{white-space:nowrap}
+#positions .empty-state-detail,#performance .empty-state-detail{white-space:normal;min-width:240px}
+@media(max-width:650px){.spot-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.spot-quote:last-child{grid-column:1/-1}.spot-overview-head{flex-direction:column}.spot-overview-head>span{align-self:flex-start}}
+</style><script id="obsidian-live-overview-data">
+(()=>{
+ const $=id=>document.getElementById(id);
+ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const money=(v,d=2)=>Number.isFinite(Number(v))?Number(v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
+ const price=v=>{const n=Number(v);if(!Number.isFinite(n))return"—";return n>=1000?"$"+money(n,2):n>=1?"$"+money(n,3):"$"+money(n,5)};
+ const set=(id,v)=>{const e=$(id);if(e)e.textContent=v};
+ async function loadSpot(){
+  const grid=$("obsidianSpotOverview");if(!grid)return;
+  try{
+   const r=await fetch("/api/v1/market/overview",{cache:"no-store"}),j=await r.json();
+   if(!r.ok)throw new Error(j.detail||"Exchange feed unavailable");
+   const rows=Array.isArray(j.markets)?j.markets:[];
+   grid.innerHTML=rows.map(x=>{
+    const ok=x.status==="LIVE"&&Number.isFinite(Number(x.price));
+    const ch=Number(x.change_24h_pct),cl=ch>0?"up":ch<0?"down":"";
+    return '<article class="spot-quote"><b>'+esc(x.asset)+'</b><strong>'+(ok?price(x.price):"QUOTE UNAVAILABLE")+'</strong><small class="'+cl+'">'+(ok?(ch>0?"+":"")+money(ch,2)+"% · 24H":"No fresh quote")+'</small><small class="spot-bidask">'+(ok?"BID "+price(x.bid)+" · ASK "+price(x.ask):"Source: Binance spot")+'</small></article>';
+   }).join("");
+   set("spotOverviewUpdated",j.updated_at?"UPDATED "+new Date(j.updated_at).toLocaleTimeString():"UPDATE TIME UNAVAILABLE");
+   set("spotOverviewSource",j.ok?"Source: "+j.source+". Spot prices are not Polymarket or Kalshi contract prices.":"Live exchange data is temporarily unavailable. Values are not estimated.");
+  }catch(_){
+   grid.innerHTML=["BTC","ETH","SOL","XRP","DOGE"].map(a=>'<article class="spot-quote"><b>'+a+'</b><strong>QUOTE UNAVAILABLE</strong><small>Waiting for Binance response</small></article>').join("");
+   set("spotOverviewUpdated","FEED UNAVAILABLE");set("spotOverviewSource","Binance could not return a fresh quote. No placeholder prices are shown.");
+  }
+ }
+ async function loadContractStatus(){
+  try{
+   const r=await fetch("/api/v1/snapshot",{credentials:"same-origin",cache:"no-store"});
+   if(!r.ok){const msg=r.status===401?"SIGN IN TO CHECK CONTRACT FEEDS":r.status===402?"MEMBERSHIP REQUIRED":"CONTRACT FEED UNAVAILABLE";set("polyStatus",msg);set("kalshiStatus",msg);return;}
+   const d=await r.json(),contracts=Array.isArray(d.contracts)?d.contracts:[];
+   const now=Date.now()/1000;
+   for(const [venue,id] of [["POLYMARKET","polyStatus"],["KALSHI","kalshiStatus"]]){
+    const matches=contracts.filter(x=>String(x.venue||x.exchange||"").toUpperCase().includes(venue));
+    const fresh=matches.filter(x=>{const t=Number(x.received_ts||x.server_received_ts||0);return t>0&&now-t>=-3&&now-t<=30});
+    set(id,fresh.length?("LIVE CONTRACT QUOTES · "+fresh.length):"NO FRESH CONTRACT QUOTES");
+   }
+  }catch(_){set("polyStatus","CONTRACT STATUS UNAVAILABLE");set("kalshiStatus","CONTRACT STATUS UNAVAILABLE");}
+ }
+ function renderPositions(rows){
+  const body=$("positions");if(!body)return;
+  if(!rows.length){body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail"><b>NO OPEN PAPER TRADES</b><br>Your personal simulated positions will appear here after you open a paper entry. No trades have been invented.</div></td></tr>';set("positionCount","0 OPEN");return;}
+  set("positionCount",rows.length+" OPEN");
+  body.innerHTML=rows.map(x=>{
+   const pnl=Number(x.unrealized_pnl),state=String(x.status||"OPEN");
+   return '<tr><td>'+esc(x.asset)+' / BINANCE SPOT</td><td>'+esc(x.strategy||"PAPER")+' · '+esc(x.timeframe)+'M</td><td>'+esc(x.direction)+'</td><td>'+price(x.entry)+'</td><td>'+price(x.mark_price)+'</td><td class="'+(pnl>0?"up":pnl<0?"down":"")+'">'+(Number.isFinite(pnl)?(pnl>0?"+":"")+"$"+money(pnl):"MARK UNAVAILABLE")+'</td><td>'+esc(state)+'</td></tr>';
+  }).join("");
+ }
+ function renderPerformance(account){
+  const body=$("performance");if(!body)return;
+  const settled=Number(account.closed||account.settled||0),wins=Number(account.wins||0),losses=Number(account.losses||0),flips=Number(account.flips||0);
+  const rate=account.win_rate;
+  if(!settled){body.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail"><b>NO SETTLED PAPER RESULTS YET</b><br>Wins, losses and win rate will populate from your actual closed paper positions. Open positions are not counted as wins or losses.</div></td></tr>';return;}
+  body.innerHTML='<tr><td>YOUR PAPER ACCOUNT</td><td>'+settled+'</td><td>'+wins+'</td><td>'+losses+'</td><td>'+(rate==null?"NO DECISIVE SAMPLE":money(rate,1)+"%")+'</td><td>VERIFIED CLOSED POSITIONS · '+flips+' FLIPS SEPARATE</td></tr>';
+ }
+ async function loadPaper(){
+  try{
+   const r=await fetch("/api/v1/paper/dashboard",{credentials:"same-origin",cache:"no-store"});
+   const d=await r.json().catch(()=>({}));
+   if(!r.ok){
+    const msg=r.status===401?"SIGN IN TO VIEW YOUR PAPER ACCOUNT":r.status===402?"MEMBERSHIP REQUIRED TO VIEW PAPER ACCOUNT":"PAPER ACCOUNT UNAVAILABLE";
+    const body=$("positions");if(body)body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail">'+msg+'</div></td></tr>';
+    const perf=$("performance");if(perf)perf.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail">'+msg+'</div></td></tr>';
+    set("positionCount","ACCESS REQUIRED");return;
+   }
+   const a=d.account||{};renderPositions(Array.isArray(a.positions)?a.positions:[]);renderPerformance(a);
+  }catch(_){
+   const body=$("positions");if(body)body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail">PAPER ACCOUNT CONNECTION UNAVAILABLE · RETRYING</div></td></tr>';
+   const perf=$("performance");if(perf)perf.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail">VERIFIED RESULTS UNAVAILABLE · RETRYING</div></td></tr>';
+  }
+ }
+ loadSpot();loadContractStatus();loadPaper();
+ setInterval(loadSpot,10000);setInterval(loadContractStatus,10000);setInterval(loadPaper,20000);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadSpot();loadContractStatus();loadPaper();}});
 })();
 </script>
 </body></html>
