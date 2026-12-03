@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlsplit, parse_qsl
+from urllib.parse import urlencode, urlsplit, parse_qsl, quote
 
 ROOT = Path(__file__).resolve().parent
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
@@ -1150,6 +1150,84 @@ def health():
 _market_history_cache: dict[str, tuple[float, list[dict]]] = {}
 _MARKET_HISTORY_SYMBOLS = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "BNBUSDT", "HYPEUSDT"}
 _MARKET_HISTORY_INTERVALS = {"1m", "5m", "15m", "1h"}
+
+_commodity_market_cache: tuple[float, dict] | None = None
+_COMMODITY_SYMBOLS = {
+    "GOLD": {"symbol": "GC=F", "name": "Gold Futures"},
+    "SILVER": {"symbol": "SI=F", "name": "Silver Futures"},
+    "COPPER": {"symbol": "HG=F", "name": "Copper Futures"},
+    "NATURAL_GAS": {"symbol": "NG=F", "name": "Natural Gas Futures"},
+}
+
+
+@app.get("/api/v1/commodities/15m")
+async def commodities_15m():
+    """Indicative 15-minute commodity futures quotes; no executable order book is implied."""
+    global _commodity_market_cache
+    now = time.time()
+    if _commodity_market_cache and now - _commodity_market_cache[0] < 30:
+        return _commodity_market_cache[1]
+
+    async def fetch_one(asset: str, spec: dict) -> dict:
+        symbol = spec["symbol"]
+        url = (
+            "https://query1.finance.yahoo.com/v8/finance/chart/"
+            + quote(symbol, safe="")
+            + "?range=1d&interval=15m"
+        )
+        try:
+            raw = await asyncio.to_thread(
+                _request_json, url, {"User-Agent": "Mozilla/5.0 OBSIDIAN/1.0"}
+            )
+            result = (((raw.get("chart") or {}).get("result") or [None])[0])
+            if not result:
+                raise ValueError("No chart result")
+            timestamps = result.get("timestamp") or []
+            quote_rows = (((result.get("indicators") or {}).get("quote") or [{}])[0])
+            closes = quote_rows.get("close") or []
+            valid = [
+                (int(stamp), float(close))
+                for stamp, close in zip(timestamps, closes)
+                if stamp is not None and close is not None and float(close) > 0
+            ]
+            if not valid:
+                raise ValueError("No completed 15-minute prices")
+            latest_ts, latest_price = valid[-1]
+            previous_price = valid[-2][1] if len(valid) > 1 else None
+            change = (
+                (latest_price / previous_price - 1.0) * 100.0
+                if previous_price and previous_price > 0 else None
+            )
+            age_seconds = max(0, int(now - latest_ts))
+            meta = result.get("meta") or {}
+            return {
+                "asset": asset, "name": spec["name"], "symbol": symbol,
+                "price": latest_price, "change_15m_pct": change,
+                "bar_at": datetime.fromtimestamp(latest_ts, timezone.utc).isoformat(),
+                "age_seconds": age_seconds,
+                "market_state": str(meta.get("marketState") or "UNKNOWN"),
+                "status": "LIVE" if age_seconds <= 1200 else "DELAYED",
+                "source": "Yahoo Finance",
+            }
+        except Exception:
+            return {
+                "asset": asset, "name": spec["name"], "symbol": symbol,
+                "price": None, "change_15m_pct": None, "bar_at": None,
+                "age_seconds": None, "market_state": "UNKNOWN",
+                "status": "UNAVAILABLE", "source": "Yahoo Finance",
+            }
+
+    rows = await asyncio.gather(*(fetch_one(asset, spec) for asset, spec in _COMMODITY_SYMBOLS.items()))
+    payload = {
+        "ok": True, "timeframe_minutes": 15,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "source": "Yahoo Finance chart data",
+        "disclaimer": "Indicative futures quotes may be delayed. These markets do not have a connected executable order book.",
+        "markets": rows,
+    }
+    _commodity_market_cache = (now, payload)
+    return payload
+
 
 @app.get("/api/v1/market/history")
 async def market_history(symbol: str = "BTCUSDT", interval: str = "1m", limit: int = 500):
