@@ -4372,10 +4372,8 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
  }
  function renderAccount(){
   if(!account)return;
-  $('ptBalance').textContent='
-+Number(account.balance||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-  const pnl=Number(account.realized_pnl||0);$('ptPnl').textContent=(pnl>=0?'+':'')+'
-+pnl.toFixed(2)+' total P&L';$('ptPnl').style.color=pnl>=0?'#7fe0ae':'#ff8798';
+  $('ptBalance').textContent='$'+Number(account.balance||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const pnl=Number(account.realized_pnl||0);$('ptPnl').textContent=(pnl>=0?'+':'')+'$'+pnl.toFixed(2)+' total P&L';$('ptPnl').style.color=pnl>=0?'#7fe0ae':'#ff8798';
   $('ptOpen').textContent=account.open||0;$('ptWinRate').textContent=account.win_rate==null?'—':account.win_rate.toFixed(1)+'%';
   $('ptRecord').textContent=(account.wins||0)+'W · '+(account.losses||0)+'L · '+(account.flips||0)+'F';
   $('ptStreak').textContent=(account.current_streak||0)+(account.current_streak_type==='WIN'?' W':account.current_streak_type==='LOSS'?' L':'');
@@ -4431,8 +4429,7 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
  }
  async function closePosition(id,button){
   button.disabled=true;button.textContent='CLOSING…';
-  try{const result=await api('/positions/'+encodeURIComponent(id)+'/close','POST',{});$('ptSaveStatus').textContent='Paper trade settled '+result.outcome+' · '+(result.realized_pnl>=0?'+':'')+'
-+result.realized_pnl.toFixed(2);await refresh();}
+  try{const result=await api('/positions/'+encodeURIComponent(id)+'/close','POST',{});$('ptSaveStatus').textContent='Paper trade settled '+result.outcome+' · '+(result.realized_pnl>=0?'+':'')+'$'+result.realized_pnl.toFixed(2);await refresh();}
   catch(error){$('ptSaveStatus').textContent=error.message;button.disabled=false;button.textContent='CLOSE POSITION'}
  }
  $('ptSavePreferences').addEventListener('click',savePreferences);
