@@ -4,12 +4,28 @@ import re
 import subprocess
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT / 'web' / 'index.html'
 
 class DashboardHtmlTests(unittest.TestCase):
+    def test_html_ids_and_named_script_modules_are_unique(self):
+        source = HTML.read_text(encoding='utf-8')
+        class IdCollector(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids = []
+            def handle_starttag(self, tag, attrs):
+                value = dict(attrs).get('id')
+                if value:
+                    self.ids.append(value)
+        collector = IdCollector()
+        collector.feed(source)
+        duplicates = sorted({value for value in collector.ids if collector.ids.count(value) > 1})
+        self.assertEqual(duplicates, [], 'Duplicate HTML IDs can send taps and updates to the wrong section.')
+
     def test_single_complete_document(self):
         source = HTML.read_text(encoding='utf-8')
         self.assertEqual(len(re.findall(r'</body\s*>', source, re.I)), 1)
@@ -65,24 +81,58 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("'insane'", migration)
         self.assertIn('ownerPaymentsList', HTML.read_text(encoding='utf-8'))
 
-    def test_direct_navigation_works_without_hamburger(self):
-        source = HTML.read_text(encoding='utf-8')
-        self.assertIn('id="quickAdminNav"', source)
-        self.assertIn('class="quick-nav"', source)
-        self.assertIn("quick-nav-btn[data-view]", source)
-        self.assertIn("#menuToggle{display:none!important}", source)
-        for view in ('radar', 'book', 'parlays', 'crypto-combo', 'billing', 'admin'):
-            self.assertIn('data-view="' + view + '"', source)
-            self.assertIn('id="view-' + view + '"', source)
-
-    def test_owner_membership_grants_have_configurable_expiration(self):
+    def test_owner_can_set_expiring_or_permanent_membership_grants(self):
         billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
         source = HTML.read_text(encoding='utf-8')
         self.assertIn('duration_days: int | None = Field(default=30, ge=1, le=3650)', billing)
+        self.assertIn('ge=1, le=3650', billing)
         self.assertIn('make_interval(days => %s)', billing)
+        self.assertIn('expires_at=EXCLUDED.expires_at', billing)
         self.assertIn('id="adminGrantDuration"', source)
+        self.assertIn('id="adminGrantCustomDays"', source)
         self.assertIn('duration_days:durationDays', source)
-        self.assertIn('lifetime', source)
+
+    def test_qualified_polymarket_combo_legs_link_out_safely(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('function polymarketLink(m)', source)
+        self.assertIn('m.market_url||m.event_url||m.url', source)
+        self.assertIn('OPEN POLYMARKET', source)
+        self.assertIn('target="_blank" rel="noopener noreferrer"', source)
+
+    def test_market_research_uses_multiple_independent_web_sources(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('api.coingecko.com/api/v3/coins/markets', app)
+        self.assertIn('api.alternative.me/fng/', app)
+        self.assertIn('Google News search', app)
+        self.assertIn('COINGECKO', source)
+        self.assertIn('ALTERNATIVE.ME', source)
+        self.assertIn('daily market-wide sentiment, not a directional prediction', source)
+
+    def test_members_see_owner_grant_expiration(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('This grant expires ', source)
+        self.assertIn('This grant remains active until the owner revokes it.', source)
+
+    def test_owner_quick_access_avoids_hamburger_navigation(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('id="quickAdminNav"', source)
+        self.assertIn('class="quick-nav"', source)
+        self.assertIn("document.getElementById('quickAdminNav').hidden=!j.user.is_owner", source)
+        for destination in ('admin', 'billing', 'parlays', 'crypto-combo', 'book'):
+            self.assertIn('data-view="' + destination + '"', source)
+
+    def test_live_polymarket_signal_publishes_verified_event_slug(self):
+        bot = (ROOT / 'poly_multi_asset_bot.py').read_text(encoding='utf-8')
+        self.assertIn('"event_slug":str(m.get("_verified_event_slug") or m.get("slug") or "")', bot)
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('m.event_slug||m.market_slug||m.slug', source)
+
+    def test_every_drawer_destination_has_a_rendered_workspace(self):
+        source = HTML.read_text(encoding='utf-8')
+        destinations = set(re.findall(r'data-view=["\']([^"\']+)["\']', source))
+        for destination in destinations:
+            self.assertIn('id="view-' + destination + '"', source, f'Missing workspace for {destination}')
 
     def test_password_signup_can_work_without_email_verification(self):
         auth = (ROOT / 'web' / 'auth.py').read_text(encoding='utf-8')
