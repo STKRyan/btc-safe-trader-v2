@@ -83,6 +83,12 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('OPEN POLYMARKET', source)
         self.assertIn('target="_blank" rel="noopener noreferrer"', source)
 
+    def test_live_polymarket_signal_publishes_verified_event_slug(self):
+        bot = (ROOT / 'poly_multi_asset_bot.py').read_text(encoding='utf-8')
+        self.assertIn('"event_slug":str(m.get("_verified_event_slug") or m.get("slug") or "")', bot)
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('m.event_slug||m.market_slug||m.slug', source)
+
     def test_every_drawer_destination_has_a_rendered_workspace(self):
         source = HTML.read_text(encoding='utf-8')
         destinations = set(re.findall(r'data-view=["\']([^"\']+)["\']', source))
