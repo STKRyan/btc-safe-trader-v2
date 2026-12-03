@@ -41,9 +41,11 @@ class MembershipRevokeBody(BaseModel):
 def _stripe_secret() -> str:
     value = os.getenv("STRIPE_SECRET_KEY", "").strip()
     live_required = os.getenv("STRIPE_LIVE_MODE_REQUIRED", "false").strip().lower() == "true"
-    if live_required and not value.startswith("sk_live_"):
-        raise HTTPException(status_code=503, detail="Live Stripe payments are not enabled yet. Add the live secret key in the hosting environment.")
-    if not value.startswith("sk_"):
+    valid_secret = value.startswith(("sk_", "rk_"))
+    valid_live_secret = value.startswith(("sk_live_", "rk_live_"))
+    if live_required and not valid_live_secret:
+        raise HTTPException(status_code=503, detail="Live Stripe payments are not enabled yet. Add a live Stripe secret or restricted key in the hosting environment.")
+    if not valid_secret:
         raise HTTPException(status_code=503, detail="Subscription checkout is not configured yet")
     return value
 
@@ -68,15 +70,18 @@ def billing_readiness():
         database_connected = True
     except Exception:
         pass
+    live_required = os.getenv("STRIPE_LIVE_MODE_REQUIRED", "false").strip().lower() == "true"
+    secret_configured = secret.startswith(("sk_", "rk_"))
+    live_secret_configured = secret.startswith(("sk_live_", "rk_live_"))
     return {
         "ok": True,
-        "stripe_secret_configured": secret.startswith("sk_"),
-        "stripe_mode": "live" if secret.startswith("sk_live_") else ("test" if secret.startswith("sk_test_") else "missing"),
-        "live_mode_required": os.getenv("STRIPE_LIVE_MODE_REQUIRED", "false").strip().lower() == "true",
+        "stripe_secret_configured": secret_configured,
+        "stripe_mode": "live" if live_secret_configured else ("test" if secret.startswith(("sk_test_", "rk_test_")) else "missing"),
+        "live_mode_required": live_required,
         "webhook_configured": webhook.startswith("whsec_"),
         "base_url_configured": base.startswith("https://"),
         "database_connected": database_connected,
-        "checkout_ready": secret.startswith("sk_live_") and webhook.startswith("whsec_") and database_connected if os.getenv("STRIPE_LIVE_MODE_REQUIRED", "false").strip().lower() == "true" else secret.startswith("sk_") and webhook.startswith("whsec_") and database_connected,
+        "checkout_ready": (live_secret_configured if live_required else secret_configured) and webhook.startswith("whsec_") and database_connected,
         "automatic_tax_enabled": os.getenv("STRIPE_AUTOMATIC_TAX_ENABLED", "false").strip().lower() == "true",
     }
 
