@@ -260,14 +260,14 @@ def _require_csrf(request: FastAPIRequest, supplied: str | None):
 
 @router.post("/signup")
 def signup(body: SignupBody):
-    if os.getenv("AUTH_REGISTRATION_ENABLED", "false").lower() != "true":
+    if os.getenv("AUTH_REGISTRATION_ENABLED", "true").lower() != "true":
         raise HTTPException(status_code=503, detail="Registration is not open yet")
     email = body.email.strip().lower()
     if not EMAIL_RE.fullmatch(email):
         raise HTTPException(status_code=400, detail="Enter a valid email address")
     _pepper()
     _csrf_secret()
-    verification_required = os.getenv("AUTH_EMAIL_VERIFICATION_REQUIRED", "false").strip().lower() == "true"
+    verification_required = False  # Obsidian accounts use email + password; no email verification code is required.
     email_delivery_ready = bool(
         (os.getenv("BREVO_API_KEY", "").strip() or os.getenv("RESEND_API_KEY", "").strip())
         and os.getenv("AUTH_FROM_EMAIL", "").strip()
