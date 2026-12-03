@@ -276,3 +276,61 @@ def close_paper_position(position_id: str, request: FastAPIRequest,
         )
     return {"ok": True, "outcome": outcome, "realized_pnl": round(pnl, 4),
             "net_return_pct": round(net, 4), "note": "Simulated position closed at the latest available price."}
+
+@router.post("/positions/{position_id}/flip")
+def flip_paper_position(position_id: str, request: FastAPIRequest,
+                        x_csrf_token: str | None = Header(default=None)):
+    """Close the original call as a FLIP (not a loss) and open the opposite paper side."""
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    with _db() as conn:
+        row = conn.execute(
+            """SELECT asset,symbol,direction,strategy,timeframe_minutes,entry_price,notional
+               FROM obsidian_member_paper_positions
+               WHERE id=%s AND user_id=%s AND status='OPEN'""",
+            (position_id, user["id"]),
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Open paper position not found")
+        asset, symbol, old_direction, strategy, timeframe, entry, notional = row
+        from app import _request_json
+        ticker = _request_json("https://data-api.binance.vision/api/v3/ticker/price?symbol=" + symbol)
+        price = float(ticker.get("price") or 0)
+        if price <= 0:
+            raise HTTPException(status_code=503, detail="Fresh market price unavailable; no flip was recorded")
+        gross = (price / float(entry) - 1) * 100
+        if old_direction == "DOWN":
+            gross = -gross
+        net = gross - 0.30
+        pnl = float(notional) * net / 100
+        updated = conn.execute(
+            """UPDATE obsidian_member_paper_positions
+               SET status='CLOSED',exit_price=%s,realized_pnl=%s,net_return_pct=%s,
+                   outcome='FLIP',exit_reason='MEMBER_FLIPPED',closed_at=now()
+               WHERE id=%s AND user_id=%s AND status='OPEN'""",
+            (price, pnl, net, position_id, user["id"]),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(status_code=409, detail="Position was already closed")
+        new_direction = "DOWN" if old_direction == "UP" else "UP"
+        stop_pct = 0.35 if strategy == "scalp" else (0.55 if strategy == "snipe" else 1.0)
+        target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
+        sign = 1 if new_direction == "UP" else -1
+        stop = price * (1 - sign * stop_pct / 100)
+        target = price * (1 + sign * target_pct / 100)
+        expires = datetime.now(timezone.utc).timestamp() + int(timeframe) * 60
+        new_id = str(uuid.uuid4())
+        reason = {"source": "member_flip", "flipped_from": old_direction,
+                  "entry_explanation": "Member corrected the simulated direction. The original call is recorded separately as FLIP, not LOSS.",
+                  "stop_price": stop, "target_price": target}
+        conn.execute(
+            """INSERT INTO obsidian_member_paper_positions
+               (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,entry_price,
+                notional,stop_price,target_price,opened_at,expires_at,reasoning)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),to_timestamp(%s),%s)""",
+            (new_id, user["id"], asset, symbol, new_direction, strategy, timeframe,
+             price, notional, stop, target, expires, Jsonb(reason)),
+        )
+    return {"ok": True, "outcome": "FLIP", "realized_pnl": round(pnl, 4),
+            "new_position_id": new_id, "new_direction": new_direction,
+            "entry_price": price, "note": "Original paper call recorded as FLIP; opposite simulated position opened. No real order sent."}
