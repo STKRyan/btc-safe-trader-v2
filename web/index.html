@@ -4450,7 +4450,7 @@ body,.shell{color:var(--obsidian-readable)}
   const m=Object.values(liveMarkets||{}).find(v=>String(v.asset||"").toUpperCase()===asset&&Number(v.timeframe)===tf&&String(v.venue||"").toUpperCase()==="POLYMARKET");
   if(!m)return null;
   const side=String(m.side||"").toUpperCase(),age=now-Number(m.received_ts||0),mode=document.querySelector("[data-combo-mode].active")?.dataset.comboMode||"safe";
-  const min=mode==="safe"?80:mode==="risky"?70:65,maxRisk=mode==="safe"?25:mode==="risky"?45:35,minBrains=mode==="safe"?3:2,maxSpread=mode==="scalp"?.02:.025;
+  const min=mode==="safe"?80:mode==="risky"?70:65,maxRisk=mode==="safe"?25:mode==="risky"?45:35,minBrains=mode==="safe"?3:2,maxSpread=mode==="scalp" ? 0.02 : 0.025;
   const evidence=Number(m.strength??(Math.abs(Number(m.score||0))*20)),risk=Number(m.risk??m.flip_risk??m.flipRisk);
   if(!["UP","DOWN"].includes(side)||!Number.isFinite(age)||age< -3||age>15||!String(m.action||"").toUpperCase().startsWith("QUALIFIED CANDIDATE")||!Number.isFinite(evidence)||evidence<min||!Number.isFinite(risk)||risk>maxRisk)return null;
   if(mode==="scalp"&&tf!==5)return null;
