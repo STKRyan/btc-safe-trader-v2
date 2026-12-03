@@ -229,11 +229,32 @@ def admin_stripe_status(request: FastAPIRequest):
             "missing_events": missing_events,
         },
         "plans": {
-            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "trial_days": 10},
+            "free": {"amount_cents": 0, "currency": "USD", "access_days": 11},
+            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
             "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
             "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
         },
         "note": "Prices are created inline when a member starts checkout; saved Stripe Products and Prices are not required for this integration.",
+    }
+
+
+@router.get("/plans")
+def public_plans():
+    """Public, non-sensitive catalog so visitors can compare tiers before creating an account."""
+    return {
+        "ok": True,
+        "currency": "USD",
+        "interval": "month",
+        "plans": {
+            "free": {"name": "Free", "amount_cents": 0, "access_days": 11,
+                     "description": "11 days of platform access. No card and no subscription required."},
+            "standard": {"name": PLANS["standard"]["name"], "amount_cents": PLANS["standard"]["amount"],
+                         "description": "Core market intelligence, live radar and personal performance tracking."},
+            "premium": {"name": PLANS["premium"]["name"], "amount_cents": PLANS["premium"]["amount"],
+                        "description": "Expanded markets, deeper multi-brain confirmation, live order-book and trade-flow analysis."},
+            "insane": {"name": PLANS["insane"]["name"], "amount_cents": PLANS["insane"]["amount"],
+                       "description": "Advanced high-risk strategy tier with strict evidence and risk controls."},
+        },
     }
 
 
@@ -252,8 +273,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
             (user["id"],),
         ).fetchone()
         if current and current[0] in ("active", "trialing", "past_due"):
-            raise HTTPException(status_code=409, detail="A subscription already exists. Open billing management instead.")
-        standard_trial_eligible = not current or current[1] is None
+            raise HTTPException(status_code=409, detail="You already have a subscription. Use Manage subscription to change or cancel your plan; this prevents duplicate charges.")
         account = conn.execute(
             "SELECT stripe_customer_id FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
@@ -282,10 +302,8 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
     if os.getenv("STRIPE_AUTOMATIC_TAX_ENABLED", "false").strip().lower() == "true":
         # Enable only after Stripe Tax has been activated and registrations are configured.
         fields["automatic_tax[enabled]"] = "true"
-    if plan == "standard":
-         # Standard alone receives the 10-day introductory trial with a card collected up front; Stripe automatically starts billing at trial end.
-        fields["subscription_data[trial_period_days]"] = "10"
-        fields["subscription_data[trial_settings][end_behavior][missing_payment_method]"] = "cancel"
+    # The separate Free account already provides 11 days without a card.
+    # Paid plans begin only after explicit Stripe checkout consent.
     if account and account[0]:
         fields["customer"] = account[0]
     else:
