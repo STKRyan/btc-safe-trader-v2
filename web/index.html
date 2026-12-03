@@ -1545,7 +1545,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 <div class="panel sports-method"><h3>THREE-BRAIN REVIEW · NO FORCED PICKS</h3><div class="three-brain-grid"><div><b>01 · MARKET BRAIN</b><span>De-vig consensus, best price, spread and cross-book disagreement.</span></div><div><b>02 · RESEARCH BRAIN</b><span>ESPN event context, injury/status notes and recent source-linked reporting.</span></div><div><b>03 · RISK BRAIN</b><span>Game phase, stale data, correlated legs, edge quality and stop/go discipline.</span></div></div><div class="sports-disclaimer">80%+ is an aspiration, not a verified result or guarantee. No calibrated player-projection model is currently connected, so the engine will not invent player probabilities or force a parlay.</div></div>
 </section>
 
-<section class="extra-view" id="view-crypto-combo"><div class="view-heading"><div><div class="eyebrow">JARVIS OBISIDIAN · POLYMARKET STRATEGY ENGINE</div><h2>CRYPTO COMBO BUILDER</h2><p>Ranks the top three live-confirmed candidates per horizon (5m and 15m) across the top five markets. Select up to three distinct assets to build a paper combo.</p></div><button class="refresh-sports" id="cryptoComboRefresh" type="button">↻ REFRESH</button></div><div class="combo-mode-grid" id="cryptoComboModes"><button type="button" class="combo-mode active" data-combo-mode="safe"><b>SAFE COMBO</b><small>Strictest evidence gate</small></button><button type="button" class="combo-mode" data-combo-mode="risky"><b>RISKY COMBO</b><small>Higher risk, clearly marked</small></button><button type="button" class="combo-mode" data-combo-mode="scalp"><b>SNIPE / SCALP</b><small>Short horizon, fast invalidation</small></button></div><div class="combo-summary panel"><div><small>LIVE CANDIDATES</small><b id="cryptoComboCount">0 / 6</b></div><div><small>MODE · SELECTED LEGS</small><b id="cryptoComboModeLabel">SAFE · 0/3</b></div><div><small>COMBO STATUS</small><b id="cryptoComboStatus">WAITING FOR LIVE DATA</b></div></div><div class="combo-summary panel combo-proof"><div><small>VERIFIED POLY WINS</small><b id="cryptoComboWins">—</b></div><div><small>SETTLED SAMPLE</small><b id="cryptoComboSettled">NOT TRACKED</b></div><div><small>HISTORICAL EDGE</small><b id="cryptoComboWinRate">UNVERIFIED</b></div></div><div class="combo-safety-note">TRACK RECORD HONESTY · Historical Polymarket wins are not yet available in this dashboard, so no win rate is claimed. New picks must be logged and settled against actual contract outcomes before a verified record can be shown. Filter score ranks current evidence and execution quality; it is not a win probability.</div><div class="combo-safety-note">LIVE FILTER · Uses live Polymarket quotes plus top-five contract-book depth on both outcomes; this is not a guarantee of executable fills. Paper/testing only · no live orders.</div><div class="combo-legs panel"><div class="panel-title"><h4>TOP CONFIRMED COMBO LEGS</h4><span>TOP FIVE ASSETS · 5M + 15M · UP TO THREE LEGS</span></div><div id="cryptoComboLegs"><div class="empty">Waiting for fresh, independently confirmed calls.</div></div></div><div class="combo-rules panel"><div class="panel-title"><h4>JARVIS COMBO PROMPT &amp; RULES</h4><span>SEPARATE DECISION ENGINE</span></div><p class="combo-principle">Accuracy before activity. Protection before profit. Evidence before confidence.</p><ol><li>Use only Polymarket short-window contracts, measured evidence and the initial-call direction. Missing values are rejected; evidence is not a win probability.</li><li>Safe: at least 80% evidence, no more than 25% initial-call flip risk and at least 3 fresh initial brains aligned. Risky: at least 70% evidence, no more than 45% flip risk and at least 2/3 initial brains aligned.</li><li>Snipe/scalp: 5-minute only, at least 65% directional snipe evidence, no more than 35% initial and selected-snipe flip risk, at least 2/3 fresh initial brains aligned, and the selected snipe must confirm the same side.</li><li>Signals must be no older than 15 seconds and both outcome books no older than 10 seconds. Safe/Risky spread cap: 2.5¢; Snipe/Scalp: 2¢. The same spread cap applies to UP and DOWN books.</li><li>Each UP and DOWN outcome book must show at least $1,000 of top-five depth on both bid and ask sides. One leg per asset, maximum three assets. Missing books, thin depth, stale feeds, disagreement or a spread breach rejects the leg.</li><li>For a DOWN forecast, the proposed Polymarket position is BUY DOWN contract; it is not a short sale of the underlying coin.</li><li>Re-check every leg continuously. Remove it if direction or brain agreement breaks, signal age exceeds 15 seconds, quote age exceeds 10 seconds or spread widens. Never silently replace a rejected leg.</li><li>If fewer than three qualify, show fewer; if none qualify, show NO SAFE COMBO. Never invent odds, win rates or payout multipliers.</li><li>A combo can lose its entire stake. Qualification is a filter, not a guarantee or a promise of returns. This builder does not place live orders.</li></ol><div class="combo-prompt-note">SYSTEM INSTRUCTION: Build the strongest evidence-backed combination available, not the most exciting one. Abstain whenever protection rules fail.</div></div></section>
+<section class="extra-view" id="view-crypto-combo"><div class="view-heading"><div><div class="eyebrow">JARVIS OBISIDIAN · POLYMARKET STRATEGY ENGINE</div><h2>CRYPTO COMBO BUILDER</h2><p>Ranks the top three live-confirmed candidates per horizon (5m and 15m) across the top five markets. Select up to three distinct assets to build a paper combo.</p></div><button class="refresh-sports" id="cryptoComboRefresh" type="button">↻ REFRESH</button></div><div class="combo-mode-grid" id="cryptoComboModes"><button type="button" class="combo-mode active" data-combo-mode="safe"><b>SAFE COMBO</b><small>Strictest evidence gate</small></button><button type="button" class="combo-mode" data-combo-mode="risky"><b>RISKY COMBO</b><small>Higher risk, clearly marked</small></button><button type="button" class="combo-mode" data-combo-mode="scalp"><b>SNIPE / SCALP</b><small>Short horizon, fast invalidation</small></button></div><div class="combo-summary panel"><div><small>LIVE CANDIDATES</small><b id="cryptoComboCount">0 / 6</b></div><div><small>MODE · SELECTED LEGS</small><b id="cryptoComboModeLabel">SAFE · 0/3</b></div><div><small>COMBO STATUS</small><b id="cryptoComboStatus">WAITING FOR LIVE DATA</b></div></div><div class="combo-summary panel combo-proof"><div><small>VERIFIED POLY WINS</small><b id="cryptoComboWins">—</b></div><div><small>SETTLED SAMPLE</small><b id="cryptoComboSettled">NOT TRACKED</b></div><div><small>HISTORICAL EDGE</small><b id="cryptoComboWinRate">UNVERIFIED</b></div></div><div class="combo-safety-note">TRACK RECORD HONESTY · Historical Polymarket wins are not yet available in this dashboard, so no win rate is claimed. New picks must be logged and settled against actual contract outcomes before a verified record can be shown. Filter score ranks current evidence and execution quality; it is not a win probability.</div><div class="combo-safety-note">LIVE FILTER · Uses live Polymarket quotes plus top-five contract-book depth on both outcomes; this is not a guarantee of executable fills. Paper/testing only · no live orders.</div><div class="combo-legs panel"><div class="panel-title"><h4>TOP CONFIRMED COMBO LEGS</h4><span>TOP FIVE ASSETS · 5M + 15M · UP TO THREE LEGS</span></div><div id="cryptoComboLegs"><div class="empty">Waiting for fresh, independently confirmed calls.</div></div></div><div class="combo-review panel" id="cryptoComboReview" aria-live="polite"><div class="panel-title"><h4>COMBO REVIEW &amp; CONFIRMATION</h4><span>LIVE RECHECK · PAPER ONLY</span></div><div id="cryptoComboReviewBody"><p>Select at least two distinct assets to prepare a combo ticket.</p></div></div><div class="combo-rules panel"><div class="panel-title"><h4>JARVIS COMBO PROMPT &amp; RULES</h4><span>SEPARATE DECISION ENGINE</span></div><p class="combo-principle">Accuracy before activity. Protection before profit. Evidence before confidence.</p><ol><li>Use only Polymarket short-window contracts, measured evidence and the initial-call direction. Missing values are rejected; evidence is not a win probability.</li><li>Safe: at least 80% evidence, no more than 25% initial-call flip risk and at least 3 fresh initial brains aligned. Risky: at least 70% evidence, no more than 45% flip risk and at least 2/3 initial brains aligned.</li><li>Snipe/scalp: 5-minute only, at least 65% directional snipe evidence, no more than 35% initial and selected-snipe flip risk, at least 2/3 fresh initial brains aligned, and the selected snipe must confirm the same side.</li><li>Signals must be no older than 15 seconds and both outcome books no older than 10 seconds. Safe/Risky spread cap: 2.5¢; Snipe/Scalp: 2¢. The same spread cap applies to UP and DOWN books.</li><li>Each UP and DOWN outcome book must show at least $1,000 of top-five depth on both bid and ask sides. One leg per asset, maximum three assets. Missing books, thin depth, stale feeds, disagreement or a spread breach rejects the leg.</li><li>For a DOWN forecast, the proposed Polymarket position is BUY DOWN contract; it is not a short sale of the underlying coin.</li><li>Re-check every leg continuously. Remove it if direction or brain agreement breaks, signal age exceeds 15 seconds, quote age exceeds 10 seconds or spread widens. Never silently replace a rejected leg.</li><li>If fewer than three qualify, show fewer; if none qualify, show NO SAFE COMBO. Never invent odds, win rates or payout multipliers.</li><li>A combo can lose its entire stake. Qualification is a filter, not a guarantee or a promise of returns. This builder does not place live orders.</li></ol><div class="combo-prompt-note">SYSTEM INSTRUCTION: Build the strongest evidence-backed combination available, not the most exciting one. Abstain whenever protection rules fail.</div></div></section>
 <section class="extra-view portfolio-view" id="view-portfolio">
  <div class="view-heading"><div><div class="eyebrow">OBSIDIAN · PRIVATE MEMBER AREA</div><h2>MY PORTFOLIO</h2><p>Only your signed-in account can read these connected balances and positions.</p></div><button type="button" class="account-submit" id="portfolioRefresh">REFRESH BALANCES</button></div>
  <div class="portfolio-metrics">
@@ -4282,12 +4282,13 @@ body,.shell{color:var(--obsidian-readable)}
 
 <style id="obsidian-live-percentage-motion">.metric-head b{font-variant-numeric:tabular-nums;min-width:3.2em;text-align:right}.metric-track{overflow:hidden}.metric-track i{display:block;transition:width .45s cubic-bezier(.2,.7,.2,1),filter .25s ease;will-change:width}</style>
 
-<style id="crypto-combo-styles">.combo-safety-note{padding:10px 12px;margin:0 0 12px;border:1px solid #6d5a35;border-radius:9px;background:#211a10;color:#e8d39c;font-size:10px;line-height:1.5}.combo-mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.combo-mode{padding:15px;text-align:left;border:1px solid #34465c;border-radius:12px;background:#0c1420;color:#dbe7f5;cursor:pointer}.combo-mode b,.combo-mode small{display:block}.combo-mode b{font-size:12px;letter-spacing:.1em}.combo-mode small{font-size:10px;color:#8da0b8;margin-top:5px}.combo-mode.active{border-color:#45dfff;box-shadow:inset 0 0 22px #45dfff12,0 0 18px #45dfff16;color:#75eaff}.combo-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}.combo-summary>div{min-width:0}.combo-summary small{display:block;color:#8494a8;font-size:8px;letter-spacing:.13em}.combo-summary b{display:block;margin-top:4px;font-size:15px;overflow-wrap:anywhere}.combo-legs{margin-bottom:12px}.combo-leg{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:13px 0;border-top:1px solid #ffffff12}.combo-leg:first-child{border-top:0}.combo-leg b{font-size:14px}.combo-leg small{display:block;color:#91a1b6;font-size:9px;margin-top:3px}.combo-leg strong{font-size:13px;text-align:right}.combo-leg .up{color:#35ff9a}.combo-leg .down{color:#ff637c}.combo-principle{color:#8fe8ff;font-weight:850}.combo-rules ol{padding-left:20px;color:#bac8d9;font-size:11px}.combo-rules li{padding:5px 0}.combo-prompt-note{padding:12px;border:1px solid #7050a0;background:#1a1427;border-radius:9px;color:#d5c5ff;font-size:11px;font-weight:750}@media(max-width:650px){.combo-mode-grid{grid-template-columns:1fr}.combo-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.combo-summary b{font-size:12px}}.combo-market-link{display:inline-flex;align-items:center;gap:5px;margin-top:7px;color:#8fe8ff;font-size:10px;font-weight:900;letter-spacing:.06em;text-decoration:none}.combo-market-link:hover{text-decoration:underline}.combo-select-leg{display:inline-flex;margin:8px 0 0;padding:8px 10px;border:1px solid #5c83a8;border-radius:8px;background:#102b3b;color:#a6edff;font-size:8px;font-weight:950;letter-spacing:.08em}.combo-select-leg:disabled{opacity:.35;cursor:not-allowed}.combo-select-leg:not(:disabled):hover{border-color:#65f2c1;background:#12382e}</style>
+<style id="crypto-combo-confirmation-style">.combo-review{margin:12px 0;padding:15px;border-color:#8265b4;background:linear-gradient(145deg,#1b1730,#0c111b)}.combo-ticket-status{font-size:10px;font-weight:950;letter-spacing:.1em;color:#a7f0d0;margin:5px 0 10px}.combo-ticket-leg{display:grid;gap:4px;padding:10px 0;border-top:1px solid #ffffff18}.combo-ticket-leg b{font-size:11px}.combo-ticket-leg span,.combo-review-footnote{font-size:9px;color:#9eabc0}.combo-confirm-button{min-height:46px;padding:12px 18px;border:1px solid #70f0bf;border-radius:10px;background:linear-gradient(100deg,#126a4b,#124e70);color:#f0fff8;font-weight:950;letter-spacing:.08em}.combo-confirm-button:disabled{opacity:.4;cursor:not-allowed}.combo-review-error{padding:10px;border:1px solid #a64c59;border-radius:8px;color:#ff9ca8;background:#30131a;font-size:10px;font-weight:900}</style><style id="crypto-combo-styles">.combo-safety-note{padding:10px 12px;margin:0 0 12px;border:1px solid #6d5a35;border-radius:9px;background:#211a10;color:#e8d39c;font-size:10px;line-height:1.5}.combo-mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.combo-mode{padding:15px;text-align:left;border:1px solid #34465c;border-radius:12px;background:#0c1420;color:#dbe7f5;cursor:pointer}.combo-mode b,.combo-mode small{display:block}.combo-mode b{font-size:12px;letter-spacing:.1em}.combo-mode small{font-size:10px;color:#8da0b8;margin-top:5px}.combo-mode.active{border-color:#45dfff;box-shadow:inset 0 0 22px #45dfff12,0 0 18px #45dfff16;color:#75eaff}.combo-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}.combo-summary>div{min-width:0}.combo-summary small{display:block;color:#8494a8;font-size:8px;letter-spacing:.13em}.combo-summary b{display:block;margin-top:4px;font-size:15px;overflow-wrap:anywhere}.combo-legs{margin-bottom:12px}.combo-leg{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:13px 0;border-top:1px solid #ffffff12}.combo-leg:first-child{border-top:0}.combo-leg b{font-size:14px}.combo-leg small{display:block;color:#91a1b6;font-size:9px;margin-top:3px}.combo-leg strong{font-size:13px;text-align:right}.combo-leg .up{color:#35ff9a}.combo-leg .down{color:#ff637c}.combo-principle{color:#8fe8ff;font-weight:850}.combo-rules ol{padding-left:20px;color:#bac8d9;font-size:11px}.combo-rules li{padding:5px 0}.combo-prompt-note{padding:12px;border:1px solid #7050a0;background:#1a1427;border-radius:9px;color:#d5c5ff;font-size:11px;font-weight:750}@media(max-width:650px){.combo-mode-grid{grid-template-columns:1fr}.combo-summary{grid-template-columns:repeat(3,minmax(0,1fr))}.combo-summary b{font-size:12px}}.combo-market-link{display:inline-flex;align-items:center;gap:5px;margin-top:7px;color:#8fe8ff;font-size:10px;font-weight:900;letter-spacing:.06em;text-decoration:none}.combo-market-link:hover{text-decoration:underline}.combo-select-leg{display:inline-flex;margin:8px 0 0;padding:8px 10px;border:1px solid #5c83a8;border-radius:8px;background:#102b3b;color:#a6edff;font-size:8px;font-weight:950;letter-spacing:.08em}.combo-select-leg:disabled{opacity:.35;cursor:not-allowed}.combo-select-leg:not(:disabled):hover{border-color:#65f2c1;background:#12382e}</style>
 <style id="executed-flow-style">.executed-flow{margin:7px 0 11px;padding:10px 11px;border:1px solid #2c4056;border-radius:10px;background:linear-gradient(110deg,#0d1b29,#0a111b)}.executed-flow-head,.executed-flow-values{display:flex;justify-content:space-between;gap:9px;flex-wrap:wrap}.executed-flow-head b{font-size:8px;letter-spacing:.1em;color:#b8c8da}.executed-flow-head span,.executed-flow-values{font-size:8px;color:#8fa2b8}.executed-flow-bar{height:7px;margin:8px 0;border-radius:20px;overflow:hidden;background:#ff587633}.executed-flow-bar i{display:block;height:100%;background:linear-gradient(90deg,#0b9a60,#35ff9a)}.executed-flow-values .up{color:#35ff9a}.executed-flow-values .down{color:#ff718b}.executed-flow>small{font-size:8px;color:#8799ae}</style>
 <script id="crypto-combo-engine">
 (()=> {
  let mode="safe";
  const selectedComboKeys=new Set();
+ let confirmedCombo=null;
  const $=id=>document.getElementById(id);
  const cfg={
   safe:{min:80,maxRisk:25,minBrains:3,maxSpread:0.025,minDepth:1000,label:"SAFE"},
@@ -4324,7 +4325,7 @@ body,.shell{color:var(--obsidian-readable)}
   }
   const slug=String(m.event_slug||m.market_slug||m.slug||"").trim();
   if(/^[a-z0-9-]{3,180}$/i.test(slug))return "https://polymarket.com/event/"+encodeURIComponent(slug);
-  return "https://polymarket.com/";
+  return "https://polymarket.com/search?q="+encodeURIComponent(String(m.asset||"crypto").toUpperCase()+" "+Number(m.timeframe||0)+" minute");
  }
  function inspect(m,rule,now){
   const asset=String(m.asset||"").toUpperCase();
@@ -4353,6 +4354,9 @@ body,.shell{color:var(--obsidian-readable)}
   if(up.depth<rule.minDepth||down.depth<rule.minDepth)return null;
   const spread=Math.max(up.spread,down.spread);
   if(spread>rule.maxSpread)return null;
+  const selectedBook=side==="UP"?up:down;
+  const entryPrice=Number(selectedBook.bestAsk);
+  if(!Number.isFinite(entryPrice)||entryPrice<=0||entryPrice>=1)return null;
   let snipeEvidence=null;
   if(rule===cfg.scalp){
    snipeEvidence=Number(side==="UP"?(m.snipe_up_evidence??m.snipe_up_confidence):(m.snipe_down_evidence??m.snipe_down_confidence));
@@ -4365,8 +4369,151 @@ body,.shell{color:var(--obsidian-readable)}
   const spreadQuality=Math.max(0,100-(spread/rule.maxSpread)*100);
   const riskQuality=100-risk;
   const filterScore=Math.round(evidence*.40+avgBrain*.25+riskQuality*.20+spreadQuality*.10+depthQuality*.05);
-  return {m,asset,tf,side,evidence,risk,age,aligned:aligned.length,avgBrain,spread,up,down,snipeEvidence,filterScore};
+  return {m,asset,tf,side,evidence,risk,age,aligned:aligned.length,avgBrain,spread,up,down,entryPrice,snipeEvidence,filterScore};
  }
+
+ function renderReview(unique,rule){
+  const body=$("cryptoComboReviewBody");
+  if(!body)return;
+  const chosen=[...selectedComboKeys].map(key=>unique.find(x=>x.asset+":"+x.tf===key)).filter(Boolean);
+  if(confirmedCombo){
+   const stamp=new Date(confirmedCombo.confirmedAt).toLocaleTimeString();
+   body.innerHTML='<div class="combo-ticket-status">CONFIRMED PAPER COMBO · '+escapeHtml(stamp)+'</div><p>This is a paper confirmation only. No funds were moved and no live orders were placed.</p>'+confirmedCombo.legs.map((x,i)=>'<div class="combo-ticket-leg"><b>'+(i+1)+'. '+escapeHtml(x.asset)+' · '+x.tf+'m · BUY '+x.side+'</b><span>'+x.priceCents.toFixed(1)+'¢ entry ask</span><a class="combo-market-link" href="'+escapeHtml(x.url)+'" target="_blank" rel="noopener noreferrer">OPEN THIS POLYMARKET ↗</a></div>').join('')+'<p><b>Indicative entry cost:</b> 
+  const rule=cfg[mode],now=Date.now()/1000;
+  const candidates=Object.values(liveMarkets||{}).map(m=>inspect(m,rule,now)).filter(Boolean).sort((a,b)=>b.filterScore-a.filterScore);
+  const unique=[];
+  for(const tf of [5,15]){
+   const seen=new Set();
+   for(const item of candidates.filter(x=>x.tf===tf)){
+    if(seen.has(item.asset))continue;
+    seen.add(item.asset);unique.push(item);
+    if(seen.size===3)break;
+   }
+  }
+  const count=$("cryptoComboCount"),label=$("cryptoComboModeLabel"),status=$("cryptoComboStatus"),legs=$("cryptoComboLegs");
+  if(!count||!legs)return;
+  if($("cryptoComboWins"))$("cryptoComboWins").textContent="—";
+  if($("cryptoComboSettled"))$("cryptoComboSettled").textContent="NOT TRACKED";
+  if($("cryptoComboWinRate"))$("cryptoComboWinRate").textContent="UNVERIFIED · NO SETTLED SAMPLE";
+  const validKeys=new Set(unique.map(x=>x.asset+":"+x.tf));
+  for(const key of [...selectedComboKeys])if(!validKeys.has(key))selectedComboKeys.delete(key);
+  const selectedAssets=new Set([...selectedComboKeys].map(key=>key.split(":")[0]));
+  count.textContent=unique.length+" / 6";
+  label.textContent=rule.label+" · "+selectedComboKeys.size+"/3";
+  status.textContent=selectedComboKeys.size?selectedComboKeys.size+" LEG PAPER COMBO SELECTED":unique.length===6?"TOP 3 PER HORIZON READY":unique.length?"PARTIAL · NO FORCED PICKS":"NO QUALIFIED CANDIDATES · CHECK LIVE GATES";
+  const recent=Object.values(liveMarkets||{}).filter(m=>String(m.venue||"").toUpperCase()==="POLYMARKET").sort((a,b)=>Number(b.received_ts||0)-Number(a.received_ts||0)).slice(0,3);
+  const blockerRows=recent.map(m=>{
+   const action=String(m.action||"WAIT");
+   const note=action.toUpperCase().startsWith("QUALIFIED CANDIDATE")?"Signal qualified; waiting for fresh, deep UP and DOWN books plus mode-specific confirmation.":action;
+   return '<li><b>'+escapeHtml(String(m.asset||"MARKET"))+' '+Number(m.timeframe||0)+'m:</b> '+escapeHtml(note.slice(0,180))+'</li>';
+  }).join("");
+  legs.innerHTML=unique.length?unique.map((x,i)=>{
+   const spread=(x.spread*100).toFixed(1);
+   const depth="UP min-side $"+x.up.depth.toFixed(0)+" / DOWN min-side $"+x.down.depth.toFixed(0)+" top-5 depth";
+   const reason=x.aligned+" aligned brains · "+x.age.toFixed(1)+"s signal · "+spread+"¢ max spread · "+depth;
+   const snipe=mode==="scalp"?" · Snipe "+x.snipeEvidence.toFixed(0)+"%":"";
+   const marketUrl=polymarketLink(x.m);
+   const key=x.asset+":"+x.tf,selected=selectedComboKeys.has(key),duplicateAsset=selectedAssets.has(x.asset)&&!selected;
+   const disabled=!selected&&(selectedComboKeys.size>=3||duplicateAsset);
+   return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN · POLYMARKET</b><small>BUY '+x.side+' CONTRACT · '+(x.m.market_status||"LIVE SIGNAL")+'</small><small>Filter score <b class="combo-filter-score">'+x.filterScore+'/100</b> · Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, either book ages past 10s or spread widens.</small><a class="combo-market-link" href="'+escapeHtml(marketUrl)+'" target="_blank" rel="noopener noreferrer">OPEN POLYMARKET ↗</a><button type="button" class="combo-select-leg" data-combo-select="'+key+'" '+(disabled?'disabled':'')+'>'+(selected?'REMOVE FROM COMBO':'ADD TO PAPER COMBO')+'</button></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
+  }).join(""):'<div class="empty"><b>NO QUALIFIED CRYPTO COMBO CANDIDATES RIGHT NOW</b><p>The builder is running, but it will not invent legs or force entries. It needs a qualified signal, aligned brains, fresh UP and DOWN order books, enough depth, and a tight spread.</p>'+(blockerRows?'<small>CURRENT SIGNAL READS</small><ul class="combo-diagnostics">'+blockerRows+'</ul>':'<small>Waiting for the signed-in live market stream to deliver fresh signals.</small>')+'<small>79% is the performance target, not a verified result. Combo settlement tracking is not active yet.</small></div>';
+  legs.querySelectorAll("[data-combo-select]").forEach(button=>button.addEventListener("click",()=>{
+   const key=button.dataset.comboSelect||"",asset=key.split(":")[0];
+   if(selectedComboKeys.has(key))selectedComboKeys.delete(key);
+   else{
+    if(selectedComboKeys.size>=3||[...selectedComboKeys].some(x=>x.split(":")[0]===asset))return;
+    selectedComboKeys.add(key);
+   }
+   confirmedCombo=null;
+   render();
+  }));
+  renderReview(unique,rule);
+
+ }
+ document.querySelectorAll("[data-combo-mode]").forEach(b=>b.addEventListener("click",()=>{mode=b.dataset.comboMode;document.querySelectorAll("[data-combo-mode]").forEach(x=>x.classList.toggle("active",x===b));render()}));
+ $("cryptoComboRefresh")?.addEventListener("click",render);
+ document.querySelector('[data-view="crypto-combo"]')?.addEventListener("click",()=>setTimeout(render,0));
+ setInterval(()=>{if($("view-crypto-combo")?.classList.contains("active"))render()},2000);
+ window.renderCryptoCombo=render;
+})();
+</script>+confirmedCombo.totalCost.toFixed(2)+' for one share of each selected contract. Actual fills may differ.</p><button type="button" class="combo-select-leg" id="cryptoComboClear">BUILD ANOTHER COMBO</button>';
+   $("cryptoComboClear")?.addEventListener("click",()=>{confirmedCombo=null;selectedComboKeys.clear();render()});
+   return;
+  }
+  if(!chosen.length){body.innerHTML='<p>Select up to three distinct assets from the ranked candidates. A combo requires at least two qualified legs.</p>';return;}
+  const total=chosen.reduce((sum,x)=>sum+x.entryPrice,0);
+  body.innerHTML='<div class="combo-ticket-status">'+chosen.length+' SELECTED · '+rule.label+' MODE · '+(chosen.length>=2?'READY FOR FINAL CHECK':'ADD AT LEAST ONE MORE LEG')+'</div>'+chosen.map((x,i)=>'<div class="combo-ticket-leg"><b>'+(i+1)+'. '+escapeHtml(x.asset)+' · '+x.tf+'m · BUY '+x.side+'</b><span>Best ask '+(x.entryPrice*100).toFixed(1)+'¢ · '+x.aligned+' aligned brains · '+x.risk.toFixed(0)+'% flip risk</span><a class="combo-market-link" href="'+escapeHtml(polymarketLink(x.m))+'" target="_blank" rel="noopener noreferrer">OPEN MARKET ↗</a></div>').join('')+'<p><b>Indicative entry cost:</b> 
+  const rule=cfg[mode],now=Date.now()/1000;
+  const candidates=Object.values(liveMarkets||{}).map(m=>inspect(m,rule,now)).filter(Boolean).sort((a,b)=>b.filterScore-a.filterScore);
+  const unique=[];
+  for(const tf of [5,15]){
+   const seen=new Set();
+   for(const item of candidates.filter(x=>x.tf===tf)){
+    if(seen.has(item.asset))continue;
+    seen.add(item.asset);unique.push(item);
+    if(seen.size===3)break;
+   }
+  }
+  const count=$("cryptoComboCount"),label=$("cryptoComboModeLabel"),status=$("cryptoComboStatus"),legs=$("cryptoComboLegs");
+  if(!count||!legs)return;
+  if($("cryptoComboWins"))$("cryptoComboWins").textContent="—";
+  if($("cryptoComboSettled"))$("cryptoComboSettled").textContent="NOT TRACKED";
+  if($("cryptoComboWinRate"))$("cryptoComboWinRate").textContent="UNVERIFIED · NO SETTLED SAMPLE";
+  const validKeys=new Set(unique.map(x=>x.asset+":"+x.tf));
+  for(const key of [...selectedComboKeys])if(!validKeys.has(key))selectedComboKeys.delete(key);
+  const selectedAssets=new Set([...selectedComboKeys].map(key=>key.split(":")[0]));
+  count.textContent=unique.length+" / 6";
+  label.textContent=rule.label+" · "+selectedComboKeys.size+"/3";
+  status.textContent=selectedComboKeys.size?selectedComboKeys.size+" LEG PAPER COMBO SELECTED":unique.length===6?"TOP 3 PER HORIZON READY":unique.length?"PARTIAL · NO FORCED PICKS":"NO QUALIFIED CANDIDATES · CHECK LIVE GATES";
+  const recent=Object.values(liveMarkets||{}).filter(m=>String(m.venue||"").toUpperCase()==="POLYMARKET").sort((a,b)=>Number(b.received_ts||0)-Number(a.received_ts||0)).slice(0,3);
+  const blockerRows=recent.map(m=>{
+   const action=String(m.action||"WAIT");
+   const note=action.toUpperCase().startsWith("QUALIFIED CANDIDATE")?"Signal qualified; waiting for fresh, deep UP and DOWN books plus mode-specific confirmation.":action;
+   return '<li><b>'+escapeHtml(String(m.asset||"MARKET"))+' '+Number(m.timeframe||0)+'m:</b> '+escapeHtml(note.slice(0,180))+'</li>';
+  }).join("");
+  legs.innerHTML=unique.length?unique.map((x,i)=>{
+   const spread=(x.spread*100).toFixed(1);
+   const depth="UP min-side $"+x.up.depth.toFixed(0)+" / DOWN min-side $"+x.down.depth.toFixed(0)+" top-5 depth";
+   const reason=x.aligned+" aligned brains · "+x.age.toFixed(1)+"s signal · "+spread+"¢ max spread · "+depth;
+   const snipe=mode==="scalp"?" · Snipe "+x.snipeEvidence.toFixed(0)+"%":"";
+   const marketUrl=polymarketLink(x.m);
+   const key=x.asset+":"+x.tf,selected=selectedComboKeys.has(key),duplicateAsset=selectedAssets.has(x.asset)&&!selected;
+   const disabled=!selected&&(selectedComboKeys.size>=3||duplicateAsset);
+   return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN · POLYMARKET</b><small>BUY '+x.side+' CONTRACT · '+(x.m.market_status||"LIVE SIGNAL")+'</small><small>Filter score <b class="combo-filter-score">'+x.filterScore+'/100</b> · Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, either book ages past 10s or spread widens.</small><a class="combo-market-link" href="'+escapeHtml(marketUrl)+'" target="_blank" rel="noopener noreferrer">OPEN POLYMARKET ↗</a><button type="button" class="combo-select-leg" data-combo-select="'+key+'" '+(disabled?'disabled':'')+'>'+(selected?'REMOVE FROM COMBO':'ADD TO PAPER COMBO')+'</button></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
+  }).join(""):'<div class="empty"><b>NO QUALIFIED CRYPTO COMBO CANDIDATES RIGHT NOW</b><p>The builder is running, but it will not invent legs or force entries. It needs a qualified signal, aligned brains, fresh UP and DOWN order books, enough depth, and a tight spread.</p>'+(blockerRows?'<small>CURRENT SIGNAL READS</small><ul class="combo-diagnostics">'+blockerRows+'</ul>':'<small>Waiting for the signed-in live market stream to deliver fresh signals.</small>')+'<small>79% is the performance target, not a verified result. Combo settlement tracking is not active yet.</small></div>';
+  legs.querySelectorAll("[data-combo-select]").forEach(button=>button.addEventListener("click",()=>{
+   const key=button.dataset.comboSelect||"",asset=key.split(":")[0];
+   if(selectedComboKeys.has(key))selectedComboKeys.delete(key);
+   else{
+    if(selectedComboKeys.size>=3||[...selectedComboKeys].some(x=>x.split(":")[0]===asset))return;
+    selectedComboKeys.add(key);
+   }
+   render();
+  }));
+
+ }
+ document.querySelectorAll("[data-combo-mode]").forEach(b=>b.addEventListener("click",()=>{mode=b.dataset.comboMode;document.querySelectorAll("[data-combo-mode]").forEach(x=>x.classList.toggle("active",x===b));render()}));
+ $("cryptoComboRefresh")?.addEventListener("click",render);
+ document.querySelector('[data-view="crypto-combo"]')?.addEventListener("click",()=>setTimeout(render,0));
+ setInterval(()=>{if($("view-crypto-combo")?.classList.contains("active"))render()},2000);
+ window.renderCryptoCombo=render;
+})();
+</script>+total.toFixed(2)+' for one share of each selected contract. This is not a combined Polymarket order or a guaranteed fill.</p><button type="button" class="combo-confirm-button" id="cryptoComboConfirm" '+(chosen.length<2?'disabled':'')+'>CONFIRM PAPER COMBO</button><p class="combo-review-footnote">Confirmation rechecks signal freshness, both outcome books, spreads, depth and brain alignment. Open each market individually on Polymarket.</p>';
+  $("cryptoComboConfirm")?.addEventListener("click",()=>{
+   const fresh=[...selectedComboKeys].map(key=>{
+    const parts=key.split(":");const asset=parts[0],tf=Number(parts[1]);
+    const current=Object.values(liveMarkets||{}).find(m=>String(m.asset||"").toUpperCase()===asset&&Number(m.timeframe)===tf&&String(m.venue||"").toUpperCase()==="POLYMARKET");
+    return current?inspect(current,rule,Date.now()/1000):null;
+   });
+   if(fresh.length<2||fresh.some(x=>!x)||new Set(fresh.map(x=>x.asset)).size!==fresh.length){
+    body.insertAdjacentHTML("afterbegin",'<p class="combo-review-error">CONFIRMATION BLOCKED · One or more legs no longer pass live safety checks. Refresh and rebuild.</p>');
+    selectedComboKeys.clear();render();return;
+   }
+   confirmedCombo={confirmedAt:Date.now(),totalCost:fresh.reduce((sum,x)=>sum+x.entryPrice,0),legs:fresh.map(x=>({asset:x.asset,tf:x.tf,side:x.side,priceCents:x.entryPrice*100,url:polymarketLink(x.m)}))};
+   render();
+  });
+ }
+
  function render(){
   const rule=cfg[mode],now=Date.now()/1000;
   const candidates=Object.values(liveMarkets||{}).map(m=>inspect(m,rule,now)).filter(Boolean).sort((a,b)=>b.filterScore-a.filterScore);
