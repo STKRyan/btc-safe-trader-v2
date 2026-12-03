@@ -3006,7 +3006,7 @@ async function refreshObsidianMembership(){
   const isOwner=data.is_owner===true;
   const tier=(data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free';
   document.body.classList.add('member-'+tier);
-  if(tier==='insane')document.body.classList.add('member-premium');
+  // Insane has its own interface and must not inherit Premium-only UI.
   if(isOwner)document.body.classList.add('member-owner');
   document.body.dataset.membership=isOwner?'owner':tier;
   const label=isOwner?'OWNER · INSANE ACCESS':tier.toUpperCase()+(data.status==='trialing'?' · FREE TRIAL':'');
@@ -4828,7 +4828,7 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
    }).join('');
   }
   const tier=data.plan.toUpperCase();$('ptTierName').textContent=tier+(data.plan==='premium'?' · FULL COMMAND DECK':'');
-  $('ptTierDescription').textContent=data.plan==='premium'?'Full market selection, four horizons, four strategy modes, advanced radar and opt-in background AI paper scans.':data.plan==='standard'?'Expanded market selection, scalp/snipe/hold controls, personal results and 60-minute horizon.':'Free practice access with BTC, ETH, SOL and 5m/15m manual simulated trades.';
+  $('ptTierDescription').textContent=data.plan==='insane'?'Dedicated short-term strategy deck: scalp and snipe are primary, with hold available as a secondary option. Seven markets and 5m/15m/60m horizons; no Premium-only background auto-scanning.':data.plan==='premium'?'Full market selection, four horizons, four strategy modes, advanced radar and opt-in background AI paper scans.':data.plan==='standard'?'Expanded market selection, scalp/snipe/hold controls, personal results and 60-minute horizon.':'Free practice access with BTC, ETH, SOL and 5m/15m manual simulated trades.';
   renderChoices('ptAssets',limits.assets.map(x=>({value:x,label:x})),account.preferences.assets,'asset');
   renderChoices('ptStrategies',limits.strategies.map(x=>({value:x,label:x.toUpperCase()})),account.preferences.strategies,'strategy');
   renderChoices('ptTimeframes',limits.timeframes.map(x=>({value:String(x),label:x>=60?(x/60)+'H':x+'M'})),account.preferences.timeframes.map(String),'timeframe');
