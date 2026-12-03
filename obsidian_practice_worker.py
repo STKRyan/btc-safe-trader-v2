@@ -883,6 +883,14 @@ def scan_member_auto_paper_trades(conn):
                             continue
                         if timeframe not in (5, 15, 60, 240):
                             continue
+                        recently_closed = conn.execute("""
+                          SELECT 1 FROM obsidian_member_paper_positions
+                          WHERE user_id=%s AND asset=%s AND status='CLOSED'
+                            AND closed_at > now() - (%s * interval '1 minute')
+                          LIMIT 1
+                        """, (user_id, asset, timeframe)).fetchone()
+                        if recently_closed:
+                            continue
                         key = (asset, timeframe)
                         if key not in evidence_cache:
                             try:
