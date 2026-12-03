@@ -13,7 +13,7 @@ from urllib.error import HTTPError, URLError
 import psycopg
 from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from auth import _current_user, _require_csrf, _db
 
