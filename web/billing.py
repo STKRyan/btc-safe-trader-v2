@@ -123,6 +123,118 @@ def _stripe_post(path: str, fields: dict) -> dict:
         raise HTTPException(status_code=502, detail="The payment provider is temporarily unavailable") from None
 
 
+def _stripe_get(path: str, params: dict | None = None) -> dict:
+    query = urlencode(params or {})
+    url = "https://api.stripe.com/v1/" + path.lstrip("/")
+    if query:
+        url += "?" + query
+    request = Request(
+        url,
+        headers={
+            "Authorization": "Bearer " + _stripe_secret(),
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=12) as response:
+            data = json.loads(response.read().decode("utf-8"))
+            if not isinstance(data, dict):
+                raise RuntimeError("Unexpected Stripe response")
+            return data
+    except (HTTPError, URLError, TimeoutError, ValueError):
+        raise HTTPException(status_code=502, detail="Stripe account status could not be retrieved") from None
+
+
+@router.get("/admin/stripe-status")
+def admin_stripe_status(request: FastAPIRequest):
+    """Owner-only, credential-free view of the Stripe connection and billing setup."""
+    owner = _current_user(request)
+    _require_owner(owner)
+
+    secret = os.getenv("STRIPE_SECRET_KEY", "").strip()
+    webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET", "").strip()
+    base = _base_url()
+    live_required = os.getenv("STRIPE_LIVE_MODE_REQUIRED", "false").strip().lower() == "true"
+    live_secret = secret.startswith(("sk_live_", "rk_live_"))
+    secret_valid = secret.startswith(("sk_", "rk_"))
+    database_connected = False
+    try:
+        with _db() as conn:
+            conn.execute("SELECT 1")
+        database_connected = True
+    except Exception:
+        pass
+
+    stripe_account = None
+    stripe_api_connected = False
+    stripe_error = None
+    webhook_endpoints = []
+    if secret_valid and (not live_required or live_secret):
+        try:
+            stripe_account = _stripe_get("account")
+            stripe_api_connected = bool(stripe_account.get("id"))
+            endpoints = _stripe_get("webhook_endpoints", {"limit": 100})
+            webhook_endpoints = endpoints.get("data") or []
+        except HTTPException:
+            stripe_error = "Stripe could not verify the configured server key."
+
+    expected_webhook = base + "/api/v1/billing/webhook"
+    matched = next((item for item in webhook_endpoints if item.get("url") == expected_webhook), None)
+    required_events = [
+        "checkout.session.completed",
+        "customer.subscription.created",
+        "customer.subscription.updated",
+        "customer.subscription.deleted",
+        "invoice.paid",
+        "invoice.payment_failed",
+    ]
+    enabled_events = set((matched or {}).get("enabled_events") or [])
+    missing_events = [event for event in required_events if event not in enabled_events]
+    webhook_endpoint_ready = bool(matched and matched.get("status") == "enabled" and not missing_events)
+    checkout_ready = (
+        secret_valid and (live_secret if live_required else True)
+        and webhook_secret.startswith("whsec_")
+        and database_connected and base.startswith("https://")
+        and stripe_api_connected and webhook_endpoint_ready
+    )
+    return {
+        "ok": True,
+        "checkout_ready": checkout_ready,
+        "stripe_mode": "live" if live_secret else ("test" if secret.startswith(("sk_test_", "rk_test_")) else "missing"),
+        "live_mode_required": live_required,
+        "secret_configured": secret_valid,
+        "webhook_signing_secret_configured": webhook_secret.startswith("whsec_"),
+        "base_url_configured": base.startswith("https://"),
+        "database_connected": database_connected,
+        "automatic_tax_enabled": os.getenv("STRIPE_AUTOMATIC_TAX_ENABLED", "false").strip().lower() == "true",
+        "stripe_api_connected": stripe_api_connected,
+        "stripe_error": stripe_error,
+        "account": ({
+            "id": stripe_account.get("id"),
+            "name": (stripe_account.get("business_profile") or {}).get("name") or stripe_account.get("settings", {}).get("dashboard", {}).get("display_name"),
+            "country": stripe_account.get("country"),
+            "default_currency": stripe_account.get("default_currency"),
+            "charges_enabled": stripe_account.get("charges_enabled"),
+            "payouts_enabled": stripe_account.get("payouts_enabled"),
+            "details_submitted": stripe_account.get("details_submitted"),
+            "currently_due_count": len(((stripe_account.get("requirements") or {}).get("currently_due")) or []),
+        } if stripe_api_connected else None),
+        "webhook": {
+            "endpoint_found": bool(matched),
+            "enabled": bool(matched and matched.get("status") == "enabled"),
+            "url": matched.get("url") if matched else expected_webhook,
+            "required_events": required_events,
+            "missing_events": missing_events,
+        },
+        "plans": {
+            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "trial_days": 1},
+            "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
+        },
+        "note": "Prices are created inline when a member starts checkout; saved Stripe Products and Prices are not required for this integration.",
+    }
+
+
 @router.post("/checkout")
 def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: str | None = Header(default=None)):
     _require_csrf(request, x_csrf_token)
