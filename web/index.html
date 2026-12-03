@@ -4254,6 +4254,7 @@ body,.shell{color:var(--obsidian-readable)}
  const status=document.getElementById('adminMemberStatus');
  const searchButton=document.getElementById('adminSearchButton');
  if(!search||!results||!status||!searchButton)return;
+ const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const csrfToken=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
  async function loadMembers(){
   const term=search.value.trim();
