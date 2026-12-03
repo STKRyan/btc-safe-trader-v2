@@ -1142,6 +1142,25 @@ body.member-premium .pt-standard-only,body.member-owner .pt-standard-only{displa
 .pt-standard-only{display:none}
 @media(max-width:850px){.pt-standard-watchlist{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:560px){.pt-standard-watchlist{grid-template-columns:repeat(2,minmax(0,1fr))}.pt-standard-head{flex-direction:column}.pt-standard-footer{align-items:flex-start;flex-direction:column}.pt-standard-footer button{width:100%}}
+</style><style id="pt-premium-live-depth">
+.pt-live-depth-wrap{margin:12px 0 16px;padding:14px;border:1px solid #5c503c;border-radius:13px;background:linear-gradient(140deg,#151d23,#11161b)}
+.pt-live-depth-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+.pt-live-depth-head small{display:block;color:#c6a976;font-size:8px;font-weight:950;letter-spacing:.16em}
+.pt-live-depth-head b{display:block;margin-top:4px;color:#f1e5d0;font-size:12px}
+.pt-live-depth-head>span{padding:5px 8px;border:1px solid #4d6c61;border-radius:99px;color:#8fdbb6;font-size:7px;font-weight:950;letter-spacing:.1em}
+.pt-live-depth{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pt-depth-side{min-width:0;padding:10px;border:1px solid #303f48;border-radius:10px;background:#10171d}
+.pt-depth-side h4{display:flex;justify-content:space-between;margin:0 0 8px;color:#b9c8d0;font-size:8px;letter-spacing:.13em}
+.pt-depth-side.bids h4{color:#8de0b6}.pt-depth-side.asks h4{color:#f19aa2}
+.pt-depth-level{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 52px;gap:7px;align-items:center;margin:5px 0;padding:5px 6px;border-radius:5px;overflow:hidden}
+.pt-depth-level>i{position:absolute;right:0;top:0;bottom:0;opacity:.15;pointer-events:none}
+.pt-depth-side.bids .pt-depth-level>i{background:#50ca91}.pt-depth-side.asks .pt-depth-level>i{background:#e96c7a}
+.pt-depth-level span,.pt-depth-level b{position:relative;z-index:1;font-size:9px;font-variant-numeric:tabular-nums}
+.pt-depth-side.bids .pt-depth-level span{color:#91dfb9}.pt-depth-side.asks .pt-depth-level span{color:#f3a0a5}
+.pt-depth-level b{text-align:right;color:#d2dce0;font-weight:750}
+.pt-depth-empty{padding:15px;text-align:center;color:#8e9eaa;font-size:9px}
+.pt-depth-footnote{margin:10px 0 0;color:#8999a3;font-size:8px;line-height:1.45}
+@media(max-width:560px){.pt-live-depth{gap:6px}.pt-depth-side{padding:7px}.pt-depth-level{grid-template-columns:minmax(0,1fr) 42px;gap:4px;padding:4px}.pt-depth-level span,.pt-depth-level b{font-size:8px}.pt-live-depth-head{align-items:flex-start;flex-direction:column}}
 </style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <section class="paper-command-center" id="paperCommandCenter" hidden aria-label="Owner paper trading command center">
@@ -1381,7 +1400,8 @@ body.member-premium .pt-standard-only,body.member-owner .pt-standard-only{displa
  </div>
  <div class="pt-premium-console pt-premium-only">
   <div class="pt-premium-head"><div><small>✦ PREMIUM / OWNER UNLOCKED</small><h3>OBSIDIAN ADVANCED COMMAND DECK</h3><p>A richer view of what Premium actually adds — not a color-only theme.</p></div><span>FULL INTELLIGENCE SUITE</span></div>
-  <div class="pt-live-snapshot" id="ptLiveSnapshot"><div><small>BEST LIVE SIGNAL</small><b>Waiting for fresh market data</b></div><div><small>ORDER BOOK PRESSURE</small><b>Awaiting live depth</b></div><div><small>EXECUTED FLOW · 60S</small><b>Awaiting trade tape</b></div><p>Live values are displayed only when the source feed is fresh. Order-book liquidity is not the same as executed trades.</p></div><div class="pt-radar-matrix-wrap"><div class="pt-radar-matrix-head"><div><small>SEVEN-MARKET LIVE SCAN</small><b>Opportunity &amp; liquidity matrix</b></div><span>FRESH FEEDS ONLY · AUTO-REFRESH</span></div><div class="pt-radar-matrix" id="ptRadarMatrix"><div class="pt-radar-empty">Waiting for live market feeds…</div></div></div><div class="pt-premium-grid">
+  <div class="pt-live-snapshot" id="ptLiveSnapshot"><div><small>BEST LIVE SIGNAL</small><b>Waiting for fresh market data</b></div><div><small>ORDER BOOK PRESSURE</small><b>Awaiting live depth</b></div><div><small>EXECUTED FLOW · 60S</small><b>Awaiting trade tape</b></div><p>Live values are displayed only when the source feed is fresh. Order-book liquidity is not the same as executed trades.</p></div><div class="pt-radar-matrix-wrap"><div class="pt-radar-matrix-head"><div><small>SEVEN-MARKET LIVE SCAN</small><b>Opportunity &amp; liquidity matrix</b></div><span>FRESH FEEDS ONLY · AUTO-REFRESH</span></div><div class="pt-radar-matrix" id="ptRadarMatrix"><div class="pt-radar-empty">Waiting for live market feeds…</div></div></div>
+  <div class="pt-live-depth-wrap"><div class="pt-live-depth-head"><div><small>LIVE ORDER BOOK · TOP 5 LEVELS</small><b id="ptDepthTitle">Waiting for a fresh depth feed</b></div><span id="ptDepthFreshness">NO FEED</span></div><div id="ptLiveDepth" class="pt-live-depth"><div class="pt-radar-empty">Real bid and ask levels will appear when fresh exchange depth is available.</div></div><p class="pt-depth-footnote">Displayed resting orders can be cancelled and are not proof of executed buying or selling. Prices and quantities are from the public exchange feed.</p></div><div class="pt-premium-grid">
    <article><div class="pt-mini-radar"><i></i><i></i><i></i><b>AI</b></div><div><small>THREE-BRAIN BACKGROUND SCAN</small><b>Independent confirmation</b><span>Market flow, multi-timeframe chart structure, and independent context challenge each candidate. Weak or conflicting setups are skipped.</span></div></article>
    <article><div class="pt-depth-visual"><i></i><i></i><i></i><i></i><i></i><i></i></div><div><small>MARKET MICROSTRUCTURE</small><b>Order-book &amp; flow context</b><span>Bid/ask depth, executed buyer/seller flow, volatility, and cross-venue confirmation are displayed when fresh data is available.</span></div></article>
    <article><div class="pt-score-visual"><b>65+</b><span>QUALITY GATE</span><i></i></div><div><small>SELECTIVITY &amp; SAFETY</small><b>Evidence before activity</b><span>Minimum evidence filters, learning vetoes, risk sizing, and no-trade conditions help avoid forcing weak entries.</span></div></article>
@@ -4483,7 +4503,8 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
     const sell=tape.filter(x=>String(x.side).toUpperCase()==='SELL').reduce((v,x)=>v+Number(x.notional||0),0);
     const total=buy+sell, buyPct=total>0?buy/total*100:null;
     const validConfidence=Number.isFinite(confidence)&&confidence>=0&&confidence<=100;
-    return {asset,market,fresh,age,confidence:validConfidence?confidence:null,side,imbalance,buyPct,total,reason:String(market?.reason||market?.explanation||market?.signal_reason||'No written signal explanation supplied by feed.')};
+    const depthLevels=book&&bookStamp>0&&bookAge>=-3&&bookAge<=8?{bids:book.bids.slice(0,5),asks:book.asks.slice(0,5),age:bookAge}:null;
+    return {asset,market,fresh,age,confidence:validConfidence?confidence:null,side,imbalance,buyPct,total,depthLevels,reason:String(market?.reason||market?.explanation||market?.signal_reason||'No written signal explanation supplied by feed.')};
    });
    const eligible=rows.filter(x=>x.fresh&&x.confidence!==null&&['UP','DOWN','HOLD','WAIT'].includes(x.side));
    const best=eligible.sort((a,b)=>b.confidence-a.confidence)[0];
@@ -4494,6 +4515,35 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
    if(cells[0])cells[0].textContent=signal;if(cells[1])cells[1].textContent=depth;if(cells[2])cells[2].textContent=flow;
    const note=root.querySelector('p');
    if(note)note.textContent=best?best.reason+' · '+best.asset+' is the strongest fresh feed reading. Confidence is a model score, not a guaranteed probability.':'No fresh signals are available right now. The Premium engine waits rather than inventing a reading.';
+   const depthRoot=$('ptLiveDepth'),depthTitle=$('ptDepthTitle'),depthFresh=$('ptDepthFreshness');
+   const depthSource=[...rows].filter(x=>x.depthLevels).sort((a,b)=>(b.confidence||0)-(a.confidence||0))[0];
+   if(depthTitle)depthTitle.textContent=depthSource?depthSource.asset+' · BID / ASK LADDER':'No fresh order book available';
+   if(depthFresh)depthFresh.textContent=depthSource?'UPDATED '+Math.max(0,depthSource.depthLevels.age).toFixed(1)+'S AGO':'STALE / WAITING';
+   if(depthRoot){
+    if(!depthSource)depthRoot.innerHTML='<div class="pt-depth-empty">Waiting for fresh top-of-book levels. Stale depth is hidden.</div>';
+    else{
+     const parseLevel=x=>Array.isArray(x)?[Number(x[0]),Number(x[1])]:[Number(x.price),Number(x.size)];
+     const renderSide=(levels,kind)=>{
+      const parsed=levels.map(parseLevel).filter(x=>Number.isFinite(x[0])&&Number.isFinite(x[1])&&x[0]>0&&x[1]>0);
+      const max=Math.max(1,...parsed.map(x=>x[0]*x[1]));
+      return '<section class="pt-depth-side '+kind+'"><h4><span>'+kind.toUpperCase()+'</span><span>PRICE · SIZE</span></h4>'+parsed.map(x=>'<div class="pt-depth-level"><i style="width:'+Math.max(2,Math.min(100,x[0]*x[1]/max*100)).toFixed(1)+'%"></i><span>
+     const label=x.fresh&&x.confidence!==null?x.side:'WAIT';
+     const cls=label==='UP'?'up':label==='DOWN'?'down':'wait';
+     const conf=x.fresh&&x.confidence!==null?x.confidence:0;
+     const bookText=x.imbalance===null?'Book unavailable':(x.imbalance>=0?'+':'')+(x.imbalance*100).toFixed(1)+'% '+(x.imbalance>.08?'bid pressure':x.imbalance<-.08?'ask pressure':'balanced');
+     const flowText=x.buyPct===null?'Tape unavailable':x.buyPct.toFixed(0)+'% executed buys · 60s';
+     const signalText=x.fresh&&x.confidence!==null?conf.toFixed(0)+'% model score':'No fresh signal';
+     const freshness=x.fresh?'Signal '+Math.max(0,x.age).toFixed(1)+'s old':'Signal stale / missing';
+     return '<article class="pt-radar-cell '+cls+'"><div class="pt-radar-cell-top"><b>'+esc(x.asset)+'</b><span>'+esc(label)+'</span></div><strong>'+esc(signalText)+'</strong><div class="pt-radar-meter"><i style="width:'+conf+'%"></i></div><small>'+esc(freshness)+'</small><small>'+esc(bookText)+'</small><small>'+esc(flowText)+'</small><small class="pt-radar-reason">'+esc(x.reason.slice(0,170))+'</small></article>';
+    }).join('');
+   }
+  }catch(_){if(matrix)matrix.innerHTML='<div class="pt-radar-empty">Live intelligence matrix is temporarily unavailable. No values have been fabricated.</div>';if(standard)standard.innerHTML='<div class="pt-radar-empty">Market Lab is temporarily unavailable. No values have been fabricated.</div>'}
+ }
++x[0].toLocaleString(undefined,{maximumFractionDigits:5})+'</span><b>'+x[1].toLocaleString(undefined,{maximumFractionDigits:5})+'</b></div>').join('')+'</section>';
+     };
+     depthRoot.innerHTML=renderSide(depthSource.depthLevels.bids,'bids')+renderSide(depthSource.depthLevels.asks,'asks');
+    }
+   }
    if(matrix){
     matrix.innerHTML=rows.map(x=>{
      const label=x.fresh&&x.confidence!==null?x.side:'WAIT';
