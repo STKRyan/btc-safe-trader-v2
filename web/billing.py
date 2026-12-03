@@ -21,6 +21,7 @@ router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 PLANS = {
     "standard": {"amount": 1500, "name": "Obsidian Standard"},
     "premium": {"amount": 2500, "name": "Obsidian Premium"},
+    "insane": {"amount": 5000, "name": "Obsidian Insane"},
 }
 
 
@@ -230,6 +231,7 @@ def admin_stripe_status(request: FastAPIRequest):
         "plans": {
             "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "trial_days": 1},
             "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
+            "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
         },
         "note": "Prices are created inline when a member starts checkout; saved Stripe Products and Prices are not required for this integration.",
     }
@@ -241,7 +243,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
     user = _current_user(request)
     plan = body.plan.strip().lower()
     if plan not in PLANS:
-        raise HTTPException(status_code=400, detail="Choose Standard or Premium")
+        raise HTTPException(status_code=400, detail="Choose Standard, Premium, or Insane")
     secret = _stripe_secret()
     base = _base_url()
     with _db() as conn:
@@ -377,7 +379,7 @@ def admin_members(request: FastAPIRequest, search: str = ""):
         rows = conn.execute(
             """SELECT u.email,u.status,
                       CASE WHEN g.user_id IS NOT NULL THEN g.plan
-                           WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium') THEN b.plan
+                           WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
                            ELSE 'free' END AS plan,
                       CASE WHEN g.user_id IS NOT NULL THEN 'manual'
                            WHEN b.status IN ('active','trialing') THEN 'stripe'
@@ -406,8 +408,8 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
     _require_owner(owner)
     email = _normalized_member_email(body.email)
     plan = (body.plan or "").strip().lower()
-    if plan not in ("standard", "premium"):
-        raise HTTPException(status_code=400, detail="Choose Standard or Premium")
+    if plan not in PLANS:
+        raise HTTPException(status_code=400, detail="Choose Standard, Premium, or Insane")
     note = (body.note or "").strip()[:200]
     with _db() as conn:
         member = conn.execute(
