@@ -65,6 +65,30 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("'insane'", migration)
         self.assertIn('ownerPaymentsList', HTML.read_text(encoding='utf-8'))
 
+    def test_owner_can_set_expiring_or_permanent_membership_grants(self):
+        billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('duration_days: int | None = None', billing)
+        self.assertIn('1 <= duration_days <= 3650', billing)
+        self.assertIn('make_interval(days => %s)', billing)
+        self.assertIn('expires_at=EXCLUDED.expires_at', billing)
+        self.assertIn('id="adminGrantDuration"', source)
+        self.assertIn('id="adminGrantCustomDays"', source)
+        self.assertIn('duration_days:selectedGrantDuration()', source)
+
+    def test_qualified_polymarket_combo_legs_link_out_safely(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('function polymarketLink(m,asset,timeframe)', source)
+        self.assertIn('m.market_url||m.event_url||m.url', source)
+        self.assertIn('OPEN POLYMARKET', source)
+        self.assertIn('target="_blank" rel="noopener noreferrer"', source)
+
+    def test_every_drawer_destination_has_a_rendered_workspace(self):
+        source = HTML.read_text(encoding='utf-8')
+        destinations = set(re.findall(r'data-view=["\']([^"\']+)["\']', source))
+        for destination in destinations:
+            self.assertIn('id="view-' + destination + '"', source, f'Missing workspace for {destination}')
+
     def test_password_signup_can_work_without_email_verification(self):
         auth = (ROOT / 'web' / 'auth.py').read_text(encoding='utf-8')
         self.assertIn('AUTH_EMAIL_VERIFICATION_REQUIRED", "false"', auth)
