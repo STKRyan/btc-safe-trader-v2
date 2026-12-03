@@ -547,14 +547,14 @@ def restrict_member(body: MembershipRevokeBody, request: FastAPIRequest,
         member = conn.execute("SELECT id FROM app_users WHERE lower(email)=%s", (email,)).fetchone()
         if not member:
             raise HTTPException(status_code=404, detail="No registered member was found with that email")
-        conn.execute("UPDATE app_users SET status='suspended',updated_at=now() WHERE id=%s", (member[0],))
+        conn.execute("UPDATE app_users SET status='locked',updated_at=now() WHERE id=%s", (member[0],))
         conn.execute("UPDATE app_sessions SET revoked_at=now() WHERE user_id=%s AND revoked_at IS NULL", (member[0],))
         conn.execute(
             """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
                VALUES(%s,'membership.account_restricted','success',%s::jsonb)""",
             (member[0], json.dumps({"restricted_by": owner["id"]})),
         )
-    return {"ok": True, "email": email, "account_status": "suspended"}
+    return {"ok": True, "email": email, "account_status": "locked"}
 
 
 @router.post("/admin/restore")
@@ -572,7 +572,7 @@ def restore_member(body: MembershipRevokeBody, request: FastAPIRequest,
             raise HTTPException(status_code=404, detail="No registered member was found with that email")
         conn.execute(
             """UPDATE app_users SET status='active',email_verified_at=COALESCE(email_verified_at,now()),
-               updated_at=now() WHERE id=%s AND status='suspended'""",
+               updated_at=now() WHERE id=%s AND status='locked'""",
             (member[0],),
         )
         conn.execute(
