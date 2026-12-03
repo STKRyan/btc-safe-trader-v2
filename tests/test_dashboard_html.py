@@ -83,6 +83,16 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('OPEN POLYMARKET', source)
         self.assertIn('target="_blank" rel="noopener noreferrer"', source)
 
+    def test_market_research_uses_multiple_independent_web_sources(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('api.coingecko.com/api/v3/coins/markets', app)
+        self.assertIn('api.alternative.me/fng/', app)
+        self.assertIn('Google News search', app)
+        self.assertIn('COINGECKO', source)
+        self.assertIn('ALTERNATIVE.ME', source)
+        self.assertIn('daily market-wide sentiment, not a directional prediction', source)
+
     def test_members_see_owner_grant_expiration(self):
         source = HTML.read_text(encoding='utf-8')
         self.assertIn('This grant expires ', source)
