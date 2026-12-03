@@ -32,6 +32,7 @@ class CheckoutBody(BaseModel):
 class MembershipGrantBody(BaseModel):
     email: str
     plan: str
+    duration_days: int | None = Field(default=30, ge=1, le=3650)
     note: str | None = None
 
 
@@ -441,6 +442,7 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
     if plan not in PLANS:
         raise HTTPException(status_code=400, detail="Choose Standard, Premium, or Insane")
     note = (body.note or "").strip()[:200]
+    duration_days = body.duration_days
     with _db() as conn:
         member = conn.execute(
             "SELECT id,status,email_verified_at FROM app_users WHERE lower(email)=%s",
@@ -449,20 +451,26 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
         if not member:
             raise HTTPException(status_code=404, detail="No registered member was found with that email")
         if member[1] != "active" or member[2] is None:
-            raise HTTPException(status_code=409, detail="The member must verify their email before a tier can be granted")
-        conn.execute(
+            raise HTTPException(status_code=409, detail="The member must have an active account before a tier can be granted")
+        grant = conn.execute(
             """INSERT INTO app_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
-               VALUES(%s,%s,%s,now(),NULL,%s)
+               VALUES(%s,%s,%s,now(),
+                 CASE WHEN %s IS NULL THEN NULL ELSE now() + make_interval(days => %s) END,%s)
                ON CONFLICT(user_id) DO UPDATE SET plan=EXCLUDED.plan,granted_by=EXCLUDED.granted_by,
-                 granted_at=now(),expires_at=NULL,note=EXCLUDED.note""",
-            (member[0], plan, owner["id"], note),
-        )
+                 granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note
+               RETURNING expires_at""",
+            (member[0], plan, owner["id"], duration_days, duration_days, note),
+        ).fetchone()
         conn.execute(
             """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
                VALUES(%s,'membership.granted','success',%s::jsonb)""",
-            (member[0], json.dumps({"plan": plan, "granted_by": owner["id"]})),
+            (member[0], json.dumps({"plan": plan, "granted_by": owner["id"],
+                                    "duration_days": duration_days,
+                                    "expires_at": grant[0].isoformat() if grant and grant[0] else None})),
         )
-    return {"ok": True, "email": email, "plan": plan, "status": "granted"}
+    return {"ok": True, "email": email, "plan": plan, "status": "granted",
+            "duration_days": duration_days,
+            "expires_at": grant[0].isoformat() if grant and grant[0] else None}
 
 
 @router.post("/admin/revoke")
