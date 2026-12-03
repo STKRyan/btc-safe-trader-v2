@@ -941,10 +941,38 @@ def scan_member_auto_paper_trades(conn):
             print(f"MEMBER_PAPER_SCAN_RETRY user={user_id} error={type(exc).__name__}", flush=True)
 
 
+
+def member_paper_background_loop():
+    """Run member paper accounts under a lock independent of the global test run."""
+    while not STOP:
+        try:
+            with psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=8) as member_conn:
+                while not STOP and not member_conn.execute(
+                    "SELECT pg_try_advisory_lock(781204994)"
+                ).fetchone()[0]:
+                    time.sleep(5)
+                if STOP:
+                    return
+                print("OBSIDIAN_MEMBER_PAPER_ENGINE_STARTED independent_lock=true", flush=True)
+                while not STOP:
+                    try:
+                        settle_member_paper_positions(member_conn)
+                        scan_member_auto_paper_trades(member_conn)
+                    except Exception as exc:
+                        print(f"MEMBER_PAPER_ENGINE_RETRY error={type(exc).__name__}", flush=True)
+                    time.sleep(SCAN_SECONDS)
+        except Exception as exc:
+            print(f"MEMBER_PAPER_ENGINE_CONNECT_RETRY error={type(exc).__name__}", flush=True)
+            time.sleep(5)
+
+
+
 def main():
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
     register_coinbase_assets(ASSETS)
+    threading.Thread(target=market_research_refresh_loop, name="obsidian-web-research", daemon=True).start()
+    threading.Thread(target=member_paper_background_loop, name="obsidian-member-paper", daemon=True).start()
     with psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=8) as conn:
         # A session-level lock prevents two copies from recording the same run.
         # During Render rolling restarts, wait instead of crashing/restart-looping.
@@ -968,23 +996,13 @@ def main():
                 print(f"OBSIDIAN_BASELINE_PAUSED run_id={previous[0]} reason=fresh_upgraded_test", flush=True)
         run_id = active_run(conn)
         if not run_id:
-            # Keep the singleton worker lock: this process also manages every
-            # member's independent virtual positions and opted-in Premium scans.
-            print("OBSIDIAN_PRACTICE_IDLE member_paper_engine=active waiting_for_global_test_run=true", flush=True)
+            print("OBSIDIAN_PRACTICE_IDLE member_paper_engine=separate_worker_thread waiting_for_global_test_run=true", flush=True)
             while not STOP:
-                try:
-                    settle_member_paper_positions(conn)
-                    scan_member_auto_paper_trades(conn)
-                except Exception as exc:
-                    print(f"MEMBER_PAPER_ENGINE_RETRY error={type(exc).__name__}", flush=True)
-                time.sleep(SCAN_SECONDS)
+                time.sleep(60)
             return
-        threading.Thread(target=market_research_refresh_loop, name="obsidian-web-research", daemon=True).start()
         while not STOP:
             try:
                 settle_due(conn, run_id)
-                settle_member_paper_positions(conn)
-                scan_member_auto_paper_trades(conn)
                 settled, pending, wins, losses, ties, total = counts(conn, run_id)
                 if (settled >= TARGET_SETTLED and pending == 0) or (total >= MAX_CALLS and pending == 0):
                     conn.execute("UPDATE obsidian_practice_runs SET status='completed',finished_at=now() WHERE run_id=%s", (run_id,))
@@ -1001,14 +1019,9 @@ def main():
                 print(f"WORKER_LOOP_RETRY error={type(exc).__name__}", flush=True)
                 time.sleep(SCAN_SECONDS)
         if run_id and not STOP:
-            print("OBSIDIAN_GLOBAL_TEST_FINISHED member_paper_engine=continues", flush=True)
+            print("OBSIDIAN_GLOBAL_TEST_FINISHED member_paper_engine=separate_worker_thread_continues", flush=True)
             while not STOP:
-                try:
-                    settle_member_paper_positions(conn)
-                    scan_member_auto_paper_trades(conn)
-                except Exception as exc:
-                    print(f"MEMBER_PAPER_ENGINE_RETRY error={type(exc).__name__}", flush=True)
-                time.sleep(SCAN_SECONDS)
+                time.sleep(60)
         print(f"OBSIDIAN_PRACTICE_STOPPED run_id={run_id}", flush=True)
 
 
