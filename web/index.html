@@ -1001,8 +1001,6 @@ body.member-premium .premium-value-strip{border-color:#c69a45;box-shadow:0 16px 
 body.member-premium .premium-value-head>div>span{color:#ffdf91}
 @keyframes obsidianGoldPulse{0%,100%{opacity:.78;filter:drop-shadow(0 0 2px #d6a33a33)}50%{opacity:1;filter:drop-shadow(0 0 10px #e8bd5d88)}}
 @media(prefers-reduced-motion:reduce){body.member-premium .radar-ring{animation:none}}
-.admin-grant-duration{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,260px) minmax(130px,180px);gap:10px;align-items:center;margin:12px 0;padding:12px;border:1px solid #2e425a;border-radius:10px;background:#0c1420}.admin-grant-duration label{color:#aebbd0;font-size:11px;font-weight:800}.admin-grant-duration select,.admin-grant-duration input{width:100%;min-width:0;padding:10px 12px;border:1px solid #3a506a;border-radius:8px;background:#0a111b;color:#f4f7fb;font:inherit}.admin-grant-duration input[hidden]{display:none}@media(max-width:560px){.admin-grant-duration{grid-template-columns:1fr}}
-.owner-quickbar{display:none;max-width:1500px;margin:10px auto 14px;padding:0 22px;gap:8px;flex-wrap:wrap}.owner-quick-action{border:1px solid #354b62;border-radius:9px;background:linear-gradient(135deg,#152336,#101923);color:#cfe7ff;padding:10px 13px;font-size:10px;font-weight:900;letter-spacing:.07em;min-height:40px;cursor:pointer;touch-action:manipulation}.owner-quick-action:hover,.owner-quick-action:focus-visible{border-color:#69d9f2;color:#fff;outline:none;box-shadow:0 0 0 2px #69d9f233}@media(min-width:0px){body.member-owner .owner-quickbar{display:flex}}@media(max-width:620px){.owner-quickbar{padding:0 12px;gap:6px}.owner-quick-action{flex:1 1 calc(50% - 6px);font-size:9px;padding:9px 7px}}
 .admin-members-panel{max-width:920px}
 .admin-search-row{display:grid;grid-template-columns:1fr auto;gap:9px;align-items:end}
 .admin-search-row label{grid-column:1/-1;color:#9eacc0;font-size:10px;font-weight:850;letter-spacing:.1em;text-transform:uppercase}
@@ -1208,15 +1206,6 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 @media(max-width:580px){.account-plan-dismiss{width:34px;height:34px}}
 </style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
-<nav class="owner-quickbar" aria-label="Owner quick access">
- <button type="button" class="owner-quick-action" data-view="radar">LIVE RADAR</button>
- <button type="button" class="owner-quick-action" data-view="book">ORDER BOOK</button>
- <button type="button" class="owner-quick-action" data-view="five">5-MIN MARKETS</button>
- <button type="button" class="owner-quick-action" data-view="parlays">PARLAY BUILDER</button>
- <button type="button" class="owner-quick-action" data-view="crypto-combo">POLYMARKET COMBOS</button>
- <button type="button" class="owner-quick-action" data-view="admin">MEMBERS &amp; PAYMENTS</button>
- <button type="button" class="owner-quick-action" data-view="billing">PLANS &amp; BILLING</button>
-</nav>
 <section class="paper-command-center" id="paperCommandCenter" hidden aria-label="Owner paper trading command center">
  <div class="pcc-heading">
   <div><div class="pcc-eyebrow">OWNER LAB · PAPER ONLY · NO LIVE ORDERS</div><h2>Paper Trading Command Center</h2><p>Live, database-backed results from the active $100 simulated account. No sample numbers.</p></div>
@@ -1490,7 +1479,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 </section>
 
 <section class="extra-view" id="view-performance"><div class="view-heading"><div><div class="eyebrow">VERIFIED OUTCOMES</div><h2>PERFORMANCE</h2></div><button class="refresh-sports" id="refreshPracticePerformance" type="button">↻ REFRESH</button></div><div class="panel table-wrap"><h3>OBSIDIAN PAPER PRACTICE</h3><p class="sub">Separate from live-money performance · verified settled paper calls</p><div class="master-kpis" id="practicePerformanceKpis"><article class="master-kpi"><small>SETTLED</small><b>—</b></article><article class="master-kpi"><small>WIN RATE</small><b>—</b></article><article class="master-kpi"><small>WINS / LOSSES</small><b>—</b></article><article class="master-kpi"><small>STREAK</small><b>—</b></article></div><p class="sub" id="practicePerformanceStatus">Loading practice history…</p><div class="master-kpis" id="practicePerformanceBreakdown"><article class="master-kpi"><small>BTC 5M</small><b>—</b></article><article class="master-kpi"><small>BTC 15M</small><b>—</b></article><article class="master-kpi"><small>GOLD · KALSHI</small><b>—</b></article></div><table><thead><tr><th>ASSET</th><th>TIMEFRAME</th><th>CALL</th><th>ENTRY</th><th>EXIT</th><th>NET %</th><th>RESULT</th></tr></thead><tbody id="practicePerformanceHistory"><tr><td colspan="7">Waiting for paper trades.</td></tr></tbody></table></div></section>
-<section class="extra-view" id="view-intelligence"><div class="view-heading"><div><div class="eyebrow">WHY THE ENGINE CALLS</div><h2>INTELLIGENCE</h2></div></div><div class="intel-grid"><div class="panel"><h3>01 · ORDER FLOW & WHALES</h3><p>Executed trades, aggressive buying/selling, and liquidity changes.</p><b class="intel-live-value" id="intelFlow">WAITING FOR FRESH BRAIN DATA</b></div><div class="panel"><h3>02 · CHART & MOMENTUM</h3><p>Price action, trend, momentum and volume evidence.</p><b class="intel-live-value" id="intelChart">WAITING FOR FRESH BRAIN DATA</b></div><div class="panel"><h3>03 · CROSS-VENUE + BOT CONTEXT</h3><p>Coinbase and OKX confirmation, existing scanner signals, and web-headline risk checks.</p><b class="intel-live-value" id="intelContract">WAITING FOR FRESH BRAIN DATA</b></div><div class="panel"><h3>THREE-BRAIN CONSENSUS GATE</h3><p>Freshness, directional agreement and independent confirmation before an entry.</p><b class="intel-live-value" id="intelConsensus">NO CONSENSUS YET</b></div></div><div class="research-desk panel market-research-desk"><div class="research-desk-head"><div><span class="eyebrow">CRYPTO WEB RESEARCH</span><h3>MARKET RESEARCH BACKUP</h3><p>Exchange movement, market capitalization, volume, sentiment and news</p></div><span class="research-badge">BINANCE + COINGECKO + SENTIMENT + NEWS</span></div><div class="research-search"><select id="marketResearchAsset" aria-label="Research asset"><option>BTC</option><option>ETH</option><option>SOL</option><option>XRP</option><option>DOGE</option><option>BNB</option><option>HYPE</option></select><input id="marketResearchQuery" type="search" maxlength="180" placeholder="Search ETF flows, regulation, upgrades, whale news…"><button type="button" id="marketResearchRun">RESEARCH MARKET</button></div><div id="marketResearchStatus" class="research-status">Background web-research context refreshes about every 90 seconds; manual searches are available too. Headlines are a risk check, not a directional prediction.</div><div id="marketResearchResults" class="research-results"><div class="empty">Choose an asset and search for current catalysts or market news.</div></div></div></section>
+<section class="extra-view" id="view-intelligence"><div class="view-heading"><div><div class="eyebrow">WHY THE ENGINE CALLS</div><h2>INTELLIGENCE</h2></div></div><div class="intel-grid"><div class="panel"><h3>01 · ORDER FLOW & WHALES</h3><p>Executed trades, aggressive buying/selling, and liquidity changes.</p><b class="intel-live-value" id="intelFlow">WAITING FOR FRESH BRAIN DATA</b></div><div class="panel"><h3>02 · CHART & MOMENTUM</h3><p>Price action, trend, momentum and volume evidence.</p><b class="intel-live-value" id="intelChart">WAITING FOR FRESH BRAIN DATA</b></div><div class="panel"><h3>03 · CROSS-VENUE + BOT CONTEXT</h3><p>Coinbase and OKX confirmation, existing scanner signals, and web-headline risk checks.</p><b class="intel-live-value" id="intelContract">WAITING FOR FRESH BRAIN DATA</b></div><div class="panel"><h3>THREE-BRAIN CONSENSUS GATE</h3><p>Freshness, directional agreement and independent confirmation before an entry.</p><b class="intel-live-value" id="intelConsensus">NO CONSENSUS YET</b></div></div><div class="research-desk panel market-research-desk"><div class="research-desk-head"><div><span class="eyebrow">CRYPTO WEB RESEARCH</span><h3>MARKET RESEARCH BACKUP</h3><p>Exchange movement plus recent news and catalyst search</p></div><span class="research-badge">BINANCE + NEWS SEARCH</span></div><div class="research-search"><select id="marketResearchAsset" aria-label="Research asset"><option>BTC</option><option>ETH</option><option>SOL</option><option>XRP</option><option>DOGE</option><option>BNB</option><option>HYPE</option></select><input id="marketResearchQuery" type="search" maxlength="180" placeholder="Search ETF flows, regulation, upgrades, whale news…"><button type="button" id="marketResearchRun">RESEARCH MARKET</button></div><div id="marketResearchStatus" class="research-status">Background web-research context refreshes about every 90 seconds; manual searches are available too. Headlines are a risk check, not a directional prediction.</div><div id="marketResearchResults" class="research-results"><div class="empty">Choose an asset and search for current catalysts or market news.</div></div></div></section>
 <section class="extra-view" id="view-parlays">
 <div class="view-heading"><div><div class="eyebrow">SPORTS EDGE ENGINE · FREE ACCOUNT ACCESS</div><h2>PARLAY BUILDER</h2><p class="sports-subtitle">NBA · NFL · COLLEGE FOOTBALL</p></div><button type="button" class="refresh-sports" id="refreshSports">↻ REFRESH</button></div>
 <div class="free-parlay-access panel"><b>FREE FOR EVERY ACCOUNT</b><span>Open the builder, browse available markets, create practice slips, and review your picks without buying Standard or Premium. Paid plans are optional upgrades—not an entry requirement.</span></div>
@@ -1578,8 +1567,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
  <article class="master-panel admin-members-panel">
   <div class="master-panel-head"><div><small>MEMBER LOOKUP</small><h3>Manage a member's tier</h3></div><span class="master-chip">NO STRIPE CHARGE</span></div>
   <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="email" maxlength="320" autocomplete="off" placeholder="Enter the email used to register"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
-  <div class="admin-grant-duration"><label for="adminGrantDuration">Duration for the next owner grant</label><select id="adminGrantDuration"><option value="permanent">Permanent · until revoked</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="custom">Custom days…</option></select><input id="adminGrantCustomDays" type="number" min="1" max="3650" step="1" placeholder="Enter 1–3650 days" hidden></div>
-  <p class="admin-member-note" id="adminMemberStatus">Search by email, choose how long the next grant lasts, then give Standard, Premium, or Insane free. Permanent grants remain until revoked.</p>
+  <p class="admin-member-note" id="adminMemberStatus">Search for a registered member. You can grant a tier, restrict access, or restore an account.</p>
   <div id="adminMemberResults" class="admin-member-results"><div class="empty">Search for a member to manage their access.</div></div>
  </article>
  <article class="master-panel owner-stripe-panel" id="ownerStripePanel">
@@ -1922,7 +1910,7 @@ function closeMenu(){document.body.classList.remove('menu-open');const t=el('men
 el('menuToggle').setAttribute('aria-expanded','false');
 el('menuToggle').addEventListener('click',()=>{const open=document.body.classList.toggle('menu-open');el('menuToggle').setAttribute('aria-expanded',String(open));el('menuToggle').setAttribute('aria-label',open?'Close navigation':'Open navigation')});
 el('menuClose').addEventListener('click',closeMenu);el('drawerShade').addEventListener('click',closeMenu);el('comboQuickOpen')?.addEventListener('click',()=>activateObsidianView('crypto-combo',document.querySelector('[data-view="crypto-combo"]')));
-document.addEventListener('click',event=>{const btn=event.target.closest('.nav-item[data-view],.owner-quick-action[data-view],.parlay-launch-button,.premium-compare-link');if(!btn)return;event.preventDefault();activateObsidianView(btn.dataset.view,btn)});
+document.addEventListener('click',event=>{const btn=event.target.closest('.nav-item[data-view],.parlay-launch-button,.premium-compare-link');if(!btn)return;event.preventDefault();activateObsidianView(btn.dataset.view,btn)});
 const activityItems=[];
 function recordActivity(title,detail){
  const item={title,detail,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})};
@@ -2178,13 +2166,12 @@ function renderAvailableLegs(){
  renderManualSlip();
 }
 function renderMarketResearchResults(data){
- const node=el('marketResearchResults'),parts=[],market=data.market||{},context=data.market_context||{},sentiment=data.sentiment||{};
+ const node=el('marketResearchResults'),parts=[],market=data.market||{};
  if(market.symbol){
   const metrics=[['LAST PRICE',market.last_price],['24H CHANGE',market.change_percent_24h===null?'—':Number(market.change_percent_24h).toFixed(2)+'%'],['24H HIGH',market.high_24h],['24H LOW',market.low_24h],['24H QUOTE VOLUME',market.quote_volume_24h],['24H TRADES',market.trade_count_24h]];
   parts.push('<article class="research-card market-ticker-card"><div class="research-card-head"><b>'+escapeHtml(market.symbol)+' · EXCHANGE SNAPSHOT</b><span>BINANCE 24H</span></div><div class="market-ticker-grid">'+metrics.map(x=>'<div><span>'+x[0]+'</span><b>'+escapeHtml(x[1]===null||x[1]===undefined?'—':x[1])+'</b></div>').join('')+'</div></article>');
  }
- if(context.source){
-  const money=value=>value===null||value===undefined?'—':' if((data.articles||[]).length){
+ if((data.articles||[]).length){
   parts.push('<article class="research-card"><div class="research-card-head"><b>RECENT CRYPTO REPORTING</b><span>'+data.articles.length+' RESULTS</span></div><div class="research-articles">'+data.articles.map(x=>'<a href="'+escapeHtml(x.url||'#')+'" target="_blank" rel="noopener noreferrer"><b>'+escapeHtml(x.title)+'</b><span>'+escapeHtml(x.published||'Publication time unavailable')+'</span><small>'+escapeHtml(x.summary||'Open source article for details')+'</small></a>').join('')+'</div></article>');
  }
  if(!parts.length)parts.push('<div class="empty">No exchange snapshot or news results returned. Try a broader query.</div>');
@@ -2192,7 +2179,7 @@ function renderMarketResearchResults(data){
 }
 async function runMarketResearch(){
  const asset=el('marketResearchAsset').value,query=el('marketResearchQuery').value.trim(),status=el('marketResearchStatus'),button=el('marketResearchRun');
- status.textContent='CHECKING EXCHANGE DATA, AGGREGATED MARKET METRICS, SENTIMENT AND RECENT REPORTING…';button.disabled=true;
+ status.textContent='CHECKING EXCHANGE DATA AND SEARCHING RECENT REPORTING…';button.disabled=true;
  el('marketResearchResults').innerHTML='<div class="empty">Gathering market context…</div>';
  try{
   const params=new URLSearchParams({asset});if(query)params.set('q',query);
@@ -2996,7 +2983,7 @@ async function refreshObsidianMembership(){
    const end=data.current_period_end?new Date(data.current_period_end).toLocaleDateString():null;
    const trial=data.trial_end?new Date(data.trial_end).toLocaleDateString():null;
    detailNode.textContent=isOwner?'Owner access is active. All membership features are available without a Stripe charge.':
-    data.manual_grant?'Your access was granted by the owner. No subscription payment is being collected.'+(end?' This grant expires '+end+'.':' This grant remains active until the owner revokes it.'):
+    data.manual_grant?'Your access was granted by the owner. No subscription payment is being collected.':
     data.active&&tier!=='free'?'Your '+tier.toUpperCase()+' membership is active.'+(end?' Current period ends '+end+'.':''):
     data.active?'Your Free access is active'+(trial?' through '+trial:'')+'. No card or subscription is required.':
     'Your Free access period has ended. Choose a paid plan to restore member access.';
@@ -4273,15 +4260,6 @@ body,.shell{color:var(--obsidian-readable)}
   if(!(bidDepth>0&&askDepth>0))return null;
   return {age,bestBid,bestAsk,spread:bestAsk-bestBid,bidDepth,askDepth,depth:Math.min(bidDepth,askDepth)};
  }
- function polymarketLink(m,asset,timeframe){
-  const supplied=String(m.market_url||m.event_url||m.url||"").trim();
-  if(supplied){
-   try{const parsed=new URL(supplied);if(parsed.protocol==="https:"&&["polymarket.com","www.polymarket.com","polymarket.us","www.polymarket.us"].includes(parsed.hostname))return parsed.href;}catch(_){}
-  }
-  const slug=String(m.event_slug||m.market_slug||m.slug||"").trim();
-  if(/^[a-z0-9-]{3,180}$/i.test(slug))return "https://polymarket.com/event/"+encodeURIComponent(slug);
-  return "https://polymarket.com/";
- }
  function inspect(m,rule,now){
   const asset=String(m.asset||"").toUpperCase();
   const tf=Number(m.timeframe);
@@ -4347,8 +4325,7 @@ body,.shell{color:var(--obsidian-readable)}
    const depth="UP min-side $"+x.up.depth.toFixed(0)+" / DOWN min-side $"+x.down.depth.toFixed(0)+" top-5 depth";
    const reason=x.aligned+" aligned brains · "+x.age.toFixed(1)+"s signal · "+spread+"¢ max spread · "+depth;
    const snipe=mode==="scalp"?" · Snipe "+x.snipeEvidence.toFixed(0)+"%":"";
-   const marketUrl=polymarketLink(x.m,x.asset,x.tf);
-   return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN · POLYMARKET</b><small>BUY '+x.side+' CONTRACT · '+(x.m.market_status||"LIVE SIGNAL")+'</small><small>Filter score <b class="combo-filter-score">'+x.filterScore+'/100</b> · Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, either book ages past 10s or spread widens.</small><a class="combo-market-link" href="'+escapeHtml(marketUrl)+'" target="_blank" rel="noopener noreferrer">OPEN POLYMARKET ↗</a></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
+   return '<article class="combo-leg"><div><b>'+(i+1)+". "+x.asset+' · '+x.tf+' MIN · POLYMARKET</b><small>BUY '+x.side+' CONTRACT · '+(x.m.market_status||"LIVE SIGNAL")+'</small><small>Filter score <b class="combo-filter-score">'+x.filterScore+'/100</b> · Evidence '+x.evidence.toFixed(0)+'% · Flip risk '+x.risk.toFixed(0)+'%'+snipe+'</small><small>'+reason+'</small><small>Invalid if direction/brain agreement breaks, signal ages past 15s, either book ages past 10s or spread widens.</small></div><strong class="'+(x.side==="UP"?"up":"down")+'">'+x.side+'</strong></article>';
   }).join(""):'<div class="empty"><b>NO SAFE POLYMARKET COMBO RIGHT NOW</b><p>The builder is running, but it will not invent legs or force entries. It needs a qualified signal, aligned brains, fresh UP and DOWN order books, enough depth, and a tight spread.</p>'+(blockerRows?'<small>CURRENT SIGNAL READS</small><ul class="combo-diagnostics">'+blockerRows+'</ul>':'<small>Waiting for the signed-in live market stream to deliver fresh signals.</small>')+'<small>79% is the performance target, not a verified result. Combo settlement tracking is not active yet.</small></div>';
  }
  document.querySelectorAll("[data-combo-mode]").forEach(b=>b.addEventListener("click",()=>{mode=b.dataset.comboMode;document.querySelectorAll("[data-combo-mode]").forEach(x=>x.classList.toggle("active",x===b));render()}));
@@ -4365,17 +4342,7 @@ body,.shell{color:var(--obsidian-readable)}
  const results=document.getElementById('adminMemberResults');
  const status=document.getElementById('adminMemberStatus');
  const searchButton=document.getElementById('adminSearchButton');
- const durationSelect=document.getElementById('adminGrantDuration');
- const customDays=document.getElementById('adminGrantCustomDays');
- if(!search||!results||!status||!searchButton||!durationSelect||!customDays)return;
- durationSelect.addEventListener('change',()=>{customDays.hidden=durationSelect.value!=='custom';if(!customDays.hidden)customDays.focus();});
- function selectedGrantDuration(){
-  if(durationSelect.value==='permanent')return null;
-  const raw=durationSelect.value==='custom'?customDays.value:durationSelect.value;
-  const days=Number(raw);
-  if(!Number.isInteger(days)||days<1||days>3650)throw new Error('Choose a grant duration from 1 to 3650 days, or choose Permanent.');
-  return days;
- }
+ if(!search||!results||!status||!searchButton)return;
  const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const csrfToken=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
  async function loadMembers(){
@@ -4401,17 +4368,13 @@ body,.shell{color:var(--obsidian-readable)}
   const isRevoke=action==='revoke',isRestrict=action==='restrict',isRestore=action==='restore';
   if((isRevoke||isRestrict)&&!window.confirm(isRevoke?'Remove the manual membership grant for '+email+'? Any paid Stripe subscription will remain unchanged.':'Restrict '+email+' and revoke all active sign-in sessions?'))return;
   const endpoint=isRevoke?'revoke':isRestrict?'restrict':isRestore?'restore':'grant';
-  let payload={email};
-  if(!isRevoke&&!isRestrict&&!isRestore){
-   try{payload={email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard',duration_days:selectedGrantDuration()};}
-   catch(error){status.textContent=error.message;return;}
-  }
+  const payload=(isRevoke||isRestrict||isRestore)?{email}:{email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard'};
   try{
    const response=await fetch('/api/v1/billing/admin/'+endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload)});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||'Membership update failed.');
+   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+'.';
    await loadMembers();
-   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+(data.duration_days?' for '+data.duration_days+' days.':' permanently until revoked.');
   }catch(error){status.textContent=error.message;}
  }
  async function loadPayments(){
@@ -4922,785 +4885,6 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
 })();
 </script>
 <style id="obsidian-insane-tier">
-/* Insane is a distinct strategy tier, not a recolored Premium badge. */
-body.member-insane{--tier-accent:#ff9d54;--tier-glow:#ff9d5430}
-body.member-insane .topbar{border-color:#ff9d54aa;box-shadow:0 8px 38px #ff8b3a30,inset 0 0 24px #ff9d5412}
-body.member-insane .brand h1{color:#ffd0a5;text-shadow:0 0 22px #ff9d5477}
-body.member-insane .brand .mark,body.member-insane .logo-mark{border-color:#ffad70;box-shadow:0 0 25px #ff9d5466}
-body.member-insane .panel,body.member-insane .asset,body.member-insane .master-panel,body.member-insane .stat{border-color:#8d5434;box-shadow:0 14px 36px #09060499,inset 0 1px 0 #ffd0a522}
-body.member-insane .section-head h2,body.member-insane .section-head h3,body.member-insane .asset-name{color:#ffd0a5}
-body.member-insane .nav-item.active{background:linear-gradient(105deg,#4a2818,#241923);border-color:#ffad70;color:#fff0e5;box-shadow:0 0 20px #ff9d5433,inset 3px 0 #ffad70}
-body.member-insane .radar-ring{border-color:#ffad70;box-shadow:0 0 15px #ff9d5466;animation:obsidianGoldPulse 2.2s ease-in-out infinite}
-body.member-insane .membership-tier-label{color:#ffc18e}
-body.member-insane .pt-standard-only{display:none!important}
-</style>
-</body></html>
-+Number(value).toLocaleString(undefined,{maximumFractionDigits:0});
-  const percent=value=>value===null||value===undefined?'—':(Number(value)>=0?'+':'')+Number(value).toFixed(2)+'%';
-  const metrics=[['MARKET CAP',money(context.market_cap_usd)],['GLOBAL RANK',context.market_cap_rank?'#'+context.market_cap_rank:'—'],['24H VOLUME',money(context.total_volume_usd)],['24H CHANGE',percent(context.change_24h_pct)],['7D CHANGE',percent(context.change_7d_pct)],['CIRCULATING SUPPLY',context.circulating_supply===null||context.circulating_supply===undefined?'—':Number(context.circulating_supply).toLocaleString(undefined,{maximumFractionDigits:0})]];
-  parts.push('<article class="research-card market-ticker-card"><div class="research-card-head"><b>AGGREGATED MARKET CONTEXT</b><span>COINGECKO</span></div><div class="market-ticker-grid">'+metrics.map(x=>'<div><span>'+x[0]+'</span><b>'+escapeHtml(x[1])+'</b></div>').join('')+'</div><small>Independent market-cap and volume context · not an executable quote.</small></article>');
- }
- if(sentiment.source){
-  const stamp=sentiment.timestamp?new Date(Number(sentiment.timestamp)*1000).toLocaleString():'Date unavailable';
-  parts.push('<article class="research-card"><div class="research-card-head"><b>GLOBAL CRYPTO SENTIMENT</b><span>ALTERNATIVE.ME</span></div><div class="market-ticker-grid"><div><span>FEAR &amp; GREED</span><b>'+escapeHtml(sentiment.value===null||sentiment.value===undefined?'—':sentiment.value+'/100')+'</b></div><div><span>CLASSIFICATION</span><b>'+escapeHtml(sentiment.classification||'—')+'</b></div><div><span>AS OF</span><b>'+escapeHtml(stamp)+'</b></div></div><small>Source: Alternative.me · daily market-wide sentiment, not a directional prediction.</small></article>');
- }
- if((data.articles||[]).length){
-  parts.push('<article class="research-card"><div class="research-card-head"><b>RECENT CRYPTO REPORTING</b><span>'+data.articles.length+' RESULTS</span></div><div class="research-articles">'+data.articles.map(x=>'<a href="'+escapeHtml(x.url||'#')+'" target="_blank" rel="noopener noreferrer"><b>'+escapeHtml(x.title)+'</b><span>'+escapeHtml(x.published||'Publication time unavailable')+'</span><small>'+escapeHtml(x.summary||'Open source article for details')+'</small></a>').join('')+'</div></article>');
- }
- if(!parts.length)parts.push('<div class="empty">No exchange snapshot or news results returned. Try a broader query.</div>');
- node.innerHTML=parts.join('');
-}
-async function runMarketResearch(){
- const asset=el('marketResearchAsset').value,query=el('marketResearchQuery').value.trim(),status=el('marketResearchStatus'),button=el('marketResearchRun');
- status.textContent='CHECKING EXCHANGE DATA AND SEARCHING RECENT REPORTING…';button.disabled=true;
- el('marketResearchResults').innerHTML='<div class="empty">Gathering market context…</div>';
- try{
-  const params=new URLSearchParams({asset});if(query)params.set('q',query);
-  const response=await fetch('/api/v1/market/research?'+params.toString(),{cache:'no-store'}),data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'Market research unavailable');
-  renderMarketResearchResults(data);
-  status.textContent=(data.ok?'RESEARCH UPDATED':'RESEARCH PARTIAL')+' · '+(data.sources||[]).map(x=>x.name).join(' · ')+' · '+new Date(data.updated_at||Date.now()).toLocaleTimeString()+(data.cached?' · CACHED':'');
-  if(data.errors?.length)status.textContent+=' · '+data.errors.join(' · ');
- }catch(err){
-  status.textContent='MARKET RESEARCH TEMPORARILY UNAVAILABLE · Try again shortly.';
-  el('marketResearchResults').innerHTML='<div class="empty">No source data was available. The live market feed remains separate.</div>';
- }finally{button.disabled=false}
-}
-function renderResearchResults(data){
- const node=el('researchResults'),event=data.event||{},parts=[];
- if(event.event){
-  const teams=(event.teams||[]).map(t=>'<span class="research-team"><b>'+escapeHtml(t.name)+'</b>'+(t.score!==null&&t.score!==undefined?' · '+escapeHtml(t.score):'')+(t.record?' · '+escapeHtml(t.record):'')+'</span>').join('');
-  parts.push('<article class="research-card"><div class="research-card-head"><b>'+escapeHtml(event.event)+'</b><span>'+escapeHtml(event.status||'Event context')+'</span></div><div class="research-teams">'+teams+'</div>'+(event.period?'<small>PERIOD '+escapeHtml(event.period)+' · '+escapeHtml(event.clock||'')+'</small>':'')+'</article>');
- }
- if((event.injuries||[]).length){
-  parts.push('<article class="research-card"><div class="research-card-head"><b>INJURY / AVAILABILITY NOTES</b><span>'+event.injuries.length+' REPORTS</span></div><div class="research-items">'+event.injuries.map(x=>'<div><b>'+escapeHtml(x.player)+'</b><span>'+escapeHtml(x.team)+' · '+escapeHtml(x.status)+'</span><small>'+escapeHtml(x.detail||'No additional detail supplied')+'</small></div>').join('')+'</div></article>');
- }else if(event.event){
-  parts.push('<article class="research-card"><b>INJURY REPORT</b><p>No injury entries were returned by the event summary. This does not confirm every player is healthy.</p></article>');
- }
- if((event.team_stats||[]).length){
-  parts.push('<article class="research-card"><div class="research-card-head"><b>TEAM BOX SCORE / STATS</b><span>ESPN EVENT DATA</span></div><div class="research-stat-grid">'+event.team_stats.map(team=>'<div><b>'+escapeHtml(team.team)+'</b>'+team.statistics.slice(0,8).map(st=>'<span>'+escapeHtml(st.name)+' <strong>'+escapeHtml(st.value)+'</strong></span>').join('')+'</div>').join('')+'</div></article>');
- }
- if((event.leaders||[]).length){
-  parts.push('<article class="research-card"><div class="research-card-head"><b>PLAYER LEADERS</b><span>EVENT DATA</span></div><div class="research-items">'+event.leaders.map(x=>'<div><b>'+escapeHtml(x.player)+'</b><span>'+escapeHtml(x.category)+' · '+escapeHtml(x.value)+'</span></div>').join('')+'</div></article>');
- }
- const articles=[...(event.espn_news||[]),...(data.articles||[])];
- if(articles.length){
-  parts.push('<article class="research-card"><div class="research-card-head"><b>RECENT REPORTING</b><span>'+articles.length+' SOURCE ITEMS</span></div><div class="research-articles">'+articles.map(x=>'<a href="'+escapeHtml(x.url||'#')+'" target="_blank" rel="noopener noreferrer"><b>'+escapeHtml(x.title)+'</b><span>'+escapeHtml(x.published||'Publication time unavailable')+'</span><small>'+escapeHtml(x.summary||'Open source article for details')+'</small></a>').join('')+'</div></article>');
- }
- if(!parts.length)parts.push('<div class="empty">No research results returned from the available sources. Try a team name, player name or matchup.</div>');
- node.innerHTML=parts.join('');
-}
-async function runResearch(eventId='',query=''){
- const status=el('researchStatus'),node=el('researchResults'),button=el('researchRun');
- if(!eventId&&!String(query||'').trim()){status.textContent='Enter a team, player, matchup or injury topic.';return}
- status.textContent='SEARCHING ESPN EVENT DATA AND RECENT NEWS…';button.disabled=true;
- node.innerHTML='<div class="empty">Gathering source-linked information…</div>';
- try{
-  const params=new URLSearchParams({sport:activeSport});
-  if(eventId)params.set('event_id',eventId);
-  if(query)params.set('q',query);
-  const response=await fetch('/api/v1/research?'+params.toString(),{cache:'no-store'});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'Research sources unavailable');
-  renderResearchResults(data);
-  const sources=(data.sources||[]).map(x=>x.name).join(' · ')||'No source returned';
-  status.textContent=(data.ok?'RESEARCH UPDATED':'RESEARCH PARTIAL')+' · '+sources+' · '+new Date(data.updated_at||Date.now()).toLocaleTimeString()+(data.cached?' · CACHED':'');
-  if(data.errors?.length)status.textContent+=' · '+data.errors.join(' · ');
- }catch(err){
-  status.textContent='RESEARCH TEMPORARILY UNAVAILABLE · Try again shortly.';
-  node.innerHTML='<div class="empty">No source data was available. The engine will not fill missing facts with guesses.</div>';
- }finally{button.disabled=false}
-}
-function handleResearchClick(event){
- const button=event.target.closest('[data-research-event]');
- if(!button)return;
- const query=button.dataset.researchQuery||'';
- el('researchQuery').value=query;
- runResearch(button.dataset.researchEvent||'',query);
- el('researchResults').scrollIntoView({behavior:'smooth',block:'nearest'});
-}
-function gameIsFinal(game){
- const state=String(game?.state||'').toLowerCase(),status=String(game?.status||'').toLowerCase();
- return !!game&&(game.completed===true||state==='post'||/\b(final|completed)\b/.test(status));
-}
-function findGameForLeg(leg,games){
- return (games||[]).find(g=>String(g.id)===String(leg.researchEventId))||null;
-}
-function outcomeForPracticeLeg(leg,game){
- if(!gameIsFinal(game))return null;
- const teams=game.teams||[];
- if(teams.length<2)return null;
- const scored=teams.map(t=>({team:t,score:Number(t.score)}));
- if(scored.some(x=>!Number.isFinite(x.score)))return null;
- const rawSelection=String(leg.selectionName||leg.selection||'');
- const market=String(leg.marketKey||({Moneyline:'h2h',Spread:'spreads',Total:'totals'}[leg.market]||'')).toLowerCase();
- const trailingPoint=rawSelection.match(/\s([+-]?\d+(?:\.\d+)?)\s*$/);
- const point=leg.point!==undefined&&leg.point!==null?Number(leg.point):(trailingPoint?Number(trailingPoint[1]):NaN);
- const selected=(leg.selectionName||(trailingPoint?rawSelection.slice(0,trailingPoint.index):rawSelection)).toLowerCase();
- if(market==='h2h'||market==='spreads'){
-  const picked=scored.find(x=>{
-   const variants=[x.team.name,x.team.short_name,x.team.abbreviation].map(normTeam).filter(Boolean);
-   const name=normTeam(selected);
-   return variants.some(v=>name===v||name.includes(v)||v.includes(name));
-  });
-  if(!picked)return null;
-  const other=scored.find(x=>x!==picked);if(!other)return null;
-  const margin=market==='spreads'&&Number.isFinite(point)?picked.score+point-other.score:picked.score-other.score;
-  return margin>0?'WIN':margin<0?'LOSS':'PUSH';
- }
- if(market==='totals'){
-  if(!Number.isFinite(point))return null;
-  const total=scored[0].score+scored[1].score,name=selected.replace(/\s+/g,' ').trim();
-  if(/^over\b/i.test(name))return total>point?'WIN':total<point?'LOSS':'PUSH';
-  if(/^under\b/i.test(name))return total<point?'WIN':total>point?'LOSS':'PUSH';
- }
- return null;
-}
-async function fetchPendingSettlementGames(currentGames,currentDate){
- const groups=new Map();
- practiceHistory.filter(s=>s.result==='PENDING').forEach(s=>{
-  (s.legs||[]).forEach(leg=>{
-   const dateKey=String(leg.gameStart||s.createdAt||'').slice(0,10).replace(/-/g,'');
-   if(!dateKey)return;
-   const key=s.sport+'|'+dateKey;
-   if(!groups.has(key))groups.set(key,{sport:s.sport,date:dateKey});
-  });
- });
- const all=[...(currentGames||[])];
- const jobs=[...groups.values()].filter(g=>!(g.sport===activeSport&&g.date===String(currentDate||'').replace(/-/g,'')));
- const fetched=await Promise.all(jobs.map(async g=>{
-  try{
-   const response=await fetch('/api/v1/parlays/games?sport='+encodeURIComponent(g.sport)+'&date_key='+encodeURIComponent(g.date),{cache:'no-store'});
-   if(!response.ok)return [];
-   const data=await response.json();return Array.isArray(data.games)?data.games:[];
-  }catch(_){return []}
- }));
- fetched.forEach(rows=>all.push(...rows));
- return all;
-}
-function autoSettlePracticeHistory(games){
- let changed=false;
- practiceHistory.forEach(slip=>{
-  if(slip.result!=='PENDING')return;
-  if((slip.legs||[]).some(leg=>leg.marketKey==='player_props'))return;
-  const outcomes=(slip.legs||[]).map(leg=>outcomeForPracticeLeg(leg,findGameForLeg(leg,games)));
-  if(outcomes.includes('LOSS')){
-   slip.result='LOSS';slip.settledAt=new Date().toISOString();slip.settlementNote='Auto-settled from official final score';slip.legResults=outcomes;changed=true;return;
-  }
-  if(outcomes.length&&outcomes.every(x=>x==='WIN'||x==='PUSH')){
-   slip.result=outcomes.includes('WIN')?'WIN':'VOID';
-   slip.settledAt=new Date().toISOString();slip.settlementNote='Auto-settled from official final scores';slip.legResults=outcomes;changed=true;
-  }
- });
- if(changed)savePracticeHistory();
-}
-async function loadSports(){
- el('sportsFeedTitle').textContent='LOADING '+sportNames[activeSport]+' DATA';
- el('sportsFeedDetail').textContent='Checking today’s schedule and available market prices.';
- try{
-  const r=await fetch('/api/v1/parlays/games?sport='+activeSport,{cache:'no-store'});
-  const d=await r.json();if(!r.ok)throw new Error(d.detail||'sports feed unavailable');
-  sportsPayload=d;qualifiedPicks=Array.isArray(d.qualified_picks)?d.qualified_picks:[];
-  const settlementGames=await fetchPendingSettlementGames(d.games||[],d.date);
-  autoSettlePracticeHistory(settlementGames);
-  practiceCandidates=buildPracticeCandidates(d.odds_events||[],d.games||[]).concat(buildPlayerPropCandidates(d.player_props||[],d.games||[]));
-  el('sportsGameCount').textContent=(d.games||[]).length;
-  const marketWatchlist=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,1.5));
-  el('qualifiedCount').textContent=marketWatchlist.length;
-  el('sportsUpdated').textContent=new Date().toLocaleTimeString();
-  el('sportsFeedTitle').textContent=d.player_props_connected?(d.odds_connected?'GETODDS + STATYX PLAYER PROPS CONNECTED':'STATYX PLAYER PROPS CONNECTED'):(d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED'));
-  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'')+(d.player_props_error?' · Player props: '+d.player_props_error:'');
-  renderTodayGames(d);
-  renderAvailableLegs();
-  renderMarketInsights(d.market_insights||[],d.market_brains||{});
-  const games=d.games||[], odds=d.odds_events||[];
-  function oddsForGame(g){return odds.find(o=>matchScheduleGame(o,[g]));}
-  function priceLabel(v){const n=Number(v);return Number.isFinite(n)?(n>0?'+':'')+n:'—'}
-  el('sportsSlate').innerHTML=games.length?games.map(g=>{
-   const match=oddsForGame(g), books=(match?.bookmakers||[]).slice(0,5);
-   const prices=books.map(book=>{
-    const markets=(book.markets||[]).map(m=>{
-     const label=m.key==='h2h'?'ML':m.key==='spreads'?'SPREAD':m.key==='totals'?'TOTAL':String(m.key||'').toUpperCase();
-     return label+': '+m.outcomes.map(o=>escapeHtml(o.name)+(o.point!==undefined?' '+o.point:'')+' '+priceLabel(o.price)).join(' / ');
-    }).join(' · ');
-    return '<span class="sports-book"><b>'+escapeHtml(book.title)+'</b> '+markets+' <small>'+(book.last_update?'Updated '+new Date(book.last_update).toLocaleTimeString():'Update time unavailable')+'</small></span>';
-   }).join('');
-   const late=isPastThirdQuarter(g);
-   return '<article class="sports-pick '+(late?'game-locked':'')+'"><div class="game-card-top"><b>'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs ')||g.name||'Game')+'</b><span class="game-state">'+escapeHtml(g.status||'Scheduled')+'</span></div><small>'+(g.start?new Date(g.start).toLocaleString():'Time TBD')+'</small>'+(prices?'<div class="sports-book-grid">'+prices+'</div>':'<small class="sports-no-odds">No matching current odds returned for this game.</small>')+'<button type="button" class="research-game-btn" data-research-event="'+escapeHtml(g.id||'')+'" data-research-query="'+escapeHtml((g.teams||[]).map(t=>t.name).join(' vs '))+'">✦ RESEARCH MATCHUP</button>'+(late?'<div class="game-locked-note">3RD QUARTER OR LATER · REMOVED FROM NEW SLIPS</div>':'')+'</article>';
-  }).join(''):'<div class="empty">No games on today’s schedule for this sport.</div>';
-  renderParlay('safe',null);renderParlay('risky',null);
-  refreshParlayControls();
- }catch(err){
-  practiceCandidates=[];renderAvailableLegs();refreshParlayControls();
-  el('sportsSlate').innerHTML='<div class="empty">Live schedule is unavailable. New legs are paused until fresh game status returns.</div>';
-  el('marketInsights').innerHTML='<div class="empty">Market comparisons are unavailable.</div>';
-  el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
-  el('sportsFeedDetail').textContent=String(err.message||err);
-  el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
- }
-}
-function renderMarketInsights(rows,brains){
- const node=el('marketInsights');
- if(!node)return;
- if(!rows.length){
-  node.innerHTML='<div class="empty">No qualifying cross-book price gaps right now. This is normal; the engine will not force a signal.</div>';
-  return;
- }
- node.innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best price '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book)+'</small><div class="pick-prob">'+Number(p.market_fair_probability*100).toFixed(1)+'% <small>market consensus estimate</small></div><div class="pick-reason">Cross-book price gap: '+Number(p.market_price_gap_pct).toFixed(2)+'% · '+p.books_compared+' books checked · '+p.consensus_books+' consensus books. Watchlist only; not a model prediction.</div></article>').join('');
-}
-function renderTodayGames(d){
- const rows=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,1.5)).sort((a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct)).slice(0,8);
- if(rows.length){
-  el('todayPicks').innerHTML=rows.map(p=>'<article class="sports-pick"><b>'+escapeHtml(p.selection)+' · '+escapeHtml(p.event)+'</b><small>'+escapeHtml(p.market)+' · Best available '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' at '+escapeHtml(p.best_book||'book unavailable')+'</small><div class="pick-prob">'+(Number(p.market_fair_probability)*100).toFixed(1)+'% <small>market consensus · not model probability</small></div><div class="pick-reason">'+Number(p.market_price_gap_pct).toFixed(2)+'% cross-book price gap · '+Number(p.consensus_books)+' independent comparison books · '+escapeHtml(p.gameStatus||'Scheduled')+'</div></article>').join('');
- }else{
-  const games=d.games||[];
-  el('todayPicks').innerHTML='<div class="empty">'+(games.length?'No sufficiently supported cross-book price gaps right now. Browse the available live lines below; the builder will not invent picks.':'No games found for this sport today.')+'</div>';
- }
-}
-function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function sportsbookHandoffLinks(){
- return '<div class="sportsbook-handoff-links"><a href="https://sportsbook.fanatics.com" target="_blank" rel="noopener noreferrer">OPEN FANATICS SPORTSBOOK ↗</a><a href="https://polymarket.us" target="_blank" rel="noopener noreferrer">VIEW POLYMARKET US ↗</a><small>Provider links only. Your selections are not prefilled or placed; verify each market and current price with the provider.</small></div>';
-}
-function renderParlay(kind,legs){
- const node=el(kind+'Picks'),note=el(kind+'Note');
- if(!legs||!legs.length){node.innerHTML='<div class="empty">No slip generated. Not enough qualified, distinct games.</div>';return}
- node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small>'+escapeHtml(p.market||'Market')+' · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · +'+Number(p.market_price_gap_pct||0).toFixed(2)+'% edge'+(p.edgeTier?' · '+escapeHtml(p.edgeTier):'')+'</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
- const product=legs.reduce((v,p)=>v*Number(p.market_fair_probability||0),1);
- const label=kind==='safe'?'4-LEG SAFE SLIP':kind==='risky'?'5–6 LEG RISKY SLIP':'10-LEG CRAZY MAN SLIP';
- note.innerHTML=label+' · PRACTICE ONLY · Market-consensus estimates, not guarantees. Rough combined estimate if independent: '+(product*100).toFixed(3)+'%. A 10-leg slip remains high risk even when each leg is individually selected from the safer pool.'+sportsbookHandoffLinks();
-}
-function spinParlay(kind){
- if(window.obsidianSpinBusy)return;
- const guard=getStreakGuard(kind),pool=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,guard.minEdge));
- const distinctCount=new Set(pool.map(p=>p.eventId)).size;
- const minNeeded=kind==='safe'?4:kind==='risky'?5:10;
- if(distinctCount<minNeeded){el(kind+'Note').textContent='SIT OUT · Need '+minNeeded+' distinct games with verified market evidence. No picks were forced.';refreshParlayControls();return}
- const wheel=el(kind+'Wheel'),button=el(kind==='safe'?'safeSpin':kind==='risky'?'riskySpin':'crazySpin'),center=wheel.querySelector('.wheel-center');
- window.obsidianSpinBusy=true;button.disabled=true;
- wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
- const signature=legs=>legs.map(p=>p.eventId+'|'+p.selection).sort().join('~');
- const recent=practiceHistory.filter(x=>x.kind===kind&&x.sport===activeSport).slice(0,12).map(x=>x.signature||signature(x.legs));
- const chooseDistinct=(source,count,sorter)=>{
-  const sorted=[...source].sort(sorter),chosen=[],seen=new Set();
-  for(const p of sorted){if(seen.has(p.eventId))continue;chosen.push(p);seen.add(p.eventId);if(chosen.length===count)break}
-  return chosen;
- };
- let legs=[];
- if(kind==='safe'){
-  legs=chooseDistinct(pool,4,(a,b)=>Number(b.market_fair_probability)-Number(a.market_fair_probability)||Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
-  legs.forEach(p=>p.edgeTier='SAFE POOL');
- }else if(kind==='crazy'){
-  legs=chooseDistinct(pool,10,(a,b)=>Number(b.market_fair_probability)-Number(a.market_fair_probability)||Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
-  legs.forEach(p=>p.edgeTier='SAFER INDIVIDUAL LEG');
- }else{
-  const edgePool=pool.filter(p=>Number(p.market_price_gap_pct)>=Math.max(3,guard.minEdge));
-  const edgeLegs=chooseDistinct(edgePool,2,(a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
-  const rest=pool.filter(p=>!edgeLegs.some(x=>x.eventId===p.eventId));
-  const fill=chooseDistinct(rest,6-edgeLegs.length,(a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
-  legs=[...edgeLegs,...fill].slice(0,6);
-  legs.forEach((p,i)=>p.edgeTier=i<edgeLegs.length?'EDGE PICK':'RISKY PICK');
-  if(legs.length<5)legs=chooseDistinct(pool,5,(a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
- }
- const expected=kind==='safe'?4:kind==='crazy'?10:legs.length;
- const spinCandidates=[...pool].sort((a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
- let tick=0;
- const wheelTimer=setInterval(()=>{
-  if(!center)return;
-  const p=spinCandidates[tick%Math.max(1,spinCandidates.length)];
-  center.innerHTML=p?'<strong>'+escapeHtml(p.selection)+'</strong><small>CHECKING PICK '+(tick%Math.max(1,spinCandidates.length)+1)+'</small>':'<strong>SCANNING</strong><small>LIVE ODDS</small>';
-  tick++;
- },125);
- let sig=signature(legs);
- if(legs.length===expected){for(let attempt=0;attempt<8&&recent.includes(sig);attempt++){legs=legs.slice().reverse();sig=signature(legs);}}
- setTimeout(()=>{
-  clearInterval(wheelTimer);wheel.classList.remove('spinning');
-  if(center)center.innerHTML=legs.length===expected?'<strong>'+legs.length+'/'+expected+'</strong><small>SLIP READY</small>':'<strong>NO BET</strong><small>NOT ENOUGH DATA</small>';
-  if(legs.length===expected){
-   renderParlay(kind,legs);
-   el(kind+'Note').textContent+=' · STREAK GUARD '+guard.minEdge.toFixed(1)+'% MIN EDGE · NOT A GUARANTEE';
-   practiceHistory.unshift({id:'p'+Date.now()+Math.random().toString(36).slice(2,7),kind,sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs,signature:sig});
-   savePracticeHistory();
-  }else{
-   el(kind+'Picks').innerHTML='<div class="empty">Only '+legs.length+' qualified distinct games are available. This slip requires '+expected+'. No picks were invented.</div>';
-   el(kind+'Note').textContent='WAITING FOR MORE VERIFIED MARKETS · No slip was generated.';
-  }
-  window.obsidianSpinBusy=false;refreshParlayControls();
- },1500);
-}
-el('sportsTabs').addEventListener('click',e=>{const btn=e.target.closest('button[data-sport]');if(!btn)return;activeSport=btn.dataset.sport;document.querySelectorAll('#sportsTabs button').forEach(x=>x.classList.toggle('active',x===btn));loadSports()});
-el('refreshSports').addEventListener('click',loadSports);
-el('researchRun').addEventListener('click',()=>runResearch('',el('researchQuery').value));
-el('marketResearchRun').addEventListener('click',runMarketResearch);
-el('marketResearchQuery').addEventListener('keydown',e=>{if(e.key==='Enter')runMarketResearch()});
-el('researchQuery').addEventListener('keydown',e=>{if(e.key==='Enter')runResearch('',el('researchQuery').value)});
-el('sportsSlate').addEventListener('click',handleResearchClick);
-el('availableLegs').addEventListener('click',handleResearchClick);
-el('availableLegs').addEventListener('click',event=>{
- const add=event.target.closest('[data-add-slip-leg]');if(!add)return;
- const size=Number(el('slipSize').value||4),leg=practiceCandidates.find(p=>slipLegKey(p)===add.dataset.addSlipLeg);
- if(manualSelectedLegs.length>=size){el('manualSlipPreview').textContent='Your '+size+'-leg slip is full. Remove a leg or choose a larger slip.';return;}
- if(leg&&!manualSelectedLegs.some(p=>p.eventId===leg.eventId)){manualSelectedLegs.push(leg);renderAvailableLegs()}
-});
-el('availableLegs').addEventListener('click',event=>{
- const add=event.target.closest('#addManualEntryLeg');if(!add)return;
- const size=Number(el('slipSize').value||4),gameName=String(el('manualEntryGameName')?.value||'').trim(),market=el('manualEntryMarket')?.value||'Moneyline';
- const selection=String(el('manualEntrySelection')?.value||'').trim(),oddsText=String(el('manualEntryOdds')?.value||'').trim().replace(/\s/g,'');
- const playerName=String(el('manualEntryPlayerName')?.value||'').trim(),stat=String(el('manualEntryStat')?.value||'Points').trim();
- const odds=Number(oddsText),pointText=String(el('manualEntryPoint')?.value||'').trim(),point=pointText===''?null:Number(pointText);
- if(!gameName||!selection){el('manualSlipPreview').textContent='Enter the matchup and your selection first.';return;}
- if(manualSelectedLegs.length>=size){el('manualSlipPreview').textContent='Your '+size+'-leg slip is full. Remove a leg or choose a larger slip.';return;}
- if(!/^[+-]?\d+$/.test(oddsText)||!Number.isInteger(odds)||Math.abs(odds)<100){el('manualSlipPreview').textContent='Enter valid American odds, such as -110 or +125.';return;}
- if(market!=='Moneyline'&&(point===null||!Number.isFinite(point))){el('manualSlipPreview').textContent=market==='Spread'?'Enter the spread line, for example -3.5.':'Enter the total or player-prop line.';return;}
- if(market==='Player Prop'&&(!playerName||!['over','under'].includes(selection.toLowerCase()))){el('manualSlipPreview').textContent='For a player prop, enter the player name and choose Over or Under.';return;}
- const matchupParts=gameName.toLowerCase().split(/\s+(?:vs\.?|versus|at)\s+|@/i).map(x=>x.replace(/[^a-z0-9]+/g,'').trim()).filter(Boolean);
- const matchupKey=matchupParts.length>1?matchupParts.sort().join('|'):gameName.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
- const normalizeMatchup=value=>{const parts=String(value||'').toLowerCase().split(/\s+(?:vs\.?|versus|at)\s+|@/i).map(x=>x.replace(/[^a-z0-9]+/g,'').trim()).filter(Boolean);return parts.length>1?parts.sort().join('|'):String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()};
- if(manualSelectedLegs.some(p=>normalizeMatchup(p.event)===matchupKey)){el('manualSlipPreview').textContent='You already have a leg from this matchup. Choose a different game for each leg.';return;}
- const marketKey=market==='Moneyline'?'h2h':market==='Spread'?'spreads':market==='Total'?'totals':'player_props';
- const shownSelection=market==='Player Prop'?playerName+' · '+selection.toUpperCase()+' '+point+' '+stat:(market==='Moneyline'?selection:selection+' '+(point>0?'+':'')+point);
- const marketLabel=market==='Player Prop'?'Player Prop · '+stat:market;
- const leg={eventId:'manual-'+matchupKey,researchEventId:'',event:gameName,selection:shownSelection,selectionName:selection,player:market==='Player Prop'?playerName:null,stat:market==='Player Prop'?stat:null,market:marketLabel,marketKey,point,best_book:'User-entered price',best_odds:odds,market_fair_probability:null,market_price_gap_pct:null,books_compared:0,consensus_books:0,gameStatus:'Manual pick',gameStart:null,manualEntry:true};
- manualSelectedLegs.push(leg);renderAvailableLegs();
- el('manualSlipPreview').textContent='Added '+shownSelection+' from '+gameName+'. '+manualSelectedLegs.length+' of '+size+' legs selected.';
-});
-
-el('manualSlipSelected').addEventListener('click',event=>{
- const remove=event.target.closest('[data-remove-slip-leg]');if(!remove)return;
- manualSelectedLegs=manualSelectedLegs.filter(p=>slipLegKey(p)!==remove.dataset.removeSlipLeg);renderAvailableLegs();
-});
-el('slipMarketFilter').addEventListener('change',renderAvailableLegs);
-el('slipSize').addEventListener('change',()=>{const size=Number(el('slipSize').value||4);manualSelectedLegs=manualSelectedLegs.slice(0,size);renderAvailableLegs()});
-el('manualSlipStake').addEventListener('input',renderManualSlip);
-el('clearManualSlip').addEventListener('click',()=>{manualSelectedLegs=[];renderAvailableLegs()});
-el('buildManualSlip').addEventListener('click',()=>{
- const size=Number(el('slipSize').value),stake=Number(el('manualSlipStake').value),legs=manualSelectedLegs.slice();
- if(legs.length!==size){el('manualSlipPreview').textContent='You have '+legs.length+' of '+size+' legs. Add '+(size-legs.length)+' more selections from different games.';return;}
- if(!Number.isFinite(stake)||stake<=0){el('manualSlipPreview').textContent='Enter a stake greater than $0 to calculate your practice slip.';return;}
- const decimal=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));
- const combined=legs.reduce((v,p)=>v*decimal(p),1),estimatedReturn=stake*combined,signature=legs.map(slipLegKey).sort().join('~');
- practiceHistory.unshift({id:'c'+Date.now(),kind:'custom',sport:activeSport,createdAt:new Date().toISOString(),result:'PENDING',legs,signature,stake,combined,estimatedReturn});
- savePracticeHistory();
- manualSelectedLegs=[];renderAvailableLegs();
- el('manualSlipPreview').textContent = size + '-LEG PRACTICE SLIP SAVED. Combined odds: ' + combined.toFixed(2) + 'x · Stake: $' + stake.toFixed(2) + ' · Estimated return: $' + estimatedReturn.toFixed(2) + ' · Estimated profit: $' + (estimatedReturn-stake).toFixed(2) + '. Saved to practice history. No money was wagered.';
-});
-let lastBuiltReviewSlip=null;
-el('buildLiveManualSlip').addEventListener('click',()=>{
- const size=Number(el('slipSize').value),stake=Number(el('manualSlipStake').value),legs=manualSelectedLegs.slice(),out=el('liveSlipPreview');
- if(legs.length!==size){out.textContent='You have '+legs.length+' of '+size+' legs. Add '+(size-legs.length)+' more selections from different games.';return;}
- if(!Number.isFinite(stake)||stake<=0){out.textContent='Enter a stake greater than $0 to calculate this sportsbook review slip.';return;}
- const decimal=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));
- const combined=legs.reduce((v,p)=>v*decimal(p),1),estimatedReturn=stake*combined;
- lastBuiltReviewSlip={id:'live'+Date.now(),createdAt:new Date().toISOString(),sport:activeSport,stake,legs,combined,estimatedReturn,status:'BUILT_NOT_PLACED'};
- try{const history=JSON.parse(localStorage.getItem('obsidian_sports_real_slips_v1')||'[]');history.unshift(lastBuiltReviewSlip);localStorage.setItem('obsidian_sports_real_slips_v1',JSON.stringify(history.slice(0,50)))}catch(_){}
- out.innerHTML='<b>'+size+'-LEG LIVE-ODDS REVIEW READY</b>'+legs.map((p,i)=>'<p><b>'+(i+1)+'. '+escapeHtml(p.selection)+'</b> · '+escapeHtml(p.market)+' · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+'</p>').join('')+'<p><b>Combined snapshot:</b> '+combined.toFixed(2)+'x · Stake: $'+stake.toFixed(2)+' · Estimated return: $'+estimatedReturn.toFixed(2)+'</p><small>REVIEW ONLY · No wager was placed. Confirm every leg and current price with the sportsbook.</small>';
-});
-el('copyLiveSlip').addEventListener('click',async()=>{
- if(!lastBuiltReviewSlip){el('liveSlipPreview').textContent='Build a complete live-odds slip first, then copy its details.';return;}
- const slip=lastBuiltReviewSlip;
- const details=slip.legs.map((p,i)=>(i+1)+'. '+p.selection+' | '+p.market+' | '+p.event+' | '+p.best_book+' '+p.best_odds).join('\n')+'\n'+slip.legs.length+' legs · '+slip.combined.toFixed(2)+'x · Stake $'+slip.stake.toFixed(2)+' · Estimated return $'+slip.estimatedReturn.toFixed(2)+'\nNOT PLACED — verify live odds in sportsbook.';
- try{await navigator.clipboard.writeText(details);el('liveSlipPreview').insertAdjacentHTML('beforeend','<p><b>Slip details copied.</b> Open Fanatics and verify each selection and price.</p>')}catch(_){el('liveSlipPreview').insertAdjacentHTML('beforeend','<p>Copy is unavailable in this browser. Select the slip text above and copy it manually.</p>')}
-});
-
-setInterval(()=>{if(el('view-parlays').classList.contains('active'))loadSports()},90000);
-el('safeSpin').addEventListener('click',()=>spinParlay('safe'));
-el('realBuild').addEventListener('click',buildRealSlip);
-el('riskySpin').addEventListener('click',()=>spinParlay('risky'));
-el('crazySpin').addEventListener('click',()=>spinParlay('crazy'));
-// Practice slips are settled automatically from final scoreboard results; manual win/loss controls are disabled.
-renderPracticeHistory();
-async function loadPortfolio(){
- const status=el('portfolioStatus');status.textContent='Loading your private exchange balances…';
- try{
-  const r=await fetch('/api/v1/portfolio',{credentials:'same-origin',cache:'no-store'}),d=await r.json();
-  if(!r.ok)throw new Error(d.detail||'Sign in to view your portfolio.');
-  const money=v=>v===null||v===undefined?'—':'$'+Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
-  const signed=v=>v===null||v===undefined?'—':(Number(v)>=0?'+$':'-$')+Math.abs(Number(v)).toFixed(2);
-  el('portfolioTotal').textContent=money(d.total_portfolio_value_usd);
-  el('portfolioAvailable').textContent=money(d.available_balance_usd);
-  el('portfolioAvailableNote').textContent=d.available_balance_note||'Reported by connected exchange accounts';
-  el('portfolioRealized').textContent=signed(d.realized_pnl_usd);
-  el('portfolioUnrealized').textContent=signed(d.unrealized_pnl_usd);
-  const byProvider=Object.fromEntries((d.accounts||[]).map(x=>[x.provider,x]));
-  [['polymarket_us','polyConnectionState'],['kalshi','kalshiConnectionState']].forEach(([provider,stateId])=>{const connected=!!byProvider[provider]?.connected,state=el(stateId);state.textContent=connected?'CONNECTED':'NOT CONNECTED';state.className='master-chip '+(connected?'':'muted');document.querySelectorAll('[data-disconnect="'+provider+'"]').forEach(b=>b.hidden=!connected);});
-  const positions=d.positions||[];el('portfolioPositionCount').textContent=positions.length+' POSITIONS';
-  el('portfolioPositionRows').innerHTML=positions.length?positions.map(p=>'<div class="portfolio-position"><div><b>'+escapeHtml(p.market)+'</b><small>'+escapeHtml(p.provider.toUpperCase())+' · '+escapeHtml(p.outcome||'Position')+' · SIZE '+escapeHtml(p.size??'—')+'</small></div><strong>'+(p.value_usd===null?'—':money(p.value_usd))+'</strong></div>').join(''):'<div class="empty">No open positions were returned by the connected accounts.</div>';
-  status.textContent=d.errors?.length?'Some account data could not refresh: '+d.errors.join(' · '):'Updated '+new Date(d.updated_at).toLocaleTimeString()+' · Private to your account.';
- }catch(err){status.textContent=err.message;el('portfolioPositionRows').innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>';}
-}
-const portfolioCsrf=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
-el('portfolioRefresh').addEventListener('click',loadPortfolio);
-el('polyConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Polymarket US read-only access and securely saving credentials…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),secret_key:data.get('secret_key')};const r=await fetch('/api/v1/portfolio/connect/polymarket-us',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Polymarket US.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
-el('kalshiConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Kalshi read-only access and encrypting your key…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),private_key_pem:data.get('private_key_pem')};const r=await fetch('/api/v1/portfolio/connect/kalshi',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Kalshi.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
-document.querySelectorAll('[data-disconnect]').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Disconnect this exchange from your portfolio?'))return;try{const r=await fetch('/api/v1/portfolio/connections/'+button.dataset.disconnect,{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':portfolioCsrf()}});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not disconnect.');await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}}));
-function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
-function selectedSpot(){return el('chartAsset').value}
-function chartInterval(){return candleSeconds===15?15:candleSeconds/60}
-function aggregateCandles(rows,seconds){
- const grouped=new Map(),bucketMs=seconds*1000;
- rows.forEach(c=>{const t=Number(c.open_time),key=Math.floor(t/bucketMs)*bucketMs;let x=grouped.get(key);if(!x){x={open_time:key,open:Number(c.open),high:Number(c.high),low:Number(c.low),close:Number(c.close),volume:Number(c.volume||0),closed:!!c.closed};grouped.set(key,x)}else{x.high=Math.max(x.high,Number(c.high));x.low=Math.min(x.low,Number(c.low));x.close=Number(c.close);x.volume+=Number(c.volume||0);x.closed=!!c.closed}});
- return [...grouped.values()].sort((a,b)=>a.open_time-b.open_time);
-}
-async function loadChartHistory(force=false){
- const symbol=selectedSpot(),interval=candleSeconds===15||candleSeconds===60?'1m':candleSeconds===300?'5m':candleSeconds===900?'15m':'1h',key=symbol+':'+interval;
- if(chartHistoryLoading&&!force)return;
- const cached=historyCandles[key];if(cached?.length&&!force){renderChart();return}
- chartHistoryLoading=true;el('chartFresh').textContent='LOADING '+interval.toUpperCase()+' EXCHANGE HISTORY';
- try{const r=await fetch('/api/v1/market/history?symbol='+encodeURIComponent(symbol)+'&interval='+interval+'&limit=500',{cache:'no-store'});if(!r.ok)throw new Error('history unavailable');const d=await r.json();if(d.ok&&Array.isArray(d.candles)){historyCandles[key]=d.candles;el('chartFresh').textContent='BINANCE '+interval.toUpperCase()+' HISTORY · LIVE TICKS';}}
- catch(e){el('chartFresh').textContent='HISTORY UNAVAILABLE · LIVE TICKS ONLY'}
- finally{chartHistoryLoading=false;renderChart()}
-}
-function ema(values,period){const out=[],k=2/(period+1);let prev=null;for(const v of values){prev=prev===null?v:v*k+prev*(1-k);out.push(prev)}return out}
-function rsi(values,period=14){const out=Array(values.length).fill(null);if(values.length<=period)return out;let gain=0,loss=0;for(let i=1;i<=period;i++){const d=values[i]-values[i-1];gain+=Math.max(0,d);loss+=Math.max(0,-d)}let ag=gain/period,al=loss/period;out[period]=al===0?100:100-100/(1+ag/al);for(let i=period+1;i<values.length;i++){const d=values[i]-values[i-1];ag=(ag*(period-1)+Math.max(0,d))/period;al=(al*(period-1)+Math.max(0,-d))/period;out[i]=al===0?100:100-100/(1+ag/al)}return out}
-function getChartCandles(symbol){
- const interval=candleSeconds===15||candleSeconds===60?'1m':candleSeconds===300?'5m':candleSeconds===900?'15m':'1h',base=historyCandles[symbol+':'+interval]||[],ticks=priceHistory[symbol]||[],bucketMs=candleSeconds*1000,grouped=new Map(),baseBuckets=new Set();
- if(candleSeconds!==15){
-  aggregateCandles(base,candleSeconds).forEach(c=>{const key=Number(c.open_time);grouped.set(key,Object.assign({},c));baseBuckets.add(key)});
- }
- ticks.filter(t=>Number(t.p)>0&&Number.isFinite(Number(t.t))).forEach(t=>{
-  const key=Math.floor(Number(t.t)*1000/bucketMs)*bucketMs,price=Number(t.p),qty=Math.max(0,Number(t.q||0));
-  let c=grouped.get(key);
-  if(!c){c={open_time:key,open:price,high:price,low:price,close:price,volume:qty,closed:false};grouped.set(key,c);}
-  else{c.high=Math.max(Number(c.high),price);c.low=Math.min(Number(c.low),price);c.close=price;if(!baseBuckets.has(key))c.volume=Number(c.volume||0)+qty;}
- });
- return [...grouped.values()].sort((a,b)=>Number(a.open_time)-Number(b.open_time)).slice(-160);
-}
-function renderChart(){
- const canvas=el('priceChart');if(!canvas||!el('view-charts').classList.contains('active'))return;
- const symbol=selectedSpot(),data=getChartCandles(symbol),ticks=priceHistory[symbol]||[],spot=liveSpot[symbol],latest=Number(spot?.price||ticks[ticks.length-1]?.p||data[data.length-1]?.close);
- el('chartSymbol').textContent=symbol;el('chartPrice').textContent=fmtPrice(latest);
- const lastTickAt=ticks.length?Number(ticks[ticks.length-1].t):null,tradeAge=lastTickAt===null?null:Math.max(0,Date.now()/1000-lastTickAt);
- el('chartFresh').textContent=data.length?(tradeAge!==null&&tradeAge<=8?'LIVE TICKS':'HISTORY / FEED STALE')+' · '+data.length+' CANDLES'+(tradeAge!==null?' · '+tradeAge.toFixed(1)+'s':''):'WAITING FOR LIVE CANDLES';
- const last=data[data.length-1];el('chartReadout').textContent=last?'O '+fmtPrice(last.open)+'   H '+fmtPrice(last.high)+'   L '+fmtPrice(last.low)+'   C '+fmtPrice(last.close)+'   VOL '+Number(last.volume||0).toFixed(3):'OHLC —';
- const rect=canvas.getBoundingClientRect(),dpr=window.devicePixelRatio||1,w=Math.max(320,rect.width),h=Math.max(390,rect.height);
- canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);const ctx=canvas.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
- const bg=ctx.createLinearGradient(0,0,0,h);bg.addColorStop(0,'#0b1622');bg.addColorStop(1,'#070c13');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
- if(data.length<2){ctx.fillStyle='#8294aa';ctx.font='12px system-ui';ctx.fillText('Waiting for enough real exchange candles and live trades…',18,h/2);return}
- const visible=data.slice(-120),closes=visible.map(x=>Number(x.close)),highs=visible.map(x=>Number(x.high)),lows=visible.map(x=>Number(x.low));
- const e9=ema(closes,9),e21=ema(closes,21),e50=ema(closes,50),vwap=[];let pv=0,vol=0;
- visible.forEach(c=>{const v=Math.max(0,Number(c.volume||0)),typ=(Number(c.high)+Number(c.low)+Number(c.close))/3;pv+=typ*v;vol+=v;vwap.push(vol?pv/vol:typ)});
- const sma20=ema(closes,20),bbU=[],bbL=[];
- for(let i=0;i<closes.length;i++){const from=Math.max(0,i-19),part=closes.slice(from,i+1),mean=part.reduce((a,b)=>a+b,0)/part.length,sd=Math.sqrt(part.reduce((a,b)=>a+Math.pow(b-mean,2),0)/part.length);bbU.push(mean+2*sd);bbL.push(mean-2*sd)}
- const rs=rsi(closes,14),ema12=ema(closes,12),ema26=ema(closes,26),macdLine=ema12.map((v,i)=>v-ema26[i]),macdSignal=ema(macdLine,9),macdHist=macdLine.map((v,i)=>v-macdSignal[i]);
- const lastRsi=rs[rs.length-1],lastClose=closes[closes.length-1],lastVwap=vwap[vwap.length-1],lastE9=e9[e9.length-1],lastE21=e21[e21.length-1],lastE50=e50[e50.length-1],lastMacd=macdHist[macdHist.length-1];
- const bullish=lastE9>lastE21&&lastE21>lastE50&&lastClose>lastVwap&&lastRsi!==null&&lastRsi>=52&&lastMacd>0;
- const bearish=lastE9<lastE21&&lastE21<lastE50&&lastClose<lastVwap&&lastRsi!==null&&lastRsi<=48&&lastMacd<0;
- const bias=bullish?'BULLISH CONFLUENCE':bearish?'BEARISH CONFLUENCE':'MIXED / WAIT';
- const signalEl=el('chartSignal');signalEl.textContent='TECHNICAL READ · '+bias;signalEl.className=bullish?'up':bearish?'down':'';
- const volAvg=visible.slice(-21,-1).reduce((z,c)=>z+Number(c.volume||0),0)/Math.max(1,visible.slice(-21,-1).length),volNow=Number(visible[visible.length-1].volume||0),volSurge=volAvg>0&&volNow>volAvg*1.8;
- el('chartSignalDetail').textContent='EMA 9/21/50 '+(lastE9>lastE21&&lastE21>lastE50?'BULL STACK':lastE9<lastE21&&lastE21<lastE50?'BEAR STACK':'MIXED')+' · '+(lastClose>lastVwap?'ABOVE VWAP':'BELOW VWAP')+' · RSI '+(lastRsi===null?'—':lastRsi.toFixed(1))+' · MACD '+(lastMacd>=0?'POSITIVE':'NEGATIVE')+' · VOL '+(volSurge?'SPIKE':'NORMAL');
- const vals=[...highs,...lows];if(chartIndicators.ema9)vals.push(...e9);if(chartIndicators.ema21)vals.push(...e21);if(chartIndicators.ema50)vals.push(...e50);if(chartIndicators.vwap)vals.push(...vwap);if(chartIndicators.bbands)vals.push(...bbU,...bbL);
- const rawMin=Math.min(...vals),rawMax=Math.max(...vals),range=rawMax-rawMin||Math.max(1,rawMax*.0001),min=rawMin-range*.07,max=rawMax+range*.07;
- const padL=12,padR=82,plotTop=22,priceBottom=h-190,volTop=h-158,volBottom=h-124,macdTop=h-111,macdBottom=h-67,rsiTop=h-54,rsiBottom=h-16,plotW=w-padL-padR;
- const y=v=>priceBottom-(v-min)/(max-min)*(priceBottom-plotTop),slot=plotW/visible.length,cw=Math.max(2,Math.min(12,slot*.66));
- ctx.strokeStyle='#26384b';ctx.lineWidth=1;ctx.font='10px system-ui';ctx.fillStyle='#8294aa';
- for(let i=0;i<=5;i++){const yy=plotTop+(priceBottom-plotTop)*i/5;ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(w-padR,yy);ctx.stroke();ctx.fillText(fmtPrice(max-(max-min)*i/5),w-padR+7,yy+3)}
- ctx.strokeStyle='#24364a';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(padL,volTop-5);ctx.lineTo(w-padR,volTop-5);ctx.moveTo(padL,macdTop-5);ctx.lineTo(w-padR,macdTop-5);ctx.moveTo(padL,rsiTop-5);ctx.lineTo(w-padR,rsiTop-5);ctx.stroke();ctx.setLineDash([]);
- visible.forEach((c,i)=>{
-  const x=padL+(i+.5)*slot,up=Number(c.close)>=Number(c.open),top=y(Math.max(Number(c.open),Number(c.close))),bottom=y(Math.min(Number(c.open),Number(c.close)));
-  ctx.strokeStyle=up?'#35ff9a':'#ff3f62';ctx.fillStyle=up?'#35ff9a':'#ff3f62';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(Number(c.high)));ctx.lineTo(x,y(Number(c.low)));ctx.stroke();
-  ctx.fillRect(x-cw/2,top,cw,Math.max(1,bottom-top));
-  if(chartIndicators.volume){const maxVol=Math.max(1,...visible.map(z=>Number(z.volume||0))),vh=Number(c.volume||0)/maxVol*(volBottom-volTop);ctx.globalAlpha=.55;ctx.fillRect(x-cw/2,volBottom-vh,cw,Math.max(1,vh));ctx.globalAlpha=1}
- });
- function line(series,color,width=1.5,dash){ctx.beginPath();let started=false;series.forEach((v,i)=>{if(!Number.isFinite(v))return;const x=padL+(i+.5)*slot,yy=y(v);if(!started){ctx.moveTo(x,yy);started=true}else ctx.lineTo(x,yy)});ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash||[]);ctx.stroke();ctx.setLineDash([])}
- if(chartIndicators.bbands){line(bbU,'#607c9c',1,[3,4]);line(bbL,'#607c9c',1,[3,4])}
- if(chartIndicators.ema9)line(e9,'#f3c56b',1.7);if(chartIndicators.ema21)line(e21,'#65b8ff',1.7);if(chartIndicators.ema50)line(e50,'#ff9b71',1.7);if(chartIndicators.vwap)line(vwap,'#c5a1ff',1.5);
- const recentTape=(tradeTape[symbol]||[]).filter(t=>(t.side==='BUY'||t.side==='SELL')&&t.notional>=25000);
- recentTape.forEach(t=>{const ms=t.t*1000,idx=visible.findIndex(c=>ms>=Number(c.open_time)&&ms<Number(c.open_time)+candleSeconds*1000);if(idx<0)return;const x=padL+(idx+.5)*slot,yy=y(t.price),up=t.side==='BUY';ctx.fillStyle=up?'#35ff9a':'#ff718b';ctx.beginPath();ctx.moveTo(x,yy+(up?9:-9));ctx.lineTo(x-5,yy+(up?-1:1));ctx.lineTo(x+5,yy+(up?-1:1));ctx.closePath();ctx.fill();ctx.font='8px system-ui';ctx.fillText(up?'BUY SPIKE':'SELL SPIKE',Math.min(w-padR-58,x+6),yy+(up?13:-11))});
- const sr=visible.slice(-30),support=Math.min(...sr.map(c=>Number(c.low))),resistance=Math.max(...sr.map(c=>Number(c.high)));
- [[support,'SUPPORT','#35c99a'],[resistance,'RESISTANCE','#ff9b71']].forEach(item=>{const yy=y(item[0]);ctx.strokeStyle=item[2]+'88';ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(w-padR,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=item[2];ctx.fillText(item[1],padL+4,yy-4)});
- if(latest>0){const yy=y(latest);ctx.strokeStyle='#35ff9a99';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(w-padR,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#103b2c';ctx.fillRect(w-padR+2,yy-9,padR-4,18);ctx.fillStyle='#5dffb1';ctx.fillText(fmtPrice(latest),w-padR+6,yy+4)}
- if(chartIndicators.macd){const abs=Math.max(.0000001,...macdHist.map(v=>Math.abs(v))),mid=(macdTop+macdBottom)/2,scale=(macdBottom-macdTop)*.44/abs;ctx.strokeStyle='#34465b';ctx.beginPath();ctx.moveTo(padL,mid);ctx.lineTo(w-padR,mid);ctx.stroke();macdHist.forEach((v,i)=>{const x=padL+(i+.5)*slot;ctx.fillStyle=v>=0?'#35ff9a':'#ff718b';const hh=Math.abs(v)*scale;ctx.fillRect(x-cw/2,v>=0?mid-hh:mid,cw,Math.max(1,hh))});const mY=v=>mid-v*scale;[macdLine,macdSignal].forEach((series,j)=>{ctx.beginPath();series.forEach((v,i)=>{const x=padL+(i+.5)*slot,yy=mY(v);if(i===0)ctx.moveTo(x,yy);else ctx.lineTo(x,yy)});ctx.strokeStyle=j===0?'#65b8ff':'#f3c56b';ctx.lineWidth=1.2;ctx.stroke()});ctx.fillStyle='#8294aa';ctx.fillText('MACD 12/26/9',padL+3,macdTop+10)}
- if(chartIndicators.rsi){ctx.fillStyle='#8294aa';ctx.fillText('RSI 14',padL+2,rsiTop+10);[30,50,70].forEach(v=>{const yy=rsiBottom-(v/100)*(rsiBottom-rsiTop);ctx.strokeStyle=v===50?'#314257':'#25364a';ctx.setLineDash(v===50?[]:[3,4]);ctx.beginPath();ctx.moveTo(padL,yy);ctx.lineTo(w-padR,yy);ctx.stroke()});ctx.setLineDash([]);const ry=v=>rsiBottom-(v/100)*(rsiBottom-rsiTop);ctx.beginPath();let begun=false;rs.forEach((v,i)=>{if(v===null)return;const x=padL+(i+.5)*slot;if(!begun){ctx.moveTo(x,ry(v));begun=true}else ctx.lineTo(x,ry(v))});ctx.strokeStyle='#c5a1ff';ctx.lineWidth=1.4;ctx.stroke();const current=rs[rs.length-1];ctx.fillStyle=current>=70?'#ff718b':current<=30?'#35ff9a':'#c5a1ff';ctx.fillText(current===null?'RSI —':'RSI '+current.toFixed(1),w-padR+7,rsiTop+13)}
- const step=Math.max(1,Math.floor(visible.length/6));ctx.fillStyle='#8294aa';for(let i=0;i<visible.length;i+=step){const d=new Date(Number(visible[i].open_time));ctx.fillText(d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),padL+i*slot,priceBottom+15)}
- if(chartCrosshair!==null){const cx=Math.max(padL,Math.min(w-padR,chartCrosshair.x)),idx=Math.max(0,Math.min(visible.length-1,Math.floor((cx-padL)/slot))),cy=Math.max(plotTop,Math.min(priceBottom,chartCrosshair.y));ctx.strokeStyle='#d7e4f5aa';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(cx,plotTop);ctx.lineTo(cx,rsiBottom);ctx.moveTo(padL,cy);ctx.lineTo(w-padR,cy);ctx.stroke();ctx.setLineDash([]);const c=visible[idx];ctx.fillStyle='#172536';ctx.fillRect(padL+4,plotTop+4,220,38);ctx.fillStyle='#e4edf8';ctx.fillText(new Date(Number(c.open_time)).toLocaleString()+'  O '+fmtPrice(c.open)+' H '+fmtPrice(c.high)+' L '+fmtPrice(c.low)+' C '+fmtPrice(c.close),padL+10,plotTop+25)}
-}
-function renderBook(){
- const symbol=el('bookAsset').value,book=liveSpot[symbol],now=Date.now()/1000,age=book?.book_received_ts?Math.max(0,now-Number(book.book_received_ts)):null;
- const bids=Array.isArray(book?.bids)?book.bids.slice(0,10):[],asks=Array.isArray(book?.asks)?book.asks.slice(0,10):[];
- const bid=Number(book?.bid??bids[0]?.[0]),ask=Number(book?.ask??asks[0]?.[0]);
- el('bookBid').textContent=fmtPrice(Number.isFinite(bid)?bid:null);el('bookAsk').textContent=fmtPrice(Number.isFinite(ask)?ask:null);
- el('bookSpread').textContent=Number.isFinite(bid)&&Number.isFinite(ask)?fmtPrice(ask-bid)+' ('+(((ask-bid)/((ask+bid)/2))*100).toFixed(3)+'%)':'—';
- el('bookAge').textContent=age===null?'—':age.toFixed(1)+'s';
- const fresh=age!==null&&age<=8;
- const bidUsd=bids.reduce((s,x)=>s+Number(x[0])*Number(x[1]),0),askUsd=asks.reduce((s,x)=>s+Number(x[0])*Number(x[1]),0),total=bidUsd+askUsd,imb=total?(bidUsd-askUsd)/total:0;
- const tape=tradeTape[symbol]||[],recent=tape.filter(x=>now-x.t<=60),buyFlow=recent.filter(x=>x.side==='BUY').reduce((s,x)=>s+x.notional,0),sellFlow=recent.filter(x=>x.side==='SELL').reduce((s,x)=>s+x.notional,0),flowTotal=buyFlow+sellFlow,buyPct=flowTotal?100*buyFlow/flowTotal:50;
- el('bookPressure').textContent=flowTotal?(buyPct>=58?'BUYERS AGGRESSIVE':buyPct<=42?'SELLERS AGGRESSIVE':'TWO-SIDED FLOW'):'WAITING FOR TRADES';
- el('bookPressureBar').style.width=buyPct+'%';el('bookBuyFlow').textContent=fmtPrice(buyFlow);el('bookSellFlow').textContent=fmtPrice(sellFlow);
- el('bookImbalance').textContent=total?(imb>=0?'+':'')+(imb*100).toFixed(1)+'% '+(imb>0.08?'BID-HEAVY':imb< -0.08?'ASK-HEAVY':'BALANCED'):'—';
- el('bookDepthTotal').textContent='TOP-10 DEPTH '+fmtPrice(total);
- function rows(side){const list=side==='bids'?bids:asks,sorted=list.map(x=>[Number(x[0]),Number(x[1])]),max=Math.max(1,...sorted.map(x=>x[0]*x[1]));let cumulative=0;const notionals=sorted.map(x=>x[0]*x[1]),median=[...notionals].sort((a,b)=>a-b)[Math.floor(notionals.length/2)]||0;return list.length?'<div class="depth-head"><span>PRICE</span><span>SIZE</span><span>ORDER USD</span><span>CUM. USD</span></div>'+sorted.map(x=>{const usd=x[0]*x[1];cumulative+=usd;const wall=usd>=Math.max(10000,median*2.2);return '<div class="depth-row '+(wall?'wall-level':'')+'"><i style="width:'+Math.min(100,usd/max*100)+'%"></i><span>'+fmtPrice(x[0])+(wall?'<em> WALL</em>':'')+'</span><span>'+x[1].toFixed(4)+'</span><span>'+fmtPrice(usd)+'</span><span>'+fmtPrice(cumulative)+'</span></div>'}).join(''):'<div class="empty">No depth levels received.</div>'}
- el('asksList').innerHTML=rows('asks');el('bidsList').innerHTML=rows('bids');
- if(!fresh){el('asksList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>');el('bidsList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>')}
- el('recentTrades').innerHTML=recent.length?recent.slice(0,18).map(x=>'<div class="tape-row '+(x.side==='BUY'?'buy-print':'sell-print')+'"><span class="tape-side">'+x.side+(x.notional>=25000?' · SPIKE':'')+'</span><b>'+fmtPrice(x.price)+'</b><span>'+x.qty.toFixed(4)+'</span><strong>'+fmtPrice(x.notional)+'</strong><small>'+new Date(x.t*1000).toLocaleTimeString()+'</small></div>').join(''):'<div class="empty">No executed trades received in the last minute.</div>';
- const cq=contractQuotes[symbol.replace('USDT','')];if(cq){const depth=(side)=>Array.isArray(cq[side])?cq[side].slice(0,10):[];const block=(side)=>{const arr=depth(side);return arr.length?'<div class="contract-depth-head"><span>PRICE</span><span>SIZE</span></div>'+arr.map(x=>'<div class="contract-depth-row"><span>'+fmtPrice(x[0])+'</span><b>'+Number(x[1]).toFixed(2)+'</b></div>').join(''):'<div class="data-note">No depth levels in latest event.</div>'};el('contractQuote').innerHTML='<div class="contract-quote-top">POLYMARKET CLOB · TOKEN '+String(cq.token_id||'').slice(0,12)+' · BID '+fmtPrice(cq.bid)+' · ASK '+fmtPrice(cq.ask)+'</div><div class="contract-depth-grid"><div><h4>ASK DEPTH</h4>'+block('asks')+'</div><div><h4>BID DEPTH</h4>'+block('bids')+'</div></div>';}else{el('contractQuote').textContent='No fresh Polymarket contract book for this asset.'}
-}
-el('chartAsset').addEventListener('change',()=>{chartCrosshair=null;loadChartHistory(true)});
-el('bookAsset').addEventListener('change',renderBook);
-el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));chartCrosshair=null;loadChartHistory(true)});
-el('indicatorControls').addEventListener('click',e=>{const b=e.target.closest('button[data-indicator]');if(!b)return;const k=b.dataset.indicator;chartIndicators[k]=!chartIndicators[k];b.classList.toggle('active',chartIndicators[k]);renderChart()});
-el('priceChart').addEventListener('pointermove',e=>{const r=el('priceChart').getBoundingClientRect();chartCrosshair={x:e.clientX-r.left,y:e.clientY-r.top};renderChart()});
-el('priceChart').addEventListener('pointerleave',()=>{chartCrosshair=null;renderChart()});
-window.addEventListener('resize',()=>{if(el('view-charts').classList.contains('active'))renderChart()});
-setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if(el('view-charts').classList.contains('active'))renderChart()},1000);
-
-/* Customer account UI; all requests stay same-origin. */
-(()=>{
- const modal=document.getElementById('accountModal'),msg=document.getElementById('accountMessage');
- if(!modal||modal.dataset.ready)return; modal.dataset.ready='1';
- const forms={login:document.getElementById('accountLogin'),signup:document.getElementById('accountSignup'),reset:document.getElementById('accountReset'),verify:document.getElementById('accountVerify'),mfa:document.getElementById('accountMfa')};
- let mfaChallenge='';
- const say=(s,bad=false)=>{msg.textContent=s||'';msg.classList.toggle('error',!!bad)};
- const show=()=>{modal.classList.add('open');say('');document.body.style.overflow='hidden'};
- const hide=()=>{if(!document.body.classList.contains('member-authenticated'))return;modal.classList.remove('open');document.body.style.overflow=''};
- const tab=t=>{Object.entries(forms).forEach(([k,v])=>v.hidden=k!==t);document.querySelectorAll('[data-account-tab]').forEach(b=>b.classList.toggle('active',b.dataset.accountTab===t));say('')};
- document.getElementById('accountOpen').addEventListener('click',()=>{if(document.body.classList.contains('member-authenticated'))document.querySelector('.nav-item[data-view="profile"]')?.click();else show()});
- document.getElementById('accountClose').addEventListener('click',hide);
- document.getElementById('accountPlanDismiss')?.addEventListener('click',()=>{const offer=modal.querySelector('.account-plan-prompt');if(offer)offer.hidden=true;say('No problem — continue with your Free account. No subscription was started.');});
- modal.addEventListener('click',e=>{if(e.target===modal)hide()});
- document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('open'))hide()});
- document.querySelectorAll('[data-account-tab]').forEach(b=>b.addEventListener('click',()=>tab(b.dataset.accountTab)));
- const apiErrorText=value=>{if(typeof value==='string')return value;if(Array.isArray(value))return value.map(item=>{if(typeof item==='string')return item;if(item&&typeof item==='object')return item.msg||item.message||[item.loc,item.type].filter(Boolean).join(': ');return String(item)}).filter(Boolean).join(' · ');if(value&&typeof value==='object')return value.message||value.msg||value.error||value.detail||JSON.stringify(value);return '';};
- const post=async(path,data)=>{const r=await fetch('/api/v1/auth/'+path,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});let j={};try{j=await r.json()}catch(_){}if(!r.ok)throw new Error(apiErrorText(j.detail)||apiErrorText(j.message)||'Request failed. Please try again.');return j};
- const val=(form,name)=>(new FormData(form).get(name)||'').toString();
- forms.login.addEventListener('submit',async e=>{e.preventDefault();say('Signing in…');try{const j=await post('login',{email:val(forms.login,'email'),password:val(forms.login,'password')});if(j.mfa_required){mfaChallenge=j.challenge;tab('mfa');say('Enter your authenticator code to finish signing in.');return}say('Sign-in accepted. Checking your session…');if(!await checkMe())throw new Error('Your details were accepted, but this browser did not retain the sign-in session. Please try again.')}catch(err){say(err.message,true)}});
- forms.login.dataset.ajaxBound='1';
- forms.mfa.addEventListener('submit',async e=>{e.preventDefault();say('Verifying your code…');try{const j=await post('mfa/verify',{challenge:mfaChallenge,code:val(forms.mfa,'code')});mfaChallenge='';say('Authenticator verified. Checking your session…');if(!await checkMe())throw new Error('Your code was accepted, but this browser did not retain the sign-in session. Please try again.')}catch(err){say(err.message,true)}});
- forms.mfa.dataset.ajaxBound='1';
- document.getElementById('mfaRecoveryRequest').addEventListener('click',async()=>{const email=document.getElementById('mfaRecoveryEmail').value.trim(),password=document.getElementById('mfaRecoveryPassword').value;if(!email||!password){say('Enter your account email and password first.',true);return}say('Checking your password and requesting a secure email…');try{const j=await post('mfa/recovery/request',{email,password});say(j.message||'If the account qualifies, a reset code will be emailed.');}catch(err){say(err.message,true)}});
- document.getElementById('mfaRecoveryConfirm').addEventListener('click',async()=>{const token=document.getElementById('mfaRecoveryToken').value.trim();if(!token){say('Enter the reset code sent to your verified email.',true);return}say('Verifying the email reset code…');try{const j=await post('mfa/recovery/confirm',{token});mfaChallenge='';say((j.message||'Authenticator reset.')+' Please sign in again.');tab('login');}catch(err){say(err.message,true)}});
- document.getElementById('googleSignIn').addEventListener('click',()=>{say('Connecting securely to Google…');window.location.href='/api/v1/auth/google/start'});
- const referralFromUrl=new URLSearchParams(location.search).get('ref')||'';
- if(referralFromUrl&&forms.signup.elements.referral_code)forms.signup.elements.referral_code.value=referralFromUrl.toUpperCase();
- forms.signup.addEventListener('submit',async e=>{e.preventDefault();say('Checking registration…');try{const j=await post('signup',{email:val(forms.signup,'email'),password:val(forms.signup,'password'),referral_code:val(forms.signup,'referral_code')});say(j.message||'If registration is available, check your email.')}catch(err){say(err.message,true)}});
- forms.reset.addEventListener('submit',async e=>{e.preventDefault();say('Requesting reset…');try{const j=await post('password-reset/request',{email:val(forms.reset,'email')});say(j.message||'If the account exists, instructions will be sent.')}catch(err){say(err.message,true)}});
- document.getElementById('accountResetConfirm').addEventListener('click',async()=>{try{const j=await post('password-reset/confirm',{token:val(forms.reset,'token'),password:val(forms.reset,'password')});say(j.message||'Password updated.');}catch(err){say(err.message,true)}});
- forms.verify.addEventListener('submit',async e=>{e.preventDefault();try{const j=await post('verify-email',{token:val(forms.verify,'token')});say(j.message||'Email verified. You can sign in.');tab('login')}catch(err){say(err.message,true)}});
- document.getElementById('resendVerification').addEventListener('click',async()=>{const email=val(forms.verify,'email').trim();if(!email){say('Enter the email address you used to create the account.',true);return}say('Requesting another verification email…');try{const j=await post('resend-verification',{email});say(j.message||'If the account needs verification, an email will be sent.')}catch(err){say(err.message,true)}});
- const csrfValue=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
- async function refreshMfaStatus(){try{const r=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const j=await r.json();document.getElementById('mfaStatus').textContent=j.enabled?'Authenticator protection is ON.':'Authenticator protection is OFF. Turn it on to add a second login check.';document.getElementById('mfaStart').hidden=!!j.enabled;document.getElementById('mfaDisable').hidden=!j.enabled;}catch(_){}}
- async function checkMe(){
-  let j;
-  try{
-   const r=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
-   if(!r.ok){
-    document.body.classList.remove('member-authenticated','member-owner');
-    document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;
-    show();tab('login');say('Sign in or create your free account to enter Obsidian.');
-    return false;
-   }
-   j=await r.json();
-  }catch(_){
-   document.body.classList.remove('member-authenticated','member-owner');
-   document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;
-   show();tab('login');say('Could not verify your sign-in. Please refresh and try again.');
-   return false;
-  }
-  // A valid session unlocks the dashboard immediately. Optional profile/security
-  // panels must never re-lock the entire site if one secondary request fails.
-  document.body.classList.add('member-authenticated');
-  hide(); // Close the sign-in overlay as soon as the session is accepted; it otherwise blocks dashboard taps.
-  document.body.classList.toggle('member-owner',!!j.user.is_owner);
-  document.querySelector('.nav-item[data-view="master"]').hidden=!j.user.is_owner;
-  document.querySelector('.nav-item[data-view="admin"]').hidden=!j.user.is_owner;
-  const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;
-  document.getElementById('accountOpen').textContent='My Profile';
-  document.getElementById('accountLogout').hidden=false;
-  document.getElementById('accountSecurity').hidden=false;
-  document.getElementById('settingsPasswordReset').elements.email.value=j.user.email;
-  document.getElementById('settingsSecuritySlot').appendChild(document.getElementById('accountSecurity'));
-  document.getElementById('settingsSignoutSlot').appendChild(document.getElementById('accountLogout'));
-  try{await refreshMfaStatus()}catch(_){}
-  try{await loadProfile()}catch(_){}
-  try{await loadSessions()}catch(_){}
-  if(j.user.is_owner){try{await loadOwnerTestStatus()}catch(_){}}
-  if(j.user.is_owner){try{await refreshPaperCommandCenter()}catch(_){}}
-  window.dispatchEvent(new Event('obsidian-session-ready'));
-  return true;
- }
- document.getElementById('mfaDisableButton').addEventListener('click',async()=>{const code=document.getElementById('mfaDisableCode').value.trim();if(!/^\\d{6}$/.test(code)){say('Enter the current 6-digit authenticator code to turn off 2FA.',true);return}try{const r=await fetch('/api/v1/auth/mfa/disable',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfValue()},body:JSON.stringify({code})});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not turn off authenticator protection.');say('Authenticator protection is off. Please sign in again.');document.getElementById('mfaDisableCode').value='';await checkMe();}catch(err){say(err.message,true)}});
- document.getElementById('mfaStart').addEventListener('click',async()=>{try{const r=await fetch('/api/v1/auth/mfa/enroll/start',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrfValue()}});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not start authenticator setup.');document.getElementById('mfaSecret').textContent=j.secret;document.getElementById('mfaSetup').hidden=false;say('Add the key to your authenticator app, then enter its current 6-digit code.');}catch(err){say(err.message,true)}});
- document.getElementById('mfaConfirm').addEventListener('submit',async e=>{e.preventDefault();try{const code=new FormData(e.currentTarget).get('code');const r=await fetch('/api/v1/auth/mfa/enroll/confirm',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfValue()},body:JSON.stringify({code})});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Authenticator code was not accepted.');document.getElementById('mfaRecovery').textContent='SAVE THESE RECOVERY CODES NOW — shown only once: '+(j.recovery_codes||[]).join(' · ');document.getElementById('mfaRecovery').hidden=false;document.getElementById('mfaSetup').hidden=true;await refreshMfaStatus();say('Two-factor authentication is enabled. Save your recovery codes somewhere private.');}catch(err){say(err.message,true)}});
- async function loadReferralDashboard(){
-  try{
-   const r=await fetch('/api/v1/billing/referrals',{credentials:'same-origin',cache:'no-store'}),j=await r.json();
-   if(!r.ok)throw new Error(j.detail||'Referral details are not available yet.');
-   document.getElementById('myReferralCode').textContent=j.code||'—';
-   document.getElementById('referralMembers').textContent=String(j.referred_members||0);
-   document.getElementById('referralEarned').textContent='$'+((j.earned_cents||0)/100).toFixed(2);
-    document.getElementById('referralPaid').textContent='$'+((j.paid_cents||0)/100).toFixed(2);
-    const copy=document.getElementById('copyReferralLink');copy.dataset.link=j.link||'';
-   }catch(err){const msg=document.getElementById('referralMessage');if(msg)msg.textContent=err.message;}
-  }
-  async function loadProfile(){
-  const status=document.getElementById('profileMessage');
-  try{
-   const r=await fetch('/api/v1/auth/profile',{credentials:'same-origin',cache:'no-store'}),j=await r.json();
-   if(!r.ok)throw new Error(j.detail||'Could not load your private profile.');
-   const p=j.profile||{},form=document.getElementById('profileForm');
-   for(const key of ['display_name','username','bio','avatar_style','accent_color','theme','timezone'])if(form.elements[key])form.elements[key].value=p[key]??'';
-   const name=p.display_name||'Your profile',handle=p.username?'@'+p.username:'Username not set';
-   document.getElementById('profileDisplayName').textContent=name;
-   document.getElementById('profileHandle').textContent=handle;
-   document.getElementById('profileEmail').textContent=j.email||'';
-   document.getElementById('profileEmailReadonly').textContent=j.email||'—';
-   document.getElementById('profileCreatedAt').textContent=p.created_at?new Date(p.created_at).toLocaleDateString():'—';
-   const avatar=document.getElementById('profileAvatar');avatar.textContent=(name.trim()[0]||'O').toUpperCase();avatar.dataset.style=p.avatar_style||'obsidian';
-   document.body.dataset.theme=p.theme||'obsidian';
-   document.documentElement.style.setProperty('--profile-accent',({cyan:'#45dfff',mint:'#35ff9a',violet:'#bda1ff',amber:'#ffbd66',rose:'#ff7ca0'})[p.accent_color]||'#45dfff');
-   if(status)status.textContent='Your private profile is up to date.';
-  }catch(err){if(status)status.textContent=err.message;}
- }
- document.getElementById('profileForm').addEventListener('submit',async e=>{
-  e.preventDefault();const button=document.getElementById('profileSave'),status=document.getElementById('profileMessage');button.disabled=true;status.textContent='Saving your private settings…';
-  try{const data=new FormData(e.currentTarget),body={};for(const key of ['display_name','username','bio','avatar_style','accent_color','theme','timezone'])body[key]=String(data.get(key)||'');const csrf=csrfValue();const r=await fetch('/api/v1/auth/profile',{method:'PATCH',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:JSON.stringify(body)}),j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not save your profile.');await loadProfile();status.textContent='Saved. Your profile is private to your account.';recordActivity('Profile updated','Your private account preferences were saved.');}
-  catch(err){status.textContent=err.message;}finally{button.disabled=false;}
- });
- async function loadOwnerTestStatus(){
-  const box=document.getElementById('ownerTestStatus');if(!box)return;
-  try{
-   const r=await fetch('/api/v1/practice/performance',{credentials:'same-origin',cache:'no-store'}),j=await r.json();
-   if(!r.ok)throw new Error(j.detail||'Practice status is unavailable.');
-   const run=j.run;
-   if(!run){box.dataset.state='idle';document.getElementById('ownerTestStatusTitle').textContent='NO PAPER TEST RUN';document.getElementById('ownerTestStatusDetail').textContent='Live market signals can still be viewed. No paper entries are currently being recorded.';document.getElementById('ownerTestStatusBadge').textContent='IDLE';return;}
-   const decisive=Number(run.wins||0)+Number(run.losses||0),rate=decisive?((Number(run.wins||0)/decisive)*100).toFixed(1):'—';
-   const state=String(run.status||'unknown').toLowerCase();
-   box.dataset.state=state==='paused'?'paused':(state==='running'?'running':'idle');
-   document.getElementById('ownerTestStatusTitle').textContent=state==='paused'?'PAPER TEST PAUSED FOR REVIEW':state==='running'?'PAPER TEST ACTIVE':state==='completed'?'PAPER TEST COMPLETED':'PAPER TEST · '+state.toUpperCase();
-   document.getElementById('ownerTestStatusDetail').textContent=Number(run.wins||0)+' wins · '+Number(run.losses||0)+' losses · '+rate+'% of '+decisive+' decisive results. '+(state==='paused'?'New entries are held for manual review; the run will not auto-resume.':'Only simulated paper results are recorded.');
-   document.getElementById('ownerTestStatusBadge').textContent=state.toUpperCase();
-  }catch(err){box.dataset.state='idle';document.getElementById('ownerTestStatusTitle').textContent='STATUS UNAVAILABLE';document.getElementById('ownerTestStatusDetail').textContent=err.message;document.getElementById('ownerTestStatusBadge').textContent='CHECK';}
- }
- async function refreshPaperCommandCenter(){
- const root=document.getElementById('paperCommandCenter');
- if(!root)return;
- const isOwner=document.body.classList.contains('member-owner');
- root.hidden=!isOwner;
- if(!isOwner)return;
- const put=(id,value)=>{const node=document.getElementById(id);if(node)node.textContent=value;};
- const money=value=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(value||0));
- const tfLabel=value=>({5:'5 MIN',15:'15 MIN',60:'1 HOUR',240:'4 HOURS',720:'12 HOURS',1440:'24 HOURS'}[Number(value)]||String(value)+' MIN');
- try{
-  const response=await fetch('/api/v1/practice/performance',{credentials:'same-origin',cache:'no-store'});
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'Paper account data is temporarily unavailable.');
-  const run=data.run;
-  const state=String(run?.status||'idle').toLowerCase();
-  const stateNode=document.querySelector('.pcc-state');
-  if(stateNode)stateNode.dataset.state=state;
-  put('pccRunState',run?(state==='running'?'PAPER ENGINE RUNNING':state.toUpperCase()):'NO ACTIVE PAPER RUN');
-  put('pccUpdated','Updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}));
-  if(!run){
-   put('pccBalance',money(100));put('masterPaperBalance',money(100));
-   put('pccOpen','0');put('masterPaperOpen','0');put('pccOpenNote','No open simulated positions');
-   put('pccSettled','0');put('masterPaperSettled','0');put('pccOutcomeCounts','0 wins · 0 losses · 0 ties');put('masterPaperOutcomes','0 wins · 0 losses · 0 ties');
-   put('pccWinRate','—');put('pccPnl',money(0));put('pccDailyPnl','Today: '+money(0));put('pccStreak','—');put('pccStreakNote','No settled streak recorded yet');
-   put('pccRiskState','PROTECTED');put('pccRiskNote','3% daily loss lock is configured');put('masterPaperRisk','PROTECTED');put('masterPaperRiskNote','3% daily loss circuit breaker active');
-   put('pccRunId','No paper run recorded');
-   document.getElementById('pccPositions').innerHTML='<div class="pcc-empty">No paper positions are open. Verified entries will appear here when the engine qualifies a setup.</div>';
-   document.getElementById('pccHorizons').innerHTML=[5,15,60,240,720,1440].map(tf=>'<article class="pcc-horizon"><small>'+tfLabel(tf)+'</small><b>—</b><span>0 settled · 0 open<br>Waiting for results</span></article>').join('');
-   return;
-  }
-  const wins=Number(run.wins||0),losses=Number(run.losses||0),ties=Number(run.ties||0),decisive=wins+losses;
-  const positions=Array.isArray(run.positions)?run.positions:[];
-  put('pccBalance',money(run.paper_balance??100));put('masterPaperBalance',money(run.paper_balance??100));
-  put('pccOpen',String(Number(run.open??positions.length)));put('masterPaperOpen',String(Number(run.open??positions.length)));
-  put('pccOpenNote',positions.length?positions.length+' simulated position'+(positions.length===1?'':'s')+' being managed':'No simulated exposure right now');
-  put('pccSettled',String(Number(run.settled||0)));put('masterPaperSettled',String(Number(run.settled||0)));
-  put('pccOutcomeCounts',wins+' wins · '+losses+' losses · '+ties+' ties');put('masterPaperOutcomes',wins+' wins · '+losses+' losses · '+ties+' ties');
-  put('pccWinRate',decisive?Number(run.win_rate).toFixed(1)+'%':'—');
-  const current=Number(run.current_streak||0),best=Number(run.best_win_streak||0),streakType=String(run.current_streak_type||'').toLowerCase();
-  put('pccStreak',current?current+' '+streakType:'—');
-  put('pccStreakNote','Best win streak: '+best);
-  const pnl=Number(run.realized_pnl||0);put('pccPnl',(pnl>=0?'+':'')+money(pnl));
-  put('pccDailyPnl','Today: '+(Number(run.daily_pnl||0)>=0?'+':'')+money(run.daily_pnl||0));
-  const pnlNode=document.getElementById('pccPnl');if(pnlNode)pnlNode.style.color=pnl>=0?'#78f4b4':'#ff718f';
-  put('pccRiskState',run.risk_locked?'DAILY LOCK':'PROTECTED');
-  put('pccRiskNote',run.risk_locked?'Daily loss threshold reached · new entries blocked':'Daily loss limit '+money(run.daily_loss_limit)+' · 3% maximum');
-  put('masterPaperRisk',run.risk_locked?'DAILY LOCK':'PROTECTED');put('masterPaperRiskNote',run.risk_locked?'Daily loss threshold reached':'3% daily loss circuit breaker active');
-  put('pccRunId',String(run.run_id||'').slice(0,18)+' · '+Number(run.settled||0)+' / '+Number(run.target_settled||0)+' settled');
-  document.getElementById('pccPositions').innerHTML=positions.length?positions.map(p=>{
-   const entry=p.entry===null?'—':Number(p.entry).toLocaleString(undefined,{maximumFractionDigits:8});
-   const stop=p.stop===null?'—':Number(p.stop).toLocaleString(undefined,{maximumFractionDigits:8});
-   const target=p.target===null?'—':Number(p.target).toLocaleString(undefined,{maximumFractionDigits:8});
-   return '<article class="pcc-position"><div><b>'+escapeHtml(p.asset)+' · '+tfLabel(p.timeframe)+'</b><small>'+escapeHtml(p.direction)+' · Entry '+entry+' · Position '+money(p.notional)+'</small></div><strong>OPEN · PAPER</strong><div class="pcc-position-levels"><span>ENTRY<b>'+entry+'</b></span><span>STOP<b>'+stop+'</b></span><span>TARGET<b>'+target+'</b></span></div></article>';
-  }).join(''):'<div class="pcc-empty">No open positions. The engine is waiting for a qualified setup rather than forcing an entry.</div>';
-  const horizons=data.timeframes||{};
-  document.getElementById('pccHorizons').innerHTML=[5,15,60,240,720,1440].map(tf=>{
-   const x=horizons[String(tf)]||{},n=Number(x.wins||0)+Number(x.losses||0);
-   const rate=n?Number(x.win_rate).toFixed(1)+'%':'—';
-   const streak=Number(x.current_streak||0)?Number(x.current_streak)+' '+String(x.current_streak_type||'').toLowerCase():'—';
-   return '<article class="pcc-horizon"><small>'+tfLabel(tf)+'</small><b>'+rate+'</b><span>'+Number(x.wins||0)+'W · '+Number(x.losses||0)+'L · '+Number(x.open||0)+' open<br>'+Number(x.settled||0)+' settled · streak '+streak+'</span></article>';
-  }).join('');
- }catch(err){
-  put('pccRunState','DATA CONNECTION ISSUE');put('pccUpdated',err.message||'Retrying automatically');
-  const positions=document.getElementById('pccPositions');if(positions)positions.innerHTML='<div class="pcc-empty">Verified paper data is temporarily unavailable. No sample values are shown; automatic retry is enabled.</div>';
- }
-}
-async function loadSessions(){
-  const node=document.getElementById('sessionsList');if(!node)return;
-  try{const r=await fetch('/api/v1/auth/sessions',{credentials:'same-origin',cache:'no-store'}),j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not load sessions.');
-   const rows=j.sessions||[];node.innerHTML=rows.length?rows.map(x=>'<div class="session-row"><div><b>'+(x.current?'THIS DEVICE':'SIGNED-IN DEVICE')+'</b><small>Last active '+new Date(x.last_seen_at).toLocaleString()+' · Expires '+new Date(x.expires_at).toLocaleDateString()+'</small></div><button type="button" data-revoke-session="'+escapeHtml(x.id)+'">'+(x.current?'Sign out':'Revoke')+'</button></div>').join(''):'<div class="empty">No active sessions found.</div>';
-  }catch(err){node.innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>';}
- }
- document.getElementById('sessionsRefresh').addEventListener('click',loadSessions);
- document.getElementById('sessionsList').addEventListener('click',async e=>{
-  const button=e.target.closest('[data-revoke-session]');if(!button)return;
-  if(!confirm('Sign out this session?'))return;
-  try{const r=await fetch('/api/v1/auth/sessions/'+encodeURIComponent(button.dataset.revokeSession)+'/revoke',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrfValue()}}),j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not revoke session.');if(j.message)recordActivity('Session revoked',j.message);await loadSessions();if(button.textContent==='Sign out')window.location.reload();}
-  catch(err){alert(err.message);}
- });
- document.getElementById('revokeAllSessions').addEventListener('click',async()=>{
-  if(!confirm('Sign out every active device, including this one?'))return;
-  try{const r=await fetch('/api/v1/auth/sessions/revoke-all',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':csrfValue()}}),j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not revoke sessions.');window.location.reload();}
-  catch(err){alert(err.message);}
- });
- document.getElementById('settingsResetRequest').addEventListener('click',async()=>{
-  const form=document.getElementById('settingsPasswordReset'),status=document.getElementById('settingsPasswordMessage');status.textContent='Requesting a one-time reset code…';
-  try{const j=await post('password-reset/request',{email:form.elements.email.value});status.textContent=j.message||'If the account qualifies, a reset code will be emailed.';}
-  catch(err){status.textContent=err.message;}
- });
- document.getElementById('settingsPasswordReset').addEventListener('submit',async e=>{
-  e.preventDefault();const form=e.currentTarget,status=document.getElementById('settingsPasswordMessage');status.textContent='Verifying your reset code…';
-  try{const j=await post('password-reset/confirm',{token:form.elements.token.value.trim(),password:form.elements.password.value});status.textContent=j.message||'Password updated. Sign in again.';form.elements.token.value='';form.elements.password.value='';}
-  catch(err){status.textContent=err.message;}
- });
- document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
- checkMe();
- const authHash=new URLSearchParams(window.location.hash.replace(/^#/,''));
- if(authHash.has('google_mfa')){
-  mfaChallenge=authHash.get('google_mfa')||'';
-  window.history.replaceState(window.history.state,'',window.location.pathname+window.location.search);
-  show();tab('mfa');say('Google verified your email. Enter your authenticator code to finish signing in.');
- }
- const authQuery=new URLSearchParams(window.location.search);
- if(authQuery.has('auth_error')){
-  show();say(authQuery.get('auth_error')==='verify_email_first'?'Verify your existing email account before linking Google.':authQuery.get('auth_error')==='google_not_configured'?'Google sign-in needs its client ID, client secret, and callback URL in secure Render settings.':authQuery.get('auth_error')==='registration_closed'?'New account registration is currently closed. Please contact Obsidian support.':'Google sign-in could not be completed. Please try again.',true);
-  window.history.replaceState(window.history.state,'',window.location.pathname);
- }
-
- // Strategy studio is an honest UI preview; it does not submit or execute orders.
- (function(){
-  const root=document.getElementById('strategyStudio');if(!root)return;
-  let mode='safe';
-  const names={safe:'SAFE / SELECTIVE',balanced:'BALANCED',aggressive:'HIGHER RISK'};
-  const summaries={
-   safe:'Patient mode · waits for strong evidence and accepts no-trade sessions',
-   balanced:'Balanced mode · qualified intraday, hold, and selected short-term setups',
-   aggressive:'Higher-risk mode · snipe/scalp categories may be considered only after strict checks'
-  };
-  const update=()=>{
-   const chosen=[...root.querySelectorAll('[data-strategy]:checked')].map(x=>x.dataset.strategy);
-   document.getElementById('strategySelected').textContent=names[mode];
-   document.getElementById('strategySummary').textContent=summaries[mode]+' · '+(chosen.length?chosen.join(', '):'no categories selected');
-   root.querySelectorAll('[data-risk-mode]').forEach(b=>b.classList.toggle('active',b.dataset.riskMode===mode));
-   document.getElementById('strategyPreviewState').textContent='PREVIEW ONLY';
-  };
-  root.querySelectorAll('[data-risk-mode]').forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.riskMode;update()}));
-  root.querySelectorAll('[data-strategy]').forEach(b=>b.addEventListener('change',update));
-  update();
- })();
-
-})();
 /* Insane is a distinct strategy tier, not a recolored Premium badge. */
 body.member-insane{--tier-accent:#ff9d54;--tier-glow:#ff9d5430}
 body.member-insane .topbar{border-color:#ff9d54aa;box-shadow:0 8px 38px #ff8b3a30,inset 0 0 24px #ff9d5412}
