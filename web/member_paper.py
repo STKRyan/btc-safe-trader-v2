@@ -6,6 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
 from pydantic import BaseModel, Field
+from psycopg.types.json import Jsonb
 
 from auth import _current_user, _require_csrf, _db
 
@@ -93,7 +94,7 @@ def _account(conn, user_id):
     history_rows = conn.execute(
         """SELECT id,asset,direction,strategy,timeframe_minutes,entry_price,exit_price,
                   notional,realized_pnl,net_return_pct,outcome,exit_reason,reasoning,
-                  opened_at,closed_at,status
+                  opened_at,closed_at,status,stop_price,target_price
            FROM obsidian_member_paper_positions WHERE user_id=%s
            ORDER BY created_at DESC LIMIT 40""", (user_id,)
     ).fetchall()
@@ -108,6 +109,7 @@ def _account(conn, user_id):
             "exit_reason": r[11], "reasoning": r[12] or {},
             "opened_at": r[13].isoformat() if r[13] else None,
             "closed_at": r[14].isoformat() if r[14] else None, "status": r[15],
+            "stop": float(r[16]) if r[16] is not None else None, "target": float(r[17]) if r[17] is not None else None,
         }
         history.append(item)
         if r[15] == "OPEN":
@@ -223,6 +225,7 @@ def open_paper_position(body: OpenPositionBody, request: FastAPIRequest,
             "source": "member_manual_paper_entry",
             "strategy": body.strategy, "member_note": (body.note or "").strip(),
             "entry_explanation": "Member-selected simulated entry. This is not an AI signal or a live-money order.",
+            "stop_price": stop, "target_price": target,
             "risk": {"stop_distance_pct": stop_pct, "target_distance_pct": target_pct,
                      "estimated_round_trip_cost_pct": 0.30},
         }
@@ -233,7 +236,7 @@ def open_paper_position(body: OpenPositionBody, request: FastAPIRequest,
                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),to_timestamp(%s),%s)""",
             (position_id, user["id"], asset, symbol, body.direction, body.strategy,
              body.timeframe_minutes, price, notional, stop, target, expires,
-             __import__("psycopg").types.json.Jsonb(reason)),
+             Jsonb(reason)),
         )
         return {"ok": True, "position_id": position_id, "asset": asset,
                 "direction": body.direction, "entry_price": price, "notional": round(notional, 2),
