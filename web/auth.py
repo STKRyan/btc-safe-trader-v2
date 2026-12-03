@@ -267,8 +267,13 @@ def signup(body: SignupBody):
         raise HTTPException(status_code=400, detail="Enter a valid email address")
     _pepper()
     _csrf_secret()
-    if not (os.getenv("BREVO_API_KEY", "").strip() or os.getenv("RESEND_API_KEY", "").strip()) or not os.getenv("AUTH_FROM_EMAIL", "").strip():
-        raise HTTPException(status_code=503, detail="Email verification is not configured")
+    verification_required = os.getenv("AUTH_EMAIL_VERIFICATION_REQUIRED", "false").strip().lower() == "true"
+    email_delivery_ready = bool(
+        (os.getenv("BREVO_API_KEY", "").strip() or os.getenv("RESEND_API_KEY", "").strip())
+        and os.getenv("AUTH_FROM_EMAIL", "").strip()
+    )
+    if verification_required and not email_delivery_ready:
+        raise HTTPException(status_code=503, detail="Required email verification is not configured")
     if len(body.password) < 12 or not re.search(r"[A-Za-z]", body.password) or not re.search(r"\d", body.password):
         raise HTTPException(status_code=400, detail="Password must be at least 12 characters and include letters and numbers")
     referral_code = (body.referral_code or "").strip().upper()
@@ -280,14 +285,15 @@ def signup(body: SignupBody):
         if _rate_limited(conn, "auth_signup", email):
             raise HTTPException(status_code=429, detail="Please wait before trying again")
         password_hash = PASSWORDS.hash(body.password)
+        initial_status = "pending_email" if verification_required else "active"
         inserted = conn.execute(
-            """INSERT INTO app_users(id,email,password_hash,status)
-               VALUES(%s,%s,%s,'pending_email')
+            """INSERT INTO app_users(id,email,password_hash,status,email_verified_at)
+               VALUES(%s,%s,%s,%s,CASE WHEN %s THEN NULL ELSE now() END)
                ON CONFLICT DO NOTHING RETURNING id""",
-            (user_id, email, password_hash),
+            (user_id, email, password_hash, initial_status, verification_required),
         ).fetchone()
         _audit(conn, "auth_signup", "notice" if inserted else "blocked", email)
-        if inserted:
+        if inserted and verification_required:
             raw_token = _issue_email_token(conn, user_id, "verify_email", 1440)
             if referral_code:
                 referral = conn.execute(
@@ -309,7 +315,14 @@ def signup(body: SignupBody):
                 (email,),
             ).fetchone()
             if pending:
-                raw_token = _issue_email_token(conn, str(pending[0]), "verify_email", 1440)
+                if verification_required:
+                    raw_token = _issue_email_token(conn, str(pending[0]), "verify_email", 1440)
+                else:
+                    conn.execute(
+                        """UPDATE app_users SET password_hash=%s,status='active',
+                           email_verified_at=now(),updated_at=now() WHERE id=%s AND status='pending_email'""",
+                        (password_hash, pending[0]),
+                    )
     if raw_token:
         try:
             _send_email(email, "Verify your Obsidian account",
@@ -317,7 +330,15 @@ def signup(body: SignupBody):
                         "\n\nThis code expires in 24 hours. If you did not request this, ignore this email.")
         except RuntimeError:
             raise HTTPException(status_code=503, detail="We couldn't send the verification email. Please try again later")
-    return {"ok": True, "message": "If this address can be registered, a verification email will be sent."}
+    return {
+        "ok": True,
+        "verification_required": verification_required,
+        "message": (
+            "Your account is ready. Sign in with your email and password."
+            if not verification_required
+            else "If this address can be registered, a verification email will be sent."
+        ),
+    }
 
 
 @router.post("/resend-verification")
