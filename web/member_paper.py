@@ -1,0 +1,275 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime, timezone
+from typing import Literal
+
+from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
+from pydantic import BaseModel, Field
+
+from auth import _current_user, _require_csrf, _db
+
+router = APIRouter(prefix="/api/v1/paper", tags=["member-paper"])
+
+ASSET_SYMBOLS = {
+    "BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT",
+    "XRP": "XRPUSDT", "DOGE": "DOGEUSDT", "BNB": "BNBUSDT", "HYPE": "HYPEUSDT",
+}
+FREE_ASSETS = {"BTC", "ETH", "SOL"}
+STANDARD_ASSETS = {"BTC", "ETH", "SOL", "XRP", "DOGE"}
+STRATEGIES = {"scalp", "snipe", "hold", "mixed"}
+TIMEFRAMES = {5, 15, 60, 240}
+
+
+class PreferencesBody(BaseModel):
+    assets: list[str] = Field(min_length=1, max_length=7)
+    strategies: list[str] = Field(min_length=1, max_length=4)
+    timeframes: list[int] = Field(min_length=1, max_length=4)
+    auto_trade: bool = False
+
+
+class OpenPositionBody(BaseModel):
+    asset: str
+    direction: Literal["UP", "DOWN"]
+    strategy: Literal["scalp", "snipe", "hold", "mixed"]
+    timeframe_minutes: int
+    notional: float = Field(default=100.0, gt=0, le=1000)
+    note: str | None = Field(default=None, max_length=240)
+
+
+def _entitlement(conn, user):
+    if user.get("is_owner"):
+        return "premium"
+    grant = conn.execute(
+        "SELECT plan FROM app_membership_grants WHERE user_id=%s AND (expires_at IS NULL OR expires_at>now())",
+        (user["id"],),
+    ).fetchone()
+    if grant:
+        return grant[0]
+    billing = conn.execute(
+        "SELECT plan,status FROM app_billing_accounts WHERE user_id=%s",
+        (user["id"],),
+    ).fetchone()
+    if billing and billing[1] in ("active", "trialing") and billing[0] in ("standard", "premium"):
+        return billing[0]
+    return "free"
+
+
+def _limits(plan):
+    if plan == "premium":
+        return {"assets": sorted(ASSET_SYMBOLS), "timeframes": [5, 15, 60, 240],
+                "strategies": ["scalp", "snipe", "hold", "mixed"], "auto_trade": True,
+                "max_open": 5, "max_notional": 1000}
+    if plan == "standard":
+        return {"assets": sorted(STANDARD_ASSETS), "timeframes": [5, 15, 60],
+                "strategies": ["scalp", "snipe", "hold"], "auto_trade": False,
+                "max_open": 3, "max_notional": 500}
+    return {"assets": sorted(FREE_ASSETS), "timeframes": [5, 15],
+            "strategies": ["scalp", "hold"], "auto_trade": False,
+            "max_open": 1, "max_notional": 100}
+
+
+def _account(conn, user_id):
+    conn.execute(
+        """INSERT INTO obsidian_member_paper_preferences(user_id) VALUES(%s)
+           ON CONFLICT(user_id) DO NOTHING""", (user_id,)
+    )
+    row = conn.execute(
+        """SELECT assets,strategies,timeframes,auto_trade
+           FROM obsidian_member_paper_preferences WHERE user_id=%s""", (user_id,)
+    ).fetchone()
+    stats = conn.execute(
+        """SELECT COALESCE(sum(realized_pnl),0),
+                  count(*) FILTER (WHERE status='OPEN'),
+                  count(*) FILTER (WHERE outcome='WIN'),
+                  count(*) FILTER (WHERE outcome='LOSS'),
+                  count(*) FILTER (WHERE outcome='FLIP'),
+                  count(*) FILTER (WHERE outcome='TIE'),
+                  count(*) FILTER (WHERE status='CLOSED')
+           FROM obsidian_member_paper_positions WHERE user_id=%s""", (user_id,)
+    ).fetchone()
+    pnl, opened, wins, losses, flips, ties, closed = stats
+    balance = max(0.0, 10000.0 + float(pnl or 0))
+    history_rows = conn.execute(
+        """SELECT id,asset,direction,strategy,timeframe_minutes,entry_price,exit_price,
+                  notional,realized_pnl,net_return_pct,outcome,exit_reason,reasoning,
+                  opened_at,closed_at,status
+           FROM obsidian_member_paper_positions WHERE user_id=%s
+           ORDER BY created_at DESC LIMIT 40""", (user_id,)
+    ).fetchall()
+    history = []
+    positions = []
+    for r in history_rows:
+        item = {
+            "id": str(r[0]), "asset": r[1], "direction": r[2], "strategy": r[3],
+            "timeframe": int(r[4]), "entry": float(r[5]), "exit": float(r[6]) if r[6] is not None else None,
+            "notional": float(r[7]), "pnl": float(r[8]) if r[8] is not None else None,
+            "net_pct": float(r[9]) if r[9] is not None else None, "outcome": r[10],
+            "exit_reason": r[11], "reasoning": r[12] or {},
+            "opened_at": r[13].isoformat() if r[13] else None,
+            "closed_at": r[14].isoformat() if r[14] else None, "status": r[15],
+        }
+        history.append(item)
+        if r[15] == "OPEN":
+            positions.append(item)
+    outcomes = [r[0] for r in conn.execute(
+        """SELECT outcome FROM obsidian_member_paper_positions
+           WHERE user_id=%s AND status='CLOSED' AND outcome IN ('WIN','LOSS')
+           ORDER BY closed_at DESC,id DESC LIMIT 200""", (user_id,)
+    ).fetchall()]
+    streak_type = outcomes[0] if outcomes else None
+    current_streak = 0
+    for outcome in outcomes:
+        if outcome != streak_type:
+            break
+        current_streak += 1
+    best, run = 0, 0
+    for outcome in reversed(outcomes):
+        run = run + 1 if outcome == "WIN" else 0
+        best = max(best, run)
+    return {
+        "starting_balance": 10000.0, "balance": round(balance, 2),
+        "realized_pnl": round(float(pnl or 0), 2), "open": int(opened or 0),
+        "wins": int(wins or 0), "losses": int(losses or 0), "flips": int(flips or 0),
+        "ties": int(ties or 0), "closed": int(closed or 0),
+        "win_rate": round(100 * int(wins or 0) / (int(wins or 0) + int(losses or 0)), 1)
+            if int(wins or 0) + int(losses or 0) else None,
+        "current_streak": current_streak, "current_streak_type": streak_type,
+        "best_win_streak": best, "preferences": {
+            "assets": list(row[0]), "strategies": list(row[1]),
+            "timeframes": list(row[2]), "auto_trade": bool(row[3]),
+        }, "positions": positions, "history": history,
+    }
+
+
+@router.get("/dashboard")
+def paper_dashboard(request: FastAPIRequest):
+    user = _current_user(request)
+    with _db() as conn:
+        plan = _entitlement(conn, user)
+        limits = _limits(plan)
+        account = _account(conn, user["id"])
+    return {"ok": True, "plan": plan, "limits": limits, "account": account,
+            "engine": {"mode": "SIMULATED_ONLY", "worker_settlement": True}}
+
+
+@router.put("/preferences")
+def save_preferences(body: PreferencesBody, request: FastAPIRequest,
+                     x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    assets = list(dict.fromkeys(x.upper().strip() for x in body.assets))
+    strategies = list(dict.fromkeys(x.lower().strip() for x in body.strategies))
+    timeframes = sorted(set(body.timeframes))
+    with _db() as conn:
+        plan = _entitlement(conn, user)
+        limits = _limits(plan)
+        if not assets or any(x not in limits["assets"] for x in assets):
+            raise HTTPException(status_code=403, detail="One or more selected currencies are not included in your plan")
+        if not strategies or any(x not in limits["strategies"] for x in strategies):
+            raise HTTPException(status_code=403, detail="One or more trading styles require an upgrade")
+        if not timeframes or any(x not in limits["timeframes"] for x in timeframes):
+            raise HTTPException(status_code=403, detail="One or more timeframes require an upgrade")
+        if body.auto_trade and not limits["auto_trade"]:
+            raise HTTPException(status_code=403, detail="Background auto-trading preferences are a Premium feature")
+        conn.execute(
+            """INSERT INTO obsidian_member_paper_preferences
+               (user_id,assets,strategies,timeframes,auto_trade,updated_at)
+               VALUES(%s,%s,%s,%s,%s,now())
+               ON CONFLICT(user_id) DO UPDATE SET assets=EXCLUDED.assets,
+                 strategies=EXCLUDED.strategies,timeframes=EXCLUDED.timeframes,
+                 auto_trade=EXCLUDED.auto_trade,updated_at=now()""",
+            (user["id"], assets, strategies, timeframes, body.auto_trade),
+        )
+        account = _account(conn, user["id"])
+    return {"ok": True, "plan": plan, "account": account}
+
+
+@router.post("/positions")
+def open_paper_position(body: OpenPositionBody, request: FastAPIRequest,
+                        x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    asset = body.asset.upper().strip()
+    with _db() as conn:
+        plan = _entitlement(conn, user)
+        limits = _limits(plan)
+        if asset not in limits["assets"] or body.strategy not in limits["strategies"] or body.timeframe_minutes not in limits["timeframes"]:
+            raise HTTPException(status_code=403, detail="This market or strategy is not included in your plan")
+        conn.execute("INSERT INTO obsidian_member_paper_preferences(user_id) VALUES(%s) ON CONFLICT DO NOTHING", (user["id"],))
+        open_count = conn.execute(
+            "SELECT count(*) FROM obsidian_member_paper_positions WHERE user_id=%s AND status='OPEN'", (user["id"],)
+        ).fetchone()[0]
+        if int(open_count) >= limits["max_open"]:
+            raise HTTPException(status_code=409, detail="Your plan's open-position limit has been reached")
+        account = _account(conn, user["id"])
+        notional = min(float(body.notional), float(limits["max_notional"]), max(0.0, account["balance"] * 0.10))
+        if notional < 5:
+            raise HTTPException(status_code=409, detail="Your virtual balance is too low for another position")
+        from app import _request_json
+        symbol = ASSET_SYMBOLS[asset]
+        ticker = _request_json("https://data-api.binance.vision/api/v3/ticker/price?symbol=" + symbol)
+        price = float(ticker.get("price") or 0)
+        if price <= 0:
+            raise HTTPException(status_code=503, detail="A fresh market price is unavailable; no simulated trade was opened")
+        stop_pct = 0.35 if body.strategy == "scalp" else (0.55 if body.strategy == "snipe" else 1.0)
+        target_pct = stop_pct * (1.5 if body.strategy != "snipe" else 1.8)
+        sign = 1 if body.direction == "UP" else -1
+        stop = price * (1 - sign * stop_pct / 100)
+        target = price * (1 + sign * target_pct / 100)
+        expires = datetime.now(timezone.utc).timestamp() + body.timeframe_minutes * 60
+        position_id = str(uuid.uuid4())
+        reason = {
+            "source": "member_manual_paper_entry",
+            "strategy": body.strategy, "member_note": (body.note or "").strip(),
+            "entry_explanation": "Member-selected simulated entry. This is not an AI signal or a live-money order.",
+            "risk": {"stop_distance_pct": stop_pct, "target_distance_pct": target_pct,
+                     "estimated_round_trip_cost_pct": 0.30},
+        }
+        conn.execute(
+            """INSERT INTO obsidian_member_paper_positions
+               (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,entry_price,
+                notional,stop_price,target_price,opened_at,expires_at,reasoning)
+               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),to_timestamp(%s),%s)""",
+            (position_id, user["id"], asset, symbol, body.direction, body.strategy,
+             body.timeframe_minutes, price, notional, stop, target, expires,
+             __import__("psycopg").types.json.Jsonb(reason)),
+        )
+        return {"ok": True, "position_id": position_id, "asset": asset,
+                "direction": body.direction, "entry_price": price, "notional": round(notional, 2),
+                "stop_price": stop, "target_price": target, "status": "OPEN",
+                "note": "Paper position opened. No real order was sent."}
+
+
+@router.post("/positions/{position_id}/close")
+def close_paper_position(position_id: str, request: FastAPIRequest,
+                         x_csrf_token: str | None = Header(default=None)):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    with _db() as conn:
+        row = conn.execute(
+            """SELECT symbol,direction,entry_price,notional FROM obsidian_member_paper_positions
+               WHERE id=%s AND user_id=%s AND status='OPEN'""", (position_id, user["id"])
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Open paper position not found")
+        from app import _request_json
+        ticker = _request_json("https://data-api.binance.vision/api/v3/ticker/price?symbol=" + row[0])
+        exit_price = float(ticker.get("price") or 0)
+        if exit_price <= 0:
+            raise HTTPException(status_code=503, detail="Fresh exit price unavailable; position remains open")
+        gross = (exit_price / float(row[2]) - 1) * 100
+        if row[1] == "DOWN":
+            gross = -gross
+        net = gross - 0.30
+        pnl = float(row[3]) * net / 100
+        outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
+        conn.execute(
+            """UPDATE obsidian_member_paper_positions
+               SET status='CLOSED',exit_price=%s,realized_pnl=%s,net_return_pct=%s,
+                   outcome=%s,exit_reason='MEMBER_CLOSED',closed_at=now()
+               WHERE id=%s AND user_id=%s AND status='OPEN'""",
+            (exit_price, pnl, net, outcome, position_id, user["id"]),
+        )
+    return {"ok": True, "outcome": outcome, "realized_pnl": round(pnl, 4),
+            "net_return_pct": round(net, 4), "note": "Simulated position closed at the latest available price."}
