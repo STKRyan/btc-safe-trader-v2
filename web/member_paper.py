@@ -111,9 +111,25 @@ def _account(conn, user_id):
             "closed_at": r[14].isoformat() if r[14] else None, "status": r[15],
             "stop": float(r[16]) if r[16] is not None else None, "target": float(r[17]) if r[17] is not None else None,
         }
-        history.append(item)
         if r[15] == "OPEN":
+            try:
+                from app import _request_json
+                ticker = _request_json("https://data-api.binance.vision/api/v3/ticker/price?symbol=" + ASSET_SYMBOLS.get(r[1], r[1] + "USDT"))
+                mark = float(ticker.get("price") or 0)
+                if mark > 0:
+                    gross_now = (mark / float(r[5]) - 1) * 100
+                    if r[2] == "DOWN":
+                        gross_now = -gross_now
+                    net_now = gross_now - 0.30
+                    item["mark_price"] = mark
+                    item["unrealized_pnl"] = round(float(r[7]) * net_now / 100, 4)
+                    item["current_return_pct"] = round(net_now, 4)
+            except Exception:
+                item["mark_price"] = None
+                item["unrealized_pnl"] = None
+                item["current_return_pct"] = None
             positions.append(item)
+        history.append(item)
     outcomes = [r[0] for r in conn.execute(
         """SELECT outcome FROM obsidian_member_paper_positions
            WHERE user_id=%s AND status='CLOSED' AND outcome IS NOT NULL
@@ -129,9 +145,11 @@ def _account(conn, user_id):
     for outcome in reversed(outcomes):
         run = run + 1 if outcome == "WIN" else 0
         best = max(best, run)
+    unrealized = sum(float(p.get("unrealized_pnl") or 0) for p in positions)
     return {
-        "starting_balance": 10000.0, "balance": round(balance, 2),
-        "realized_pnl": round(float(pnl or 0), 2), "open": int(opened or 0),
+        "starting_balance": 10000.0, "balance": round(balance + unrealized, 2),
+        "realized_pnl": round(float(pnl or 0), 2), "unrealized_pnl": round(unrealized, 2),
+        "open": int(opened or 0),
         "wins": int(wins or 0), "losses": int(losses or 0), "flips": int(flips or 0),
         "ties": int(ties or 0), "closed": int(closed or 0),
         "win_rate": round(100 * int(wins or 0) / (int(wins or 0) + int(losses or 0)), 1)
