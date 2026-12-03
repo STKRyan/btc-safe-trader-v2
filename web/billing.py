@@ -345,6 +345,12 @@ def billing_status(request: FastAPIRequest):
                WHERE user_id=%s AND (expires_at IS NULL OR expires_at > now())""",
             (user["id"],),
         ).fetchone()
+        free_access = conn.execute(
+            """SELECT created_at + interval '11 days',
+                      created_at + interval '11 days' > now()
+               FROM app_users WHERE id=%s""",
+            (user["id"],),
+        ).fetchone()
     # The configured site owner receives the full Premium experience without a
     # paid subscription. This is an owner entitlement, not a Stripe subscription.
     if user.get("is_owner"):
@@ -356,8 +362,13 @@ def billing_status(request: FastAPIRequest):
                 "trial_end": None, "current_period_end": grant[1].isoformat() if grant[1] else None,
                 "is_owner": False, "manual_grant": True}
     if not row:
-        return {"ok": True, "plan": "free", "status": "inactive", "active": False,
-                "trial_end": None, "current_period_end": None, "is_owner": False}
+        free_until = free_access[0] if free_access else None
+        free_active = bool(free_access and free_access[1])
+        return {"ok": True, "plan": "free",
+                "status": "free_trial" if free_active else "inactive",
+                "active": free_active,
+                "trial_end": free_until.isoformat() if free_until else None,
+                "current_period_end": None, "is_owner": False}
     plan, status, period_end, trial_end = row
     active = status in ("active", "trialing")
     return {
