@@ -1246,6 +1246,14 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
  <div class="master-disclaimer">Trading involves risk. No strategy can guarantee profits or prevent losses. Live execution will only be enabled after customer authorization, exchange approval, secure account isolation, and end-to-end testing.</div>
 </section>
 <div id="view-radar"><section class="hero"><div><div class="eyebrow">PRIMARY DECISION · 15-MINUTE MARKETS</div><h2>15-MINUTE MASTER DASHBOARD</h2><p>Your main UP / DOWN call, backed by the combined market and chart brains. Snipe entries stay secondary.</p></div><div class="hero-right">LIVE MARKET TRACKING<strong>15-MINUTE PRIMARY CALL</strong><span id="updatedAt">WAITING FOR LIVE EVENTS</span></div></section>
+<section class="obsidian-champagne-radar" id="obsidian-champagne-radar" aria-label="Obsidian market radar overview">
+ <div class="ocr-heading"><div><span>OBSIDIAN INTELLIGENCE</span><h3>Market Radar</h3><p>One clear view of the markets. Evidence before confidence.</p></div><div class="ocr-live"><i></i><span id="ocrFeedLabel">FEED STATUS ABOVE</span></div></div>
+ <div class="ocr-content">
+  <div class="ocr-screen" aria-hidden="true"><div class="ocr-grid"></div><div class="ocr-sweep"></div><div class="ocr-crosshair"></div><i class="ocr-blip b1"></i><i class="ocr-blip b2"></i><i class="ocr-blip b3"></i><i class="ocr-blip b4"></i><div class="ocr-core">◈</div></div>
+  <div class="ocr-side"><div class="ocr-side-label">MARKET COVERAGE</div><div class="ocr-symbols"><span>BTC <b>01</b></span><span>ETH <b>02</b></span><span>SOL <b>03</b></span><span>XRP <b>04</b></span><span>DOGE <b>05</b></span></div><div class="ocr-note">Live prices, calls and evidence remain in the market panels below. The radar is a visual overview—not a separate signal or prediction.</div></div>
+ </div>
+ <div class="ocr-bottom"><span>ACCURACY BEFORE ACTIVITY</span><span>PROTECTION BEFORE PROFIT</span><span>EVIDENCE BEFORE CONFIDENCE</span></div>
+</section>
 <section class="stats" id="stats"><div class="stat"><label>Settled forecasts</label><strong>—</strong><small>official outcomes only</small></div><div class="stat"><label>Win rate</label><strong>—</strong><small>unresolved excluded</small></div><div class="stat"><label>Current streak</label><strong>—</strong><small>verified wins</small></div><div class="stat"><label>Best streak</label><strong>—</strong><small>all-time record</small></div><div class="stat"><label>Open paper trades</label><strong>—</strong><small>no real orders</small></div></section>
 <div class="section-head"><div><h3>15-MINUTE PRIMARY MARKETS</h3><p>MAIN DIRECTION · LIVE EVIDENCE · RISK · MARKET MOMENTUM</p></div><div class="section-meta" id="marketCount">0 MARKETS</div></div>
 <div class="layout"><section class="panel"><div class="panel-title"><h4>PRIMARY CRYPTO RADAR</h4><span>15M CALLS · SNIPE IS SECONDARY</span></div><div class="asset-grid" id="markets"><div class="empty">Waiting for fresh 15-minute market evidence. No sample calls are shown.</div></div></section>
@@ -4099,4 +4107,85 @@ body.member-owner .premium-badge,body.member-owner [data-membership-label]{color
 @media(min-width:1100px){.shell{padding-top:22px}.panel,.master-panel{border-radius:18px}.section-head{margin-top:26px}.asset-grid{gap:14px}.asset{border-radius:15px}.premium-value-strip{padding:24px;border-radius:18px}}
 @media(max-width:650px){body.member-owner .topbar:after{font-size:8px;padding:6px 8px;order:3;width:fit-content}body.member-premium .panel,body.member-premium .master-panel,body.member-owner .panel,body.member-owner .master-panel{box-shadow:0 10px 24px #0005}.profile-hero{padding:15px!important;gap:12px}.profile-avatar{width:58px!important;height:58px!important;flex-basis:58px!important;border-radius:18px!important}.profile-identity h3{font-size:20px}.premium-value-head{gap:12px;flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){body.member-premium *,body.member-owner *{animation:none!important;transition:none!important}}
+</style>
+<style id="obsidian-champagne-experience">
+/* CHAMPAGNE: warm ivory typography, soft brass details, restrained luxury. */
+:root{--obs-champagne:#d9bd8a;--obs-champagne-light:#f1dfbd;--obs-champagne-muted:#bda77f;--obs-ink:#0b0e13;--obs-panel:#11151c;--obs-line:#34302a}
+body{background-color:#090c11}
+.shell{color:#f0ece4}
+.topbar{background:linear-gradient(110deg,#11151c,#17140f)!important;border-color:#766044!important;box-shadow:0 10px 34px #0008,0 1px 0 #f2dfbb12 inset!important}
+.brand h1{color:#f1dfbd!important;letter-spacing:.16em!important}
+.brand p{color:#b6a17c!important}
+.brand .mark{border-color:#a88b5b!important;color:#f0dfbd!important;background:linear-gradient(145deg,#473722,#17130e)!important;box-shadow:0 0 20px #c9a66b22,inset 0 0 14px #e9d1a511!important}
+.topright .pill{border-color:#66543a!important;background:linear-gradient(120deg,#1b1b1c,#17130f)!important;color:#d8c6a6!important}
+.menu-trigger{border-color:#806b4d!important;background:linear-gradient(145deg,#382d1e,#11151b)!important;color:#f4e5c8!important}
+.menu-lines i{background:#e4cda4!important;box-shadow:0 0 7px #c8a56a55!important}
+.combo-quick-open{border-color:#90764d!important;background:linear-gradient(120deg,#40311e,#171b20)!important;color:#f0dfbd!important}
+.account-open{border-color:#a88b5b!important;background:linear-gradient(120deg,#5a4527,#211b12)!important;color:#fff0d3!important}
+#drawer.drawer{background:linear-gradient(180deg,#1a1712,#0b1017)!important;border-right:1px solid #66543a!important}
+#drawer .drawer-head{color:#f1dfbd}
+#drawer .nav-item{color:#c9c2b6}
+#drawer .nav-item.active{border-color:#b79a68!important;background:linear-gradient(100deg,#40311e,#211d17)!important;color:#ffebc9!important;box-shadow:inset 3px 0 #d7b77f}
+#drawer .nav-item[data-view="crypto-combo"]{border-color:#806b4d!important;background:linear-gradient(100deg,#34291c,#151a20)!important;color:#f0dfbd!important}
+.hero,.view-heading{color:#eee8dc}
+.eyebrow,.section-head p,.section-meta{color:#b59b70!important}
+.hero h2,.view-heading h2,.section-head h2,.section-head h3{color:#f2e5cd!important}
+.hero-right,.panel,.master-panel,.stat,.asset,.platform,.purchase-plan,.plan-card,.chart-panel{border-color:#494033!important}
+.panel,.master-panel,.stat,.asset,.platform,.purchase-plan,.plan-card{background:linear-gradient(145deg,#151920,#0e1218)!important;box-shadow:0 12px 30px #0005,inset 0 1px #e6d4b00a!important}
+.panel-title,.section-head{border-color:#554733!important}
+.panel-title h4,.asset-name,.stat strong{color:#f0e3ca!important}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline-color:#e1c18c!important}
+input,select,textarea{accent-color:#c9a66b}
+.master-chip,.pill,.premium-badge{border-color:#90764d!important}
+.billing-return-notice{border-color:#90764d!important;background:#211b12!important;color:#f4e4c5!important}
+.billing-return-notice[data-kind="success"]{background:#18231d!important;color:#d5ebd8!important}
+.billing-return-notice[data-kind="warning"]{background:#302416!important;color:#f2d7a6!important}
+.billing-return-notice[data-kind="error"]{background:#301a1b!important;color:#f3c4c4!important}
+/* Tier steps: Free is refined graphite, Standard gains warm brass, Premium/Owner gets the full champagne finish. */
+body.member-free{--tier-accent:#aeb4bd;--tier-glow:#aeb4bd14}
+body.member-standard{--tier-accent:#c4a879;--tier-glow:#c4a8791e}
+body.member-premium,body.member-owner{--tier-accent:#f0d7a7;--tier-glow:#e1c18c2c}
+body.member-free .topbar{border-color:#454a52!important}
+body.member-standard .topbar{border-color:#92764e!important;box-shadow:0 10px 32px #a8874b16!important}
+body.member-standard .panel,body.member-standard .master-panel,body.member-standard .asset{border-color:#66553c!important}
+body.member-standard .section-head h2,body.member-standard .section-head h3{color:#e0c89e!important}
+body.member-premium .topbar,body.member-owner .topbar{border-color:#c5a36b!important;box-shadow:0 12px 38px #c9a66b22,inset 0 1px #f6e4c622!important}
+body.member-premium .brand h1,body.member-owner .brand h1{color:#ffe8c1!important;text-shadow:0 0 18px #d5b77b33!important}
+body.member-premium .panel,body.member-premium .master-panel,body.member-premium .asset,body.member-owner .panel,body.member-owner .master-panel,body.member-owner .asset{border-color:#806b4b!important;box-shadow:0 14px 36px #0007,0 0 22px #c8a66a0c,inset 0 1px #f2dfbd10!important}
+body.member-premium .section-head h2,body.member-premium .section-head h3,body.member-premium .asset-name,body.member-owner .section-head h2,body.member-owner .section-head h3{color:#f3dfba!important}
+body.member-premium .nav-item.active,body.member-owner .nav-item.active{border-color:#c9a66b!important;background:linear-gradient(100deg,#493820,#211d17)!important;color:#ffedcf!important}
+body.member-premium .premium-value-strip,body.member-owner .premium-value-strip{border-color:#c5a36b!important;background:radial-gradient(ellipse at 90% 0,#c9a66b26,transparent 50%),linear-gradient(145deg,#292116,#10151b)!important;box-shadow:0 16px 42px #0008,0 0 26px #c9a66b13!important}
+body.member-premium .premium-value-head h3,body.member-owner .premium-value-head h3{color:#ffe8c1!important}
+body.member-premium .brand .mark,body.member-owner .brand .mark{border-color:#d8bb87!important;color:#ffedcf!important;background:linear-gradient(145deg,#584329,#19150f)!important;box-shadow:0 0 26px #c9a66b30!important}
+body.member-premium .premium-badge,body.member-premium [data-membership-label],body.member-owner .premium-badge,body.member-owner [data-membership-label]{color:#ffedcf!important;border-color:#c9a66b!important;background:linear-gradient(135deg,#493820,#211a11)!important}
+body.member-owner .topbar:after{content:"OWNER · FULL ACCESS";display:inline-flex;align-items:center;padding:7px 11px;border:1px solid #c9a66b99;border-radius:999px;background:linear-gradient(120deg,#493820,#1b1711);color:#ffedcf;font-size:9px;font-weight:900;letter-spacing:.13em}
+body.member-owner .profile-hero{border-color:#b99a68!important;background:radial-gradient(circle at 10% 0,#c9a66b2a,transparent 48%),linear-gradient(145deg,#241d13,#10151b)!important}
+body.member-owner .profile-avatar{color:#fff0d4!important;background:linear-gradient(145deg,#745a35,#241b11)!important;border-color:#d5b77b!important;box-shadow:0 0 28px #c9a66b2c!important}
+/* Radar visual uses CSS only; it is an overview graphic, not a source of fabricated signals. */
+.obsidian-champagne-radar{margin:0 0 22px;padding:20px 22px;border:1px solid #67543a;border-radius:18px;background:radial-gradient(ellipse at 78% 0,#b18b5120,transparent 48%),linear-gradient(135deg,#171a1e,#101319 58%,#17130e);box-shadow:0 16px 40px #0006,inset 0 1px #f1dfbd10;color:#f0e6d5}
+.ocr-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.ocr-heading>div:first-child>span{font-size:9px;font-weight:900;letter-spacing:.2em;color:#c7a977}
+.ocr-heading h3{font-size:22px;letter-spacing:-.035em;margin:6px 0;color:#f4e5ca}
+.ocr-heading p{margin:0;color:#b6aa98;font-size:12px;line-height:1.5}
+.ocr-live{display:flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #66563e;border-radius:99px;color:#d6c4a3;font-size:9px;font-weight:850;letter-spacing:.1em;white-space:nowrap}
+.ocr-live i{width:7px;height:7px;border-radius:50%;background:#8fc5a1;box-shadow:0 0 9px #8fc5a177}
+.ocr-content{display:grid;grid-template-columns:minmax(190px,270px) minmax(0,1fr);align-items:center;gap:clamp(20px,5vw,54px);padding:18px 4px 8px}
+.ocr-screen{width:min(100%,250px);aspect-ratio:1;margin:auto;position:relative;overflow:hidden;border:1px solid #88704a;border-radius:50%;background:radial-gradient(circle,transparent 18%,#80674455 18.5%,transparent 19%),radial-gradient(circle,transparent 39%,#80674455 39.5%,transparent 40%),radial-gradient(circle,transparent 64%,#80674455 64.5%,transparent 65%),linear-gradient(90deg,transparent 49.7%,#80674466 50%,transparent 50.3%),linear-gradient(transparent 49.7%,#80674466 50%,transparent 50.3%),radial-gradient(circle at center,#252319,#0d151b 75%)}
+.ocr-grid{position:absolute;inset:0;background:repeating-conic-gradient(from 0deg,#d7bc8a0a 0deg 1deg,transparent 1deg 30deg);border-radius:50%}
+.ocr-sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,#c8a66a08 250deg,#e3c58b77 355deg,transparent 360deg);animation:ocr-sweep 6s linear infinite}
+.ocr-crosshair{position:absolute;inset:50% auto auto 50%;width:1px;height:100%;background:#b99b6a55;transform:translate(-50%,-50%)}
+.ocr-blip{position:absolute;width:7px;height:7px;border-radius:50%;background:#f0d8a7;box-shadow:0 0 12px #d7b77f99}
+.ocr-blip.b1{left:66%;top:27%}.ocr-blip.b2{left:28%;top:44%;background:#b8c5bd}.ocr-blip.b3{left:59%;top:69%}.ocr-blip.b4{left:39%;top:76%;background:#c69d62}
+.ocr-core{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:39px;height:39px;display:grid;place-items:center;border:1px solid #c5a36b;border-radius:50%;background:radial-gradient(circle,#53432a,#11151b 75%);color:#f4dfb8;font-size:21px;box-shadow:0 0 24px #c9a66b33}
+.ocr-side-label{font-size:9px;font-weight:900;letter-spacing:.18em;color:#c7a977;margin-bottom:12px}
+.ocr-symbols{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.ocr-symbols span{padding:10px 8px;text-align:center;border:1px solid #514431;border-radius:10px;background:linear-gradient(145deg,#24221c,#11171d);font-size:10px;font-weight:850;color:#e8d8bc}
+.ocr-symbols b{display:block;margin-top:4px;color:#bca274;font-size:9px}
+.ocr-note{max-width:520px;margin-top:13px;color:#a9a294;font-size:11px;line-height:1.6}
+.ocr-bottom{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:13px;border-top:1px solid #514431;color:#9e9079;font-size:8px;font-weight:850;letter-spacing:.12em}
+@keyframes ocr-sweep{to{transform:rotate(360deg)}}
+@media(min-width:1100px){.obsidian-champagne-radar{padding:24px 28px}.ocr-screen{width:250px}.ocr-content{grid-template-columns:270px minmax(0,1fr)}}
+@media(max-width:650px){.obsidian-champagne-radar{padding:16px 14px;border-radius:15px}.ocr-heading{align-items:flex-start;flex-direction:column}.ocr-heading h3{font-size:20px}.ocr-content{grid-template-columns:minmax(0,1fr);gap:18px;padding:16px 0 10px}.ocr-screen{width:min(72vw,230px)}.ocr-symbols{grid-template-columns:repeat(3,minmax(0,1fr))}.ocr-bottom{font-size:7px;line-height:1.6;gap:7px}.topright{gap:6px!important}}
+@media(max-width:380px){.ocr-screen{width:min(68vw,205px)}.ocr-symbols{gap:6px}.ocr-symbols span{padding:9px 5px;font-size:9px}}
+@media(prefers-reduced-motion:reduce){.ocr-sweep{animation:none}}
 </style></body></html>
