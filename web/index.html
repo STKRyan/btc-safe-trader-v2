@@ -1218,7 +1218,13 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 .admin-grant-settings select{min-width:190px;padding:10px 12px;border:1px solid #3a526b;border-radius:9px;background:#111c2a;color:#e8f2ff}
 .admin-grant-settings small{color:#8294a9;font-size:10px}
 @media(max-width:560px){.admin-grant-settings{align-items:stretch;flex-direction:column}.admin-grant-settings select{width:100%}}
-</style></head><body><main class="shell">
+</style><script>
+/* Customer-safe error boundary: never render exception objects, stack traces, or provider diagnostics. */
+window.safeUiError = function(_value, fallback) {
+  return fallback || 'This section is temporarily unavailable. Please try again shortly.';
+};
+</script>
+</head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
  <button type="button" class="quick-nav-btn active" data-view="radar">◉ RADAR</button>
@@ -1815,7 +1821,7 @@ async function refreshPracticePerformance(){
    return '<tr><td><strong>'+c.asset+'</strong></td><td>'+c.timeframe+'m</td><td>'+c.direction+'</td><td>'+fmt(c.entry)+'</td><td>'+fmt(c.exit)+'</td><td>'+fmt(c.net_pct)+'</td><td class="'+color+'">'+outcome+'</td></tr>';
   }).join('')||'<tr><td colspan="7">No paper trades yet.</td></tr>';
  }catch(err){
-  status.textContent=err.message||'Practice performance is temporarily unavailable.';
+  status.textContent=safeUiError(err,'Practice performance is temporarily unavailable.');
  }
 }
 el('refreshPracticePerformance')?.addEventListener('click',refreshPracticePerformance);
@@ -2244,7 +2250,7 @@ async function runMarketResearch(){
   if(!response.ok)throw new Error(data.detail||'Market research unavailable');
   renderMarketResearchResults(data);
   status.textContent=(data.ok?'RESEARCH UPDATED':'RESEARCH PARTIAL')+' · '+(data.sources||[]).map(x=>x.name).join(' · ')+' · '+new Date(data.updated_at||Date.now()).toLocaleTimeString()+(data.cached?' · CACHED':'');
-  if(data.errors?.length)status.textContent+=' · '+data.errors.join(' · ');
+  if(data.errors?.length)status.textContent+=' · Some data sources are temporarily unavailable.';
  }catch(err){
   status.textContent='MARKET RESEARCH TEMPORARILY UNAVAILABLE · Try again shortly.';
   el('marketResearchResults').innerHTML='<div class="empty">No source data was available. The live market feed remains separate.</div>';
@@ -2289,7 +2295,7 @@ async function runResearch(eventId='',query=''){
   renderResearchResults(data);
   const sources=(data.sources||[]).map(x=>x.name).join(' · ')||'No source returned';
   status.textContent=(data.ok?'RESEARCH UPDATED':'RESEARCH PARTIAL')+' · '+sources+' · '+new Date(data.updated_at||Date.now()).toLocaleTimeString()+(data.cached?' · CACHED':'');
-  if(data.errors?.length)status.textContent+=' · '+data.errors.join(' · ');
+  if(data.errors?.length)status.textContent+=' · Some data sources are temporarily unavailable.';
  }catch(err){
   status.textContent='RESEARCH TEMPORARILY UNAVAILABLE · Try again shortly.';
   node.innerHTML='<div class="empty">No source data was available. The engine will not fill missing facts with guesses.</div>';
@@ -2393,7 +2399,7 @@ async function loadSports(){
   el('qualifiedCount').textContent=marketWatchlist.length;
   el('sportsUpdated').textContent=new Date().toLocaleTimeString();
   el('sportsFeedTitle').textContent=d.player_props_connected?(d.odds_connected?'GETODDS + STATYX PLAYER PROPS CONNECTED':'STATYX PLAYER PROPS CONNECTED'):(d.odds_connected?(d.statyx_connected?'GETODDS + STATYX CONNECTED':'GETODDS ODDS FEED CONNECTED'):(d.statyx_connected?'STATYX DATA CONNECTED · ODDS UNAVAILABLE':'SPORTS DATA PARTIALLY CONNECTED'));
-  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+(d.odds_error?' · Odds: '+d.odds_error:'')+(d.statyx_error?' · Statyx: '+d.statyx_error:'')+(d.player_props_error?' · Player props: '+d.player_props_error:'');
+  el('sportsFeedDetail').textContent=(d.message||'Waiting for validated sportsbook prices and projections.')+((d.odds_error||d.statyx_error||d.player_props_error)?' · One or more data sources are temporarily unavailable.':'');
   renderTodayGames(d);
   renderAvailableLegs();
   renderMarketInsights(d.market_insights||[],d.market_brains||{});
@@ -2419,7 +2425,7 @@ async function loadSports(){
   el('sportsSlate').innerHTML='<div class="empty">Live schedule is unavailable. New legs are paused until fresh game status returns.</div>';
   el('marketInsights').innerHTML='<div class="empty">Market comparisons are unavailable.</div>';
   el('sportsFeedTitle').textContent='SPORTS FEED UNAVAILABLE';
-  el('sportsFeedDetail').textContent=String(err.message||err);
+  el('sportsFeedDetail').textContent=safeUiError(err,'Sports data is temporarily unavailable.');
   el('todayPicks').innerHTML='<div class="empty">No live sports data returned. No picks have been invented.</div>';
  }
 }
@@ -2609,13 +2615,13 @@ async function loadPortfolio(){
   const positions=d.positions||[];el('portfolioPositionCount').textContent=positions.length+' POSITIONS';
   el('portfolioPositionRows').innerHTML=positions.length?positions.map(p=>'<div class="portfolio-position"><div><b>'+escapeHtml(p.market)+'</b><small>'+escapeHtml(p.provider.toUpperCase())+' · '+escapeHtml(p.outcome||'Position')+' · SIZE '+escapeHtml(p.size??'—')+'</small></div><strong>'+(p.value_usd===null?'—':money(p.value_usd))+'</strong></div>').join(''):'<div class="empty">No open positions were returned by the connected accounts.</div>';
   status.textContent=d.errors?.length?'Some account data could not refresh: '+d.errors.join(' · '):'Updated '+new Date(d.updated_at).toLocaleTimeString()+' · Private to your account.';
- }catch(err){status.textContent=err.message;el('portfolioPositionRows').innerHTML='<div class="empty">'+escapeHtml(err.message)+'</div>';}
+ }catch(err){status.textContent=safeUiError(err,'Portfolio data is temporarily unavailable.');el('portfolioPositionRows').innerHTML='<div class="empty">Portfolio data is temporarily unavailable.</div>';}
 }
 const portfolioCsrf=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
 el('portfolioRefresh').addEventListener('click',loadPortfolio);
-el('polyConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Polymarket US read-only access and securely saving credentials…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),secret_key:data.get('secret_key')};const r=await fetch('/api/v1/portfolio/connect/polymarket-us',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Polymarket US.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
-el('kalshiConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Kalshi read-only access and encrypting your key…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),private_key_pem:data.get('private_key_pem')};const r=await fetch('/api/v1/portfolio/connect/kalshi',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Kalshi.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}finally{button.disabled=false;}});
-document.querySelectorAll('[data-disconnect]').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Disconnect this exchange from your portfolio?'))return;try{const r=await fetch('/api/v1/portfolio/connections/'+button.dataset.disconnect,{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':portfolioCsrf()}});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not disconnect.');await loadPortfolio();}catch(err){el('portfolioStatus').textContent=err.message;}}));
+el('polyConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Polymarket US read-only access and securely saving credentials…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),secret_key:data.get('secret_key')};const r=await fetch('/api/v1/portfolio/connect/polymarket-us',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Polymarket US.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=safeUiError(err,'The connection could not be completed. Please check your details and try again.');}finally{button.disabled=false;}});
+el('kalshiConnectForm').addEventListener('submit',async e=>{e.preventDefault();const button=e.currentTarget.querySelector('button');button.disabled=true;el('portfolioStatus').textContent='Testing Kalshi read-only access and encrypting your key…';try{const data=new FormData(e.currentTarget),body={api_key_id:data.get('api_key_id'),private_key_pem:data.get('private_key_pem')};const r=await fetch('/api/v1/portfolio/connect/kalshi',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':portfolioCsrf()},body:JSON.stringify(body)});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not connect Kalshi.');e.currentTarget.reset();await loadPortfolio();}catch(err){el('portfolioStatus').textContent=safeUiError(err,'The connection could not be completed. Please check your details and try again.');}finally{button.disabled=false;}});
+document.querySelectorAll('[data-disconnect]').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Disconnect this exchange from your portfolio?'))return;try{const r=await fetch('/api/v1/portfolio/connections/'+button.dataset.disconnect,{method:'DELETE',credentials:'same-origin',headers:{'X-CSRF-Token':portfolioCsrf()}});const j=await r.json();if(!r.ok)throw new Error(j.detail||'Could not disconnect.');await loadPortfolio();}catch(err){el('portfolioStatus').textContent=safeUiError(err,'The connection could not be completed. Please check your details and try again.');}}));
 function fmtPrice(v){return v===undefined||v===null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:Number(v)>100?2:5})}
 function selectedSpot(){return el('chartAsset').value}
 function chartInterval(){return candleSeconds===15?15:candleSeconds/60}
@@ -4517,7 +4523,7 @@ body,.shell{color:var(--obsidian-readable)}
     const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
     return '<div class="admin-member-row"><div><b>'+escapeHtml(m.email)+'</b><small>'+escapeHtml(m.account_status.toUpperCase())+' · '+escapeHtml(m.plan.toUpperCase())+' · '+source+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(m.email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(m.email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(m.email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(m.email)+'">Revoke grant</button><button type="button" data-admin-action="'+(m.account_status==='locked'?'restore':'restrict')+'" data-email="'+escapeHtml(m.email)+'">'+(m.account_status==='locked'?'Restore account':'Restrict account')+'</button></div></div>';
    }).join(''):'<div class="empty">No registered member matched that email.</div>';
-  }catch(error){status.textContent=error.message;results.innerHTML='<div class="empty">Could not load member access.</div>';}
+  }catch(error){status.textContent=safeUiError(error,'Could not load member access.');results.innerHTML='<div class="empty">Could not load member access.</div>';}
  }
  async function mutate(action,email){
   const token=csrfToken();
@@ -4538,7 +4544,7 @@ body,.shell{color:var(--obsidian-readable)}
    if(!response.ok)throw new Error(data.detail||'Membership update failed.');
    await loadMembers();
    status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+(data.duration_days?' for '+data.duration_days+' days':'')+(data.expires_at?' · expires '+new Date(data.expires_at).toLocaleDateString():' · no expiry')+'.';
-  }catch(error){status.textContent=error.message;}
+  }catch(error){status.textContent=safeUiError(error); }
  }
  async function loadPayments(){
   const list=document.getElementById('ownerPaymentsList'),note=document.getElementById('ownerPaymentsStatus'),refresh=document.getElementById('ownerPaymentsRefresh');
@@ -4556,7 +4562,7 @@ body,.shell{color:var(--obsidian-readable)}
     const links=(item.hosted_invoice_url?'<a href="'+esc(item.hosted_invoice_url)+'" target="_blank" rel="noopener noreferrer">Open receipt ↗</a>':'')+(item.invoice_pdf?' · <a href="'+esc(item.invoice_pdf)+'" target="_blank" rel="noopener noreferrer">PDF ↗</a>':'');
     return '<div class="admin-member-row"><div><b>'+esc(item.email)+'</b><small>'+esc(String(item.plan||'—').toUpperCase())+' · '+esc(String(item.status||'unknown').toUpperCase())+' · '+esc(date)+' · '+esc(item.number||item.id||'Invoice')+'</small></div><div class="admin-member-actions"><b>'+esc(amount)+'</b>'+(links?'<span>'+links+'</span>':'')+'</div></div>';
    }).join(''):'<div class="empty">No Stripe invoices have been recorded yet. Completed checkouts will appear after Stripe sends the invoice events.</div>';
-  }catch(error){note.textContent=error.message;list.innerHTML='<div class="empty">Could not load purchase history. Check the Stripe connection above.</div>';}
+  }catch(error){note.textContent=safeUiError(error,'Purchase history is temporarily unavailable.');list.innerHTML='<div class="empty">Could not load purchase history. Check the billing connection above.</div>';}
   finally{if(refresh){refresh.disabled=false;refresh.textContent='Refresh purchases';}}
  }
  searchButton.addEventListener('click',loadMembers);
@@ -5217,7 +5223,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
     const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
     return '<div class="admin-member-row"><div><b>'+escapeHtml(m.email)+'</b><small>'+escapeHtml(m.account_status.toUpperCase())+' · '+escapeHtml(m.plan.toUpperCase())+' · '+source+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(m.email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(m.email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(m.email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(m.email)+'">Revoke grant</button><button type="button" data-admin-action="'+(m.account_status==='locked'?'restore':'restrict')+'" data-email="'+escapeHtml(m.email)+'">'+(m.account_status==='locked'?'Restore account':'Restrict account')+'</button></div></div>';
    }).join(''):'<div class="empty">No registered member matched that email.</div>';
-  }catch(error){status.textContent=error.message;results.innerHTML='<div class="empty">Could not load member access.</div>';}
+  }catch(error){status.textContent=safeUiError(error,'Could not load member access.');results.innerHTML='<div class="empty">Could not load member access.</div>';}
  }
  async function mutate(action,email){
   const token=csrfToken();
@@ -5238,7 +5244,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
    if(!response.ok)throw new Error(data.detail||'Membership update failed.');
    await loadMembers();
    status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+(data.duration_days?' for '+data.duration_days+' days':'')+(data.expires_at?' · expires '+new Date(data.expires_at).toLocaleDateString():' · no expiry')+'.';
-  }catch(error){status.textContent=error.message;}
+  }catch(error){status.textContent=safeUiError(error); }
  }
  async function loadPayments(){
   const list=document.getElementById('ownerPaymentsList'),note=document.getElementById('ownerPaymentsStatus'),refresh=document.getElementById('ownerPaymentsRefresh');
@@ -5256,7 +5262,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
     const links=(item.hosted_invoice_url?'<a href="'+esc(item.hosted_invoice_url)+'" target="_blank" rel="noopener noreferrer">Open receipt ↗</a>':'')+(item.invoice_pdf?' · <a href="'+esc(item.invoice_pdf)+'" target="_blank" rel="noopener noreferrer">PDF ↗</a>':'');
     return '<div class="admin-member-row"><div><b>'+esc(item.email)+'</b><small>'+esc(String(item.plan||'—').toUpperCase())+' · '+esc(String(item.status||'unknown').toUpperCase())+' · '+esc(date)+' · '+esc(item.number||item.id||'Invoice')+'</small></div><div class="admin-member-actions"><b>'+esc(amount)+'</b>'+(links?'<span>'+links+'</span>':'')+'</div></div>';
    }).join(''):'<div class="empty">No Stripe invoices have been recorded yet. Completed checkouts will appear after Stripe sends the invoice events.</div>';
-  }catch(error){note.textContent=error.message;list.innerHTML='<div class="empty">Could not load purchase history. Check the Stripe connection above.</div>';}
+  }catch(error){note.textContent=safeUiError(error,'Purchase history is temporarily unavailable.');list.innerHTML='<div class="empty">Could not load purchase history. Check the billing connection above.</div>';}
   finally{if(refresh){refresh.disabled=false;refresh.textContent='Refresh purchases';}}
  }
  searchButton.addEventListener('click',loadMembers);
@@ -5335,7 +5341,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
     const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
     return '<div class="admin-member-row"><div><b>'+escapeHtml(m.email)+'</b><small>'+escapeHtml(m.account_status.toUpperCase())+' · '+escapeHtml(m.plan.toUpperCase())+' · '+source+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(m.email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(m.email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(m.email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(m.email)+'">Revoke grant</button><button type="button" data-admin-action="'+(m.account_status==='locked'?'restore':'restrict')+'" data-email="'+escapeHtml(m.email)+'">'+(m.account_status==='locked'?'Restore account':'Restrict account')+'</button></div></div>';
    }).join(''):'<div class="empty">No registered member matched that email.</div>';
-  }catch(error){status.textContent=error.message;results.innerHTML='<div class="empty">Could not load member access.</div>';}
+  }catch(error){status.textContent=safeUiError(error,'Could not load member access.');results.innerHTML='<div class="empty">Could not load member access.</div>';}
  }
  async function mutate(action,email){
   const token=csrfToken();
@@ -5356,7 +5362,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
    if(!response.ok)throw new Error(data.detail||'Membership update failed.');
    await loadMembers();
    status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+(data.duration_days?' for '+data.duration_days+' days':'')+(data.expires_at?' · expires '+new Date(data.expires_at).toLocaleDateString():' · no expiry')+'.';
-  }catch(error){status.textContent=error.message;}
+  }catch(error){status.textContent=safeUiError(error); }
  }
  async function loadPayments(){
   const list=document.getElementById('ownerPaymentsList'),note=document.getElementById('ownerPaymentsStatus'),refresh=document.getElementById('ownerPaymentsRefresh');
@@ -5374,7 +5380,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
     const links=(item.hosted_invoice_url?'<a href="'+esc(item.hosted_invoice_url)+'" target="_blank" rel="noopener noreferrer">Open receipt ↗</a>':'')+(item.invoice_pdf?' · <a href="'+esc(item.invoice_pdf)+'" target="_blank" rel="noopener noreferrer">PDF ↗</a>':'');
     return '<div class="admin-member-row"><div><b>'+esc(item.email)+'</b><small>'+esc(String(item.plan||'—').toUpperCase())+' · '+esc(String(item.status||'unknown').toUpperCase())+' · '+esc(date)+' · '+esc(item.number||item.id||'Invoice')+'</small></div><div class="admin-member-actions"><b>'+esc(amount)+'</b>'+(links?'<span>'+links+'</span>':'')+'</div></div>';
    }).join(''):'<div class="empty">No Stripe invoices have been recorded yet. Completed checkouts will appear after Stripe sends the invoice events.</div>';
-  }catch(error){note.textContent=error.message;list.innerHTML='<div class="empty">Could not load purchase history. Check the Stripe connection above.</div>';}
+  }catch(error){note.textContent=safeUiError(error,'Purchase history is temporarily unavailable.');list.innerHTML='<div class="empty">Could not load purchase history. Check the billing connection above.</div>';}
   finally{if(refresh){refresh.disabled=false;refresh.textContent='Refresh purchases';}}
  }
  searchButton.addEventListener('click',loadMembers);
