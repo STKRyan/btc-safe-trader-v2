@@ -18,27 +18,29 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install runtime dependencies
-        run: python -m pip install -r requirements.txt
+        run: python -m pip install -r requirements.txt -r requirements-web.txt
       - name: Check dashboard HTML and JavaScript
         run: python tests/test_dashboard_html.py -v
       - name: Install Playwright browser test dependency
         run: npm install --no-save --no-package-lock playwright@1.56.1
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
-      - name: Wait for latest Obsidian UI to reach Render
+      - name: Start the pull-request dashboard locally
         run: |
+          uvicorn app:app --app-dir web --host 127.0.0.1 --port 8765 > /tmp/obsidian-test-server.log 2>&1 &
           for i in $(seq 1 36); do
-            if curl -fsS https://obsidian-live-market-intelligence.onrender.com/ | grep -q "no-blank-wait-v5"; then
+            if curl -fsS http://127.0.0.1:8765/ | grep -q "no-blank-wait-v5"; then
               exit 0
             fi
-            sleep 5
+            sleep 2
           done
-          echo "Latest dashboard UI did not reach Render within 3 minutes."
+          echo "Pull-request dashboard did not start."
+          cat /tmp/obsidian-test-server.log
           exit 1
-      - name: Exercise deployed dashboard on a mobile browser
+      - name: Exercise pull-request dashboard on a mobile browser
         run: node tests/dashboard_browser_smoke.cjs
         env:
-          DASHBOARD_URL: https://obsidian-live-market-intelligence.onrender.com/
+          DASHBOARD_URL: http://127.0.0.1:8765/
       - name: Report Stripe checkout configuration readiness
         run: |
           curl -fsS https://obsidian-live-market-intelligence.onrender.com/api/v1/billing/health -o /tmp/obsidian-billing-health.json
