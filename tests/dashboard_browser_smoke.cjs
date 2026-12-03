@@ -67,7 +67,9 @@ const { chromium } = require('playwright');
         errors: []
       };
     }
-    if (path === '/api/v1/auth/me') {
+    if (path === '/api/v1/billing/status') {
+      body = { ok: true, plan: 'insane', status: 'owner', active: true, is_owner: true };
+    } else if (path === '/api/v1/auth/me') {
       body = { user: { id: 'browser-smoke-user', email: 'smoke@example.test', is_owner: true } };
     } else if (path === '/api/v1/auth/sessions') {
       body = { sessions: [] };
