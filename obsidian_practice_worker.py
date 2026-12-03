@@ -37,7 +37,9 @@ FRESH_RUN = os.getenv("PRACTICE_FRESH_RUN", "false").strip().lower() == "true"
 SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "15")))
 SCAN_TIMEFRAMES = (5, 15)  # Keep the active strategy focused on the requested fast horizons.
 BASE = "https://data-api.binance.vision/api/v3/"
-ASSETS = ("BTC", "ETH", "SOL")
+ASSETS = ("BTC", "ETH", "SOL")  # Existing baseline scanner remains unchanged.
+MEMBER_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
+MEMBER_COINBASE_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "HYPE")
 STOP = False
 RESEARCH_URL = os.getenv("OBSIDIAN_MARKET_RESEARCH_URL", "https://obsidian-live-market-intelligence.onrender.com/api/v1/market/research")
 RESEARCH_REFRESH_SECONDS = max(60, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECONDS", "90")))
@@ -84,21 +86,21 @@ def _fetch_market_research(asset):
 
 
 def refresh_market_research_cache():
-    with ThreadPoolExecutor(max_workers=min(7, len(ASSETS))) as pool:
-        results = list(pool.map(_fetch_market_research, ASSETS))
+    with ThreadPoolExecutor(max_workers=min(7, len(MEMBER_ASSETS))) as pool:
+        results = list(pool.map(_fetch_market_research, MEMBER_ASSETS))
     with _RESEARCH_LOCK:
-        for asset, result in zip(ASSETS, results):
+        for asset, result in zip(MEMBER_ASSETS, results):
             _RESEARCH_CACHE[asset] = result
     available = sum(bool(result.get("available")) for result in results)
     markets = sum(bool(result.get("market")) for result in results)
     headlines = sum(len(result.get("articles") or []) for result in results)
     errors = [
         f"{asset}:{str((result.get('errors') or [''])[0])[:100]}"
-        for asset, result in zip(ASSETS, results)
+        for asset, result in zip(MEMBER_ASSETS, results)
         if result.get("errors")
     ][:3]
     print(
-        f"OBSIDIAN_WEB_RESEARCH_REFRESH available={available}/{len(ASSETS)} "
+        f"OBSIDIAN_WEB_RESEARCH_REFRESH available={available}/{len(MEMBER_ASSETS)} "
         f"markets={markets} headlines={headlines} errors={errors} "
         f"refresh_seconds={RESEARCH_REFRESH_SECONDS}",
         flush=True,
@@ -995,7 +997,7 @@ def member_paper_background_loop():
 def main():
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
-    register_coinbase_assets(ASSETS)
+    register_coinbase_assets(MEMBER_COINBASE_ASSETS)
     threading.Thread(target=market_research_refresh_loop, name="obsidian-web-research", daemon=True).start()
     threading.Thread(target=member_paper_background_loop, name="obsidian-member-paper", daemon=True).start()
     with psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=8) as conn:
