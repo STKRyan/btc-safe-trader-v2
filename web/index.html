@@ -1204,8 +1204,38 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 .account-plan-prompt[hidden]{display:none!important}
 .account-hint{line-height:1.65}
 @media(max-width:580px){.account-plan-dismiss{width:34px;height:34px}}
+</style>
+<style id="obsidian-direct-navigation">
+#menuToggle{display:none!important}
+.quick-nav{position:sticky;top:0;z-index:60;display:flex;gap:7px;overflow-x:auto;overscroll-behavior-x:contain;padding:10px 0 12px;margin:0 0 4px;background:linear-gradient(180deg,#07090ef5,#07090edb);backdrop-filter:blur(14px);scrollbar-width:thin}
+.quick-nav-btn{flex:0 0 auto;min-height:40px;padding:9px 13px;border:1px solid #29384b;border-radius:10px;background:#101722;color:#b7c7d9;font-size:10px;font-weight:850;letter-spacing:.07em;white-space:nowrap}
+.quick-nav-btn.active{color:#9cf4d0;border-color:#4cbd91;background:linear-gradient(120deg,#12372e,#142435);box-shadow:0 0 18px #4be0ad18}
+.quick-nav-btn.owner{border-color:#8066ac;color:#d7c6ff;background:#1c1730}
+.quick-nav-btn[hidden]{display:none!important}
+@media(max-width:760px){.quick-nav{margin-left:-10px;margin-right:-10px;padding:9px 10px 12px}.quick-nav-btn{min-height:42px;padding:10px 13px}}
+.admin-grant-settings{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 4px;padding:12px;border:1px solid #29384b;border-radius:11px;background:#0b121c}
+.admin-grant-settings label{font-size:10px;color:#a9bbce;font-weight:800;letter-spacing:.08em}
+.admin-grant-settings select{min-width:190px;padding:10px 12px;border:1px solid #3a526b;border-radius:9px;background:#111c2a;color:#e8f2ff}
+.admin-grant-settings small{color:#8294a9;font-size:10px}
+@media(max-width:560px){.admin-grant-settings{align-items:stretch;flex-direction:column}.admin-grant-settings select{width:100%}}
 </style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
+<nav class="quick-nav" aria-label="Main navigation">
+ <button type="button" class="quick-nav-btn active" data-view="radar">◉ RADAR</button>
+ <button type="button" class="quick-nav-btn" data-view="five">5M MARKETS</button>
+ <button type="button" class="quick-nav-btn" data-view="charts">LIVE CHARTS</button>
+ <button type="button" class="quick-nav-btn" data-view="book">ORDER BOOK</button>
+ <button type="button" class="quick-nav-btn" data-view="performance">PERFORMANCE</button>
+ <button type="button" class="quick-nav-btn" data-view="portfolio">PORTFOLIO</button>
+ <button type="button" class="quick-nav-btn" data-view="intelligence">INTELLIGENCE</button>
+ <button type="button" class="quick-nav-btn" data-view="parlays">PARLAYS</button>
+ <button type="button" class="quick-nav-btn" data-view="crypto-combo">POLYMARKET COMBOS</button>
+ <button type="button" class="quick-nav-btn" data-view="paper">PAPER TRADER</button>
+ <button type="button" class="quick-nav-btn" data-view="billing">PLANS &amp; BILLING</button>
+ <button type="button" class="quick-nav-btn owner" id="quickAdminNav" data-view="admin" hidden>♛ OWNER CONTROL</button>
+ <button type="button" class="quick-nav-btn" data-view="profile">PROFILE</button>
+ <button type="button" class="quick-nav-btn" data-view="settings">SECURITY</button>
+</nav>
 <section class="paper-command-center" id="paperCommandCenter" hidden aria-label="Owner paper trading command center">
  <div class="pcc-heading">
   <div><div class="pcc-eyebrow">OWNER LAB · PAPER ONLY · NO LIVE ORDERS</div><h2>Paper Trading Command Center</h2><p>Live, database-backed results from the active $100 simulated account. No sample numbers.</p></div>
@@ -1567,6 +1597,7 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
  <article class="master-panel admin-members-panel">
   <div class="master-panel-head"><div><small>MEMBER LOOKUP</small><h3>Manage a member's tier</h3></div><span class="master-chip">NO STRIPE CHARGE</span></div>
   <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="email" maxlength="320" autocomplete="off" placeholder="Enter the email used to register"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
+<div class="admin-grant-settings"><label for="adminGrantDuration">ACCESS DURATION FOR THE NEXT GRANT</label><select id="adminGrantDuration"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="lifetime">No expiry · lifetime grant</option></select><small>Every manual Standard, Premium, or Insane grant uses this duration. Change it before each member.</small></div>
   <p class="admin-member-note" id="adminMemberStatus">Search for a registered member. You can grant a tier, restrict access, or restore an account.</p>
   <div id="adminMemberResults" class="admin-member-results"><div class="empty">Search for a member to manage their access.</div></div>
  </article>
@@ -1896,7 +1927,7 @@ setInterval(()=>{
 // Drawer navigation: delegated clicks work for all navigation entry points.
 function activateObsidianView(view,btn){
  if(!view)return;const target=el('view-'+view);if(!target)return;
- document.querySelectorAll('.nav-item[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===view));
+ document.querySelectorAll('.nav-item[data-view],.quick-nav-btn[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===view));
  document.querySelectorAll('.extra-view').forEach(x=>x.classList.remove('active'));
  el('view-radar').style.display=(view==='radar'||view==='charts')?'block':'none';
  if(view!=='radar')target.classList.add('active');
@@ -1910,7 +1941,7 @@ function closeMenu(){document.body.classList.remove('menu-open');const t=el('men
 el('menuToggle').setAttribute('aria-expanded','false');
 el('menuToggle').addEventListener('click',()=>{const open=document.body.classList.toggle('menu-open');el('menuToggle').setAttribute('aria-expanded',String(open));el('menuToggle').setAttribute('aria-label',open?'Close navigation':'Open navigation')});
 el('menuClose').addEventListener('click',closeMenu);el('drawerShade').addEventListener('click',closeMenu);el('comboQuickOpen')?.addEventListener('click',()=>activateObsidianView('crypto-combo',document.querySelector('[data-view="crypto-combo"]')));
-document.addEventListener('click',event=>{const btn=event.target.closest('.nav-item[data-view],.parlay-launch-button,.premium-compare-link');if(!btn)return;event.preventDefault();activateObsidianView(btn.dataset.view,btn)});
+document.addEventListener('click',event=>{const btn=event.target.closest('.nav-item[data-view],.quick-nav-btn[data-view],.parlay-launch-button,.premium-compare-link');if(!btn)return;event.preventDefault();activateObsidianView(btn.dataset.view,btn)});
 const activityItems=[];
 function recordActivity(title,detail){
  const item={title,detail,time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})};
@@ -2711,14 +2742,14 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
    const r=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
    if(!r.ok){
     document.body.classList.remove('member-authenticated','member-owner');
-    document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;
+    document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;
     show();tab('login');say('Sign in or create your free account to enter Obsidian.');
     return false;
    }
    j=await r.json();
   }catch(_){
    document.body.classList.remove('member-authenticated','member-owner');
-   document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;
+   document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;
    show();tab('login');say('Could not verify your sign-in. Please refresh and try again.');
    return false;
   }
@@ -2728,7 +2759,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   hide(); // Close the sign-in overlay as soon as the session is accepted; it otherwise blocks dashboard taps.
   document.body.classList.toggle('member-owner',!!j.user.is_owner);
   document.querySelector('.nav-item[data-view="master"]').hidden=!j.user.is_owner;
-  document.querySelector('.nav-item[data-view="admin"]').hidden=!j.user.is_owner;
+  document.querySelector('.nav-item[data-view="admin"]').hidden=!j.user.is_owner;document.getElementById('quickAdminNav').hidden=!j.user.is_owner;
   const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;
   document.getElementById('accountOpen').textContent='My Profile';
   document.getElementById('accountLogout').hidden=false;
@@ -2891,7 +2922,7 @@ async function loadSessions(){
   try{const j=await post('password-reset/confirm',{token:form.elements.token.value.trim(),password:form.elements.password.value});status.textContent=j.message||'Password updated. Sign in again.';form.elements.token.value='';form.elements.password.value='';}
   catch(err){status.textContent=err.message;}
  });
- document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
+ document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
  checkMe();
  const authHash=new URLSearchParams(window.location.hash.replace(/^#/,''));
  if(authHash.has('google_mfa')){
