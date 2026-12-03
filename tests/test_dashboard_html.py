@@ -136,9 +136,19 @@ class DashboardHtmlTests(unittest.TestCase):
 
     def test_password_signup_can_work_without_email_verification(self):
         auth = (ROOT / 'web' / 'auth.py').read_text(encoding='utf-8')
-        self.assertIn('AUTH_EMAIL_VERIFICATION_REQUIRED", "false"', auth)
-        self.assertIn('verification_required', auth)
-        self.assertIn('email_verified_at=COALESCE(email_verified_at,now())', auth)
+        self.assertIn('AUTH_REGISTRATION_ENABLED", "true"', auth)
+        self.assertIn('verification_required = False', auth)
+        self.assertNotIn('id="accountVerify"', HTML.read_text(encoding='utf-8'))
+        self.assertNotIn('data-account-tab="verify"', HTML.read_text(encoding='utf-8'))
+        self.assertIn('Would you like to add optional two-factor authentication', HTML.read_text(encoding='utf-8'))
+
+    def test_insane_subscription_is_35_dollars_monthly_in_ui_and_checkout(self):
+        billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('"insane": {"amount": 3500, "name": "Obsidian Insane"}', billing)
+        self.assertIn('$35 <small>/ month</small>', source)
+        self.assertIn('Activate Insane · $35/month', source)
+        self.assertNotIn('$50', source)
 
     def test_insane_paper_profile_is_scalp_and_snipe_only(self):
         paper = (ROOT / 'web' / 'member_paper.py').read_text(encoding='utf-8')
