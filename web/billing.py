@@ -248,11 +248,12 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
     base = _base_url()
     with _db() as conn:
         current = conn.execute(
-            "SELECT status FROM app_billing_accounts WHERE user_id=%s",
+            "SELECT status,trial_end FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
         ).fetchone()
         if current and current[0] in ("active", "trialing", "past_due"):
             raise HTTPException(status_code=409, detail="A subscription already exists. Open billing management instead.")
+        standard_trial_eligible = not current or current[1] is None
         account = conn.execute(
             "SELECT stripe_customer_id FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
