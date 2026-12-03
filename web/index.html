@@ -4397,17 +4397,12 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
  }
  function renderPositions(){
   const root=$('ptPositions'),rows=account.positions||[];
-  root.innerHTML=rows.length?rows.map(p=>'<article class="pt-position-card"><div><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><small>'+p.timeframe+'m · Entry 
-+Number(p.entry).toLocaleString()+' · Size 
-+Number(p.notional).toFixed(2)+'<br>Stop 
-+Number(p.stop||0).toLocaleString()+' · Target 
-+Number(p.target||0).toLocaleString()+' · OPEN</small></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>').join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium background scanning.</div>';
+  root.innerHTML=rows.length?rows.map(p=>'<article class="pt-position-card"><div><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><small>'+p.timeframe+'m · Entry $'+Number(p.entry).toLocaleString()+' · Size $'+Number(p.notional).toFixed(2)+'<br>Stop $'+Number(p.stop||0).toLocaleString()+' · Target $'+Number(p.target||0).toLocaleString()+' · OPEN</small></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>').join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium background scanning.</div>';
   root.querySelectorAll('[data-pt-close]').forEach(btn=>btn.addEventListener('click',()=>closePosition(btn.dataset.ptClose,btn)));root.querySelectorAll('[data-pt-flip]').forEach(btn=>btn.addEventListener('click',()=>flipPosition(btn.dataset.ptFlip,btn)));
  }
  function renderHistory(){
   const root=$('ptHistory'),rows=(account.history||[]).filter(x=>x.status==='CLOSED');
-  root.innerHTML=rows.length?rows.slice(0,25).map(p=>'<article class="pt-history-card"><div><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><small>'+p.timeframe+'m · Entry '+Number(p.entry).toLocaleString()+' · Exit '+(p.exit==null?'—':Number(p.exit).toLocaleString())+' · '+esc(p.exit_reason||'')+'<br>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.source||'Paper trade')+'</small></div><div><b class="'+(p.outcome==='WIN'?'win':p.outcome==='LOSS'?'loss':p.outcome==='FLIP'?'flip':'')+'">'+esc(p.outcome||'CLOSED')+' · '+(Number(p.pnl||0)>=0?'+':'')+'
-+Number(p.pnl||0).toFixed(2)+'</b><small>'+Number(p.net_pct||0).toFixed(3)+'% net</small></div></article>').join(''):'<div class="pt-empty">Your private results will appear here after your first simulated trade settles.</div>';
+  root.innerHTML=rows.length?rows.slice(0,25).map(p=>'<article class="pt-history-card"><div><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><small>'+p.timeframe+'m · Entry '+Number(p.entry).toLocaleString()+' · Exit '+(p.exit==null?'—':Number(p.exit).toLocaleString())+' · '+esc(p.exit_reason||'')+'<br>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.source||'Paper trade')+'</small></div><div><b class="'+(p.outcome==='WIN'?'win':p.outcome==='LOSS'?'loss':p.outcome==='FLIP'?'flip':'')+'">'+esc(p.outcome||'CLOSED')+' · '+(Number(p.pnl||0)>=0?'+':'')+'$'+Number(p.pnl||0).toFixed(2)+'</b><small>'+Number(p.net_pct||0).toFixed(3)+'% net</small></div></article>').join(''):'<div class="pt-empty">Your private results will appear here after your first simulated trade settles.</div>';
  }
  async function refresh(){
   if(!document.body.classList.contains('member-authenticated'))return;
