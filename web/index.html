@@ -1118,6 +1118,30 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
 .pt-position-prices span{padding:6px 8px;border:1px solid #35434e;border-radius:7px;background:#111a21;color:#91a2b1;font-size:7px;font-weight:900;letter-spacing:.08em}
 .pt-position-prices b{display:block;margin-top:3px;color:#e8edf2;font-size:10px;font-variant-numeric:tabular-nums}
 @media(max-width:560px){.pt-position-live{flex-direction:column}.pt-position-values{display:flex;gap:6px;flex-wrap:wrap;width:100%}.pt-position-values button{flex:1}.pt-trade-progress-head{align-items:flex-start;flex-direction:column}}
+</style><style id="pt-standard-market-lab">
+.pt-standard-console{margin:14px 0;padding:20px;border:1px solid #3b6c83;border-radius:17px;background:radial-gradient(ellipse at 90% 0%,#2b8fa51f,transparent 45%),linear-gradient(135deg,#111e29,#12232a 60%,#101920);box-shadow:0 16px 38px #0006}
+.pt-standard-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;margin-bottom:14px}
+.pt-standard-head small{color:#78c7d4;font-size:8px;font-weight:950;letter-spacing:.18em}
+.pt-standard-head h3{margin:5px 0;color:#e5f4f4;font-size:18px;letter-spacing:.02em}
+.pt-standard-head p{max-width:680px;margin:0;color:#9eb7c2;font-size:10px;line-height:1.55}
+.pt-standard-head>span{white-space:nowrap;padding:7px 9px;border:1px solid #427f89;border-radius:99px;background:#14313a;color:#8ed8d8;font-size:7px;font-weight:950;letter-spacing:.1em}
+.pt-standard-watchlist{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.pt-standard-asset{min-width:0;padding:12px;border:1px solid #345562;border-radius:11px;background:linear-gradient(145deg,#1b303a,#121e27)}
+.pt-standard-asset header{display:flex;justify-content:space-between;gap:6px;align-items:center}
+.pt-standard-asset header b{color:#e6f3f1;font-size:11px}
+.pt-standard-asset header span{color:#9cb8c0;font-size:7px;font-weight:950}
+.pt-standard-asset strong{display:block;margin:9px 0 5px;color:#b5e8dc;font-size:14px;font-variant-numeric:tabular-nums}
+.pt-standard-asset small{display:block;color:#9cb0b9;font-size:8px;line-height:1.4}
+.pt-standard-asset.up header span{color:#85e1b7}.pt-standard-asset.down header span{color:#ff9ca3}
+.pt-standard-asset .pt-standard-reason{margin-top:7px;padding-top:7px;border-top:1px solid #ffffff12}
+.pt-standard-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:13px;padding-top:12px;border-top:1px solid #ffffff17}
+.pt-standard-footer span{color:#9bb2bc;font-size:8px;line-height:1.5}
+.pt-standard-footer button{border:1px solid #4b9299;border-radius:8px;padding:9px 11px;background:linear-gradient(120deg,#225b62,#1c424c);color:#e4ffff;font-size:8px;font-weight:950;white-space:nowrap}
+body.member-standard .pt-standard-only{display:block}
+body.member-premium .pt-standard-only,body.member-owner .pt-standard-only{display:none!important}
+.pt-standard-only{display:none}
+@media(max-width:850px){.pt-standard-watchlist{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.pt-standard-watchlist{grid-template-columns:repeat(2,minmax(0,1fr))}.pt-standard-head{flex-direction:column}.pt-standard-footer{align-items:flex-start;flex-direction:column}.pt-standard-footer button{width:100%}}
 </style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <section class="paper-command-center" id="paperCommandCenter" hidden aria-label="Owner paper trading command center">
@@ -1349,6 +1373,11 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
     <p class="pt-entry-disclaimer">No exchange order is sent. A simulated position uses the latest available Binance public spot price and is managed by virtual stop, target, and time rules.</p>
    </div>
   </article>
+ </div>
+ <div class="pt-standard-console pt-standard-only" id="ptStandardConsole">
+  <div class="pt-standard-head"><div><small>STANDARD · MARKET LAB</small><h3>YOUR MULTI-MARKET WATCH FLOOR</h3><p>Compare your selected currencies and time horizons in one clean workspace. Upgrade to Premium for live depth, executed flow and the three-brain evidence deck.</p></div><span>5-MARKET ACCESS</span></div>
+  <div class="pt-standard-watchlist" id="ptStandardWatchlist"><div class="pt-radar-empty">Waiting for your selected market feeds…</div></div>
+  <div class="pt-standard-footer"><span>Included: expanded market selection · scalp / snipe / hold · 5m / 15m / 1h · personal paper record</span><button type="button" data-billing-plan="premium">VIEW PREMIUM TOOLS ↗</button></div>
  </div>
  <div class="pt-premium-console pt-premium-only">
   <div class="pt-premium-head"><div><small>✦ PREMIUM / OWNER UNLOCKED</small><h3>OBSIDIAN ADVANCED COMMAND DECK</h3><p>A richer view of what Premium actually adds — not a color-only theme.</p></div><span>FULL INTELLIGENCE SUITE</span></div>
@@ -4408,9 +4437,34 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
  }
  function updatePremiumLive(){
   const root=$('ptLiveSnapshot'),matrix=$('ptRadarMatrix');
-  if(!root||(!document.body.classList.contains('member-premium')&&!document.body.classList.contains('member-owner')))return;
+  const standard=$('ptStandardWatchlist');
+  const isPremium=document.body.classList.contains('member-premium')||document.body.classList.contains('member-owner');
+  const isStandard=document.body.classList.contains('member-standard');
+  if(!isPremium&&!isStandard)return;
   try{
-   const assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'],now=Date.now()/1000;
+   const now=Date.now()/1000;
+   if(isStandard&&!isPremium&&standard&&account){
+    const assets=(account.preferences?.assets||[]).slice(0,5);
+    const rows=assets.map(asset=>{
+     const timeframes=(account.preferences?.timeframes||[5,15,60]).map(Number);
+     const candidates=timeframes.map(tf=>typeof liveMarkets!=='undefined'?liveMarkets[asset+':'+tf]:null).filter(Boolean);
+     const market=candidates.sort((a,b)=>Number(b.received_ts||0)-Number(a.received_ts||0))[0]||null;
+     const stamp=Number(market?.received_ts||0),age=stamp?now-stamp:Infinity;
+     const fresh=!!market&&age>=-3&&age<=20&&String(market.market_status||'').toUpperCase()!=='STALE';
+     const confidence=Number(market?.signal_confidence??market?.strength);
+     const valid=Number.isFinite(confidence)&&confidence>=0&&confidence<=100;
+     const side=fresh?String(market.side||'WAIT').toUpperCase():'WAIT';
+     const ticker=typeof liveSpot!=='undefined'?liveSpot[asset+'USDT']:null;
+     const price=Number(ticker?.price||market?.price||0);
+     return {asset,market,fresh,age,side:['UP','DOWN','HOLD','WAIT'].includes(side)?side:'WAIT',confidence:valid?confidence:null,price};
+    });
+    standard.innerHTML=rows.length?rows.map(x=>{
+     const cls=x.side==='UP'?'up':x.side==='DOWN'?'down':'';
+     return '<article class="pt-standard-asset '+cls+'"><header><b>'+esc(x.asset)+'</b><span>'+esc(x.side)+'</span></header><strong>'+(x.price>0?'$'+x.price.toLocaleString(undefined,{maximumFractionDigits:4}):'PRICE N/A')+'</strong><small>'+(x.fresh&&x.confidence!==null?x.confidence.toFixed(0)+'% model score · '+Math.max(0,x.age).toFixed(1)+'s old':'Signal unavailable / stale')+'</small><small class="pt-standard-reason">'+esc(String(x.market?.reason||x.market?.explanation||'Waiting for fresh market confirmation.').slice(0,120))+'</small></article>';
+    }).join(''):'<div class="pt-radar-empty">Select markets in Personal Strategy Configuration to build your watch floor.</div>';
+   }
+   if(!isPremium||!root)return;
+   const assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
    const rows=assets.map(asset=>{
     const market=typeof liveMarkets!=='undefined'?(liveMarkets[asset+':5']||liveMarkets[asset+':15']):null;
     const stamp=Number(market?.received_ts||0),age=stamp?now-stamp:Infinity;
@@ -4452,7 +4506,7 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
      return '<article class="pt-radar-cell '+cls+'"><div class="pt-radar-cell-top"><b>'+esc(x.asset)+'</b><span>'+esc(label)+'</span></div><strong>'+esc(signalText)+'</strong><div class="pt-radar-meter"><i style="width:'+conf+'%"></i></div><small>'+esc(freshness)+'</small><small>'+esc(bookText)+'</small><small>'+esc(flowText)+'</small><small class="pt-radar-reason">'+esc(x.reason.slice(0,170))+'</small></article>';
     }).join('');
    }
-  }catch(_){if(matrix)matrix.innerHTML='<div class="pt-radar-empty">Live intelligence matrix is temporarily unavailable. No values have been fabricated.</div>'}
+  }catch(_){if(matrix)matrix.innerHTML='<div class="pt-radar-empty">Live intelligence matrix is temporarily unavailable. No values have been fabricated.</div>';if(standard)standard.innerHTML='<div class="pt-radar-empty">Market Lab is temporarily unavailable. No values have been fabricated.</div>'}
  }
  function renderAccount(){
   if(!account)return;
