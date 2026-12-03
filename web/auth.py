@@ -414,8 +414,20 @@ def login(body: LoginBody):
                 valid = PASSWORDS.verify(row[1], body.password)
             except (VerifyMismatchError, VerificationError, InvalidHashError):
                 valid = False
-        accepted = bool(valid and row and row[2] == "active" and row[3] is not None)
-        login_pending = bool(valid and row and row[2] == "pending_email")
+        verification_required = os.getenv("AUTH_EMAIL_VERIFICATION_REQUIRED", "false").strip().lower() == "true"
+        login_pending = bool(valid and row and row[2] == "pending_email" and verification_required)
+        accepted = bool(
+            valid and row and (
+                (row[2] == "active" and (row[3] is not None or not verification_required))
+                or (row[2] == "pending_email" and not verification_required)
+            )
+        )
+        if accepted and row[2] == "pending_email":
+            conn.execute(
+                """UPDATE app_users SET status='active',email_verified_at=COALESCE(email_verified_at,now()),
+                   updated_at=now() WHERE id=%s AND status='pending_email'""",
+                (row[0],),
+            )
         if not accepted:
             _audit(conn, "auth_login", "failure", email)
             login_failed = not login_pending
