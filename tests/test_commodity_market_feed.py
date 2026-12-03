@@ -35,7 +35,7 @@ class CommodityFeedTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(row["price"] == 101.0 for row in result["markets"]))
         self.assertTrue(all(row["status"] == "LIVE" for row in result["markets"]))
         self.assertTrue(all(row["source"] == "Yahoo Finance" for row in result["markets"]))
-        self.assertIn("no executable order book", result["disclaimer"])
+        self.assertIn("do not have a connected executable order book", result["disclaimer"])
 
 
 if __name__ == "__main__":
