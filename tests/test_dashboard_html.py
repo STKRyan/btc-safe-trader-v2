@@ -46,6 +46,15 @@ class DashboardHtmlTests(unittest.TestCase):
                 result = subprocess.run(['node', '--check', handle.name], text=True, capture_output=True, check=False)
             self.assertEqual(result.returncode, 0, f'Inline script {index} failed syntax check: {result.stderr}')
 
+    def test_owner_practice_performance_uses_bound_exception_class(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        start = app.index('def practice_performance(')
+        end = app.index('@app.get("/api/v1/health")', start)
+        endpoint = app[start:end]
+        self.assertIn('from fastapi import HTTPException as FastAPIHTTPException', endpoint)
+        self.assertIn('raise FastAPIHTTPException(status_code=403', endpoint)
+        self.assertNotIn('raise HTTPException(', endpoint)
+
     def test_owner_payments_restrictions_and_insane_grants_are_present(self):
         billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
         migration = (ROOT / 'migrations' / '016_insane_owner_membership_grants.sql').read_text(encoding='utf-8')
