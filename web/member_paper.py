@@ -40,7 +40,7 @@ class OpenPositionBody(BaseModel):
 
 def _entitlement(conn, user):
     if user.get("is_owner"):
-        return "premium"
+        return "insane"
     grant = conn.execute(
         "SELECT plan FROM app_membership_grants WHERE user_id=%s AND (expires_at IS NULL OR expires_at>now())",
         (user["id"],),
@@ -51,12 +51,18 @@ def _entitlement(conn, user):
         "SELECT plan,status FROM app_billing_accounts WHERE user_id=%s",
         (user["id"],),
     ).fetchone()
-    if billing and billing[1] in ("active", "trialing") and billing[0] in ("standard", "premium"):
+    if billing and billing[1] in ("active", "trialing") and billing[0] in ("standard", "premium", "insane"):
         return billing[0]
     return "free"
 
 
 def _limits(plan):
+    if plan == "insane":
+        # Insane is a dedicated short-horizon scalp/snipe profile. It has more
+        # market coverage, but fewer simultaneous positions and no hold mode.
+        return {"assets": sorted(ASSET_SYMBOLS), "timeframes": [5, 15],
+                "strategies": ["scalp", "snipe"], "auto_trade": False,
+                "max_open": 2, "max_notional": 1000}
     if plan == "premium":
         return {"assets": sorted(ASSET_SYMBOLS), "timeframes": [5, 15, 60, 240],
                 "strategies": ["scalp", "snipe", "hold", "mixed"], "auto_trade": True,
