@@ -61,6 +61,7 @@ def _valid_paid_member_session(raw_session: str) -> bool:
                      AND (
                        (b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane'))
                        OR g.user_id IS NOT NULL
+                       OR EXISTS (SELECT 1 FROM app_membership_promotions p WHERE p.user_id=u.id AND p.expires_at > now())
                        OR u.created_at >= now() - interval '11 days'
                        OR (%s <> '' AND lower(u.email)=%s)
                      )
