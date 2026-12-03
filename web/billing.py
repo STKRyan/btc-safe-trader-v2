@@ -417,7 +417,7 @@ def admin_members(request: FastAPIRequest, search: str = ""):
                       CASE WHEN g.user_id IS NOT NULL THEN 'manual'
                            WHEN b.status IN ('active','trialing') THEN 'stripe'
                            ELSE 'free' END AS source,
-                      b.status,g.expires_at
+                      b.status,g.expires_at,g.note
                FROM app_users u
                LEFT JOIN app_membership_grants g ON g.user_id=u.id
                     AND (g.expires_at IS NULL OR g.expires_at > now())
@@ -428,7 +428,8 @@ def admin_members(request: FastAPIRequest, search: str = ""):
         ).fetchall()
     return {"ok": True, "members": [
         {"email": row[0], "account_status": row[1], "plan": row[2], "source": row[3],
-         "billing_status": row[4], "expires_at": row[5].isoformat() if row[5] else None}
+         "billing_status": row[4], "expires_at": row[5].isoformat() if row[5] else None,
+         "premium_trial": row[6] == "promo_24h_premium_trial"}
         for row in rows
     ]}
 
