@@ -1382,7 +1382,13 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 <section class="stats" id="stats"><div class="stat"><label>Settled forecasts</label><strong>—</strong><small>official outcomes only</small></div><div class="stat"><label>Win rate</label><strong>—</strong><small>unresolved excluded</small></div><div class="stat"><label>Current streak</label><strong>—</strong><small>verified wins</small></div><div class="stat"><label>Best streak</label><strong>—</strong><small>all-time record</small></div><div class="stat"><label>Open paper trades</label><strong>—</strong><small>no real orders</small></div></section>
 <div class="section-head"><div><h3>15-MINUTE PRIMARY MARKETS</h3><p>MAIN DIRECTION · LIVE EVIDENCE · RISK · MARKET MOMENTUM</p></div><div class="section-meta" id="marketCount">0 MARKETS</div></div>
 <div class="layout"><section class="panel"><div class="panel-title"><h4>PRIMARY CRYPTO RADAR</h4><span>15M CALLS · SNIPE IS SECONDARY</span></div><div class="asset-grid" id="markets"><div class="empty">Waiting for fresh 15-minute market evidence. No sample calls are shown.</div></div></section>
-</div></div>
+</div>
+<section class="panel commodity-15m-panel" id="commodities15mPanel">
+ <div class="panel-title"><h4>15-MINUTE COMMODITY MARKETS</h4><span>GOLD · SILVER · COPPER · NATURAL GAS</span></div>
+ <div class="asset-grid commodity-15m-grid" id="commodities15mGrid"><div class="empty">Connecting to commodity futures data. No sample prices are shown.</div></div>
+ <p class="commodity-feed-note" id="commodities15mNote">Indicative futures quotes · source and freshness shown per market · no executable order book connected.</p>
+</section>
+</div>
 <section class="extra-view" id="view-five"><div class="view-heading"><div><div class="eyebrow">SEPARATE SHORT-HORIZON WORKSPACE</div><h2>5-MINUTE MARKET BOARD</h2><p>Independent 5-minute calls, their own market columns, evidence bars, and paper-trade results.</p></div><span class="master-chip">5M · INDEPENDENT CALLS</span></div><div class="panel"><div class="panel-title"><h4>5-MINUTE CRYPTO MARKETS</h4><span>THREE-COLUMN MARKET BOARD</span></div><div class="timeframe-grid five-minute-grid" id="markets5"><div class="empty">Waiting for fresh 5-minute market evidence. No sample calls are shown.</div></div></div></section>
 <div class="overview-workspace"><div class="overview-main"><section class="extra-view" id="view-charts"><div class="view-heading"><div><div class="eyebrow">LIVE PRICE ACTION</div><h2>MARKET CHARTS</h2></div><select id="chartAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="chart-toolbar"><div class="chart-controls" id="candleControls"><button type="button" data-interval="15">15S</button><button type="button" data-interval="60" class="active">1M</button><button type="button" data-interval="300">5M</button><button type="button" data-interval="900">15M</button><button type="button" data-interval="3600">1H</button></div><div class="chart-controls indicator-controls" id="indicatorControls"><button type="button" class="active" data-indicator="ema9">EMA 9</button><button type="button" class="active" data-indicator="ema21">EMA 21</button><button type="button" class="active" data-indicator="vwap">VWAP</button><button type="button" class="active" data-indicator="volume">VOLUME</button><button type="button" class="active" data-indicator="rsi">RSI 14</button><button type="button" class="active" data-indicator="ema50">EMA 50</button><button type="button" data-indicator="bbands">BOLLINGER</button><button type="button" class="active" data-indicator="macd">MACD</button></div></div><div class="panel chart-panel"><div class="chart-top"><b id="chartSymbol">BTCUSDT</b><strong id="chartPrice">—</strong><span id="chartFresh">LOADING EXCHANGE CANDLES</span></div><div class="chart-readout" id="chartReadout">O — &nbsp; H — &nbsp; L — &nbsp; C — &nbsp; VOL —</div><div class="chart-signal-row"><strong id="chartSignal">WAITING FOR INDICATORS</strong><span id="chartSignalDetail">EMA 9/21 · VWAP · RSI 14</span></div><canvas id="priceChart"></canvas><div class="chart-legend"><span><i class="legend-up"></i> BUY CANDLE <i class="legend-down"></i> SELL CANDLE</span><span>EMA 9 / 21 / 50 · VWAP · BOLLINGER · MACD · RSI 14 · VOLUME</span></div><div class="chart-footnote">Native Binance 1m / 5m / 15m / 1h OHLC history; 15-second candles are built from live trades. Live ticks update the active candle. Indicators are technical context, not guaranteed signals.</div></div></section><div class="beginner-guide">
  <div class="guide-heading"><span class="eyebrow">READ THE MARKET IN SECONDS</span><b>WHAT THE SIGNAL MEANS</b></div>
@@ -1828,6 +1834,37 @@ async function refreshSnapshot(){
 }
 refreshSnapshot();
 setInterval(refreshSnapshot,2000);
+
+function renderCommodities15m(data){
+ const node=el('commodities15mGrid'),note=el('commodities15mNote');
+ if(!node)return;
+ const rows=data.markets||[];
+ node.innerHTML=rows.map(m=>{
+  const hasPrice=m.price!==null&&m.price!==undefined&&Number.isFinite(Number(m.price));
+  const price=hasPrice?Number(m.price).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:4}):'—';
+  const change=m.change_15m_pct===null||m.change_15m_pct===undefined?null:Number(m.change_15m_pct);
+  const movement=change===null||!Number.isFinite(change)?'15M CHANGE —':('15M '+(change>=0?'+':'')+change.toFixed(2)+'%');
+  const direction=change===null||!Number.isFinite(change)?'':change>0?'up':change<0?'down':'';
+  const state=String(m.status||'UNAVAILABLE');
+  const age=m.age_seconds===null||m.age_seconds===undefined?'Age unavailable':Math.floor(Number(m.age_seconds)/60)+'m old';
+  return '<article class="asset commodity-card"><div class="asset-top"><div><div class="asset-name">'+escapeHtml(m.name)+'</div><span class="asset-meta">'+escapeHtml(m.symbol)+' · 15M</span></div><span class="direction '+(state==='LIVE'?'up':state==='DELAYED'?'amber':'down')+'">'+escapeHtml(state)+'</span></div><div class="commodity-price">'+price+'</div><div class="commodity-change '+direction+'">'+movement+'</div><div class="commodity-fresh">'+escapeHtml(age)+' · '+escapeHtml(m.market_state||'Market state unavailable')+'</div></article>';
+ }).join('')||'<div class="empty">No commodity markets were returned.</div>';
+ if(note)note.textContent=(data.disclaimer||'Indicative futures data; no executable order book.')+' · Source: '+(data.source||'unavailable')+' · Updated '+new Date(data.updated_at||Date.now()).toLocaleTimeString();
+}
+async function refreshCommodities15m(){
+ const node=el('commodities15mGrid');if(!node)return;
+ try{
+  const response=await fetch('/api/v1/commodities/15m',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'Commodity feed unavailable');
+  renderCommodities15m(data);
+ }catch(error){
+  node.innerHTML='<div class="empty">Commodity quotes are temporarily unavailable. No prices are being estimated or substituted.</div>';
+  const note=el('commodities15mNote');if(note)note.textContent='Feed unavailable · existing crypto markets are unaffected.';
+ }
+}
+refreshCommodities15m();
+setInterval(refreshCommodities15m,30000);
 
 setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){try{liveSocket.send('ping')}catch(e){}}},20000);
 setInterval(()=>{
@@ -4332,6 +4369,7 @@ input,select,textarea{max-width:100%;min-width:0}
 @media(max-width:900px){.shell{width:100%;margin:0!important}.topbar,.brand,.topright{min-width:0}.topbar{gap:8px;flex-wrap:wrap}.brand{flex:1 1 170px;gap:8px}.topright{flex:1 1 100%;justify-content:flex-start;flex-wrap:wrap;gap:7px}.topright .pill{max-width:100%;white-space:normal}.account-open,.combo-quick-open{min-height:42px}.view-heading{align-items:flex-start;flex-wrap:wrap}.layout,.side-stack,.intel-grid,.strategy-columns,.sports-summary{grid-template-columns:minmax(0,1fr)!important}.master-panel,.panel{width:100%;min-width:0}.section-head{gap:8px;flex-wrap:wrap}.chart-toolbar,.chart-top,.flow-head{align-items:flex-start;flex-wrap:wrap}.chart-controls,.indicator-controls{flex-wrap:wrap}}
 @media(max-width:650px){.shell{padding-left:max(10px,env(safe-area-inset-left))!important;padding-right:max(10px,env(safe-area-inset-right))!important}.topbar{align-items:center}.brand{flex:1 1 100%;align-items:center}.brand h1{font-size:clamp(13px,4vw,17px);letter-spacing:.12em}.topright{display:flex;flex:1 1 100%;align-items:stretch}.topright .pill{font-size:9px;padding:7px 8px}.topright .account-open,.topright .combo-quick-open{flex:1 1 auto;min-width:0}.hero h2{font-size:clamp(25px,8vw,34px)!important;line-height:1.05;overflow-wrap:anywhere}.stats{grid-template-columns:repeat(2,minmax(0,1fr))!important}.asset-grid{grid-template-columns:minmax(0,1fr)!important}.asset,.stat,.platform,.big-call,.master-panel{min-width:0}.asset-foot,.gold-momentum,.book-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}.purchase-plan-grid,.plan-grid,.strategy-modes,.sports-tabs,.sports-summary{grid-template-columns:minmax(0,1fr)!important}.purchase-plan,.plan-card{width:100%;min-width:0}.account-modal,.account-card,.account-dialog{width:calc(100vw - 20px)!important;max-width:calc(100vw - 20px)!important;max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 20px)!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch}.account-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.account-tabs button,.account-submit,.account-google{min-height:44px}.account-form label{min-width:0}.account-form input,.account-form select,.account-form textarea{width:100%;min-width:0;font-size:16px}.admin-search-row{grid-template-columns:minmax(0,1fr)!important}.admin-member-row{grid-template-columns:minmax(0,1fr)!important}.admin-member-actions{justify-content:stretch}.admin-member-actions button{min-height:42px}.footer{overflow-wrap:anywhere}.billing-return-notice{margin:8px 0;padding:11px;font-size:11px}#priceChart{max-width:100%;touch-action:pan-y}}
 @media(max-width:380px){.pill{font-size:8px!important}.brand h1{font-size:13px}.mark{width:36px!important;height:36px!important}.stats{gap:6px}.stat{padding:8px!important}.stat strong{font-size:18px!important}}
+.commodity-15m-panel{margin:18px 0}.commodity-15m-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.commodity-card{min-width:0}.commodity-price{font-size:clamp(20px,2.5vw,29px);font-weight:950;letter-spacing:-.04em;margin:16px 0 6px;font-variant-numeric:tabular-nums}.commodity-change{font-size:11px;font-weight:900;letter-spacing:.06em}.commodity-change.up{color:#77f0b0}.commodity-change.down{color:#ff929d}.commodity-fresh{margin-top:8px;color:#92a3b4;font-size:9px}.commodity-feed-note{margin:12px 2px 0;color:#91a3b8;font-size:10px;line-height:1.5}@media(max-width:760px){.commodity-15m-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <style id="obsidian-tier-experience">
 /* Tier identity: the same product, progressively richer presentation. */
