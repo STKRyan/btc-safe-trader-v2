@@ -21,7 +21,7 @@ router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 PLANS = {
     "standard": {"amount": 1500, "name": "Obsidian Standard"},
     "premium": {"amount": 2500, "name": "Obsidian Premium"},
-    "insane": {"amount": 5000, "name": "Obsidian Insane"},
+    "insane": {"amount": 3500, "name": "Obsidian Insane"},
 }
 
 
