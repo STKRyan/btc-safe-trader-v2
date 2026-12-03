@@ -1180,7 +1180,21 @@ button:not(:disabled),.nav-item,[data-combo-mode],[data-billing-plan]{cursor:poi
  .combo-mode-grid{grid-template-columns:1fr}
 }
 </style>
-</head><body><main class="shell">
+<style id="obsidian-strategy-results">
+.pt-strategy-results{margin:12px 0 16px;padding:14px;border:1px solid #344453;border-radius:15px;background:linear-gradient(145deg,#131d28,#0b111a)}
+.pt-strategy-results-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.pt-strategy-results-head small{display:block;color:#90a4ba;font-size:8px;font-weight:950;letter-spacing:.15em}
+.pt-strategy-results-head b{display:block;color:#f0f5fb;font-size:14px;margin-top:3px}
+.pt-strategy-results-head>span{color:#8ea1b6;font-size:8px;font-weight:850;letter-spacing:.08em}
+.pt-strategy-results-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pt-strategy-result{min-width:0;padding:11px;border:1px solid #2b3d51;border-radius:10px;background:#0b131e}
+.pt-strategy-result>b{display:block;color:#7ce8ff;font-size:8px;letter-spacing:.13em}
+.pt-strategy-result>strong{display:block;color:#f3f7ff;font-size:15px;margin:5px 0}
+.pt-strategy-result>span,.pt-strategy-result>small{display:block;color:#9baec2;font-size:8px;line-height:1.5;overflow-wrap:anywhere}
+body.member-premium .pt-strategy-results{border-color:#81663d;background:linear-gradient(145deg,#211b13,#0d121a)}
+body.member-premium .pt-strategy-result>b{color:#f1d28b}
+@media(max-width:700px){.pt-strategy-results-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pt-strategy-results-head{align-items:flex-start;flex-direction:column}}
+</style></head><body><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <section class="paper-command-center" id="paperCommandCenter" hidden aria-label="Owner paper trading command center">
  <div class="pcc-heading">
@@ -1391,6 +1405,10 @@ button:not(:disabled),.nav-item,[data-combo-mode],[data-billing-plan]{cursor:poi
   <article><small>WIN STREAK</small><b id="ptStreak">0</b><span id="ptBestStreak">Best: 0</span></article>
   <article><small>SNIPE RECORD</small><b id="ptSnipeRecord">0W · 0L · 0F</b><span id="ptSnipeStreak">Snipe streak: 0 · Best: 0</span></article>
  </div>
+ <section class="pt-strategy-results" aria-label="Strategy performance breakdown">
+  <div class="pt-strategy-results-head"><div><small>PERSONAL PERFORMANCE</small><b>Results by strategy</b></div><span>WINS · LOSSES · FLIPS · STREAKS</span></div>
+  <div id="ptStrategyResults" class="pt-strategy-results-grid"><div class="pt-radar-empty">Your strategy results will appear here.</div></div>
+ </section>
  <div class="pt-layout">
   <article class="pt-panel pt-controls">
    <div class="pt-panel-head"><div><small>PERSONAL STRATEGY CONFIGURATION</small><h3>Build your own game</h3><p>These choices are saved to your account and do not change another member's settings.</p></div><span class="pt-pill">PRIVATE SETTINGS</span></div>
@@ -4593,6 +4611,15 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
   const snipe=account.snipe_stats||{};
   $('ptSnipeRecord').textContent=(snipe.total||0)+' SNIPES · '+(snipe.wins||0)+'W · '+(snipe.losses||0)+'L · '+(snipe.flips||0)+'F';
   $('ptSnipeStreak').textContent='Current: '+(snipe.current_streak||0)+' '+(snipe.current_streak_type||'')+' · Best wins: '+(snipe.best_win_streak||0);
+  const strategyRoot=$('ptStrategyResults');
+  if(strategyRoot){
+   const all=account.strategy_stats||{};
+   strategyRoot.innerHTML=['scalp','snipe','hold','mixed'].map(name=>{
+    const x=all[name]||{};
+    const streak=(x.current_streak||0)+' '+(x.current_streak_type||'—');
+    return '<article class="pt-strategy-result"><b>'+name.toUpperCase()+'</b><strong>'+(x.total||0)+' TOTAL</strong><span>'+(x.wins||0)+' W · '+(x.losses||0)+' L · '+(x.flips||0)+' F · '+(x.ties||0)+' T</span><small>Current: '+streak+' · Best win streak: '+(x.best_win_streak||0)+'</small></article>';
+   }).join('');
+  }
   const tier=data.plan.toUpperCase();$('ptTierName').textContent=tier+(data.plan==='premium'?' · FULL COMMAND DECK':'');
   $('ptTierDescription').textContent=data.plan==='premium'?'Full market selection, four horizons, four strategy modes, advanced radar and opt-in background AI paper scans.':data.plan==='standard'?'Expanded market selection, scalp/snipe/hold controls, personal results and 60-minute horizon.':'Free practice access with BTC, ETH, SOL and 5m/15m manual simulated trades.';
   renderChoices('ptAssets',limits.assets.map(x=>({value:x,label:x})),account.preferences.assets,'asset');
