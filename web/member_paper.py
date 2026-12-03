@@ -281,7 +281,7 @@ def close_paper_position(position_id: str, request: FastAPIRequest,
             raise HTTPException(status_code=503, detail="Fresh exit price unavailable; position remains open")
         gross = (exit_price / float(row[2]) - 1) * 100
         if row[1] == "DOWN":
-            gross = -gross
+            gross = (float(row[2]) - exit_price) / float(row[2]) * 100
         net = gross - 0.30
         pnl = float(row[3]) * net / 100
         outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
@@ -318,7 +318,7 @@ def flip_paper_position(position_id: str, request: FastAPIRequest,
             raise HTTPException(status_code=503, detail="Fresh market price unavailable; no flip was recorded")
         gross = (price / float(entry) - 1) * 100
         if old_direction == "DOWN":
-            gross = -gross
+            gross = (float(entry) - price) / float(entry) * 100
         net = gross - 0.30
         pnl = float(notional) * net / 100
         updated = conn.execute(
