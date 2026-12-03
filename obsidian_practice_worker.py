@@ -956,18 +956,23 @@ def main():
                 print(f"OBSIDIAN_BASELINE_PAUSED run_id={previous[0]} reason=fresh_upgraded_test", flush=True)
         run_id = active_run(conn)
         if not run_id:
-            # Do not pin the singleton advisory lock while waiting for a new
-            # launch token. Releasing it lets a newly deployed worker take over
-            # cleanly without overlapping an older idle process.
-            conn.execute("SELECT pg_advisory_unlock(781204993)")
-            print("OBSIDIAN_PRACTICE_IDLE lock_released=true no unfinished run; waiting for an explicit launch", flush=True)
+            # Keep the singleton worker lock: this process also manages every
+            # member's independent virtual positions and opted-in Premium scans.
+            print("OBSIDIAN_PRACTICE_IDLE member_paper_engine=active waiting_for_global_test_run=true", flush=True)
             while not STOP:
-                time.sleep(60)
+                try:
+                    settle_member_paper_positions(conn)
+                    scan_member_auto_paper_trades(conn)
+                except Exception as exc:
+                    print(f"MEMBER_PAPER_ENGINE_RETRY error={type(exc).__name__}", flush=True)
+                time.sleep(SCAN_SECONDS)
             return
         threading.Thread(target=market_research_refresh_loop, name="obsidian-web-research", daemon=True).start()
         while not STOP:
             try:
                 settle_due(conn, run_id)
+                settle_member_paper_positions(conn)
+                scan_member_auto_paper_trades(conn)
                 settled, pending, wins, losses, ties, total = counts(conn, run_id)
                 if (settled >= TARGET_SETTLED and pending == 0) or (total >= MAX_CALLS and pending == 0):
                     conn.execute("UPDATE obsidian_practice_runs SET status='completed',finished_at=now() WHERE run_id=%s", (run_id,))
