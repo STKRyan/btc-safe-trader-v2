@@ -173,6 +173,7 @@ async def redact_sensitive_query_parameters(request, call_next):
 
 
 viewers: set[WebSocket] = set()
+viewer_plans: dict[WebSocket, str] = {}
 latest_signals: dict[str, dict] = {}
 latest_spot: dict[str, dict] = {}
 latest_contracts: dict[str, dict] = {}
@@ -204,13 +205,27 @@ STATYX_BOARD_SPORTS = {"nba": "nba", "nfl": "nfl", "ncaaf": "cfb"}
 
 async def broadcast(event: dict):
     stale = []
+    asset = str(event.get("asset") or "").upper()
+    symbol = str(event.get("symbol") or "").upper()
+    kind = str(event.get("type") or "")
+    standard_assets = {"BTC", "ETH", "SOL", "GOLD", "SILVER"}
+    standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
     for client in tuple(viewers):
+        plan = viewer_plans.get(client, "premium")
+        if plan == "standard":
+            if kind == "signal_update" and asset not in standard_assets:
+                continue
+            if kind in ("spot_trade", "spot_book", "spot_candle") and symbol not in standard_symbols:
+                continue
+            if kind.startswith("contract_"):
+                continue
         try:
             await client.send_json(event)
         except Exception:
             stale.append(client)
     for client in stale:
         viewers.discard(client)
+        viewer_plans.pop(client, None)
 
 @app.post("/api/v1/ingest/gold")
 async def ingest_gold_signal(request: FastAPIRequest):
@@ -1465,24 +1480,31 @@ async def ingest(websocket: WebSocket):
 
 @app.websocket("/api/v1/stream")
 async def stream(websocket: WebSocket):
-    if _member_plan(websocket.cookies.get("obsidian_session", "")) not in ("premium", "insane"):
+    plan = _member_plan(websocket.cookies.get("obsidian_session", ""))
+    if plan not in ("standard", "premium", "insane"):
         await websocket.close(code=4403)
         return
     await websocket.accept()
     viewers.add(websocket)
+    viewer_plans[websocket] = plan
+    standard_assets = {"BTC", "ETH", "SOL", "GOLD", "SILVER"}
+    standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
     try:
         await websocket.send_json({
             "type": "connected", "mode": "live_event_stream",
             "connected_at": datetime.now(timezone.utc).isoformat()
         })
         for event in latest_signals.values():
-            await websocket.send_json(event)
+            if plan != "standard" or str(event.get("asset") or "").upper() in standard_assets:
+                await websocket.send_json(event)
         for event in latest_spot.values():
-            await websocket.send_json(event)
-        for event in latest_contracts.values():
-            await websocket.send_json(event)
-        for event in latest_contract_books.values():
-            await websocket.send_json(event)
+            if plan != "standard" or str(event.get("symbol") or "").upper() in standard_symbols:
+                await websocket.send_json(event)
+        if plan in ("premium", "insane"):
+            for event in latest_contracts.values():
+                await websocket.send_json(event)
+            for event in latest_contract_books.values():
+                await websocket.send_json(event)
         while True:
             await websocket.receive_text()
     except WebSocketDisconnect:
@@ -1491,6 +1513,7 @@ async def stream(websocket: WebSocket):
         pass
     finally:
         viewers.discard(websocket)
+        viewer_plans.pop(websocket, None)
 
 @app.get("/")
 def dashboard():
