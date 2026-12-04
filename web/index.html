@@ -2596,11 +2596,11 @@ el('availableLegs').addEventListener('click',event=>{
  const matchupParts=gameName.toLowerCase().split(/\s+(?:vs\.?|versus|at)\s+|@/i).map(x=>x.replace(/[^a-z0-9]+/g,'').trim()).filter(Boolean);
  const matchupKey=matchupParts.length>1?matchupParts.sort().join('|'):gameName.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const normalizeMatchup=value=>{const parts=String(value||'').toLowerCase().split(/\s+(?:vs\.?|versus|at)\s+|@/i).map(x=>x.replace(/[^a-z0-9]+/g,'').trim()).filter(Boolean);return parts.length>1?parts.sort().join('|'):String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()};
- if(manualSelectedLegs.some(p=>slipLegKey(p)==='manual-'+matchupKey+'|'+(market==='Moneyline'?'h2h':market==='Spread'?'spreads':market==='Total'?'totals':'player_props')+'|'+(market==='Player Prop'?playerName+' '+selection.toUpperCase()+' '+stat:selection)+'|'+(point??''))){el('manualSlipPreview').textContent='That exact selection is already in your slip. Choose a different player, market, line, or side.';return;}
  const marketKey=market==='Moneyline'?'h2h':market==='Spread'?'spreads':market==='Total'?'totals':'player_props';
  const shownSelection=market==='Player Prop'?playerName+' · '+selection.toUpperCase()+' '+point+' '+stat:(market==='Moneyline'?selection:selection+' '+(point>0?'+':'')+point);
+ if(manualSelectedLegs.some(p=>slipLegKey(p)==='manual-'+matchupKey+'|'+marketKey+'|'+shownSelection+'|'+(point??''))){el('manualSlipPreview').textContent='That exact selection is already in your slip. Choose a different player, market, line, or side.';return;}
  const marketLabel=market==='Player Prop'?'Player Prop · '+stat:market;
- const leg={eventId:'manual-'+matchupKey,researchEventId:'',event:gameName,selection:shownSelection,selectionName:selection,player:market==='Player Prop'?playerName:null,stat:market==='Player Prop'?stat:null,market:marketLabel,marketKey,point,best_book:'User-entered price',best_odds:odds,market_fair_probability:null,market_price_gap_pct:null,books_compared:0,consensus_books:0,gameStatus:'Manual pick',gameStart:null,manualEntry:true};
+ const leg={eventId:'manual-'+matchupKey,researchEventId:'',event:gameName,selection:shownSelection,selectionName:shownSelection,player:market==='Player Prop'?playerName:null,stat:market==='Player Prop'?stat:null,market:marketLabel,marketKey,point,best_book:'User-entered price',best_odds:odds,market_fair_probability:null,market_price_gap_pct:null,books_compared:0,consensus_books:0,gameStatus:'Manual pick',gameStart:null,manualEntry:true};
  manualSelectedLegs.push(leg);renderAvailableLegs();
  el('manualSlipPreview').textContent='Added '+shownSelection+' from '+gameName+'. '+manualSelectedLegs.length+' of '+size+' legs selected.';
 });
