@@ -1822,6 +1822,9 @@ function renderMarkets(){
  const count=plan==='free'?'3 CRYPTO': '3 CRYPTO'+(plan==='standard'||plan==='premium'||plan==='insane'?' + GOLD':'');
  const label=el('marketCount');if(label)label.textContent='15M · '+count+' · LIVE';
 }
+renderMarkets();
+window.addEventListener('obsidian-session-ready',renderMarkets);
+window.addEventListener('obsidian-membership-ready',renderMarkets);
 
 async function refreshPracticePerformance(){
  const status=el('practicePerformanceStatus'),kpis=el('practicePerformanceKpis'),history=el('practicePerformanceHistory');
