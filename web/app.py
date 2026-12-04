@@ -87,7 +87,7 @@ async def require_member_for_market_data(request, call_next):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Sign in and verify your email to access Obsidian."}, status_code=401)
         plan = _member_plan(request.cookies.get("obsidian_session", ""))
-        path_requires_standard = path == "/api/v1/commodities/15m"
+        path_requires_standard = path == "/api/v1/commodities/15m" or path.startswith("/api/v1/paper/")
         path_requires_premium = (
             path in ("/api/v1/market/history", "/api/v1/snapshot", "/api/v1/market/research",
                      "/api/v1/research", "/api/v1/parlays/games", "/api/v1/parlays/status")
@@ -102,7 +102,7 @@ async def require_member_for_market_data(request, call_next):
             return JSONResponse({"detail": "Gold and Silver market data are available with Standard and above."}, status_code=403)
         if path.startswith("/api/v1/") and plan == "free" and path not in (
             "/api/v1/market/overview", "/api/v1/health"
-        ) and not path.startswith(("/api/v1/auth/", "/api/v1/billing/", "/api/v1/paper/")):
+        ) and not path.startswith(("/api/v1/auth/", "/api/v1/billing/")):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "This feature is restricted on the Free dashboard. Upgrade to Standard or Premium for access."}, status_code=403)
     return await call_next(request)
