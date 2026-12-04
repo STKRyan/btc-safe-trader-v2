@@ -1225,6 +1225,24 @@ window.safeUiError = function(_value, fallback) {
   return fallback || 'This section is temporarily unavailable. Please try again shortly.';
 };
 </script>
+<style id="obsidian-free-crypto-dashboard">
+/* Free means a useful personal dashboard, not a preview of paid tools. */
+body.member-free #view-radar .layout{display:block!important}
+body.member-free #view-radar .layout>.panel{display:block!important}
+body.member-free #view-radar #markets{display:grid!important;grid-template-columns:1fr!important}
+body.member-free #view-radar #markets .asset{display:block!important}
+body.member-free #view-five{display:block!important;visibility:visible!important}
+body.member-free #view-five .panel{display:block!important}
+body.member-free #view-five #markets5{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
+body.member-free #view-five .empty{grid-column:1/-1}
+body.member-free .overview-workspace,
+body.member-free #view-five .view-heading .master-chip,
+body.member-free #view-radar .hero-right,
+body.member-free #view-radar .obsidian-champagne-radar,
+body.member-free #view-radar .section-meta,
+body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!important}
+@media(max-width:700px){body.member-free #view-five #markets5{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style>
 </head><body class="member-free"><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
