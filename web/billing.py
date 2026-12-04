@@ -462,16 +462,6 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
             "expires_at": grant[0].isoformat() if grant and grant[0] else None}
 
 
-@router.post("/admin/grant-premium-trial-all")
-def grant_premium_trial_to_all_members(request: FastAPIRequest,
-                                       x_csrf_token: str | None = Header(default=None)):
-    """Retired endpoint: 24-hour Premium promotions are no longer offered."""
-    _require_csrf(request, x_csrf_token)
-    owner = _current_user(request)
-    _require_owner(owner)
-    raise HTTPException(status_code=410, detail="The complimentary 24-hour Premium promotion has ended.")
-
-
 @router.post("/admin/revoke")
 def revoke_membership(body: MembershipRevokeBody, request: FastAPIRequest,
                       x_csrf_token: str | None = Header(default=None)):
