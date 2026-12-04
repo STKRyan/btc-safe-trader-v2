@@ -40,37 +40,37 @@ def _valid_member_session(raw_session: str) -> bool:
     except Exception:
         return False
 
-def _valid_paid_member_session(raw_session: str) -> bool:
-    """Require an active Stripe trial/subscription, a current owner entitlement, or a manual grant."""
+def _member_plan(raw_session: str) -> str:
+    """Return the highest current entitlement. Expired promotional passes never grant access."""
     if not raw_session or not DATABASE_URL:
-        return False
+        return "free"
     try:
         import psycopg
         from auth import _digest
         owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
         with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
             row = conn.execute(
-                """SELECT 1
-                   FROM app_sessions s
-                   JOIN app_users u ON u.id=s.user_id
+                """SELECT CASE
+                     WHEN (%s <> '' AND lower(u.email)=%s) THEN 'insane'
+                     WHEN g.plan IN ('standard','premium','insane') THEN g.plan
+                     WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
+                     ELSE 'free' END
+                   FROM app_sessions s JOIN app_users u ON u.id=s.user_id
                    LEFT JOIN app_billing_accounts b ON b.user_id=u.id
                    LEFT JOIN app_membership_grants g ON g.user_id=u.id
                      AND (g.expires_at IS NULL OR g.expires_at > now())
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
                      AND u.status='active' AND u.email_verified_at IS NOT NULL
-                     AND (
-                       (b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane'))
-                       OR g.user_id IS NOT NULL
-                       OR EXISTS (SELECT 1 FROM app_membership_promotions p WHERE p.user_id=u.id AND p.expires_at > now())
-                       OR u.created_at >= now() - interval '11 days'
-                       OR (%s <> '' AND lower(u.email)=%s)
-                     )
                    LIMIT 1""",
-                (_digest(raw_session), owner_email, owner_email),
+                (owner_email, owner_email, _digest(raw_session)),
             ).fetchone()
-        return bool(row)
+        return str(row[0]).lower() if row else "free"
     except Exception:
-        return False
+        return "free"
+
+
+def _valid_paid_member_session(raw_session: str) -> bool:
+    return _member_plan(raw_session) in ("standard", "premium", "insane")
 
 @app.middleware("http")
 async def require_member_for_market_data(request, call_next):
@@ -86,9 +86,25 @@ async def require_member_for_market_data(request, call_next):
         if not _valid_member_session(request.cookies.get("obsidian_session", "")):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Sign in and verify your email to access Obsidian."}, status_code=401)
-        if not _valid_paid_member_session(request.cookies.get("obsidian_session", "")):
+        plan = _member_plan(request.cookies.get("obsidian_session", ""))
+        path_requires_standard = path == "/api/v1/commodities/15m"
+        path_requires_premium = (
+            path in ("/api/v1/market/history", "/api/v1/snapshot", "/api/v1/market/research",
+                     "/api/v1/research", "/api/v1/parlays/games", "/api/v1/parlays/status")
+            or path.startswith("/api/v1/portfolio")
+            or path.startswith("/api/v1/parlays/")
+        )
+        if path_requires_premium and plan not in ("premium", "insane"):
             from fastapi.responses import JSONResponse
-            return JSONResponse({"detail": "Your 11-day free access has ended. Choose a membership to continue using the live platform."}, status_code=402)
+            return JSONResponse({"detail": "This advanced workspace is available with Premium or Insane."}, status_code=403)
+        if path_requires_standard and plan == "free":
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "Gold and Silver market data are available with Standard and above."}, status_code=403)
+        if path.startswith("/api/v1/") and plan == "free" and path not in (
+            "/api/v1/market/overview", "/api/v1/health"
+        ) and not path.startswith(("/api/v1/auth/", "/api/v1/billing/", "/api/v1/paper/")):
+            from fastapi.responses import JSONResponse
+            return JSONResponse({"detail": "This feature is restricted on the Free dashboard. Upgrade to Standard or Premium for access."}, status_code=403)
     return await call_next(request)
 
 
@@ -1200,19 +1216,24 @@ def health():
 
 # Public spot-market overview. This contains exchange spot quotes only, not prediction-contract execution data.
 _market_overview_cache: tuple[float, dict] | None = None
-_MARKET_OVERVIEW_SYMBOLS = {
-    "BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT",
-    "XRP": "XRPUSDT", "DOGE": "DOGEUSDT",
+_FREE_MARKET_OVERVIEW_SYMBOLS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT"}
+_PREMIUM_MARKET_OVERVIEW_SYMBOLS = {
+    **_FREE_MARKET_OVERVIEW_SYMBOLS, "XRP": "XRPUSDT", "DOGE": "DOGEUSDT",
+    "BNB": "BNBUSDT", "HYPE": "HYPEUSDT",
 }
 
 @app.get("/api/v1/market/overview")
-async def market_overview():
+async def market_overview(request: FastAPIRequest):
     """Fresh public Binance spot prices and top-of-book quotes for the five core assets."""
     global _market_overview_cache
+    plan = _member_plan(request.cookies.get("obsidian_session", ""))
+    visible_symbols = (_PREMIUM_MARKET_OVERVIEW_SYMBOLS if plan in ("premium", "insane")
+                       else _FREE_MARKET_OVERVIEW_SYMBOLS)
     now = time.time()
-    if _market_overview_cache and now - _market_overview_cache[0] < 8:
+    cache_key = "premium" if plan in ("premium", "insane") else "free"
+    if _market_overview_cache and now - _market_overview_cache[0] < 8 and _market_overview_cache[1].get("membership_scope") == cache_key:
         return _market_overview_cache[1]
-    symbols = list(_MARKET_OVERVIEW_SYMBOLS.values())
+    symbols = list(visible_symbols.values())
     params = urlencode({"symbols": json.dumps(symbols, separators=(",", ":"))})
     base = "https://data-api.binance.vision/api/v3/"
     try:
@@ -1223,7 +1244,7 @@ async def market_overview():
         ticker_map = {str(row.get("symbol")): row for row in tickers if isinstance(row, dict)}
         book_map = {str(row.get("symbol")): row for row in books if isinstance(row, dict)}
         markets = []
-        for asset, symbol in _MARKET_OVERVIEW_SYMBOLS.items():
+        for asset, symbol in visible_symbols.items():
             ticker, book = ticker_map.get(symbol, {}), book_map.get(symbol, {})
             try:
                 price = float(ticker["lastPrice"])
@@ -1251,7 +1272,7 @@ async def market_overview():
             "ok": any(row["status"] == "LIVE" for row in markets),
             "source": "Binance public spot ticker and best bid/ask",
             "updated_at": datetime.now(timezone.utc).isoformat(),
-            "markets": markets,
+            "markets": markets, "membership_scope": cache_key,
         }
     except Exception as exc:
         payload = {
@@ -1262,7 +1283,8 @@ async def market_overview():
                 "change_24h_pct": None, "high_24h": None, "low_24h": None,
                 "quote_volume_usd": None, "bid": None, "ask": None,
                 "spread_bps": None, "status": "UNAVAILABLE", "source": "Binance spot",
-            } for asset, symbol in _MARKET_OVERVIEW_SYMBOLS.items()],
+            } for asset, symbol in visible_symbols.items()],
+            "membership_scope": cache_key,
             "note": "Live spot quotes are temporarily unavailable (" + type(exc).__name__ + ").",
         }
     _market_overview_cache = (now, payload)
