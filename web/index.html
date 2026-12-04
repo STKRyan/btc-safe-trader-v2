@@ -3052,9 +3052,9 @@ async function refreshObsidianMembership(){
   const isManual=data.manual_grant===true;
   const isPaid=!isOwner&&!isManual&&data.active===true&&data.status==='active'&&['standard','premium','insane'].includes(data.plan);
   const isStripeTrial=!isOwner&&!isManual&&data.active===true&&data.status==='trialing'&&['standard','premium','insane'].includes(data.plan);
-  const isTrial=!isOwner&&!isManual&&!isPaid&&!isStripeTrial&&data.active===true&&data.status==='free_trial';
-  const origin=isOwner?'OWNER ACCESS':data.premium_trial?'FREE PREMIUM TRIAL · 24 HOURS':isManual?'FREE ACCESS · OWNER GRANT':isPaid?'PAID SUBSCRIPTION':isStripeTrial?'STRIPE TRIAL · NOT YET PAID':isTrial?'FREE TRIAL':(data.status==='canceled'?'CANCELED':'EXPIRED / INACTIVE');
-  const originKind=isOwner?'owner':data.premium_trial?'trial':isManual?'granted':isPaid?'paid':(isStripeTrial||isTrial)?'trial':'expired';
+  const isTrial=false;
+  const origin=isOwner?'OWNER ACCESS':isManual?'OWNER GRANTED':isPaid?'PAID SUBSCRIPTION':isStripeTrial?'STRIPE TRIAL':'FREE ACCESS';
+  const originKind=isOwner?'owner':isManual?'granted':isPaid?'paid':isStripeTrial?'trial':'free';
   const label=isOwner?'OWNER · INSANE ACCESS':tier.toUpperCase();
   document.querySelectorAll('[data-membership-label]').forEach(el=>el.textContent=label);
   const statusNode=document.getElementById('billingMembershipStatus');
@@ -3063,7 +3063,7 @@ async function refreshObsidianMembership(){
   const detailNode=document.getElementById('billingCurrentDetail');
   if(statusNode){statusNode.textContent=origin;statusNode.className='billing-origin-badge '+originKind;}
   if(planNode)planNode.textContent=isOwner?'Owner · Insane access':tier.charAt(0).toUpperCase()+tier.slice(1)+' membership';
-  if(stateNode)stateNode.textContent=isOwner?'OWNER':data.premium_trial?'PREMIUM TRIAL · 24H':isManual?'OWNER GRANTED':isPaid?'PAID · ACTIVE':isStripeTrial?'STRIPE TRIAL':isTrial?'FREE TRIAL':String(data.status||'inactive').replaceAll('_',' ').toUpperCase();
+  if(stateNode)stateNode.textContent=isOwner?'OWNER':isManual?'OWNER GRANTED':isPaid?'PAID · ACTIVE':isStripeTrial?'STRIPE TRIAL':'FREE · BASIC ACCESS';
   if(detailNode){
    const end=data.current_period_end?new Date(data.current_period_end).toLocaleDateString():null;
    const trial=data.trial_end?new Date(data.trial_end).toLocaleDateString():null;
@@ -3071,8 +3071,7 @@ async function refreshObsidianMembership(){
     data.premium_trial?'Your complimentary Premium upgrade is active for 24 hours. Premium plan access is unlocked; no payment method or subscription charge is involved.'+(end?' It expires '+new Date(data.current_period_end).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})+'.':''):
     data.manual_grant?'Your access was granted by the owner. No subscription payment is being collected.'+(end?' This grant expires '+end+'.':' This grant remains active until the owner revokes it.'):
     data.active&&tier!=='free'?'Your '+tier.toUpperCase()+' membership is active.'+(end?' Current period ends '+end+'.':''):
-    data.active?'Your Free access is active'+(trial?' through '+trial:'')+'. No card or subscription is required.':
-    'Your Free access period has ended. Choose a paid plan to restore member access.';
+    'Your Free dashboard is active with BTC, ETH and SOL only. Upgrade to Standard for Gold and Silver, or Premium for advanced tools.';
   }
   return data;
  }catch(_){return null;}
@@ -5577,5 +5576,25 @@ body.member-free #drawerShade{display:none!important}
 body.member-standard .side-stack .parlay-launch-card{display:none!important}
 body.member-standard #view-paper,
 body.member-standard #view-performance{display:block}
+</style>
+<style id="tier-feature-locks">
+body.member-free #view-paper,
+body.member-free #view-performance,
+body.member-free #view-five,
+body.member-free #view-charts,
+body.member-free #view-book,
+body.member-free #view-portfolio,
+body.member-free #view-intelligence,
+body.member-free #view-parlays,
+body.member-free #view-crypto-combo{display:none!important}
+body.member-standard #view-five,
+body.member-standard #view-charts,
+body.member-standard #view-book,
+body.member-standard #view-intelligence,
+body.member-standard #view-parlays,
+body.member-standard #view-crypto-combo{display:none!important}
+body.member-standard #commodities15mPanel{display:block!important}
+body.member-free #commodities15mPanel{display:none!important}
+body.member-free .quick-nav-btn:not([data-view="billing"]):not([data-view="profile"]):not([data-view="settings"]){display:none!important}
 </style>
 </body></html>
