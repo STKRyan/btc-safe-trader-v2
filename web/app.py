@@ -81,7 +81,7 @@ async def require_member_for_market_data(request, call_next):
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health" or path == "/api/v1/billing/health"
         or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/") or path == "/api/v1/market/overview"
-        or internal_research
+        or path == "/api/v1/market/history" or internal_research
     ):
         if not _valid_member_session(request.cookies.get("obsidian_session", "")):
             from fastapi.responses import JSONResponse
@@ -208,10 +208,21 @@ async def broadcast(event: dict):
     asset = str(event.get("asset") or "").upper()
     symbol = str(event.get("symbol") or "").upper()
     kind = str(event.get("type") or "")
+    try:
+        timeframe = int(event.get("timeframe", event.get("timeframe_minutes", 0)) or 0)
+    except (TypeError, ValueError):
+        timeframe = 0
     standard_assets = {"BTC", "ETH", "SOL", "GOLD", "SILVER"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
     for client in tuple(viewers):
         plan = viewer_plans.get(client, "premium")
+        if plan == "free":
+            if kind == "signal_update" and (asset not in {"BTC", "ETH", "SOL"} or timeframe not in (5, 15)):
+                continue
+            if kind in ("spot_trade", "spot_book", "spot_candle") and symbol not in standard_symbols:
+                continue
+            if kind.startswith("contract_"):
+                continue
         if plan == "standard":
             if kind == "signal_update" and asset not in standard_assets:
                 continue
@@ -1388,9 +1399,12 @@ async def commodities_15m():
 
 
 @app.get("/api/v1/market/history")
-async def market_history(symbol: str = "BTCUSDT", interval: str = "1m", limit: int = 500):
+async def market_history(request: FastAPIRequest, symbol: str = "BTCUSDT", interval: str = "1m", limit: int = 500):
     symbol = symbol.upper().strip()
     interval = interval.strip().lower()
+    plan = _member_plan(request.cookies.get("obsidian_session", ""))
+    if plan == "free" and (symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT"} or interval not in {"5m", "15m"}):
+        raise HTTPException(status_code=403, detail="Free market history is limited to BTC, ETH and SOL on 5-minute and 15-minute intervals.")
     if symbol not in _MARKET_HISTORY_SYMBOLS:
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail="Unsupported market symbol")
@@ -1481,24 +1495,38 @@ async def ingest(websocket: WebSocket):
 @app.websocket("/api/v1/stream")
 async def stream(websocket: WebSocket):
     plan = _member_plan(websocket.cookies.get("obsidian_session", ""))
-    if plan not in ("standard", "premium", "insane"):
+    if plan not in ("free", "standard", "premium", "insane"):
         await websocket.close(code=4403)
         return
     await websocket.accept()
     viewers.add(websocket)
     viewer_plans[websocket] = plan
+    free_assets = {"BTC", "ETH", "SOL"}
     standard_assets = {"BTC", "ETH", "SOL", "GOLD", "SILVER"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
+    def visible_signal(event):
+        asset = str(event.get("asset") or "").upper()
+        try:
+            timeframe = int(event.get("timeframe", event.get("timeframe_minutes", 0)) or 0)
+        except (TypeError, ValueError):
+            timeframe = 0
+        return asset in free_assets and timeframe in (5, 15)
     try:
         await websocket.send_json({
             "type": "connected", "mode": "live_event_stream",
             "connected_at": datetime.now(timezone.utc).isoformat()
         })
         for event in latest_signals.values():
-            if plan != "standard" or str(event.get("asset") or "").upper() in standard_assets:
+            if plan == "free":
+                if visible_signal(event):
+                    await websocket.send_json(event)
+            elif plan != "standard" or str(event.get("asset") or "").upper() in standard_assets:
                 await websocket.send_json(event)
         for event in latest_spot.values():
-            if plan != "standard" or str(event.get("symbol") or "").upper() in standard_symbols:
+            if plan == "free":
+                if str(event.get("symbol") or "").upper() in standard_symbols:
+                    await websocket.send_json(event)
+            elif plan != "standard" or str(event.get("symbol") or "").upper() in standard_symbols:
                 await websocket.send_json(event)
         if plan in ("premium", "insane"):
             for event in latest_contracts.values():
