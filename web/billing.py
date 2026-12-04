@@ -250,11 +250,11 @@ def public_plans():
             "free": {"name": "Free", "amount_cents": 0, "access_days": 0,
                      "description": "Basic dashboard access to BTC, ETH and SOL. No card or subscription required."},
             "standard": {"name": PLANS["standard"]["name"], "amount_cents": PLANS["standard"]["amount"],
-                         "description": "Core market intelligence, live radar and personal performance tracking."},
+                         "description": "BTC, ETH and SOL plus Gold and Silver market tracking, basic signals and personal practice history."},
             "premium": {"name": PLANS["premium"]["name"], "amount_cents": PLANS["premium"]["amount"],
-                        "description": "Expanded markets, deeper multi-brain confirmation, live order-book and trade-flow analysis."},
+                        "description": "All seven crypto markets plus Gold and Silver, advanced radar, deeper multi-brain confirmation, order-book analysis, Combo Maker and Parlay Builder."},
             "insane": {"name": PLANS["insane"]["name"], "amount_cents": PLANS["insane"]["amount"],
-                       "description": "Advanced high-risk strategy tier with strict evidence and risk controls."},
+                       "description": "All Premium markets and tools with a more selective high-risk strategy profile and strict evidence and risk controls."},
         },
     }
 
