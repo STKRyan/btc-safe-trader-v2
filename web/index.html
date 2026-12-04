@@ -5445,7 +5445,8 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
    set("spotOverviewUpdated",j.updated_at?"UPDATED "+new Date(j.updated_at).toLocaleTimeString():"UPDATE TIME UNAVAILABLE");
    set("spotOverviewSource",j.ok?"Source: "+j.source+". Spot prices are not Polymarket or Kalshi contract prices.":"Live exchange data is temporarily unavailable. Values are not estimated.");
   }catch(_){
-   grid.innerHTML=["BTC","ETH","SOL","XRP","DOGE"].map(a=>'<article class="spot-quote"><b>'+a+'</b><strong>QUOTE UNAVAILABLE</strong><small>Waiting for Binance response</small></article>').join("");
+   const fallbackAssets=(document.body.classList.contains("member-premium")||document.body.classList.contains("member-insane"))?["BTC","ETH","SOL","XRP","DOGE","BNB","HYPE"]:["BTC","ETH","SOL"];
+   grid.innerHTML=fallbackAssets.map(a=>'<article class="spot-quote"><b>'+a+'</b><strong>QUOTE UNAVAILABLE</strong><small>Waiting for Binance response</small></article>').join("");
    set("spotOverviewUpdated","FEED UNAVAILABLE");set("spotOverviewSource","Binance could not return a fresh quote. No placeholder prices are shown.");
   }
  }
