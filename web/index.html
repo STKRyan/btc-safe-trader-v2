@@ -3046,6 +3046,13 @@ async function refreshObsidianMembership(){
   document.body.classList.remove('member-free','member-standard','member-premium','member-insane','member-owner');
   const isOwner=data.is_owner===true;
   const tier=(data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free';
+  if(lastObsidianEntitlementTier&&lastObsidianEntitlementTier!==tier){
+   if(typeof liveSocket!=='undefined'&&liveSocket){liveSocket.onclose=null;liveSocket.close(1000,'membership changed');liveSocket=null;}
+   if(!['premium','insane'].includes(tier)){
+    if(typeof contractTokens!=='undefined')Object.keys(contractTokens).forEach(key=>delete contractTokens[key]);
+    if(typeof contractBooks!=='undefined')Object.keys(contractBooks).forEach(key=>delete contractBooks[key]);
+   }
+  }
   if(lastObsidianEntitlementTier&&['premium','insane'].includes(lastObsidianEntitlementTier)&&tier==='free')showBillingReturnNotice('Your 24-hour Premium access has ended. Your dashboard is now restricted to Free access: BTC, ETH and SOL.','info');
   lastObsidianEntitlementTier=tier;
   document.body.classList.add('member-'+tier);
