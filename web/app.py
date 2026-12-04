@@ -1300,8 +1300,6 @@ _commodity_market_cache: tuple[float, dict] | None = None
 _COMMODITY_SYMBOLS = {
     "GOLD": {"symbol": "GC=F", "name": "Gold Futures"},
     "SILVER": {"symbol": "SI=F", "name": "Silver Futures"},
-    "COPPER": {"symbol": "HG=F", "name": "Copper Futures"},
-    "NATURAL_GAS": {"symbol": "NG=F", "name": "Natural Gas Futures"},
 }
 
 
