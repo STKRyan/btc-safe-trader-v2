@@ -1604,7 +1604,7 @@ window.safeUiError = function(_value, fallback) {
  <article class="master-panel admin-members-panel">
   <div class="master-panel-head"><div><small>MEMBER LOOKUP</small><h3>Manage a member's tier</h3></div><span class="master-chip">NO STRIPE CHARGE</span></div>
   <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="email" maxlength="320" autocomplete="off" placeholder="Enter the email used to register"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
-<div class="premium-trial-promo"><div><b>24-HOUR PREMIUM PASS</b><small>Give every currently active, verified member a complimentary Premium upgrade for 24 hours. Existing active owner grants are left untouched. No Stripe charge.</small></div><button type="button" class="account-submit" id="adminGrantPremiumTrialAll">Grant Premium to Everyone · 24h</button></div>
+<div class="admin-member-note">24-hour Premium promotion ended. Member access now follows the active paid plan or an owner-granted membership.</div>
 <div class="admin-grant-settings"><label for="adminGrantDuration">ACCESS DURATION FOR THE NEXT GRANT</label><select id="adminGrantDuration"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="custom">Custom days…</option><option value="lifetime">No expiry · lifetime grant</option></select><input id="adminGrantCustomDays" type="number" min="1" max="3650" step="1" placeholder="Enter 1–3650 days" hidden><small>Every manual Standard, Premium, or Insane grant uses this duration. Change it before each member.</small></div>
   <p class="admin-member-note" id="adminMemberStatus">Search for a registered member. You can grant a tier, restrict access, or restore an account.</p>
   <div id="adminMemberResults" class="admin-member-results"><div class="empty">Search for a member to manage their access.</div></div>
@@ -1642,11 +1642,6 @@ body.member-premium .brand h1{color:#ffe8ae;text-shadow:0 0 20px #d9ad4d66}
 .premium-trial-promo button{margin:0;flex:0 0 auto;border-color:#c39b53;background:linear-gradient(135deg,#6a4a1b,#30220e);color:#ffedc7}
 @media(max-width:650px){.premium-trial-promo{align-items:stretch;flex-direction:column}.premium-trial-promo button{width:100%}.premium-trial-toast{top:calc(8px + env(safe-area-inset-top));padding:14px}.premium-trial-toast h3{font-size:13px}}
 </style>
-<div id="premiumTrialNotice" class="premium-trial-toast" role="status" aria-live="polite" hidden>
- <div class="premium-trial-toast-head"><div class="premium-trial-toast-icon">✦</div><div><small style="display:block;color:#d8b86f;font-size:8px;font-weight:950;letter-spacing:.18em">OBSIDIAN MEMBERSHIP UPGRADE</small><h3>YOUR 24-HOUR PREMIUM PASS IS ACTIVE</h3></div></div>
- <p>Your complimentary 24-hour Premium pass is ready. <strong>Refresh this page now</strong> to load your Premium appearance and unlock all Premium tools. Your 24-hour pass is already active and the timer does not restart when you refresh. No payment or paid subscription is required.</p>
- <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap"><button type="button" id="dismissPremiumTrialNotice" style="background:transparent">LATER</button><button type="button" id="refreshPremiumTrialPage">REFRESH NOW ↻</button></div>
-</div>
 <script>
 /* Keep shared links clean: remove external campaign attribution from the address bar. */
 (function(){
@@ -3069,15 +3064,6 @@ async function refreshObsidianMembership(){
   if(statusNode){statusNode.textContent=origin;statusNode.className='billing-origin-badge '+originKind;}
   if(planNode)planNode.textContent=isOwner?'Owner · Insane access':tier.charAt(0).toUpperCase()+tier.slice(1)+' membership';
   if(stateNode)stateNode.textContent=isOwner?'OWNER':data.premium_trial?'PREMIUM TRIAL · 24H':isManual?'OWNER GRANTED':isPaid?'PAID · ACTIVE':isStripeTrial?'STRIPE TRIAL':isTrial?'FREE TRIAL':String(data.status||'inactive').replaceAll('_',' ').toUpperCase();
-  if(data.premium_trial){
-   try{
-    const noticeKey='obsidian-premium-trial-notice-'+String(data.current_period_end||'active');
-    if(!sessionStorage.getItem(noticeKey)){
-     const notice=document.getElementById('premiumTrialNotice');
-     if(notice){notice.hidden=false;sessionStorage.setItem(noticeKey,'shown');}
-    }
-   }catch(_){}
-  }
   if(detailNode){
    const end=data.current_period_end?new Date(data.current_period_end).toLocaleDateString():null;
    const trial=data.trial_end?new Date(data.trial_end).toLocaleDateString():null;
@@ -5532,4 +5518,58 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadSpot();loadContractStatus();loadPaper();}});
 })();
 </script>
+<style id="membership-access-layout">
+/* The plan controls what is visible; the API independently enforces the same boundary. */
+body.member-free #commodities15mPanel,
+body.member-free .side-stack,
+body.member-free .quick-nav-btn[data-view="five"],
+body.member-free .quick-nav-btn[data-view="charts"],
+body.member-free .quick-nav-btn[data-view="book"],
+body.member-free .quick-nav-btn[data-view="performance"],
+body.member-free .quick-nav-btn[data-view="portfolio"],
+body.member-free .quick-nav-btn[data-view="intelligence"],
+body.member-free .quick-nav-btn[data-view="parlays"],
+body.member-free .quick-nav-btn[data-view="crypto-combo"],
+body.member-free .quick-nav-btn[data-view="paper"],
+body.member-free .quick-nav-btn[data-view="logs"],
+body.member-free #comboQuickOpen{display:none!important}
+body.member-free .quick-nav-btn[data-view="radar"]{display:none!important}
+body.member-free .quick-nav{display:none!important}
+body.member-free #view-radar .section-head,
+body.member-free #view-radar .panel-title{display:none!important}
+body.member-free #view-radar{display:block!important}
+body.member-free #view-radar .asset-grid{grid-template-columns:1fr!important}
+body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!important}
+body.member-free .premium-value-strip,
+body.member-free #view-five,
+body.member-free #view-charts,
+body.member-free #view-book,
+body.member-free #view-performance,
+body.member-free #view-portfolio,
+body.member-free #view-intelligence,
+body.member-free #view-parlays,
+body.member-free #view-crypto-combo,
+body.member-free #view-paper{display:none!important}
+body.member-standard .quick-nav-btn[data-view="five"],
+body.member-standard .quick-nav-btn[data-view="charts"],
+body.member-standard .quick-nav-btn[data-view="book"],
+body.member-standard .quick-nav-btn[data-view="intelligence"],
+body.member-standard .quick-nav-btn[data-view="parlays"],
+body.member-standard .quick-nav-btn[data-view="crypto-combo"],
+body.member-standard #comboQuickOpen{display:none!important}
+body.member-standard .side-stack .snipe,
+body.member-standard .side-stack .brain-list{display:none!important}
+body.member-standard #view-five,
+body.member-standard #view-charts,
+body.member-standard #view-book,
+body.member-standard #view-intelligence,
+body.member-standard #view-parlays,
+body.member-standard #view-crypto-combo{display:none!important}
+body.member-insane .quick-nav-btn[data-view="five"],
+body.member-insane .quick-nav-btn[data-view="charts"],
+body.member-insane .quick-nav-btn[data-view="book"],
+body.member-insane .quick-nav-btn[data-view="intelligence"],
+body.member-insane .quick-nav-btn[data-view="parlays"],
+body.member-insane .quick-nav-btn[data-view="crypto-combo"]{display:initial}
+</style>
 </body></html>
