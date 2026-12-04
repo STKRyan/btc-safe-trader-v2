@@ -208,11 +208,16 @@ async def broadcast(event: dict):
     asset = str(event.get("asset") or "").upper()
     symbol = str(event.get("symbol") or "").upper()
     kind = str(event.get("type") or "")
+    raw_timeframe = event.get("timeframe", event.get("timeframe_minutes", 0))
+    if isinstance(raw_timeframe, str) and raw_timeframe.strip().lower().endswith("m"):
+        raw_timeframe = raw_timeframe.strip().lower()[:-1]
     try:
-        timeframe = int(event.get("timeframe", event.get("timeframe_minutes", 0)) or 0)
+        timeframe = int(raw_timeframe or 0)
     except (TypeError, ValueError):
         timeframe = 0
-    standard_assets = {"BTC", "ETH", "SOL", "GOLD", "SILVER"}
+    if kind == "signal_update" and timeframe:
+        event["timeframe"] = timeframe
+    standard_assets = {"BTC", "ETH", "SOL", "GOLD"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
     for client in tuple(viewers):
         plan = viewer_plans.get(client, "premium")
@@ -1506,8 +1511,11 @@ async def stream(websocket: WebSocket):
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
     def visible_signal(event):
         asset = str(event.get("asset") or "").upper()
+        raw_timeframe = event.get("timeframe", event.get("timeframe_minutes", 0))
+        if isinstance(raw_timeframe, str) and raw_timeframe.strip().lower().endswith("m"):
+            raw_timeframe = raw_timeframe.strip().lower()[:-1]
         try:
-            timeframe = int(event.get("timeframe", event.get("timeframe_minutes", 0)) or 0)
+            timeframe = int(raw_timeframe or 0)
         except (TypeError, ValueError):
             timeframe = 0
         return asset in free_assets and timeframe in (5, 15)
