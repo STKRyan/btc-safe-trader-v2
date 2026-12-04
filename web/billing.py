@@ -359,20 +359,9 @@ def billing_status(request: FastAPIRequest):
             "SELECT plan,status,current_period_end,trial_end FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
         ).fetchone()
-        promotion = conn.execute(
-            """SELECT plan,expires_at FROM app_membership_promotions
-               WHERE user_id=%s AND expires_at > now()""",
-            (user["id"],),
-        ).fetchone()
         grant = conn.execute(
             """SELECT plan,expires_at,note FROM app_membership_grants
                WHERE user_id=%s AND (expires_at IS NULL OR expires_at > now())""",
-            (user["id"],),
-        ).fetchone()
-        free_access = conn.execute(
-            """SELECT created_at + interval '11 days',
-                      created_at + interval '11 days' > now()
-               FROM app_users WHERE id=%s""",
             (user["id"],),
         ).fetchone()
     # The configured site owner receives the full Premium experience without a
@@ -380,11 +369,6 @@ def billing_status(request: FastAPIRequest):
     if user.get("is_owner"):
         return {"ok": True, "plan": "insane", "status": "owner", "active": True,
                 "trial_end": None, "current_period_end": None, "is_owner": True}
-    # A promotional Premium entitlement sits above existing access without overwriting it.
-    if promotion:
-        return {"ok": True, "plan": "premium", "status": "granted", "active": True,
-                "trial_end": promotion[1].isoformat(), "current_period_end": promotion[1].isoformat(),
-                "is_owner": False, "manual_grant": False, "premium_trial": True}
     # A manually granted tier overrides the paid tier until its optional expiry.
     if grant:
         return {"ok": True, "plan": grant[0], "status": "granted", "active": True,
@@ -393,13 +377,8 @@ def billing_status(request: FastAPIRequest):
                 "is_owner": False, "manual_grant": True,
                 "premium_trial": grant[2] == "promo_24h_premium_trial"}
     if not row:
-        free_until = free_access[0] if free_access else None
-        free_active = bool(free_access and free_access[1])
-        return {"ok": True, "plan": "free",
-                "status": "free_trial" if free_active else "inactive",
-                "active": free_active,
-                "trial_end": free_until.isoformat() if free_until else None,
-                "current_period_end": None, "is_owner": False}
+        return {"ok": True, "plan": "free", "status": "free", "active": True,
+                "trial_end": None, "current_period_end": None, "is_owner": False}
     plan, status, period_end, trial_end = row
     active = status in ("active", "trialing")
     return {
@@ -492,38 +471,11 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
 @router.post("/admin/grant-premium-trial-all")
 def grant_premium_trial_to_all_members(request: FastAPIRequest,
                                        x_csrf_token: str | None = Header(default=None)):
-    """Grant every currently active, verified member one complimentary 24-hour Premium upgrade."""
+    """Retired endpoint: 24-hour Premium promotions are no longer offered."""
     _require_csrf(request, x_csrf_token)
     owner = _current_user(request)
     _require_owner(owner)
-    with _db() as conn:
-        rows = conn.execute(
-            """INSERT INTO app_membership_promotions(user_id,plan,granted_by,granted_at,expires_at,note)
-               SELECT u.id,'premium',%s,now(),now() + interval '24 hours','promo_24h_premium_trial'
-               FROM app_users u
-               WHERE u.status='active' AND u.email_verified_at IS NOT NULL
-                 AND NOT EXISTS (
-                   SELECT 1 FROM app_membership_promotions p
-                   WHERE p.user_id=u.id AND p.expires_at > now()
-                 )
-               ON CONFLICT(user_id) DO UPDATE SET
-                 plan=EXCLUDED.plan,granted_by=EXCLUDED.granted_by,
-                 granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note
-               RETURNING user_id,expires_at""",
-            (owner["id"],),
-        ).fetchall()
-        for user_id, expires_at in rows:
-            conn.execute(
-                """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
-                   VALUES(%s,'membership.premium_trial_granted','success',%s::jsonb)""",
-                (user_id, json.dumps({"plan": "premium", "duration_hours": 24,
-                                      "granted_by": owner["id"],
-                                      "expires_at": expires_at.isoformat() if expires_at else None})),
-            )
-    expires_at = rows[0][1].isoformat() if rows else None
-    return {"ok": True, "granted_count": len(rows), "plan": "premium",
-            "duration_hours": 24, "expires_at_sample": expires_at,
-            "note": "All active verified members received a complimentary 24-hour Premium upgrade. Existing owner grants and paid subscriptions are preserved."}
+    raise HTTPException(status_code=410, detail="The complimentary 24-hour Premium promotion has ended.")
 
 
 @router.post("/admin/revoke")
