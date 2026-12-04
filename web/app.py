@@ -1465,7 +1465,7 @@ async def ingest(websocket: WebSocket):
 
 @app.websocket("/api/v1/stream")
 async def stream(websocket: WebSocket):
-    if not _valid_paid_member_session(websocket.cookies.get("obsidian_session", "")):
+    if _member_plan(websocket.cookies.get("obsidian_session", "")) not in ("premium", "insane"):
         await websocket.close(code=4403)
         return
     await websocket.accept()
