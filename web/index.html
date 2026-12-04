@@ -1803,6 +1803,7 @@ function renderMarkets(){
 async function refreshPracticePerformance(){
  const status=el('practicePerformanceStatus'),kpis=el('practicePerformanceKpis'),history=el('practicePerformanceHistory');
  if(!status||!kpis||!history)return;
+ if(!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
  if(!document.body.classList.contains('member-authenticated')){
   status.textContent='Sign in to view your private paper-trading performance.';
   kpis.innerHTML='<div class="empty">Your wins, losses, flips and streaks appear here after sign-in.</div>';
@@ -1842,8 +1843,8 @@ async function refreshPracticePerformance(){
 }
 el('refreshPracticePerformance')?.addEventListener('click',refreshPracticePerformance);
 window.addEventListener('obsidian-session-ready',refreshPracticePerformance);
-refreshPracticePerformance();
-setInterval(()=>{if(document.body.classList.contains('member-authenticated'))refreshPracticePerformance()},15000);
+window.addEventListener('obsidian-membership-ready',refreshPracticePerformance);
+if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){refreshPracticePerformance();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshPracticePerformance()},15000)}
 
 function onEvent(event){
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
@@ -1887,7 +1888,7 @@ function onEvent(event){
  }
 }
 function connectStream(){
- if(!document.body.classList.contains('member-authenticated'))return;
+ if(!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
  if(liveSocket&&(liveSocket.readyState===WebSocket.CONNECTING||liveSocket.readyState===WebSocket.OPEN))return;
  const protocol=location.protocol==='https:'?'wss:':'ws:';
  liveSocket=new WebSocket(protocol+'//'+location.host+'/api/v1/stream');
@@ -1896,14 +1897,15 @@ function connectStream(){
  liveSocket.onerror=()=>{setFeed(false,'STREAM INTERRUPTED')};
  liveSocket.onclose=event=>{
    liveSocket=null;
-   if(event.code===4401||!document.body.classList.contains('member-authenticated')){setFeed(false,'SIGN IN TO CONNECT');return}
+   if(event.code===4401||event.code===4403||!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))){setFeed(false,'MEMBERSHIP ACCESS REQUIRED');return}
    setFeed(false,'RECONNECTING');setTimeout(connectStream,retryDelay);retryDelay=Math.min(15000,retryDelay*2)
  };
 }
 window.addEventListener('obsidian-session-ready',connectStream);
+window.addEventListener('obsidian-membership-ready',connectStream);
 if(document.body.classList.contains('member-authenticated'))connectStream();
 async function refreshSnapshot(){
- if(!document.body.classList.contains('member-authenticated'))return;
+ if(!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
  try{
    const response=await fetch('/api/v1/snapshot',{cache:'no-store'});
    if(!response.ok)return;
@@ -1919,8 +1921,8 @@ async function refreshSnapshot(){
    if(Object.keys(liveMarkets).length)setFeed(true,'LIVE MARKETS');
  }catch(e){}
 }
-refreshSnapshot();
-setInterval(refreshSnapshot,2000);
+window.addEventListener('obsidian-membership-ready',()=>{if(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshSnapshot()});
+if(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){refreshSnapshot();setInterval(refreshSnapshot,2000)}
 
 function renderCommodities15m(data){
  const node=el('commodities15mGrid'),note=el('commodities15mNote');
@@ -1950,8 +1952,8 @@ async function refreshCommodities15m(){
   const note=el('commodities15mNote');if(note)note.textContent='Feed unavailable · existing crypto markets are unaffected.';
  }
 }
-refreshCommodities15m();
-setInterval(refreshCommodities15m,30000);
+window.addEventListener('obsidian-membership-ready',()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshCommodities15m()});
+if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){refreshCommodities15m();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshCommodities15m()},30000)}
 
 setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){try{liveSocket.send('ping')}catch(e){}}},20000);
 setInterval(()=>{
@@ -3035,6 +3037,7 @@ async function startObsidianCheckout(plan,button){
 }
 document.querySelectorAll('[data-billing-plan]').forEach(button=>button.addEventListener('click',()=>startObsidianCheckout(button.dataset.billingPlan,button)));
 window.addEventListener('obsidian-session-ready',()=>{if(pendingBillingPlan){const plan=pendingBillingPlan;pendingBillingPlan=null;startObsidianCheckout(plan,null);}});
+let lastObsidianEntitlementTier=null;
 async function refreshObsidianMembership(){
  try{
   const response=await fetch('/api/v1/billing/status',{credentials:'same-origin',cache:'no-store'});
@@ -3043,10 +3046,13 @@ async function refreshObsidianMembership(){
   document.body.classList.remove('member-free','member-standard','member-premium','member-insane','member-owner');
   const isOwner=data.is_owner===true;
   const tier=(data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free';
+  if(lastObsidianEntitlementTier&&['premium','insane'].includes(lastObsidianEntitlementTier)&&tier==='free')showBillingReturnNotice('Your 24-hour Premium access has ended. Your dashboard is now restricted to Free access: BTC, ETH and SOL.','info');
+  lastObsidianEntitlementTier=tier;
   document.body.classList.add('member-'+tier);
   // Insane has its own interface and must not inherit Premium-only UI.
   if(isOwner)document.body.classList.add('member-owner');
   document.body.dataset.membership=isOwner?'owner':tier;
+  window.dispatchEvent(new Event('obsidian-membership-ready'));
   const isManual=data.manual_grant===true;
   const isPaid=!isOwner&&!isManual&&data.active===true&&data.status==='active'&&['standard','premium','insane'].includes(data.plan);
   const isStripeTrial=!isOwner&&!isManual&&data.active===true&&data.status==='trialing'&&['standard','premium','insane'].includes(data.plan);
@@ -3073,6 +3079,7 @@ async function refreshObsidianMembership(){
  }catch(_){return null;}
 }
 window.addEventListener('obsidian-session-ready',refreshObsidianMembership);refreshObsidianMembership();
+setInterval(refreshObsidianMembership,60000);window.addEventListener('focus',refreshObsidianMembership);
 async function handleBillingReturn(){
  const params=new URLSearchParams(window.location.search),result=params.get('billing');if(result!=='success'&&result!=='cancelled')return;
  if(result==='cancelled')showBillingReturnNotice('Checkout was cancelled. No subscription was started; you can choose a plan whenever you are ready.','info');
@@ -5480,6 +5487,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
   body.innerHTML='<tr><td>YOUR PAPER ACCOUNT</td><td>'+settled+'</td><td>'+wins+'</td><td>'+losses+'</td><td>'+(rate==null?"NO DECISIVE SAMPLE":money(rate,1)+"%")+'</td><td>VERIFIED CLOSED POSITIONS · '+flips+' FLIPS SEPARATE</td></tr>';
  }
  async function loadPaper(){
+  if(!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
   try{
    const r=await fetch("/api/v1/paper/dashboard",{credentials:"same-origin",cache:"no-store"});
    const d=await r.json().catch(()=>({}));
@@ -5495,9 +5503,11 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
    const perf=$("performance");if(perf)perf.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail">VERIFIED RESULTS UNAVAILABLE · RETRYING</div></td></tr>';
   }
  }
- loadSpot();loadContractStatus();loadPaper();
- setInterval(loadSpot,10000);setInterval(loadContractStatus,10000);setInterval(loadPaper,20000);
- document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadSpot();loadContractStatus();loadPaper();}});
+ loadSpot();
+ setInterval(loadSpot,10000);
+ window.addEventListener('obsidian-membership-ready',()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}});
+ if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}},20000)}
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadSpot();if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}}});
 })();
 </script>
 <style id="membership-access-layout">
