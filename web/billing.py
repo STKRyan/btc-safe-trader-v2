@@ -247,8 +247,8 @@ def public_plans():
         "currency": "USD",
         "interval": "month",
         "plans": {
-            "free": {"name": "Free", "amount_cents": 0, "access_days": 11,
-                     "description": "11 days of platform access. No card and no subscription required."},
+            "free": {"name": "Free", "amount_cents": 0, "access_days": 0,
+                     "description": "Basic dashboard access to BTC, ETH and SOL. No card or subscription required."},
             "standard": {"name": PLANS["standard"]["name"], "amount_cents": PLANS["standard"]["amount"],
                          "description": "Core market intelligence, live radar and personal performance tracking."},
             "premium": {"name": PLANS["premium"]["name"], "amount_cents": PLANS["premium"]["amount"],
@@ -303,8 +303,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
     if os.getenv("STRIPE_AUTOMATIC_TAX_ENABLED", "false").strip().lower() == "true":
         # Enable only after Stripe Tax has been activated and registrations are configured.
         fields["automatic_tax[enabled]"] = "true"
-    # The separate Free account already provides 11 days without a card.
-    # Paid plans begin only after explicit Stripe checkout consent.
+    # Free access remains available without a card. Paid plans begin only after explicit Stripe checkout consent.
     if account and account[0]:
         fields["customer"] = account[0]
     else:
@@ -400,17 +399,14 @@ def admin_members(request: FastAPIRequest, search: str = ""):
     with _db() as conn:
         rows = conn.execute(
             """SELECT u.email,u.status,
-                      CASE WHEN p.user_id IS NOT NULL THEN p.plan
-                           WHEN g.user_id IS NOT NULL THEN g.plan
+                      CASE WHEN g.user_id IS NOT NULL THEN g.plan
                            WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
                            ELSE 'free' END AS plan,
-                      CASE WHEN p.user_id IS NOT NULL THEN 'promo'
-                           WHEN g.user_id IS NOT NULL THEN 'manual'
+                      CASE WHEN g.user_id IS NOT NULL THEN 'manual'
                            WHEN b.status IN ('active','trialing') THEN 'stripe'
                            ELSE 'free' END AS source,
-                      b.status,COALESCE(p.expires_at,g.expires_at),p.user_id IS NOT NULL
+                      b.status,g.expires_at,FALSE
                FROM app_users u
-               LEFT JOIN app_membership_promotions p ON p.user_id=u.id AND p.expires_at > now()
                LEFT JOIN app_membership_grants g ON g.user_id=u.id
                     AND (g.expires_at IS NULL OR g.expires_at > now())
                LEFT JOIN app_billing_accounts b ON b.user_id=u.id
