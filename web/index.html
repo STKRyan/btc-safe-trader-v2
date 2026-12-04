@@ -1421,7 +1421,7 @@ window.safeUiError = function(_value, fallback) {
 <div class="layout"><section class="panel"><div class="panel-title"><h4>PRIMARY CRYPTO RADAR</h4><span>15M CALLS · SNIPE IS SECONDARY</span></div><div class="asset-grid" id="markets"><div class="empty">Waiting for fresh 15-minute market evidence. No sample calls are shown.</div></div></section>
 </div>
 <section class="panel commodity-15m-panel" id="commodities15mPanel">
- <div class="panel-title"><h4>15-MINUTE COMMODITY MARKETS</h4><span>GOLD · SILVER · COPPER · NATURAL GAS</span></div>
+ <div class="panel-title"><h4>15-MINUTE COMMODITY MARKETS</h4><span>GOLD · SILVER</span></div>
  <div class="asset-grid commodity-15m-grid" id="commodities15mGrid"><div class="empty">Connecting to commodity futures data. No sample prices are shown.</div></div>
  <p class="commodity-feed-note" id="commodities15mNote">Indicative futures quotes · source and freshness shown per market · no executable order book connected.</p>
 </section>
@@ -5590,5 +5590,8 @@ body.member-free .overview-bottom-grid{display:block!important}
 body.member-free .overview-bottom-grid .overview-venue{display:block!important}
 body.member-free .spot-overview-panel{display:block!important}
 body.member-standard .overview-bottom-grid .overview-venue .platforms{display:none!important}
+</style>
+<style id="radar-tier-visibility">body.member-free #obsidian-champagne-radar,
+body.member-standard #obsidian-champagne-radar{display:none!important}
 </style>
 </body></html>
