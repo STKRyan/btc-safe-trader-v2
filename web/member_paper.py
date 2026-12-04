@@ -17,7 +17,7 @@ ASSET_SYMBOLS = {
     "XRP": "XRPUSDT", "DOGE": "DOGEUSDT", "BNB": "BNBUSDT", "HYPE": "HYPEUSDT",
 }
 FREE_ASSETS = {"BTC", "ETH", "SOL"}
-STANDARD_ASSETS = {"BTC", "ETH", "SOL", "XRP", "DOGE"}
+STANDARD_ASSETS = {"BTC", "ETH", "SOL"}
 STRATEGIES = {"scalp", "snipe", "hold", "mixed"}
 TIMEFRAMES = {5, 15, 60, 240}
 
@@ -41,12 +41,6 @@ class OpenPositionBody(BaseModel):
 def _entitlement(conn, user):
     if user.get("is_owner"):
         return "insane"
-    promotion = conn.execute(
-        "SELECT plan FROM app_membership_promotions WHERE user_id=%s AND expires_at>now()",
-        (user["id"],),
-    ).fetchone()
-    if promotion:
-        return promotion[0]
     grant = conn.execute(
         "SELECT plan FROM app_membership_grants WHERE user_id=%s AND (expires_at IS NULL OR expires_at>now())",
         (user["id"],),
