@@ -1906,7 +1906,7 @@ function onEvent(event){
  }
 }
 function connectStream(){
- if(!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
+ if(!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-free')||document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
  if(liveSocket&&(liveSocket.readyState===WebSocket.CONNECTING||liveSocket.readyState===WebSocket.OPEN))return;
  const protocol=location.protocol==='https:'?'wss:':'ws:';
  liveSocket=new WebSocket(protocol+'//'+location.host+'/api/v1/stream');
@@ -1915,7 +1915,7 @@ function connectStream(){
  liveSocket.onerror=()=>{setFeed(false,'STREAM INTERRUPTED')};
  liveSocket.onclose=event=>{
    liveSocket=null;
-   if(event.code===4401||event.code===4403||!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))){setFeed(false,'MEMBERSHIP ACCESS REQUIRED');return}
+   if(event.code===4401||event.code===4403||!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-free')||document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))){setFeed(false,'MEMBERSHIP ACCESS REQUIRED');return}
    setFeed(false,'RECONNECTING');setTimeout(connectStream,retryDelay);retryDelay=Math.min(15000,retryDelay*2)
  };
 }
