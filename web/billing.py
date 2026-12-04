@@ -371,10 +371,9 @@ def billing_status(request: FastAPIRequest):
     # A manually granted tier overrides the paid tier until its optional expiry.
     if grant:
         return {"ok": True, "plan": grant[0], "status": "granted", "active": True,
-                "trial_end": grant[1].isoformat() if grant[1] and grant[2] == "promo_24h_premium_trial" else None,
+                "trial_end": None,
                 "current_period_end": grant[1].isoformat() if grant[1] else None,
-                "is_owner": False, "manual_grant": True,
-                "premium_trial": grant[2] == "promo_24h_premium_trial"}
+                "is_owner": False, "manual_grant": True}
     if not row:
         return {"ok": True, "plan": "free", "status": "free", "active": True,
                 "trial_end": None, "current_period_end": None, "is_owner": False}
@@ -416,8 +415,7 @@ def admin_members(request: FastAPIRequest, search: str = ""):
         ).fetchall()
     return {"ok": True, "members": [
         {"email": row[0], "account_status": row[1], "plan": row[2], "source": row[3],
-         "billing_status": row[4], "expires_at": row[5].isoformat() if row[5] else None,
-         "premium_trial": bool(row[6])}
+         "billing_status": row[4], "expires_at": row[5].isoformat() if row[5] else None}
         for row in rows
     ]}
 
