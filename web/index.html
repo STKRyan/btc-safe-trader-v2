@@ -1804,18 +1804,23 @@ function renderMarket(m){
  return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+executedFlowHtml+quickRead+'<div class="asset-meters">'+meter('SIGNAL EVIDENCE',strength,'signal-fill')+meter('FLIP RISK',risk,'risk-fill')+meter('SNIPE EVIDENCE',snipeValue,'snipe-fill')+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+marketProbabilityHTML(m)+goldContext+goldQuotes+tradePlan+positionManagementPanel+snipePanel+snipeEvidencePanel+goldMomentum+brainHtml+recordHtml+'</article>';
 }
 function renderMarkets(){
- const priority=['BTC','ETH','SOL','XRP','DOGE'];
+ const plan=document.body.classList.contains('member-free')?'free':
+   document.body.classList.contains('member-standard')?'standard':
+   document.body.classList.contains('member-insane')?'insane':'premium';
+ const crypto=['BTC','ETH','SOL'];
  const renderHorizon=(timeframe,targetId,includeGold=false)=>{
-   const assets=includeGold?[...priority,'GOLD']:priority;
+   const assets=includeGold&&plan!=='free'?[...crypto,'GOLD']:crypto;
    const target=el(targetId);if(!target)return;
    target.innerHTML=assets.map(asset=>{
      const market=liveMarkets[asset+':'+timeframe];
-     return market?renderMarket(market):renderMarket({asset,timeframe,side:'WAIT',action:'NO MARKET',strength:10,signal_confidence:10,flip_risk:100,market_status:'NO MARKET',reason:'No fresh verified market data · minimum display only'});
+     return market?renderMarket(market):renderMarket({asset,timeframe,side:'WAIT',action:'NO MARKET',strength:10,signal_confidence:10,flip_risk:100,market_status:'NO MARKET',reason:'Waiting for the next verified '+timeframe+'-minute update'});
    }).join('');
+   target.style.gridTemplateColumns='repeat(3,minmax(0,1fr))';
  };
  renderHorizon(15,'markets',true);
  renderHorizon(5,'markets5',false);
- el('marketCount').textContent='15M · 5 CRYPTO + KALSHI GOLD · LIVE';
+ const count=plan==='free'?'3 CRYPTO': '3 CRYPTO'+(plan==='standard'||plan==='premium'||plan==='insane'?' + GOLD':'');
+ const label=el('marketCount');if(label)label.textContent='15M · '+count+' · LIVE';
 }
 
 async function refreshPracticePerformance(){
@@ -1868,7 +1873,10 @@ function onEvent(event){
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
  if(event.type==='connected'){setFeed(true,'LIVE STREAM CONNECTED');return;}
  if(event.type==='signal_update'){
-   liveMarkets[String(event.asset)+':'+String(event.timeframe)]=event;
+   const rawTf=String(event.timeframe??event.timeframe_minutes??'').trim().toLowerCase();
+   const tf=Number(rawTf.endsWith('m')?rawTf.slice(0,-1):rawTf);
+   if(Number.isFinite(tf))event.timeframe=tf;
+   liveMarkets[String(event.asset||'').toUpperCase()+':'+String(event.timeframe)]=event;
    renderMarkets();
  }else if(event.type==='spot_trade'){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
@@ -5631,5 +5639,60 @@ body.member-standard #obsidian-champagne-radar{display:none!important}
 </style>
 <style id="standard-portfolio-lock">body.member-standard .quick-nav-btn[data-view="portfolio"],
 body.member-standard #view-portfolio{display:none!important}
+</style>
+
+<style id="obsidian-tier-dashboard-columns-v2">
+/* Tier-specific boards: the 5m and 15m columns are always visible to signed-in Free members. */
+body.member-free #view-radar,
+body.member-free #view-five,
+body.member-standard #view-radar,
+body.member-standard #view-five,
+body.member-premium #view-radar,
+body.member-premium #view-five,
+body.member-insane #view-radar,
+body.member-insane #view-five{display:block!important;visibility:visible!important;opacity:1!important}
+body.member-free #view-radar .layout,
+body.member-standard #view-radar .layout,
+body.member-premium #view-radar .layout,
+body.member-insane #view-radar .layout{display:block!important}
+body.member-free #view-radar .layout>.panel,
+body.member-standard #view-radar .layout>.panel,
+body.member-premium #view-radar .layout>.panel,
+body.member-insane #view-radar .layout>.panel{display:block!important}
+body.member-free #markets,
+body.member-free #markets5,
+body.member-standard #markets,
+body.member-standard #markets5,
+body.member-premium #markets,
+body.member-premium #markets5,
+body.member-insane #markets,
+body.member-insane #markets5{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important}
+body.member-free #commodities15mPanel{display:none!important}
+body.member-free #markets .asset:nth-child(n+4),
+body.member-free #markets5 .asset:nth-child(n+4){display:none!important}
+body.member-free #view-radar .obsidian-champagne-radar{display:none!important}
+body.member-free .overview-workspace,
+body.member-free #view-charts,
+body.member-free #view-book,
+body.member-free #view-performance,
+body.member-free #view-portfolio,
+body.member-free #view-intelligence,
+body.member-free #view-parlays,
+body.member-free #view-crypto-combo,
+body.member-free #view-paper{display:none!important}
+body.member-free .quick-nav-btn[data-view="radar"],
+body.member-free .quick-nav-btn[data-view="five"]{display:inline-flex!important}
+body.member-free .quick-nav-btn:not([data-view="radar"]):not([data-view="five"]):not([data-view="billing"]):not([data-view="profile"]):not([data-view="settings"]){display:none!important}
+body.member-standard #commodities15mPanel{display:none!important}
+body.member-standard #markets .asset:nth-child(n+5){display:none!important}
+body.member-standard .quick-nav-btn[data-view="radar"],
+body.member-standard .quick-nav-btn[data-view="five"]{display:inline-flex!important}
+body.member-standard #view-five .view-heading{display:block!important}
+@media(max-width:700px){
+ body.member-free #markets,body.member-free #markets5,
+ body.member-standard #markets,body.member-standard #markets5,
+ body.member-premium #markets,body.member-premium #markets5,
+ body.member-insane #markets,body.member-insane #markets5{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
 </style>
 </body></html>
