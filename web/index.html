@@ -2097,18 +2097,20 @@ function getStreakGuard(kind){
 function refreshParlayControls(){
  if(!el('safeSpin'))return;
  const safe=getStreakGuard('safe'),risky=getStreakGuard('risky'),crazy=getStreakGuard('crazy');
- const distinct=(pool)=>new Set(pool.map(p=>p.eventId)).size;
+ const distinct=(pool)=>new Set(pool.map(slipLegKey)).size;
  const safePool=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,safe.minEdge));
  const riskyPool=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,risky.minEdge));
  const crazyPool=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,crazy.minEdge));
+ // A leg is a unique market selection, not a unique game. Multiple player props
+ // from the same active matchup can fill a slip when the slate is small.
  const safeReady=distinct(safePool)>=4,riskyReady=distinct(riskyPool)>=5,crazyReady=distinct(crazyPool)>=10;
  // Keep controls tappable on mobile even when the live slate is thin.
  // The click handlers explain the evidence threshold and never invent picks.
  el('safeSpin').disabled=false;el('riskySpin').disabled=false;el('crazySpin').disabled=false;
  el('realBuild').disabled=false;
- el('safeSpin').textContent=safeReady?'↻ BUILD 4 SAFE PICKS':'↻ CHECK SAFE · NEED 4 GAMES';
- el('riskySpin').textContent=riskyReady?'⚡ BUILD 5–6 RISKY PICKS':'⚡ CHECK RISKY · NEED 5 GAMES';
- el('crazySpin').textContent=crazyReady?'☠ BUILD 10-LEG SLIP':'☠ CHECK CRAZY · NEED 10 GAMES';
+ el('safeSpin').textContent=safeReady?'↻ BUILD 4 SAFE PICKS':'↻ CHECK SAFE · NEED 4 PICKS';
+ el('riskySpin').textContent=riskyReady?'⚡ BUILD 5–6 RISKY PICKS':'⚡ CHECK RISKY · NEED 5 PICKS';
+ el('crazySpin').textContent=crazyReady?'☠ BUILD 10-LEG SLIP':'☠ CHECK CRAZY · NEED 10 PICKS';
 }
 function normTeam(v){return String(v||'').toLowerCase().replace(/[^a-z0-9]/g,'')}
 function matchScheduleGame(event,games){
@@ -2253,14 +2255,14 @@ function renderAvailableLegs(){
  const size=Number(el('slipSize').value||4),full=manualSelectedLegs.length>=size;
  el('availableLegCount').textContent=rows.length+' LIVE OPTIONS · '+(sportsPayload?.games||[]).length+' GAMES';
  const liveRows=rows.map((p,i)=>{
-  const selected=manualSelectedLegs.some(x=>slipLegKey(x)===slipLegKey(p)),sameGame=manualSelectedLegs.some(x=>x.eventId===p.eventId&&!selected);
+  const selected=manualSelectedLegs.some(x=>slipLegKey(x)===slipLegKey(p));
   const gap=p.market_price_gap_pct===null||p.market_price_gap_pct===undefined?null:Number(p.market_price_gap_pct);
   const edge=p.manualEntry?'USER PRICE':gap===null?'LIVE PRICE':gap.toFixed(2)+'% PRICE GAP';
   const fair=p.market_fair_probability===null||p.market_fair_probability===undefined?'Price only':(Number(p.market_fair_probability)*100).toFixed(1)+'% market fair';
   const bookCount=Number(p.books_compared)||0;
   const bookText=p.manualEntry?'Entered by you':bookCount+' book'+(bookCount===1?'':'s');
   const odds=Number(p.best_odds),oddsText=Number.isFinite(odds)?(odds>0?'+':'')+String(p.best_odds):'—';
-  return '<article class="available-leg"><div class="available-leg-top"><span>LEG '+(i+1)+' · '+escapeHtml(p.market)+'</span><b class="edge-pill">'+edge+'</b></div><strong>'+escapeHtml(p.selection)+'</strong><small>'+escapeHtml(p.event)+'</small><div class="available-leg-meta"><span>'+fair+'</span><b>'+oddsText+' · '+escapeHtml(p.best_book||'Price unavailable')+'</b></div><div class="available-leg-bottom"><span>'+bookText+' · '+escapeHtml(p.gameStatus||'Scheduled')+'</span><button type="button" data-add-slip-leg="'+escapeHtml(slipLegKey(p))+'" '+(selected||sameGame||full?'disabled':'')+'>'+(selected?'ADDED':sameGame?'ONE LEG PER GAME':full?'SLIP FULL':'ADD LEG')+'</button><button type="button" data-research-event="'+escapeHtml(p.researchEventId||'')+'" data-research-query="'+escapeHtml(p.event+' '+p.selection)+'">RESEARCH</button></div></article>';
+  return '<article class="available-leg"><div class="available-leg-top"><span>LEG '+(i+1)+' · '+escapeHtml(p.market)+'</span><b class="edge-pill">'+edge+'</b></div><strong>'+escapeHtml(p.selection)+'</strong><small>'+escapeHtml(p.event)+'</small><div class="available-leg-meta"><span>'+fair+'</span><b>'+oddsText+' · '+escapeHtml(p.best_book||'Price unavailable')+'</b></div><div class="available-leg-bottom"><span>'+bookText+' · '+escapeHtml(p.gameStatus||'Scheduled')+'</span><button type="button" data-add-slip-leg="'+escapeHtml(slipLegKey(p))+'" '+(selected||full?'disabled':'')+'>'+(selected?'ADDED':full?'SLIP FULL':'ADD LEG')+'</button><button type="button" data-research-event="'+escapeHtml(p.researchEventId||'')+'" data-research-query="'+escapeHtml(p.event+' '+p.selection)+'">RESEARCH</button></div></article>';
  }).join('');
  node.innerHTML=(liveRows||'<div class="empty">No live sportsbook odds lines are available right now. Add your own picks below to build a practice slip.</div>')+renderManualEntryForm();
  renderManualSlip();
@@ -2503,15 +2505,17 @@ function renderParlay(kind,legs){
  if(!legs||!legs.length){node.innerHTML='<div class="empty">No slip generated. Not enough qualified, distinct games.</div>';return}
  node.innerHTML=legs.map((p,i)=>'<div class="parlay-leg"><span>'+String(i+1)+'. '+escapeHtml(p.selection)+'<small>'+escapeHtml(p.market||'Market')+' · '+escapeHtml(p.event)+' · '+escapeHtml(p.best_book)+' '+(Number(p.best_odds)>0?'+':'')+escapeHtml(p.best_odds)+' · +'+Number(p.market_price_gap_pct||0).toFixed(2)+'% edge'+(p.edgeTier?' · '+escapeHtml(p.edgeTier):'')+'</small></span><b>'+Number(p.market_fair_probability*100).toFixed(1)+'%</b></div>').join('');
  const product=legs.reduce((v,p)=>v*Number(p.market_fair_probability||0),1);
+ const sameGameCount=new Set(legs.map(p=>p.eventId)).size;
+ const hasSameGameLegs=sameGameCount<legs.length;
  const label=kind==='safe'?'4-LEG SAFE SLIP':kind==='risky'?'5–6 LEG RISKY SLIP':'10-LEG CRAZY MAN SLIP';
- note.innerHTML=label+' · PRACTICE ONLY · Market-consensus estimates, not guarantees. Rough combined estimate if independent: '+(product*100).toFixed(3)+'%. A 10-leg slip remains high risk even when each leg is individually selected from the safer pool.'+sportsbookHandoffLinks();
+ note.innerHTML=label+' · PRACTICE ONLY · Market-consensus estimates, not guarantees. Rough combined estimate if independent: '+(product*100).toFixed(3)+'%. '+(hasSameGameLegs?'Includes multiple picks from the same game; those outcomes may be correlated, so the combined estimate is not reliable as an independence estimate. ':'')+'A 10-leg slip remains high risk even when each leg is individually selected from the safer pool.'+sportsbookHandoffLinks();
 }
 function spinParlay(kind){
  if(window.obsidianSpinBusy)return;
  const guard=getStreakGuard(kind),pool=practiceCandidates.filter(p=>isVerifiedMarketLeg(p,guard.minEdge));
- const distinctCount=new Set(pool.map(p=>p.eventId)).size;
+ const distinctCount=new Set(pool.map(slipLegKey)).size;
  const minNeeded=kind==='safe'?4:kind==='risky'?5:10;
- if(distinctCount<minNeeded){el(kind+'Note').textContent='SIT OUT · Need '+minNeeded+' distinct games with verified market evidence. No picks were forced.';refreshParlayControls();return}
+ if(distinctCount<minNeeded){el(kind+'Note').textContent='SIT OUT · Need '+minNeeded+' distinct picks with verified market evidence. Multiple picks may come from the same active game. No picks were forced.';refreshParlayControls();return}
  const wheel=el(kind+'Wheel'),button=el(kind==='safe'?'safeSpin':kind==='risky'?'riskySpin':'crazySpin'),center=wheel.querySelector('.wheel-center');
  window.obsidianSpinBusy=true;button.disabled=true;
  wheel.classList.remove('spinning');void wheel.offsetWidth;wheel.classList.add('spinning');
@@ -2519,7 +2523,7 @@ function spinParlay(kind){
  const recent=practiceHistory.filter(x=>x.kind===kind&&x.sport===activeSport).slice(0,12).map(x=>x.signature||signature(x.legs));
  const chooseDistinct=(source,count,sorter)=>{
   const sorted=[...source].sort(sorter),chosen=[],seen=new Set();
-  for(const p of sorted){if(seen.has(p.eventId))continue;chosen.push(p);seen.add(p.eventId);if(chosen.length===count)break}
+  for(const p of sorted){const key=slipLegKey(p);if(seen.has(key))continue;chosen.push(p);seen.add(key);if(chosen.length===count)break}
   return chosen;
  };
  let legs=[];
@@ -2532,7 +2536,7 @@ function spinParlay(kind){
  }else{
   const edgePool=pool.filter(p=>Number(p.market_price_gap_pct)>=Math.max(3,guard.minEdge));
   const edgeLegs=chooseDistinct(edgePool,2,(a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
-  const rest=pool.filter(p=>!edgeLegs.some(x=>x.eventId===p.eventId));
+  const rest=pool.filter(p=>!edgeLegs.some(x=>slipLegKey(x)===slipLegKey(p)));
   const fill=chooseDistinct(rest,6-edgeLegs.length,(a,b)=>Number(b.market_price_gap_pct)-Number(a.market_price_gap_pct));
   legs=[...edgeLegs,...fill].slice(0,6);
   legs.forEach((p,i)=>p.edgeTier=i<edgeLegs.length?'EDGE PICK':'RISKY PICK');
@@ -2576,7 +2580,7 @@ el('availableLegs').addEventListener('click',event=>{
  const add=event.target.closest('[data-add-slip-leg]');if(!add)return;
  const size=Number(el('slipSize').value||4),leg=practiceCandidates.find(p=>slipLegKey(p)===add.dataset.addSlipLeg);
  if(manualSelectedLegs.length>=size){el('manualSlipPreview').textContent='Your '+size+'-leg slip is full. Remove a leg or choose a larger slip.';return;}
- if(leg&&!manualSelectedLegs.some(p=>p.eventId===leg.eventId)){manualSelectedLegs.push(leg);renderAvailableLegs()}
+ if(leg&&!manualSelectedLegs.some(p=>slipLegKey(p)===slipLegKey(leg))){manualSelectedLegs.push(leg);renderAvailableLegs()}
 });
 el('availableLegs').addEventListener('click',event=>{
  const add=event.target.closest('#addManualEntryLeg');if(!add)return;
@@ -2592,7 +2596,7 @@ el('availableLegs').addEventListener('click',event=>{
  const matchupParts=gameName.toLowerCase().split(/\s+(?:vs\.?|versus|at)\s+|@/i).map(x=>x.replace(/[^a-z0-9]+/g,'').trim()).filter(Boolean);
  const matchupKey=matchupParts.length>1?matchupParts.sort().join('|'):gameName.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
  const normalizeMatchup=value=>{const parts=String(value||'').toLowerCase().split(/\s+(?:vs\.?|versus|at)\s+|@/i).map(x=>x.replace(/[^a-z0-9]+/g,'').trim()).filter(Boolean);return parts.length>1?parts.sort().join('|'):String(value||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()};
- if(manualSelectedLegs.some(p=>normalizeMatchup(p.event)===matchupKey)){el('manualSlipPreview').textContent='You already have a leg from this matchup. Choose a different game for each leg.';return;}
+ if(manualSelectedLegs.some(p=>slipLegKey(p)==='manual-'+matchupKey+'|'+(market==='Moneyline'?'h2h':market==='Spread'?'spreads':market==='Total'?'totals':'player_props')+'|'+(market==='Player Prop'?playerName+' '+selection.toUpperCase()+' '+stat:selection)+'|'+(point??''))){el('manualSlipPreview').textContent='That exact selection is already in your slip. Choose a different player, market, line, or side.';return;}
  const marketKey=market==='Moneyline'?'h2h':market==='Spread'?'spreads':market==='Total'?'totals':'player_props';
  const shownSelection=market==='Player Prop'?playerName+' · '+selection.toUpperCase()+' '+point+' '+stat:(market==='Moneyline'?selection:selection+' '+(point>0?'+':'')+point);
  const marketLabel=market==='Player Prop'?'Player Prop · '+stat:market;
@@ -2611,7 +2615,7 @@ el('manualSlipStake').addEventListener('input',renderManualSlip);
 el('clearManualSlip').addEventListener('click',()=>{manualSelectedLegs=[];renderAvailableLegs()});
 el('buildManualSlip').addEventListener('click',()=>{
  const size=Number(el('slipSize').value),stake=Number(el('manualSlipStake').value),legs=manualSelectedLegs.slice();
- if(legs.length!==size){el('manualSlipPreview').textContent='You have '+legs.length+' of '+size+' legs. Add '+(size-legs.length)+' more selections from different games.';return;}
+ if(legs.length!==size){el('manualSlipPreview').textContent='You have '+legs.length+' of '+size+' legs. Add '+(size-legs.length)+' more unique selections. Multiple picks from one game are allowed.';return;}
  if(!Number.isFinite(stake)||stake<=0){el('manualSlipPreview').textContent='Enter a stake greater than $0 to calculate your practice slip.';return;}
  const decimal=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));
  const combined=legs.reduce((v,p)=>v*decimal(p),1),estimatedReturn=stake*combined,signature=legs.map(slipLegKey).sort().join('~');
@@ -2623,7 +2627,7 @@ el('buildManualSlip').addEventListener('click',()=>{
 let lastBuiltReviewSlip=null;
 el('buildLiveManualSlip').addEventListener('click',()=>{
  const size=Number(el('slipSize').value),stake=Number(el('manualSlipStake').value),legs=manualSelectedLegs.slice(),out=el('liveSlipPreview');
- if(legs.length!==size){out.textContent='You have '+legs.length+' of '+size+' legs. Add '+(size-legs.length)+' more selections from different games.';return;}
+ if(legs.length!==size){out.textContent='You have '+legs.length+' of '+size+' legs. Add '+(size-legs.length)+' more unique selections. Multiple picks from one game are allowed.';return;}
  if(!Number.isFinite(stake)||stake<=0){out.textContent='Enter a stake greater than $0 to calculate this sportsbook review slip.';return;}
  const decimal=p=>Number(p.best_odds)>0?1+Number(p.best_odds)/100:1+100/Math.abs(Number(p.best_odds));
  const combined=legs.reduce((v,p)=>v*decimal(p),1),estimatedReturn=stake*combined;
