@@ -3028,12 +3028,32 @@ def cycle(c):
                 snipe_down=two_sided.get("down",{}) if isinstance(two_sided,dict) else {}
                 active_snipe_side=two_sided.get("selected_side") if isinstance(two_sided,dict) else None
                 active_snipe=two_sided.get(str(active_snipe_side or "").lower(),{}) if active_snipe_side in ("UP","DOWN") else {}
+                # A scalp meter is a timeframe-specific evidence gauge, not a win probability.
+                scalp_sign=1 if forecast_side=="UP" else -1 if forecast_side=="DOWN" else 0
+                scalp_checks=[
+                    abs(int(decision_tech.get("score",0) or 0))>=3,
+                    scalp_sign!=0 and float(decision_tech.get("move1",0) or 0)*scalp_sign>0,
+                    scalp_sign!=0 and float(decision_tech.get("move3",0) or 0)*scalp_sign>0,
+                    bool(exchange.get("stream_connected")),
+                    exchange.get("trade_age") is not None and float(exchange.get("trade_age") or 999)<=3,
+                    exchange.get("book_age") is not None and float(exchange.get("book_age") or 999)<=3,
+                    scalp_sign!=0 and float(exchange.get("net_flow_pct",0) or 0)*scalp_sign>=10,
+                    scalp_sign!=0 and float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)*scalp_sign>=0.03,
+                    float(exchange.get("depth_usd",0) or 0)>=5000,
+                    scalp_sign!=0 and int(two_sided.get(str(forecast_side).lower(),{}).get("votes",0) or 0)>=2,
+                ]
+                scalp_confidence=round(100*sum(bool(x) for x in scalp_checks)/len(scalp_checks)) if scalp_sign else 0
+                initial_direction=initial_call.get("side")
+                full_reversal=bool(flip_immediate and initial_direction in ("UP","DOWN") and forecast_side in ("UP","DOWN") and forecast_side!=initial_direction)
                 _queue_website_event({
                     "type":"signal_update","asset":asset,"timeframe":tf,"venue":"POLYMARKET",
                     "contract_id":str(m.get("id","")),"token_ids":[str(x) for x in tokens(m).values() if x],"token_map":tokens(m),
                     "event_slug":str(m.get("_verified_event_slug") or m.get("slug") or ""),
                     "contract":str(m.get("question",m.get("title","")))[:180],
                     "side":forecast_side,"score":decision_tech.get("score",0),"action":action,
+                    "scalp_confidence":scalp_confidence,"scalp_status":"SCALP CALL" if scalp.startswith("SCALP CALL ") else ("BUILDING" if scalp_confidence>=50 else "WAIT"),
+                    "scalp_direction":forecast_side,"scalp_evidence_checks":sum(bool(x) for x in scalp_checks),"scalp_evidence_total":len(scalp_checks),
+                    "snipe_confirmed":full_reversal,"snipe_reason":"CONFIRMED FULL DIRECTIONAL REVERSAL" if full_reversal else "NO CONFIRMED FULL REVERSAL",
                     "risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
                     "bid":m.get("bestBid"),"ask":m.get("bestAsk"),**position_view,"initial_call":initial_call.get("side"),
