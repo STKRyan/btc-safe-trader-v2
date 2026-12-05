@@ -2764,6 +2764,16 @@ def cycle(c):
                 forecast_side,forecast_note=record_forecast(
                     c,m,asset,tf,candidate_side,forecast_features,
                     flip_reason=flip_reason,immediate=flip_immediate)
+                decision_tech=dict(tech)
+                if forecast_side not in ("UP","DOWN"):
+                    decision_tech["side"]="WAIT"
+                    decision_tech["score"]=0
+                    decision_tech["initial_call_wait"]=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
+                elif tech.get("side") in ("UP","DOWN") and forecast_side!=tech["side"]:
+                    decision_tech["side"]=forecast_side
+                    decision_tech["score"]=-int(tech.get("score",0))
+                    decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
+                    decision_tech["adaptive_flip"]=forecast_note
                 jarvis_publish({
                     "bot":"multi","asset":asset,"timeframe":tf,"event_type":"market_snapshot",
                     "side":forecast_side if forecast_side in ("UP","DOWN") else candidate_side,
@@ -2781,16 +2791,6 @@ def cycle(c):
                         "volatility_regime":exchange.get("volatility_regime"),
                         "source_freshness":"checked"}
                 })
-                decision_tech=dict(tech)
-                if forecast_side not in ("UP","DOWN"):
-                    decision_tech["side"]="WAIT"
-                    decision_tech["score"]=0
-                    decision_tech["initial_call_wait"]=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
-                elif tech.get("side") in ("UP","DOWN") and forecast_side!=tech["side"]:
-                    decision_tech["side"]=forecast_side
-                    decision_tech["score"]=-int(tech.get("score",0))
-                    decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
-                    decision_tech["adaptive_flip"]=forecast_note
                 action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True)
                 lr=learning_adjustment(c,asset,tf)
                 wr=(f" · recent {lr['win_rate']:.0f}%/{lr['sample']} · flips {lr['flip_rate']*100:.0f}%"
