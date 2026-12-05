@@ -78,6 +78,26 @@ class NotificationPolicyTests(unittest.TestCase):
                  "evidence_fingerprint": "snapshot-88"}
         self.assertEqual(classify_notification(event)["id"], classify_notification(event)["id"])
 
+    def test_whale_and_retest_events_are_audible_high_priority(self):
+        for event_type in ("WHALE_BUY", "WHALE_SELL", "RETEST_CONFIRMED", "RETEST_FAILED"):
+            with self.subTest(event_type=event_type):
+                result = classify_notification({
+                    "event_type": event_type, "asset": "BTC",
+                    "evidence_fingerprint": event_type + "-evidence",
+                })
+                self.assertEqual(result["importance"], "high")
+                self.assertEqual(result["sound_profile"], "strong")
+
+    def test_rug_pull_and_trailing_stop_are_urgent(self):
+        for event_type in ("RUG_PULL_RISK", "TRAILING_STOP_HIT", "SCALP_STOP_HIT"):
+            with self.subTest(event_type=event_type):
+                result = classify_notification({
+                    "event_type": event_type, "asset": "ETH",
+                    "evidence_fingerprint": event_type + "-evidence",
+                })
+                self.assertEqual(result["importance"], "critical")
+                self.assertEqual(result["sound_profile"], "urgent")
+
 
 if __name__ == "__main__":
     unittest.main()
