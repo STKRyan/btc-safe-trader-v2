@@ -180,6 +180,7 @@ class DashboardHtmlTests(unittest.TestCase):
 
     def test_sports_paper_history_is_scoped_to_the_authenticated_account(self):
         source = HTML.read_text(encoding='utf-8')
+        self.assertIn("PRACTICE_KEY_BASE+'_guest'", source)
         self.assertIn("PRACTICE_KEY_BASE+'_'+userId", source)
         self.assertIn("fetch('/api/v1/auth/me'", source)
         self.assertIn("localStorage.getItem(PRACTICE_KEY)||'[]'", source)
