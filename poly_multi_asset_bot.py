@@ -3376,7 +3376,7 @@ def main():
     p.add_argument("--duration",type=int,default=0,help="0 runs continuously")
     args=p.parse_args(); c=db()
     _start_website_stream()
-    print("SignalForge multi-asset scanner online · {' / '.join(TOP_ASSETS)} · {' / '.join(str(tf)+'m' for tf in sorted({t for values in TIMEFRAMES.values() for t in values}))} markets · paper only",flush=True)
+    print(f"SignalForge multi-asset scanner online · {' / '.join(TOP_ASSETS)} · {' / '.join(str(tf)+'m' for tf in sorted({t for values in TIMEFRAMES.values() for t in values}))} markets · paper only",flush=True)
     start=time.time()
     try:
         while True:
