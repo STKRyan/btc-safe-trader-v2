@@ -71,6 +71,25 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('raise FastAPIHTTPException(status_code=403', endpoint)
         self.assertNotIn('raise HTTPException(', endpoint)
 
+    def test_paper_positions_show_stay_protect_and_exit_guidance(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('pt-position-guidance', source)
+        self.assertIn('EXIT PAPER POSITION', source)
+        self.assertIn('No profit is guaranteed', source)
+        paper = (ROOT / 'web' / 'member_paper.py').read_text(encoding='utf-8')
+        self.assertIn('build_position_guidance(', paper)
+        self.assertIn('guidance["action"]', paper) if 'guidance["action"]' in paper else self.assertIn('item["guidance"] = guidance', paper)
+
+    def test_scalp_runner_has_one_percent_review_trailing_protection_and_stretch_targets(self):
+        worker = (ROOT / 'obsidian_practice_worker.py').read_text(encoding='utf-8')
+        paper = (ROOT / 'web' / 'member_paper.py').read_text(encoding='utf-8')
+        self.assertIn('peak_net >= 1.0', worker)
+        self.assertIn('protected_net_floor', worker)
+        self.assertIn('target_pct = 10.0 if scalp_runner', worker)
+        self.assertIn('(30 if scalp_runner else int(timeframe)) * 60', worker)
+        self.assertIn('target_pct = 10.0 if scalp_runner', paper)
+        self.assertIn('holding_minutes = 30 if scalp_runner', paper)
+
     def test_owner_payments_restrictions_and_insane_grants_are_present(self):
         billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
         migration = (ROOT / 'migrations' / '016_insane_owner_membership_grants.sql').read_text(encoding='utf-8')
