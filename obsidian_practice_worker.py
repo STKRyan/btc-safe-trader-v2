@@ -26,6 +26,7 @@ from research_auth import internal_research_headers
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
+from obsidian_paper_guidance import build_position_guidance
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
@@ -815,55 +816,108 @@ def scan_best_opportunity(conn, run_id):
 
 
 def settle_member_paper_positions(conn):
-    """Settle each member's independent virtual positions from live spot prices."""
+    """Manage member paper positions with hard stops and a protected scalp runner."""
     rows = conn.execute("""
       SELECT id,symbol,direction,entry_price,stop_price,target_price,
-             notional,expires_at
+             notional,expires_at,strategy,timeframe_minutes,reasoning
       FROM obsidian_member_paper_positions
       WHERE status='OPEN'
       ORDER BY opened_at LIMIT 500
     """).fetchall()
     now = utcnow()
-    for position_id, symbol, direction, entry_price, stop_price, target_price, notional, expires_at in rows:
+    for (position_id, symbol, direction, entry_price, stop_price, target_price,
+         notional, expires_at, strategy, timeframe, reasoning) in rows:
         try:
             ticker = fetch_json("ticker/price", {"symbol": symbol})
             live_price = float(ticker.get("price") or 0)
             entry = float(entry_price)
             if live_price <= 0 or entry <= 0:
                 continue
+            reason = dict(reasoning or {})
             stop = float(stop_price)
             target = float(target_price)
+            scalp_runner = strategy == "scalp" and int(timeframe) == 5
             exit_reason = None
             exit_price = live_price
             if direction == "UP":
+                gross = (live_price / entry - 1.0) * 100.0
+            else:
+                gross = ((entry / live_price) - 1.0) * 100.0
+            net = gross - 0.30
+
+            if scalp_runner:
+                scalp = dict(reason.get("scalp_intelligence") or {})
+                peak_net = max(float(scalp.get("peak_return_pct") or 0.0), net)
+                trail_active = bool(scalp.get("trail_active")) or peak_net >= 1.0
+                scalp["peak_return_pct"] = round(peak_net, 5)
+                scalp["first_profit_review_pct"] = 1.0
+                scalp["stretch_targets_pct"] = [2.0, 5.0, 10.0]
+                if trail_active:
+                    # Lock a growing share of the move while leaving room for
+                    # normal pullbacks. The stop can only move in a protective direction.
+                    trail_gap = max(0.25, peak_net * 0.35)
+                    protected_net_floor = peak_net - trail_gap
+                    protected_gross_floor = protected_net_floor + 0.30
+                    if direction == "UP":
+                        candidate_stop = entry * (1.0 + protected_gross_floor / 100.0)
+                        stop = max(stop, candidate_stop)
+                    else:
+                        candidate_stop = entry / (1.0 + protected_gross_floor / 100.0)
+                        stop = min(stop, candidate_stop)
+                    scalp["trail_active"] = True
+                    scalp["trail_gap_pct"] = round(trail_gap, 5)
+                    scalp["protected_net_floor_pct"] = round(protected_net_floor, 5)
+                reason["scalp_intelligence"] = scalp
+
+            # Check the current (possibly tightened) stop before any time exit.
+            if direction == "UP":
                 if live_price <= stop:
-                    exit_reason, exit_price = "STOP_LOSS", stop
+                    exit_reason, exit_price = ("TRAILING_PROTECTION" if scalp_runner and reason.get("scalp_intelligence", {}).get("trail_active") else "STOP_LOSS"), stop
                 elif live_price >= target:
                     exit_reason, exit_price = "TAKE_PROFIT", target
-                gross = (exit_price / entry - 1.0) * 100.0
             else:
                 if live_price >= stop:
-                    exit_reason, exit_price = "STOP_LOSS", stop
+                    exit_reason, exit_price = ("TRAILING_PROTECTION" if scalp_runner and reason.get("scalp_intelligence", {}).get("trail_active") else "STOP_LOSS"), stop
                 elif live_price <= target:
                     exit_reason, exit_price = "TAKE_PROFIT", target
-                gross = ((entry - exit_price) / entry) * 100.0
+
             if exit_reason is None and now >= expires_at:
                 exit_reason = "TIME_HORIZON"
             if not exit_reason:
+                guidance = build_position_guidance(
+                    direction=direction, entry_price=entry, mark_price=live_price,
+                    stop_price=stop, target_price=target, strategy=strategy,
+                    peak_return_pct=(reason.get("scalp_intelligence") or {}).get("peak_return_pct", 0),
+                    trail_active=bool((reason.get("scalp_intelligence") or {}).get("trail_active")),
+                )
+                reason["position_guidance"] = guidance
+                conn.execute("""
+                  UPDATE obsidian_member_paper_positions
+                  SET stop_price=%s,reasoning=%s
+                  WHERE id=%s AND status='OPEN'
+                """, (stop, Jsonb(reason), position_id))
                 continue
-            net = gross - 0.30
-            pnl = float(notional) * net / 100.0
+
+            if direction == "UP":
+                gross_exit = (exit_price / entry - 1.0) * 100.0
+            else:
+                gross_exit = ((entry / exit_price) - 1.0) * 100.0
+            net_exit = gross_exit - 0.30
+            pnl = float(notional) * net_exit / 100.0
             outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
+            reason["position_guidance"] = {
+                "action": "EXIT", "label": exit_reason.replace("_", " "),
+                "reason": "The simulated stop, target or maximum holding window was reached.",
+            }
             conn.execute("""
               UPDATE obsidian_member_paper_positions
               SET status='CLOSED',exit_price=%s,realized_pnl=%s,
-                  net_return_pct=%s,outcome=%s,exit_reason=%s,closed_at=now()
+                  net_return_pct=%s,outcome=%s,exit_reason=%s,
+                  reasoning=%s,closed_at=now()
               WHERE id=%s AND status='OPEN'
-            """, (exit_price, pnl, net, outcome, exit_reason, position_id))
-            print(f"MEMBER_PAPER_SETTLED id={position_id} symbol={symbol} exit={exit_reason} outcome={outcome} net_pct={net:.4f}", flush=True)
-        except psycopg.OperationalError as exc:
-            print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
-            raise
+            """, (exit_price, pnl, net_exit, outcome, exit_reason,
+                  Jsonb(reason), position_id))
+            print(f"MEMBER_PAPER_SETTLED id={position_id} symbol={symbol} exit={exit_reason} outcome={outcome} net_pct={net_exit:.4f}", flush=True)
         except psycopg.OperationalError as exc:
             print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
             raise
@@ -978,20 +1032,25 @@ def scan_member_auto_paper_trades(conn):
                 notional = min(1000.0, equity * 0.10)
                 if notional < 5:
                     continue
-                target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
+                scalp_runner = strategy == "scalp" and timeframe == 5
+                target_pct = 10.0 if scalp_runner else stop_pct * (1.8 if strategy == "snipe" else 1.5)
                 sign = 1 if evidence["direction"] == "UP" else -1
                 stop = price * (1 - sign * stop_pct / 100.0)
                 target = price * (1 + sign * target_pct / 100.0)
                 opened = utcnow()
-                expires = opened.timestamp() + int(timeframe) * 60
+                # A five-minute scalp is the entry signal interval, not a forced
+                # five-minute liquidation; allow a protected runner up to 30m.
+                expires = opened.timestamp() + (30 if scalp_runner else int(timeframe)) * 60
                 reason = dict(evidence)
-                if strategy == "scalp" and timeframe == 5:
+                if scalp_runner:
                     reason["scalp_intelligence"] = {
                         "calibration": scalp_calibration_rates(conn, user_id, asset, 5),
                         "first_profit_review_pct": 1.0,
                         "stretch_targets_pct": [2.0, 5.0, 10.0],
-                        "target_policy": "Review profit at 1%; extend only while fresh momentum and trailing protection remain valid.",
+                        "target_policy": "Review net profit at 1%; trail protection and extend only while price holds the protected floor. Stretch targets are not guaranteed.",
                         "rates_are_probabilities": True,
+                        "peak_return_pct": 0.0,
+                        "trail_active": False,
                     }
                 reason["member_auto_entry"] = {
                     "strategy": strategy, "brain_votes": votes,
