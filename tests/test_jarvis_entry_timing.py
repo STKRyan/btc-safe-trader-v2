@@ -37,6 +37,10 @@ class AdaptiveEntryTimingTests(unittest.TestCase):
         result = evaluate_entry_window(5, evidence(), 100, 1)
         self.assertFalse(result["ready"])
 
+    def test_strong_confirmed_call_can_enter_at_maximum_wait_boundary(self):
+        result = evaluate_entry_window(15, evidence(90, 3, 2), 300, 2)
+        self.assertTrue(result["ready"])
+
 
 if __name__ == "__main__":
     unittest.main()
