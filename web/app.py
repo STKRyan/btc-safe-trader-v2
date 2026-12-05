@@ -438,13 +438,22 @@ async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: 
         import psycopg
         def read():
             with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
-                rows = conn.execute("""
+                snapshots = conn.execute("""
                     SELECT bot,event_type,side,initial_side,score,market_score,flip_risk,outcome,features,received_at
                     FROM jarvis_knowledge_events
-                    WHERE asset=%s AND timeframe=%s
-                      AND received_at > now() - interval '24 hours'
+                    WHERE asset=%s AND timeframe=%s AND event_type='market_snapshot'
+                      AND received_at > now() - interval '2 hours'
                     ORDER BY received_at DESC LIMIT %s
                 """, (asset,timeframe,limit)).fetchall()
+                outcomes = conn.execute("""
+                    SELECT bot,event_type,side,initial_side,score,market_score,flip_risk,outcome,features,received_at
+                    FROM jarvis_knowledge_events
+                    WHERE asset=%s AND timeframe=%s AND event_type='settled_outcome'
+                      AND received_at > now() - interval '30 days'
+                    ORDER BY received_at DESC LIMIT 60
+                """, (asset,timeframe)).fetchall()
+                rows = snapshots + outcomes
+                rows.sort(key=lambda r:r[9],reverse=True)
                 return [{
                     "bot":r[0],"event_type":r[1],"side":r[2],"initial_side":r[3],
                     "score":r[4],"market_score":r[5],"flip_risk":r[6],"outcome":r[7],
