@@ -23,6 +23,10 @@ from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
+from jarvis_learning import evaluate_pattern_history
+from jarvis_entry_timing import evaluate_entry_window, market_window_end_epoch
+from jarvis_market_microstructure import analyze_large_trades, analyze_book_concentration, combine_microstructure
+from jarvis_insane_engine import evaluate_insane_candidate
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
@@ -175,6 +179,10 @@ def market_brain(asset, timeframe_minutes=15):
     bid_usd = sum(p * q for p, q in bids)
     ask_usd = sum(p * q for p, q in asks)
     book_imbalance = (bid_usd - ask_usd) / max(bid_usd + ask_usd, 1e-12)
+    large_prints = analyze_large_trades(trades)
+    bid_concentration = analyze_book_concentration(book.get("bids", [])[:10], side="bid")
+    ask_concentration = analyze_book_concentration(book.get("asks", [])[:10], side="ask")
+    microstructure = combine_microstructure(large_prints, bid_concentration, ask_concentration)
     buy_usd = sell_usd = 0.0
     for trade in trades:
         notional = float(trade["p"]) * float(trade["q"])
@@ -199,6 +207,12 @@ def market_brain(asset, timeframe_minutes=15):
     aligned = [abs(target_return) / max(threshold * 1.5, 0.01),
                abs(flow_imbalance) / 0.25, abs(book_imbalance) / 0.20]
     quality = min(95.0, 65.0 + min(25.0, sum(aligned) * 2.0))
+    # Large prints only add weight when the visible book independently agrees.
+    confirmed_large_flow = microstructure.get("directional_signal")
+    if confirmed_large_flow == direction:
+        quality = min(95.0, quality + 2.0)
+    elif confirmed_large_flow in ("UP", "DOWN") and confirmed_large_flow != direction:
+        quality = max(0.0, quality - 3.0)
     if quality < 75.0 or atr_pct <= 0:
         return None
     return {
@@ -210,6 +224,11 @@ def market_brain(asset, timeframe_minutes=15):
         "suggested_stop_distance_pct": round(max(atr_pct * 1.5, 0.15), 5),
         "flow_imbalance": round(flow_imbalance, 4),
         "book_imbalance": round(book_imbalance, 4),
+        "large_prints": large_prints,
+        "book_concentration": {
+            "bid": bid_concentration, "ask": ask_concentration,
+        },
+        "microstructure": microstructure,
         "observed_at": utcnow().isoformat(),
     }
 
@@ -306,6 +325,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
             "flow_imbalance": brain1.get("flow_imbalance"),
             "book_imbalance": brain1.get("book_imbalance"),
             "volume_ratio": brain1.get("volume_ratio"),
+            "large_prints": brain1.get("large_prints"),
+            "book_concentration": brain1.get("book_concentration"),
+            "microstructure": brain1.get("microstructure"),
         },
         "chart": {
             "decision": brain2.get("decision"),
@@ -329,6 +351,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "side": brain1.get("direction"),
         "confidence": float(brain1.get("evidence_quality") or 0),
         "evidence_quality": float(brain1.get("evidence_quality") or 0),
+        "large_print_book_confirmed": bool((brain1.get("microstructure") or {}).get("large_print_book_confirmed")),
+        "large_print_direction": (brain1.get("microstructure") or {}).get("directional_signal"),
         "shared_evidence": shared_evidence,
     }
     brain2_report = {
@@ -390,7 +414,16 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "okx": okx,
         "bot_brain": bot_brain,
         "venue_confirmations": venue_confirmations,
+        "large_prints": brain1.get("large_prints"),
+        "microstructure": brain1.get("microstructure"),
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
+        "scalp_candidate": bool(
+            timeframe == 5
+            and brain2.get("decision") == expected
+            and brain1.get("direction") == expected
+            and venue_confirmations >= 1
+            and float(brain1.get("atr_pct") or 0) > 0
+        ),
         "observed_at": utcnow().isoformat(),
         "evidence_is_probability": False,
     }
@@ -436,6 +469,19 @@ def initialize(conn):
           evidence JSONB NOT NULL,
           settled_at TIMESTAMPTZ,
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS obsidian_entry_watch (
+          scope TEXT NOT NULL DEFAULT 'practice',
+          asset TEXT NOT NULL,
+          timeframe_minutes INTEGER NOT NULL,
+          window_start TIMESTAMPTZ NOT NULL,
+          direction TEXT NOT NULL CHECK (direction IN ('UP','DOWN')),
+          confirmations INTEGER NOT NULL DEFAULT 1,
+          evidence_score NUMERIC(5,1) NOT NULL,
+          last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (scope,asset,timeframe_minutes,window_start)
         )
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_run_idx ON obsidian_practice_calls(run_id, outcome)")
@@ -583,22 +629,23 @@ def settle_due(conn, run_id):
 
 
 def learned_pattern_gate(conn, asset, timeframe, direction):
-    """Use only already-settled paper outcomes; block weak recurring patterns conservatively."""
+    """Learn from settled net outcomes without overfitting small samples."""
     rows = conn.execute("""
-      SELECT outcome FROM obsidian_practice_calls
+      SELECT outcome, net_return_pct FROM obsidian_practice_calls
       WHERE asset=%s AND timeframe_minutes=%s AND direction=%s
         AND outcome IN ('WIN','LOSS')
-      ORDER BY settled_at DESC LIMIT 20
+      ORDER BY settled_at DESC LIMIT 50
     """, (asset, timeframe, direction)).fetchall()
-    sample = len(rows)
-    if sample < 10:
-        return True, sample, None
-    wins = sum(row[0] == "WIN" for row in rows)
-    rate = wins / sample
-    # A small-sample learning veto reduces repeat exposure to patterns that
-    # have demonstrably underperformed after conservative paper costs.
-    return rate >= 0.65, sample, round(rate * 100.0, 1)
-
+    profile = evaluate_pattern_history(rows, min_sample=20)
+    if profile["sample"] >= 20:
+        print(
+            f"JARVIS_LEARNING asset={asset} tf={timeframe}m side={direction} "
+            f"sample={profile['sample']} win_rate={profile['win_rate_pct']}% "
+            f"lower90={profile['wilson_lower_90_pct']}% "
+            f"avg_net={profile['average_net_return_pct']}% lesson={profile['lesson']}",
+            flush=True,
+        )
+    return not profile["veto"], profile["sample"], profile["win_rate_pct"]
 
 def counts(conn, run_id):
     row = conn.execute("""
@@ -695,6 +742,40 @@ def scan_timeframe(conn, run_id, timeframe):
 
 
 
+def update_entry_watch(conn, asset, timeframe, direction, score, now, scope="practice"):
+    """Persist same-direction confirmations inside the current candle window."""
+    window_seconds = int(timeframe) * 60
+    window_epoch = int(now.timestamp()) // window_seconds * window_seconds
+    window_start = datetime.fromtimestamp(window_epoch, tz=timezone.utc)
+    row = conn.execute("""
+      SELECT direction,confirmations,last_seen_at
+      FROM obsidian_entry_watch
+      WHERE scope=%s AND asset=%s AND timeframe_minutes=%s AND window_start=%s
+    """, (scope, asset, timeframe, window_start)).fetchone()
+    if row and row[0] == direction:
+        confirmations = int(row[1] or 0)
+        last_seen = row[2]
+        gap = (now - last_seen).total_seconds()
+        if gap > max(30, SCAN_SECONDS * 2):
+            confirmations = 1
+        elif gap >= max(5, SCAN_SECONDS * 0.5):
+            confirmations += 1
+    else:
+        confirmations = 1
+    conn.execute("""
+      INSERT INTO obsidian_entry_watch
+        (scope,asset,timeframe_minutes,window_start,direction,confirmations,evidence_score,last_seen_at)
+      VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
+      ON CONFLICT(scope,asset,timeframe_minutes,window_start) DO UPDATE SET
+        direction=EXCLUDED.direction,
+        confirmations=EXCLUDED.confirmations,
+        evidence_score=EXCLUDED.evidence_score,
+        last_seen_at=EXCLUDED.last_seen_at
+    """, (scope, asset, timeframe, window_start, direction, confirmations, score, now))
+    elapsed = max(0.0, now.timestamp() - window_epoch)
+    return confirmations, elapsed
+
+
 def scan_best_opportunity(conn, run_id):
     """Compare all supported horizons before choosing one paper entry."""
     options = []
@@ -704,18 +785,32 @@ def scan_best_opportunity(conn, run_id):
                 return
             if conn.execute("""
               SELECT 1 FROM obsidian_practice_calls
-              WHERE run_id=%s AND asset=%s AND outcome IS NULL LIMIT 1
-            """, (run_id, asset)).fetchone():
+              WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s AND outcome IS NULL LIMIT 1
+            """, (run_id, asset, timeframe)).fetchone():
                 continue
             try:
                 evidence = three_brain_decision(asset, timeframe, conn)
                 if not evidence:
                     continue
+                now = utcnow()
+                confirmations, elapsed = update_entry_watch(
+                    conn, asset, timeframe, evidence["direction"],
+                    evidence["evidence_score"], now, scope="practice"
+                )
+                timing = evaluate_entry_window(timeframe, evidence, elapsed, confirmations)
+                if not timing["ready"]:
+                    print(
+                        f"JARVIS_ENTRY_WAIT asset={asset} tf={timeframe}m elapsed={elapsed:.0f}s "
+                        f"confirmations={confirmations} required={timing.get('wait_seconds', 0):.0f}s "
+                        f"reason={timing['reason']}",
+                        flush=True,
+                    )
+                    continue
                 previous_exit = conn.execute("""
                   SELECT settled_at FROM obsidian_practice_calls
-                  WHERE run_id=%s AND asset=%s AND outcome IS NOT NULL
+                  WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s AND outcome IS NOT NULL
                   ORDER BY settled_at DESC LIMIT 1
-                """, (run_id, asset)).fetchone()
+                """, (run_id, asset, timeframe)).fetchone()
                 if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
                     continue
                 allowed, sample, rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
@@ -757,7 +852,7 @@ def scan_best_opportunity(conn, run_id):
         print(f"OBSIDIAN_RISK_VETO asset={best['asset']} tf={best['timeframe']}m reason=position_size_unavailable", flush=True)
         return
     now = utcnow()
-    settle_at = now.timestamp() + best["timeframe"] * 60
+    settle_at = market_window_end_epoch(best["timeframe"], now.timestamp())
     conn.execute("""
       INSERT INTO obsidian_practice_calls
       (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
@@ -833,26 +928,47 @@ def settle_member_paper_positions(conn):
             print(f"MEMBER_PAPER_SETTLE_RETRY id={position_id} error={type(exc).__name__}", flush=True)
 
 
+def learned_member_pattern_gate(conn, user_id, asset, timeframe, direction):
+    """Use only this member's own settled outcomes; never pool private histories."""
+    rows = conn.execute("""
+      SELECT outcome,net_return_pct FROM obsidian_member_paper_positions
+      WHERE user_id=%s AND asset=%s AND timeframe_minutes=%s AND direction=%s
+        AND status='CLOSED' AND outcome IN ('WIN','LOSS')
+      ORDER BY closed_at DESC LIMIT 50
+    """, (user_id, asset, timeframe, direction)).fetchall()
+    profile = evaluate_pattern_history(rows, min_sample=20)
+    return not profile["veto"], profile["sample"], profile["win_rate_pct"]
+
+
 def scan_member_auto_paper_trades(conn):
-    """Premium members opt in to their own background simulated strategy."""
+    """Paid members opt in to tier-gated, isolated paper strategies."""
+    owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
     members = conn.execute("""
       SELECT p.user_id,p.assets,p.strategies,p.timeframes,
              COALESCE((SELECT sum(realized_pnl) FROM obsidian_member_paper_positions x
                        WHERE x.user_id=p.user_id AND x.status='CLOSED'),0) AS pnl,
              (SELECT count(*) FROM obsidian_member_paper_positions x
-              WHERE x.user_id=p.user_id AND x.status='OPEN') AS open_count
+              WHERE x.user_id=p.user_id AND x.status='OPEN') AS open_count,
+             CASE
+               WHEN g.plan='insane' OR (b.plan='insane' AND b.status IN ('active','trialing')) THEN 'insane'
+               WHEN g.plan='premium' OR (b.plan='premium' AND b.status IN ('active','trialing')) THEN 'premium'
+               WHEN lower(u.email)=lower(%s) THEN 'premium'
+               ELSE lower(COALESCE(g.plan,b.plan,'standard'))
+             END AS access_plan
       FROM obsidian_member_paper_preferences p
       JOIN app_users u ON u.id=p.user_id
       LEFT JOIN app_membership_grants g ON g.user_id=p.user_id
         AND (g.expires_at IS NULL OR g.expires_at>now())
       LEFT JOIN app_billing_accounts b ON b.user_id=p.user_id
       WHERE p.auto_trade=true
-        AND (g.plan='premium' OR (b.plan='premium' AND b.status IN ('active','trialing'))
+        AND (g.plan IN ('premium','insane')
+             OR (b.plan IN ('premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
       ORDER BY p.updated_at DESC LIMIT 250
-    """, (os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower(),)).fetchall()
+    """, (owner_email, owner_email)).fetchall()
     evidence_cache = {}
-    for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
+    entry_timing_cache = {}
+    for user_id, assets, strategies, timeframes, realized_pnl, open_count, access_plan in members:
         try:
             if int(open_count or 0) >= 5:
                 continue
@@ -885,6 +1001,8 @@ def scan_member_auto_paper_trades(conn):
                         candidate_timeframes = [5]
                     elif strategy == "hold":
                         candidate_timeframes = [15, 60, 240]
+                    elif strategy == "whale" and access_plan == "insane":
+                        candidate_timeframes = [5, 15]
                     else:
                         candidate_timeframes = list(timeframes or [])
                     for timeframe in candidate_timeframes:
@@ -909,6 +1027,18 @@ def scan_member_auto_paper_trades(conn):
                         evidence = evidence_cache[key]
                         if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
                             continue
+                        if key not in entry_timing_cache:
+                            watch_now = utcnow()
+                            confirmations, elapsed = update_entry_watch(
+                                conn, asset, timeframe, evidence["direction"],
+                                evidence["evidence_score"], watch_now, scope="members"
+                            )
+                            entry_timing_cache[key] = evaluate_entry_window(
+                                timeframe, evidence, elapsed, confirmations
+                            )
+                        timing = entry_timing_cache[key]
+                        if not timing["ready"]:
+                            continue
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
                         score = float(evidence.get("evidence_score") or 0)
                         if votes < 2 or score < 65:
@@ -917,15 +1047,31 @@ def scan_member_auto_paper_trades(conn):
                         # any 5-minute scalp. Require the chart brain's explicit tag.
                         if strategy == "snipe" and not bool((evidence.get("brain2") or {}).get("snipe_candidate")):
                             continue
-                        allowed, sample, prior_rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
+                        if strategy == "scalp" and not bool(evidence.get("scalp_candidate")):
+                            continue
+                        if strategy == "whale" and access_plan != "insane":
+                            continue
+                        if access_plan == "insane":
+                            insane_gate = evaluate_insane_candidate(evidence, strategy)
+                            if not insane_gate["approved"]:
+                                continue
+                        allowed, sample, prior_rate = learned_member_pattern_gate(
+                            conn, user_id, asset, timeframe, evidence["direction"]
+                        )
                         if not allowed:
                             continue
                         selected_strategy = strategy
                         if strategy == "mixed":
-                            selected_strategy = (
-                                "snipe" if bool((evidence.get("brain2") or {}).get("snipe_candidate"))
-                                else ("scalp" if timeframe == 5 else "hold")
-                            )
+                            if access_plan == "insane":
+                                selected_strategy = insane_gate["selected_strategy"]
+                            elif bool((evidence.get("brain2") or {}).get("snipe_candidate")):
+                                selected_strategy = "snipe"
+                            elif timeframe == 5 and bool(evidence.get("scalp_candidate")):
+                                selected_strategy = "scalp"
+                            elif timeframe >= 15:
+                                selected_strategy = "hold"
+                            else:
+                                continue
                         chosen = (selected_strategy, timeframe, evidence)
                         break
                     if chosen:
@@ -940,17 +1086,18 @@ def scan_member_auto_paper_trades(conn):
                 notional = min(1000.0, equity * 0.10)
                 if notional < 5:
                     continue
-                target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
+                target_pct = stop_pct * (1.8 if strategy in ("snipe", "whale") else 1.5)
                 sign = 1 if evidence["direction"] == "UP" else -1
                 stop = price * (1 - sign * stop_pct / 100.0)
                 target = price * (1 + sign * target_pct / 100.0)
                 opened = utcnow()
-                expires = opened.timestamp() + int(timeframe) * 60
+                expires = market_window_end_epoch(timeframe, opened.timestamp())
                 reason = dict(evidence)
                 reason["member_auto_entry"] = {
-                    "strategy": strategy, "brain_votes": votes,
-                    "evidence_score": score, "required_score": 65,
-                    "explanation": "Opt-in Premium paper engine: fresh evidence passed the multi-brain and learning gates.",
+                    "strategy": strategy, "tier": access_plan,
+                    "brain_votes": votes, "evidence_score": score,
+                    "required_score": 85 if access_plan == "insane" else 65,
+                    "explanation": "Opt-in tier-specific paper engine: fresh evidence passed its independent strategy, multi-brain, and private-learning gates.",
                     "risk": {"stop_pct": stop_pct, "target_pct": target_pct,
                              "max_allocation_pct": 10.0, "estimated_cost_pct": 0.30},
                 }
@@ -980,6 +1127,19 @@ def member_paper_background_loop():
                     time.sleep(5)
                 if STOP:
                     return
+                member_conn.execute("""
+                  CREATE TABLE IF NOT EXISTS obsidian_entry_watch (
+                    scope TEXT NOT NULL DEFAULT 'practice',
+                    asset TEXT NOT NULL,
+                    timeframe_minutes INTEGER NOT NULL,
+                    window_start TIMESTAMPTZ NOT NULL,
+                    direction TEXT NOT NULL CHECK (direction IN ('UP','DOWN')),
+                    confirmations INTEGER NOT NULL DEFAULT 1,
+                    evidence_score NUMERIC(5,1) NOT NULL,
+                    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (scope,asset,timeframe_minutes,window_start)
+                  )
+                """)
                 print("OBSIDIAN_MEMBER_PAPER_ENGINE_STARTED independent_lock=true", flush=True)
                 while not STOP:
                     try:
