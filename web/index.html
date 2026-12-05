@@ -1812,7 +1812,7 @@ function renderMarkets(){
  const plan=document.body.classList.contains('member-free')?'free':
    document.body.classList.contains('member-standard')?'standard':
    document.body.classList.contains('member-insane')?'insane':'premium';
- const crypto=['BTC','ETH','SOL','XRP'];
+ const crypto=plan==='free'?['BTC','ETH','SOL']:plan==='standard'?['BTC','ETH','SOL','XRP']:['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
  const renderHorizon=(timeframe,targetId,includeGold=false)=>{
    const assets=includeGold&&plan!=='free'?[...crypto,'GOLD']:crypto;
    const target=el(targetId);if(!target)return;
@@ -1820,11 +1820,11 @@ function renderMarkets(){
      const market=liveMarkets[asset+':'+timeframe];
      return market?renderMarket(market):renderMarket({asset,timeframe,side:'WAIT',action:'NO MARKET',strength:10,signal_confidence:10,flip_risk:100,market_status:'NO MARKET',reason:'Waiting for the next verified '+timeframe+'-minute update'});
    }).join('');
-   target.style.gridTemplateColumns=plan==='free'?'repeat(4,minmax(0,1fr))':'repeat(3,minmax(0,1fr))';
+   target.style.gridTemplateColumns=plan==='free'?'repeat(3,minmax(0,1fr))':plan==='standard'?'repeat(3,minmax(0,1fr))':'repeat(4,minmax(0,1fr))';
  };
  renderHorizon(15,'markets',true);
  renderHorizon(5,'markets5',false);
- const count=plan==='free'?'4 CRYPTO': '4 CRYPTO'+(plan==='standard'||plan==='premium'||plan==='insane'?' + GOLD':'');
+ const count=plan==='free'?'3 CRYPTO':plan==='standard'?'4 CRYPTO + GOLD':'7 CRYPTO + GOLD';
  const label=el('marketCount');if(label)label.textContent='15M · '+count+' · LIVE';
 }
 renderMarkets();
@@ -5491,7 +5491,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
    const r=await fetch("/api/v1/market/overview",{cache:"no-store"}),j=await r.json();
    if(!r.ok)throw new Error(j.detail||"Exchange feed unavailable");
    const rows=Array.isArray(j.markets)?j.markets:[];
-   grid.innerHTML=rows.map(x=>{
+   grid.innerHTML=rows.filter(x=>!document.body.classList.contains('member-free')||['BTC','ETH','SOL'].includes(String(x.asset||'').toUpperCase())).map(x=>{
     const ok=x.status==="LIVE"&&Number.isFinite(Number(x.price));
     const ch=Number(x.change_24h_pct),cl=ch>0?"up":ch<0?"down":"";
     return '<article class="spot-quote"><b>'+esc(x.asset)+'</b><strong>'+(ok?price(x.price):"QUOTE UNAVAILABLE")+'</strong><small class="'+cl+'">'+(ok?(ch>0?"+":"")+money(ch,2)+"% · 24H":"No fresh quote")+'</small><small class="spot-bidask">'+(ok?"BID "+price(x.bid)+" · ASK "+price(x.ask):"Source: Binance spot")+'</small></article>';
@@ -5551,7 +5551,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
   }
  }
  loadSpot();
- setInterval(loadSpot,10000);
+ setInterval(loadSpot,3000);
  window.addEventListener('obsidian-membership-ready',()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}});
  if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}},20000)}
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadSpot();if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}}});
