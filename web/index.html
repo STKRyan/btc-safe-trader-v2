@@ -1773,8 +1773,11 @@ function renderPremiumMarketIntel(m){
 }
 function renderMarket(m){
  if(String(m.asset||'').toUpperCase()==='BTC'&&Number(m.timeframe)===15)renderBrainIntelligence(m);
- const membershipPlan=document.body.classList.contains('member-free')?'free':document.body.classList.contains('member-standard')?'standard':'premium';
- const isFree=membershipPlan==='free',isPremium=!isFree&&membershipPlan==='premium';
+ const body=document.body;
+ const isOwner=body.classList.contains('member-owner');
+ const isPremium=body.classList.contains('member-premium')||body.classList.contains('member-insane')||isOwner;
+ const isStandard=body.classList.contains('member-standard');
+ const isFree=body.classList.contains('member-free')||(!isOwner&&!isPremium&&!isStandard);
  const side=String(m.side||'WAIT').toUpperCase();
  const rawAction=String(m.action||'WAIT').toUpperCase();
  const action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('QUALIFIED CANDIDATE')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
