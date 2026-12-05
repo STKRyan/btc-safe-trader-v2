@@ -1065,6 +1065,8 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
 @media(max-width:380px){.pcc-kpi{padding:11px 9px}.pcc-kpi small{font-size:7px}.pcc-horizons{grid-template-columns:repeat(2,minmax(0,1fr))}.pcc-position .pcc-position-levels{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 <style id="position-management-display">
+.snipe-evidence-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;color:#d5e4f4}
+.snipe-evidence-head b{font-size:9px;letter-spacing:.12em}.snipe-evidence-head span{font-size:8px;color:#94a8bd}
 .snipe-evidence-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
 .snipe-evidence-card{min-width:0;padding:9px;border:1px solid #34455c;border-radius:10px;background:#0a1420}
 .snipe-evidence-card>div{display:flex;justify-content:space-between;gap:6px;align-items:center}
@@ -1743,12 +1745,12 @@ function renderMarket(m){
  const spotText=m.spot_price!==undefined&&m.spot_price!==null?Number(m.spot_price).toLocaleString(undefined,{maximumFractionDigits:2}):(spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—');
  const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid),ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
  const hold=Math.max(0,100-risk);
- const snipeUp=Math.max(0,Math.min(100,Number(m.snipe_up_evidence??m.snipe_up_confidence)||0));
- const snipeDown=Math.max(0,Math.min(100,Number(m.snipe_down_evidence??m.snipe_down_confidence)||0));
- const snipeLabel=(status,value)=>status==='CONFIRMED'?'CONFIRM SNIPE':status==='RISKY'?'RISKY SNIPE':value>=60?'LIKELY · NEEDS FINAL CHECK':value>=50?'RISKY · BUILDING':value>0?'LESS LIKELY':'WAITING FOR EVIDENCE';
+ const snipePct=value=>value===null||value===undefined||value===''||!Number.isFinite(Number(value))?null:Math.max(0,Math.min(100,Number(value)));
+ const snipeUp=snipePct(m.snipe_up_evidence??m.snipe_up_confidence);
+ const snipeDown=snipePct(m.snipe_down_evidence??m.snipe_down_confidence);
+ const snipeLabel=(status,value)=>status==='CONFIRMED'?'CONFIRM SNIPE':status==='RISKY'?'RISKY SNIPE':value!==null&&value>=60?'LIKELY · NEEDS FINAL CHECK':value!==null&&value>=50?'RISKY · BUILDING':value!==null&&value>0?'LESS LIKELY':'WAITING FOR EVIDENCE';
  const isGold=String(m.asset||'').toUpperCase()==='GOLD';
  const activeSnipeSide=String(m.snipe_selected_side||'').toUpperCase();
- const snipeValue=activeSnipeSide==='UP'?snipeUp:activeSnipeSide==='DOWN'?snipeDown:Math.max(snipeUp,snipeDown);
  const hasPosition=Boolean(m.position_open)&&Number.isFinite(Number(m.entry_price))&&Number(m.entry_price)>0;
  const entryAsk=Number(hasPosition?m.entry_price:ask),hasEntry=hasPosition||(action==='BUY'&&Number.isFinite(entryAsk)&&entryAsk>0&&entryAsk<1);
  const takeProfitRaw=m.take_profit_price??m.take_profit??m.target_price,stopRaw=m.stop_loss_price??m.stop_loss??m.stop_price;
@@ -1764,12 +1766,15 @@ function renderMarket(m){
  const positionManagementPanel=hasPosition
   ?'<div class="position-management-note"><div><b>OPEN PAPER '+escapeHtml(m.position_trade_mode||'POSITION')+'</b><strong class="'+(positionRoi!==null&&positionRoi>=0?'up': 'down')+'">'+(positionRoi===null?'MARK UNAVAILABLE':(positionRoi>0?'+':'')+positionRoi.toFixed(2)+'%')+'</strong></div><p>'+escapeHtml(m.position_action||'MONITORING POSITION')+'</p><small>'+escapeHtml(m.position_recovery_status||'RECOVERY CHECK RUNNING')+' · Peak '+(m.position_peak_roi_pct===null||m.position_peak_roi_pct===undefined?'—':Number(m.position_peak_roi_pct).toFixed(2)+'%')+'</small></div>'
   :'';
- const activeSnipeValue=activeSnipeSide==='UP'?snipeUp:activeSnipeSide==='DOWN'?snipeDown:0;
- const activeSnipeStatus=String(m.snipe_selected_status||'NONE').toUpperCase();
- const snipePanel=Boolean(m.snipe_confirmed)
-  ?'<div class="snipe-single '+(side==='UP'?'up':'down')+'"><div><span>🎯 SNIPE · FULL REVERSAL CONFIRMED</span><b>'+side+'</b></div><small>'+escapeHtml(m.snipe_reason||'The confirmed direction reversed from the initial call')+'</small></div>'
-  :'<div class="snipe-single waiting"><div><span>FULL REVERSAL / SNIPE</span><b>NOT CONFIRMED</b></div><small>A scalp move alone is not a snipe. This requires a confirmed opposite-direction call.</small></div>';
- const snipeEvidencePanel='';
+ const activeSnipeValue=activeSnipeSide==='UP'?snipeUp:activeSnipeSide==='DOWN'?snipeDown:null;
+ const activeSnipeStatus=String(m.snipe_selected_status||(activeSnipeSide==='UP'?m.snipe_up:activeSnipeSide==='DOWN'?m.snipe_down:'')||'NONE').toUpperCase();
+ const activeSnipeConfirmed=['UP','DOWN'].includes(activeSnipeSide)&&activeSnipeStatus==='CONFIRMED';
+ const activeSnipeLabel=activeSnipeConfirmed?'ACTIVE SNIPE · '+activeSnipeSide:'NO CONFIRMED SNIPE';
+ const activeSnipeClass=activeSnipeConfirmed?activeSnipeSide.toLowerCase():'waiting';
+ const activeSnipeReason=activeSnipeConfirmed?(m.snipe_reason||('Selected '+activeSnipeSide+' snipe has '+(activeSnipeValue===null?'unavailable':activeSnipeValue.toFixed(0)+'%')+' directional evidence.')):'No selected direction has met the confirmation rules. Snipe evidence remains separate from the main market call.';
+ const snipePanel='<div class="snipe-single '+activeSnipeClass+'"><div><span>🎯 '+activeSnipeLabel+'</span><b>'+(activeSnipeConfirmed?activeSnipeSide:'WAIT')+'</b></div><small>'+escapeHtml(activeSnipeReason)+'</small></div>';
+ const snipeCard=(label,value,status,sideClass)=>'<div class="snipe-evidence-card '+sideClass+'"><div><b>'+label+'</b><strong>'+(value===null?'—':value.toFixed(0)+'%')+'</strong></div><i><em style="width:'+(value===null?0:value)+'%"></em></i><small>'+escapeHtml(snipeLabel(String(status||'').toUpperCase(),value))+'</small></div>';
+ const snipeEvidencePanel='<div class="snipe-evidence"><div class="snipe-evidence-head"><b>SNIPE EVIDENCE</b><span>Independent directional reads</span></div><div class="snipe-evidence-grid">'+snipeCard('UP SNIPE',snipeUp,m.snipe_up,'up')+snipeCard('DOWN SNIPE',snipeDown,m.snipe_down,'down')+'</div></div>';
  const goldContext=String(m.asset||'').toUpperCase()==='GOLD'?'<div class="gold-context"><b>15M SIGNAL VIEW · KALSHI YES / NO CONTRACT MOMENTUM</b><span>'+escapeHtml(m.contract_title||'Kalshi Gold contract')+'</span>'+(m.contract_close?'<small>CONTRACT CLOSE · '+escapeHtml(m.contract_close)+'</small>':'')+(m.reason?'<small class="gold-wait-reason">ENGINE READ · '+escapeHtml(m.reason)+'</small>':'')+'<em>Contract movement is not a spot-gold forecast.</em></div>':'';
  const goldMomentum=String(m.asset||'').toUpperCase()==='GOLD'&&m.gold_momentum?'<div class="gold-momentum"><span>5S <b>'+(m.gold_momentum['5s']==null?'BUILDING':Number(m.gold_momentum['5s']).toFixed(3)+'%')+'</b></span><span>15S <b>'+(m.gold_momentum['15s']==null?'BUILDING':Number(m.gold_momentum['15s']).toFixed(3)+'%')+'</b></span><span>30S <b>'+(m.gold_momentum['30s']==null?'BUILDING':Number(m.gold_momentum['30s']).toFixed(3)+'%')+'</b></span><span>CONFIRM <b>'+Number(m.snipe_votes||0)+'/3</b></span></div>':'';
  const goldTicker=isGold&&m.contract_id?'<span class="gold-ticker">'+escapeHtml(m.contract_id)+'</span>':'';
