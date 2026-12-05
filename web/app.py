@@ -1965,7 +1965,18 @@ async def stream(websocket: WebSocket):
             for event in latest_contract_books.values():
                 await websocket.send_json(event)
         while True:
-            await websocket.receive_text()
+            message = await websocket.receive_text()
+            try:
+                control = json.loads(message)
+            except (TypeError, ValueError):
+                continue
+            if isinstance(control, dict) and control.get("type") == "notification_preferences" and isinstance(control.get("preferences"), dict):
+                allowed_keys = {"master_enabled", "market_5m", "market_15m", "buy_sell_confirmations", "reversals_failed_retests", "major_sweeps", "risk_warnings"}
+                current = viewer_notification_preferences.get(websocket, {})
+                for key in allowed_keys:
+                    if isinstance(control["preferences"].get(key), bool):
+                        current[key] = control["preferences"][key]
+                viewer_notification_preferences[websocket] = current
     except WebSocketDisconnect:
         pass
     except Exception:
