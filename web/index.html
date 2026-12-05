@@ -2178,7 +2178,7 @@ let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[]
 const PRACTICE_KEY_BASE='obsidian_sports_practice_v1';
 let PRACTICE_KEY=null;
 let practiceHistory=[],practiceStorageAvailable=true;
-let practiceSyncReady=false,practiceSyncBusy=false,practiceSyncQueued=false,practiceSyncTimer=null;
+let practiceSyncReady=false,practiceSyncBusy=false,practiceSyncQueued=false,practiceSyncTimer=null,practiceSyncLoading=false;
 let practicePendingLocal=[];
 function hasSportsPaperAccess(){
  return document.body.classList.contains('member-premium')||
@@ -2228,6 +2228,8 @@ function practiceSlipStamp(slip){
  return Date.parse(slip?.settledAt||slip?.createdAt||'')||0;
 }
 async function loadSportsPracticeHistory(){
+ if(practiceSyncLoading)return;
+ practiceSyncLoading=true;
  practiceSyncReady=false;
  PRACTICE_KEY=null;
  practiceHistory=[];
@@ -2263,6 +2265,8 @@ async function loadSportsPracticeHistory(){
  }catch(_){
   practiceSyncReady=false;
   setPracticeSyncStatus('ACCOUNT SYNC UNAVAILABLE · THIS DEVICE COPY IS PRESERVED');
+ }finally{
+  practiceSyncLoading=false;
  }
 }
 window.addEventListener('obsidian-session-ready',loadSportsPracticeHistory);
