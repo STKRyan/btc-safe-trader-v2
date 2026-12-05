@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from obsidian_paper_guidance import build_position_guidance
+from obsidian_paper_guidance import build_position_guidance, update_scalp_trailing_stop
 
 
 class PaperPositionGuidanceTests(unittest.TestCase):
@@ -27,6 +27,21 @@ class PaperPositionGuidanceTests(unittest.TestCase):
             stop_price=99.65, target_price=110, strategy="scalp", peak_return_pct=1.0)
         self.assertEqual(result["action"], "PROTECT")
         self.assertIn("not guaranteed", result["reason"])
+
+    def test_scalp_trailing_stop_arms_at_one_percent_net_and_locks_profit(self):
+        result = update_scalp_trailing_stop(direction="UP", entry_price=100,
+            mark_price=101.31, stop_price=99.65)
+        self.assertTrue(result["trail_active"])
+        self.assertGreater(result["stop_price"], 100)
+        self.assertGreater(result["protected_net_floor_pct"], 0)
+
+    def test_scalp_trailing_stop_never_moves_backwards(self):
+        up = update_scalp_trailing_stop(direction="UP", entry_price=100,
+            mark_price=102, stop_price=101, peak_return_pct=1.0, trail_active=True)
+        self.assertGreaterEqual(up["stop_price"], 101)
+        down = update_scalp_trailing_stop(direction="DOWN", entry_price=100,
+            mark_price=98, stop_price=99, peak_return_pct=1.0, trail_active=True)
+        self.assertLessEqual(down["stop_price"], 99)
 
     def test_scalp_with_trailing_stop_can_stay_in(self):
         result = build_position_guidance(direction="UP", entry_price=100, mark_price=101.2,
