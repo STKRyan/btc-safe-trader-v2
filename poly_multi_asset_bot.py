@@ -863,15 +863,15 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     sign=1 if side=="UP" else -1
     m1=float(tech.get("move1",0)); m3=float(tech.get("mid_move_pct",tech.get("move3",0))); m10=float(tech.get("horizon_move_pct",tech.get("move10",0)))
     rsi=float(tech.get("rsi",50)); vr=float(tech.get("volume_ratio",0))
+    # Book stats belong to the selected outcome token; do not invert DOWN.
+    imbalance=float(stats.get("top3_imbalance",stats.get("imbalance",0)))
+    pos=tech.get("range_position"); support=[]; objections=[]
     peer_context=jarvis_peer_context(asset,tf)
     peer_side=str(peer_context.get("side","WAIT")).upper()
     peer_sources=list(peer_context.get("sources",[]))
     if peer_side in ("UP","DOWN"):
         if peer_side==side:support.append("peer Jarvis brain confirms "+peer_side+" from "+", ".join(peer_sources))
         else:objections.append("peer Jarvis brain disagrees: "+peer_side+" from "+", ".join(peer_sources))
-    # Book stats belong to the selected outcome token; do not invert DOWN.
-    imbalance=float(stats.get("top3_imbalance",stats.get("imbalance",0)))
-    pos=tech.get("range_position"); support=[]; objections=[]
     if m1*sign>0 and m3*sign>0: support.append("1m/3m momentum aligned")
     else: objections.append("short momentum conflicts")
     if m10*sign>0: support.append("10m trend supports")
