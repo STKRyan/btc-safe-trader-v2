@@ -25,6 +25,7 @@ from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
 from jarvis_learning import evaluate_pattern_history
 from jarvis_entry_timing import evaluate_entry_window
+from jarvis_market_microstructure import analyze_large_trades, analyze_book_concentration, combine_microstructure
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
@@ -177,6 +178,10 @@ def market_brain(asset, timeframe_minutes=15):
     bid_usd = sum(p * q for p, q in bids)
     ask_usd = sum(p * q for p, q in asks)
     book_imbalance = (bid_usd - ask_usd) / max(bid_usd + ask_usd, 1e-12)
+    large_prints = analyze_large_trades(trades)
+    bid_concentration = analyze_book_concentration(book.get("bids", [])[:10], side="bid")
+    ask_concentration = analyze_book_concentration(book.get("asks", [])[:10], side="ask")
+    microstructure = combine_microstructure(large_prints, bid_concentration, ask_concentration)
     buy_usd = sell_usd = 0.0
     for trade in trades:
         notional = float(trade["p"]) * float(trade["q"])
@@ -212,6 +217,11 @@ def market_brain(asset, timeframe_minutes=15):
         "suggested_stop_distance_pct": round(max(atr_pct * 1.5, 0.15), 5),
         "flow_imbalance": round(flow_imbalance, 4),
         "book_imbalance": round(book_imbalance, 4),
+        "large_prints": large_prints,
+        "book_concentration": {
+            "bid": bid_concentration, "ask": ask_concentration,
+        },
+        "microstructure": microstructure,
         "observed_at": utcnow().isoformat(),
     }
 
@@ -308,6 +318,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
             "flow_imbalance": brain1.get("flow_imbalance"),
             "book_imbalance": brain1.get("book_imbalance"),
             "volume_ratio": brain1.get("volume_ratio"),
+            "large_prints": brain1.get("large_prints"),
+            "book_concentration": brain1.get("book_concentration"),
+            "microstructure": brain1.get("microstructure"),
         },
         "chart": {
             "decision": brain2.get("decision"),
@@ -331,6 +344,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "side": brain1.get("direction"),
         "confidence": float(brain1.get("evidence_quality") or 0),
         "evidence_quality": float(brain1.get("evidence_quality") or 0),
+        "large_print_book_confirmed": bool((brain1.get("microstructure") or {}).get("large_print_book_confirmed")),
+        "large_print_direction": (brain1.get("microstructure") or {}).get("directional_signal"),
         "shared_evidence": shared_evidence,
     }
     brain2_report = {
@@ -392,7 +407,16 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "okx": okx,
         "bot_brain": bot_brain,
         "venue_confirmations": venue_confirmations,
+        "large_prints": brain1.get("large_prints"),
+        "microstructure": brain1.get("microstructure"),
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
+        "scalp_candidate": bool(
+            timeframe == 5
+            and brain2.get("decision") == expected
+            and brain1.get("direction") == expected
+            and venue_confirmations >= 1
+            and float(brain1.get("atr_pct") or 0) > 0
+        ),
         "observed_at": utcnow().isoformat(),
         "evidence_is_probability": False,
     }
