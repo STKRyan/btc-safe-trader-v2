@@ -2793,6 +2793,31 @@ function renderBook(){
 el('chartAsset').addEventListener('change',()=>{chartCrosshair=null;loadChartHistory(true)});
 el('bookAsset').addEventListener('change',renderBook);
 el('candleControls').addEventListener('click',e=>{const b=e.target.closest('button[data-interval]');if(!b)return;candleSeconds=Number(b.dataset.interval);document.querySelectorAll('#candleControls button').forEach(x=>x.classList.toggle('active',x===b));chartCrosshair=null;loadChartHistory(true)});
+function applyChartTierAccess(){
+ const premium=document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')||document.body.classList.contains('member-owner');
+ const standard=document.body.classList.contains('member-standard');
+ const allowedSymbols=premium?['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT','DOGEUSDT','BNBUSDT','HYPEUSDT']:standard?['BTCUSDT','ETHUSDT','SOLUSDT','XRPUSDT']:['BTCUSDT','ETHUSDT','SOLUSDT'];
+ ['chartAsset','bookAsset'].forEach(id=>{
+  const select=el(id);if(!select)return;
+  [...select.options].forEach(option=>{const allowed=allowedSymbols.includes(option.value);option.hidden=!allowed;option.disabled=!allowed;});
+  if(!allowedSymbols.includes(select.value))select.value='BTCUSDT';
+ });
+ const allowedIntervals=premium?[15,60,300,900,3600]:[300,900];
+ let changed=false;
+ document.querySelectorAll('#candleControls button[data-interval]').forEach(button=>{
+  const allowed=allowedIntervals.includes(Number(button.dataset.interval));
+  button.hidden=!allowed;button.disabled=!allowed;
+ });
+ if(!allowedIntervals.includes(candleSeconds)){
+  candleSeconds=allowedIntervals[0];changed=true;
+ }
+ document.querySelectorAll('#candleControls button').forEach(button=>button.classList.toggle('active',Number(button.dataset.interval)===candleSeconds));
+ if(changed&&document.body.classList.contains('member-authenticated')&&el('view-charts')?.classList.contains('active'))loadChartHistory(true);
+}
+window.addEventListener('obsidian-membership-ready',applyChartTierAccess);
+window.addEventListener('obsidian-session-ready',applyChartTierAccess);
+applyChartTierAccess();
+
 el('indicatorControls').addEventListener('click',e=>{const b=e.target.closest('button[data-indicator]');if(!b)return;const k=b.dataset.indicator;chartIndicators[k]=!chartIndicators[k];b.classList.toggle('active',chartIndicators[k]);renderChart()});
 el('priceChart').addEventListener('pointermove',e=>{const r=el('priceChart').getBoundingClientRect();chartCrosshair={x:e.clientX-r.left,y:e.clientY-r.top};renderChart()});
 el('priceChart').addEventListener('pointerleave',()=>{chartCrosshair=null;renderChart()});
