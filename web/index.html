@@ -5343,6 +5343,10 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
  if(!ids.every(id=>document.getElementById(id)))return;
  const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
  async function load(){
+  if(!document.body.classList.contains('member-owner')){
+   put("siteSettledCount","PRIVATE");put("siteWinRate","PRIVATE");put("siteCurrentStreak","PRIVATE");put("siteBestStreak","PRIVATE");put("siteOpenPaper","PRIVATE");
+   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Owner-only practice-run statistics";return;
+  }
   try{
    const response=await fetch("/api/v1/practice/performance",{credentials:"same-origin",cache:"no-store"});
    const data=await response.json().catch(()=>({}));
@@ -5366,7 +5370,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
    const note=document.getElementById("siteSettledNote");if(note)note.textContent="Could not load verified results · retrying";
   }
  }
- load();document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});setInterval(load,30000);
+ load();window.addEventListener("obsidian-membership-ready",()=>{if(document.body.classList.contains("member-owner"))load()});document.addEventListener("visibilitychange",()=>{if(!document.hidden&&document.body.classList.contains("member-owner"))load()});setInterval(()=>{if(document.body.classList.contains("member-owner"))load()},30000);
 })();
 </script>
 <style id="obsidian-real-data-overview-style">
