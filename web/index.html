@@ -1834,15 +1834,8 @@ window.addEventListener('obsidian-membership-ready',renderMarkets);
 async function refreshPracticePerformance(){
  const status=el('practicePerformanceStatus'),kpis=el('practicePerformanceKpis'),history=el('practicePerformanceHistory');
  if(!status||!kpis||!history)return;
- if(!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
- if(!document.body.classList.contains('member-owner')){
-  status.textContent='OWNER-ONLY PRACTICE RUN · Your personal paper results are available in the Paper workspace.';
-  kpis.innerHTML='<div class="empty">This aggregate practice run is private to the site owner. Your own paper positions and settled results remain in your Paper workspace.</div>';
-  history.innerHTML='<tr><td colspan="7">Open Paper to view your private account history.</td></tr>';
-  const breakdown=el('practicePerformanceBreakdown');
-  if(breakdown)breakdown.innerHTML='<div class="empty">Owner-only aggregate metrics are not shown on member accounts.</div>';
-  return;
- }
+ const paid=['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c));
+ if(!paid)return;
  if(!document.body.classList.contains('member-authenticated')){
   status.textContent='Sign in to view your private paper-trading performance.';
   kpis.innerHTML='<div class="empty">Your wins, losses, flips and streaks appear here after sign-in.</div>';
@@ -1851,14 +1844,37 @@ async function refreshPracticePerformance(){
   if(breakdown)breakdown.innerHTML='<div class="empty">Private performance data is available after sign-in.</div>';
   return;
  }
+ const isOwner=document.body.classList.contains('member-owner');
  try{
-  const response=await fetch('/api/v1/practice/performance',{cache:'no-store'});
+  const endpoint=isOwner?'/api/v1/practice/performance':'/api/v1/paper/dashboard';
+  const response=await fetch(endpoint,{credentials:'same-origin',cache:'no-store'});
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||'Performance data unavailable');
+  if(!isOwner){
+   const a=data.account||{},wins=Number(a.wins||0),losses=Number(a.losses||0),flips=Number(a.flips||0);
+   const settled=Number(a.closed||0),rate=a.win_rate==null?'—':Number(a.win_rate).toFixed(1)+'%';
+   const streak=a.current_streak?Number(a.current_streak)+' '+(a.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';
+   kpis.innerHTML='<article class="master-kpi"><small>SETTLED</small><b>'+settled+'</b></article><article class="master-kpi"><small>WIN RATE</small><b>'+rate+'</b></article><article class="master-kpi"><small>WINS / LOSSES / FLIPS</small><b>'+wins+' / '+losses+' / '+flips+'</b></article><article class="master-kpi"><small>CURRENT / BEST WIN STREAK</small><b>'+streak+' · '+Number(a.best_win_streak||0)+'</b></article>';
+   status.textContent='PERSONAL PAPER ACCOUNT · '+Number(a.open||0)+' OPEN · '+settled+' SETTLED · '+Number(a.ties||0)+' TIES · SIMULATED ONLY';
+   const breakdown=el('practicePerformanceBreakdown'),stats=a.strategy_stats||{};
+   if(breakdown){
+    const cards=[['SCALP',stats.scalp],['SNIPE',stats.snipe],['HOLD',stats.hold],['MIXED',stats.mixed]];
+    breakdown.innerHTML=cards.map(([label,x])=>{x=x||{};const pct=x.win_rate==null?'—':Number(x.win_rate).toFixed(1)+'%';return '<article class="master-kpi"><small>'+label+'</small><b>'+pct+'</b><span>'+Number(x.wins||0)+'W · '+Number(x.losses||0)+'L · '+Number(x.flips||0)+' FLIPS · '+Number(x.open||0)+' OPEN · '+Number(x.settled||0)+' SETTLED</span></article>';}).join('');
+   }
+   const fmt=v=>v===null||v===undefined?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
+   history.innerHTML=(Array.isArray(a.history)?a.history:[]).map(c=>{
+    const outcome=String(c.outcome||c.status||'OPEN').toUpperCase(),color=outcome==='WIN'?'up':outcome==='LOSS'?'down':outcome==='FLIP'?'amber':'';
+    return '<tr><td><strong>'+escapeHtml(c.asset||'—')+'</strong></td><td>'+escapeHtml(c.timeframe)+'m</td><td>'+escapeHtml(c.direction||'—')+'</td><td>'+fmt(c.entry)+'</td><td>'+fmt(c.exit)+'</td><td>'+fmt(c.net_pct)+'</td><td class="'+color+'">'+escapeHtml(outcome)+'</td></tr>';
+   }).join('')||'<tr><td colspan="7">No paper trades yet.</td></tr>';
+   return;
+  }
   const run=data.run;
   if(!run){
-   status.textContent='No Obsidian practice run has been recorded yet.';
-   history.innerHTML='<tr><td colspan="7">No paper trades yet.</td></tr>';return;
+   status.textContent='No Obsidian owner practice run has been recorded yet.';
+   kpis.innerHTML='<div class="empty">No owner practice run is currently recorded.</div>';
+   history.innerHTML='<tr><td colspan="7">No paper trades yet.</td></tr>';
+   const breakdown=el('practicePerformanceBreakdown');if(breakdown)breakdown.innerHTML='<div class="empty">No settled timeframe results yet.</div>';
+   return;
   }
   const rate=run.win_rate===null?'—':run.win_rate+'%';
   const streak=run.current_streak?run.current_streak+' '+(run.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';
@@ -1874,7 +1890,7 @@ async function refreshPracticePerformance(){
    const fmt=v=>v===null||v===undefined?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
    const outcome=c.outcome||'OPEN';
    const color=outcome==='WIN'?'up':outcome==='LOSS'?'down':'';
-   return '<tr><td><strong>'+c.asset+'</strong></td><td>'+c.timeframe+'m</td><td>'+c.direction+'</td><td>'+fmt(c.entry)+'</td><td>'+fmt(c.exit)+'</td><td>'+fmt(c.net_pct)+'</td><td class="'+color+'">'+outcome+'</td></tr>';
+   return '<tr><td><strong>'+escapeHtml(c.asset)+'</strong></td><td>'+c.timeframe+'m</td><td>'+c.direction+'</td><td>'+fmt(c.entry)+'</td><td>'+fmt(c.exit)+'</td><td>'+fmt(c.net_pct)+'</td><td class="'+color+'">'+outcome+'</td></tr>';
   }).join('')||'<tr><td colspan="7">No paper trades yet.</td></tr>';
  }catch(err){
   status.textContent=safeUiError(err,'Practice performance is temporarily unavailable.');
@@ -1883,7 +1899,8 @@ async function refreshPracticePerformance(){
 el('refreshPracticePerformance')?.addEventListener('click',refreshPracticePerformance);
 window.addEventListener('obsidian-session-ready',refreshPracticePerformance);
 window.addEventListener('obsidian-membership-ready',refreshPracticePerformance);
-if(document.body.classList.contains('member-owner')){refreshPracticePerformance();setInterval(()=>{if(document.body.classList.contains('member-owner'))refreshPracticePerformance()},15000)}
+if(['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance();
+setInterval(()=>{if(['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance()},15000);
 
 function onEvent(event){
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
