@@ -12,7 +12,10 @@ from typing import Any
 ACTIONS = {"BUY", "SELL", "HOLD", "EXIT", "WAIT", "NO_TRADE", "ENTER", "TAKE_PROFIT", "PROTECT", "STAY_IN", "CAUTION"}
 CRITICAL_TYPES = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK", "PARLAY_CRITICAL_NEWS"}
 HIGH_TYPES = {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "TARGET_HIT",
-              "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL", "PARLAY_LEG_INVALID"}
+              "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL",
+              "PROTECT_PROFIT", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED",
+              "PARLAY_LEG_INVALID"}
+STANDARD_TYPES = {"HOLD_CONFIRMATION", "STAY_IN_CONFIRMATION", "RETEST_CONFIRMED", "MARKET_EXPIRING"}
 
 
 def classify_notification(event: Any, previous: Any = None) -> dict | None:
@@ -50,7 +53,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
             "market_id", "contract_id", "asset", "symbol", "timeframe",
             "strategy", "action", "side", "signal_confidence", "confidence",
             "flip_risk", "entry", "target", "stop", "price", "odds", "reason",
-            "event_type", "type",
+            "event_type", "type", "time_remaining_seconds", "confidence",
         )
         snapshot = {key: event.get(key) for key in snapshot_fields if event.get(key) is not None}
         if len(snapshot) < 3:
@@ -77,6 +80,10 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
         "stop": event.get("stop"),
         "price": event.get("price"),
         "odds": event.get("odds"),
+        "side": str(event.get("side") or "").upper()[:8],
+        "timeframe": event.get("timeframe", event.get("timeframe_minutes")),
+        "confidence": event.get("signal_confidence", event.get("confidence")),
+        "time_remaining_seconds": event.get("time_remaining_seconds"),
         "evidence_fingerprint": evidence_key,
         "market_type": str(event.get("market_type") or "unknown")[:40],
         "requires_user_action": action in {"BUY", "SELL", "ENTER", "EXIT", "TAKE_PROFIT", "PROTECT", "CAUTION"},
