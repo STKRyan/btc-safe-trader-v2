@@ -82,7 +82,7 @@ async def require_member_for_market_data(request, call_next):
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health" or path == "/api/v1/billing/health"
         or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/") or path == "/api/v1/market/overview"
-        or path == "/api/v1/market/history" or internal_research
+        or path == "/api/v1/market/history" or path == "/api/v1/jarvis/knowledge" or internal_research
     ):
         if not _valid_member_session(request.cookies.get("obsidian_session", "")):
             from fastapi.responses import JSONResponse
