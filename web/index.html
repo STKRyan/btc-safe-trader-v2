@@ -2187,13 +2187,10 @@ setInterval(refreshLogsStatus,2500);
 const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
 let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[];
 
-const PRACTICE_KEY='obsidian_sports_practice_v1';
+const PRACTICE_KEY_BASE='obsidian_sports_practice_v1';
+let PRACTICE_KEY=null;
 let practiceHistory=[],practiceStorageAvailable=true;
 let practiceSyncReady=false,practiceSyncBusy=false,practiceSyncQueued=false,practiceSyncTimer=null;
-try{
- const saved=JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]');
- if(Array.isArray(saved))practiceHistory=saved.filter(x=>x&&typeof x==='object').slice(0,100);
-}catch(_){practiceStorageAvailable=false;}
 function hasSportsPaperAccess(){
  return document.body.classList.contains('member-premium')||
         document.body.classList.contains('member-insane')||
@@ -2232,7 +2229,7 @@ function queuePracticeHistorySync(){
  practiceSyncTimer=setTimeout(()=>{practiceSyncTimer=null;syncPracticeHistory();},450);
 }
 function savePracticeHistory(){
- try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)));practiceStorageAvailable=true;}
+ try{if(PRACTICE_KEY)localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)));practiceStorageAvailable=true;}
  catch(_){practiceStorageAvailable=false;}
  renderPracticeHistory();
  queuePracticeHistorySync();
@@ -2242,7 +2239,16 @@ function practiceSlipStamp(slip){
 }
 async function loadSportsPracticeHistory(){
  if(!document.body.classList.contains('member-authenticated')||!hasSportsPaperAccess())return;
+ practiceSyncReady=false;
  try{
+  const meResponse=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
+  const meData=await meResponse.json().catch(()=>({}));
+  if(!meResponse.ok||!meData.user?.id)throw new Error('Account identity unavailable');
+  const userId=String(meData.user.id).replace(/[^a-zA-Z0-9_-]/g,'');
+  if(!userId)throw new Error('Account identity unavailable');
+  PRACTICE_KEY=PRACTICE_KEY_BASE+'_'+userId;
+  const accountSaved=JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]');
+  practiceHistory=Array.isArray(accountSaved)?accountSaved.filter(x=>x&&typeof x==='object').slice(0,100):[];
   const response=await fetch('/api/v1/sports-paper/history',{credentials:'same-origin',cache:'no-store'});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.detail||'Account sync unavailable');
