@@ -161,6 +161,8 @@ const { chromium } = require('playwright');
     const siteHostForOwner = new URL(dashboardUrl).hostname;
     await page.context().addCookies([{ name: 'obsidian_csrf', value: 'a'.repeat(64), domain: siteHostForOwner, path: '/', secure: true, sameSite: 'Lax' }]);
     await page.waitForFunction(() => document.body.classList.contains('member-authenticated'), null, { timeout: 10000 });
+    // Dismiss the first-login GOATS promotion so the navigation smoke test can exercise the dashboard.
+    if (await page.locator('#goatsWelcome.open').count()) await page.locator('#goatsClose').click();
     const mobileWidth = await page.evaluate(() => ({ viewport: window.innerWidth, page: document.documentElement.scrollWidth }));
     if (mobileWidth.page > mobileWidth.viewport + 2) throw new Error('Mobile page has horizontal overflow: ' + JSON.stringify(mobileWidth));
 
