@@ -2176,8 +2176,12 @@ const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
 let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[];
 
 const PRACTICE_KEY_BASE='obsidian_sports_practice_v1';
-let PRACTICE_KEY=null;
+let PRACTICE_KEY=PRACTICE_KEY_BASE+'_guest';
 let practiceHistory=[],practiceStorageAvailable=true;
+try{
+ const guestSaved=JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]');
+ if(Array.isArray(guestSaved))practiceHistory=guestSaved.filter(x=>x&&typeof x==='object').slice(0,100);
+}catch(_){practiceStorageAvailable=false;}
 let practiceSyncReady=false,practiceSyncBusy=false,practiceSyncQueued=false,practiceSyncTimer=null,practiceSyncLoading=false;
 let practicePendingLocal=[];
 function hasSportsPaperAccess(){
@@ -2230,9 +2234,13 @@ function practiceSlipStamp(slip){
 async function loadSportsPracticeHistory(){
  if(!document.body.classList.contains('member-authenticated')||!hasSportsPaperAccess()){
   practiceSyncReady=false;
-  PRACTICE_KEY=null;
+  PRACTICE_KEY=PRACTICE_KEY_BASE+'_guest';
   practiceHistory=[];
   practicePendingLocal=[];
+  try{
+   const guestSaved=JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]');
+   if(Array.isArray(guestSaved))practiceHistory=guestSaved.filter(x=>x&&typeof x==='object').slice(0,100);
+  }catch(_){practiceStorageAvailable=false;}
   renderPracticeHistory();
   return;
  }
