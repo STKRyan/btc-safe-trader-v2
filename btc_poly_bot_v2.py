@@ -91,11 +91,11 @@ def jarvis_publish(event: dict, force: bool = False) -> None:
     now=time.time()
     if not force and now-_JARVIS_LAST_PUBLISH.get(key,0)<10:
         return
+    _JARVIS_LAST_PUBLISH[key]=now
     try:
         response=requests.post(JARVIS_KNOWLEDGE_URL,json=event,
             headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
         response.raise_for_status()
-        _JARVIS_LAST_PUBLISH[key]=now
     except Exception:
         global _JARVIS_LAST_ERROR
         if now-_JARVIS_LAST_ERROR>60:
@@ -2506,10 +2506,12 @@ def main() -> int:
                 record_btc_loss_reviews(conn)
                 scan_scalp(conn, tech)
                 dashboard_opinion = second_opinion(
-                    tech, conn=conn, minutes=5, slug=market_slug(5)
+                    tech, conn=conn, minutes=5, slug=market_slug(5),
+                    peer_context=peer_by_timeframe[5]
                 )
                 dashboard_opinion_15 = second_opinion(
-                    tech_15, conn=conn, minutes=15, slug=market_slug(15)
+                    tech_15, conn=conn, minutes=15, slug=market_slug(15),
+                    peer_context=peer_by_timeframe[15]
                 )
                 for minutes in TIMEFRAMES:
                     try:
