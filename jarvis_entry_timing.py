@@ -22,7 +22,9 @@ def evaluate_entry_window(timeframe_minutes, evidence, elapsed_seconds, confirma
     except (TypeError, ValueError):
         return {"ready": False, "reason": "Invalid timing evidence"}
     if timeframe not in MAX_WAIT_SECONDS:
-        return {"ready": False, "reason": "Unsupported entry timeframe"}
+        if timeframe in (60, 240) and score >= 82.0 and votes >= 2 and confirmations >= 2:
+            return {"ready": True, "wait_seconds": 0, "reason": "Longer-horizon hold confirmed on two fresh scans"}
+        return {"ready": False, "reason": "Unsupported or insufficiently confirmed entry timeframe"}
     maximum = float(MAX_WAIT_SECONDS[timeframe])
     if elapsed > maximum:
         return {"ready": False, "wait_seconds": maximum, "reason": "Entry window expired; no late entry"}
@@ -55,7 +57,7 @@ def evaluate_entry_window(timeframe_minutes, evidence, elapsed_seconds, confirma
 def market_window_end_epoch(timeframe_minutes, now_epoch):
     """Return the UTC epoch at the end of the active timeframe candle."""
     timeframe = int(timeframe_minutes)
-    if timeframe not in MAX_WAIT_SECONDS:
+    if timeframe not in (5, 15, 60, 240):
         raise ValueError("Unsupported entry timeframe")
     seconds = timeframe * 60
     start = int(float(now_epoch)) // seconds * seconds
