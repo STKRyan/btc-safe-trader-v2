@@ -82,9 +82,11 @@ class DashboardHtmlTests(unittest.TestCase):
 
     def test_scalp_runner_has_one_percent_review_trailing_protection_and_stretch_targets(self):
         worker = (ROOT / 'obsidian_practice_worker.py').read_text(encoding='utf-8')
+        guidance = (ROOT / 'obsidian_paper_guidance.py').read_text(encoding='utf-8')
         paper = (ROOT / 'web' / 'member_paper.py').read_text(encoding='utf-8')
-        self.assertIn('peak_net >= 1.0', worker)
-        self.assertIn('protected_net_floor', worker)
+        self.assertIn('peak >= 1.0', guidance)
+        self.assertIn('protected_net_floor_pct', guidance)
+        self.assertIn('update_scalp_trailing_stop(', worker)
         self.assertIn('target_pct = 10.0 if scalp_runner', worker)
         self.assertIn('(30 if scalp_runner else int(timeframe)) * 60', worker)
         self.assertIn('target_pct = 10.0 if scalp_runner', paper)
