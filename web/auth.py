@@ -293,8 +293,9 @@ def signup(body: SignupBody):
             (user_id, email, password_hash, initial_status, verification_required),
         ).fetchone()
         _audit(conn, "auth_signup", "notice" if inserted else "blocked", email)
-        if inserted and verification_required:
-            raw_token = _issue_email_token(conn, user_id, "verify_email", 1440)
+        if inserted:
+            if verification_required:
+                raw_token = _issue_email_token(conn, user_id, "verify_email", 1440)
             if referral_code:
                 referral = conn.execute(
                     "SELECT user_id FROM app_referral_codes WHERE upper(code)=%s AND active=TRUE",
