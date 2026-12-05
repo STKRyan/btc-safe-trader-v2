@@ -1756,7 +1756,7 @@ function renderPremiumMarketIntel(m){
  const buys=trades.filter(t=>t.side==='BUY'),sells=trades.filter(t=>t.side==='SELL');
  const notional=t=>Math.max(0,Number(t.notional)||Number(t.p||0)*Number(t.q||t.qty||0)||0);
  const buyUsd=buys.reduce((a,t)=>a+notional(t),0),sellUsd=sells.reduce((a,t)=>a+notional(t),0);
- const whaleBuys=buys.filter(t=>notional(t)>=25000),whaleSells=sells.filter(t=>notional(t)>=25000);
+ const whaleBuys=buys.filter(t=>t.large||notional(t)>=25000),whaleSells=sells.filter(t=>t.large||notional(t)>=25000);
  const tokenMap=m.token_map||{},bookFor=key=>contractBooks[String(tokenMap[key]||'')];
  const depth=book=>{
   if(!book)return null;const age=now-Number(book.received_ts||book.ts||0);if(!Number.isFinite(age)||age< -2||age>12)return null;
@@ -1779,7 +1779,7 @@ function renderPremiumMarketIntel(m){
  const depthText=bookTotal===null?'Waiting for fresh UP/DOWN contract books':('UP '+usd(up.total)+' · DOWN '+usd(down.total));
  const whaleText=whaleBuys.length||whaleSells.length?whaleBuys.length+' large BUY · '+whaleSells.length+' large SELL':'No $25k+ executed prints in 60s';
  return '<details class="premium-intel"><summary><span>◈ MORE MARKET INTELLIGENCE</span><b>PREMIUM</b></summary><div class="premium-intel-grid">'+
- '<div><small>WHALE / LARGE PRINTS</small><strong>'+escapeHtml(whaleText)+'</strong><em>BUY '+usd(whaleBuys.reduce((a,t)=>a+notional(t),0))+' · SELL '+usd(whaleSells.reduce((a,t)=>a+notional(t),0))+'</em></div>'+
+ '<div><small>WHALE / LARGE PRINTS</small><strong>'+escapeHtml(whaleText)+'</strong><em>BUY '+usd(whaleBuys.reduce((a,t)=>a+notional(t),0))+' · SELL '+usd(whaleSells.reduce((a,t)=>a+notional(t),0))+' · adaptive size by asset</em></div>'+
  '<div><small>BUYERS VS SELLERS · 60S</small><strong class="'+leadClass+'">'+lead+'</strong><em>BUY '+usd(buyUsd)+' · SELL '+usd(sellUsd)+'</em></div>'+
  '<div><small>EXCHANGE TOP-5 ORDER BOOK</small><strong>'+(spotFresh?'BID '+usd(spotBidUsd)+' · ASK '+usd(spotAskUsd):'Waiting for fresh exchange depth')+'</strong><em>'+(spotFresh?'Imbalance '+(spotImbalance*100).toFixed(0)+'% · '+escapeHtml(spotBook.exchange||spotBook.source||'exchange feed'):'Book stale or incomplete · '+(Number.isFinite(spotAge)?spotAge.toFixed(1)+'s':'—'))+'</em></div>'+
  '<div><small>TOP-5 POLYMARKET CONTRACT LIQUIDITY</small><strong>'+escapeHtml(depthText)+'</strong><em>UP/DOWN contract book imbalance '+(up&&down?((up.imbalance+down.imbalance)/2*100).toFixed(0)+'%':'—')+'</em></div>'+
@@ -1989,7 +1989,7 @@ function playJarvisAlert(level){
   jarvisAudioContext=jarvisAudioContext||new AudioCtx();
   if(jarvisAudioContext.state==='suspended')jarvisAudioContext.resume();
   const now=jarvisAudioContext.currentTime;
-  const tones=level==='critical'?[880,660,880]:level==='high'?[740,880]:[520];
+  const tones=level==='critical'?[880,660,880]:level==='high'?[740,880]:level==='buy'?[680,940]:level==='sell'?[940,620]:[520];
   tones.forEach((hz,i)=>{const osc=jarvisAudioContext.createOscillator(),gain=jarvisAudioContext.createGain();osc.type='sine';osc.frequency.value=hz;gain.gain.setValueAtTime(.0001,now+i*.13);gain.gain.exponentialRampToValueAtTime(.12,now+i*.13+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.13+.11);osc.connect(gain);gain.connect(jarvisAudioContext.destination);osc.start(now+i*.13);osc.stop(now+i*.13+.12);});
  }catch(e){}
 }
@@ -2001,7 +2001,7 @@ function showJarvisNotification(note){
  const detail=[note.body,note.action?'ACTION: '+note.action:'',note.entry!==null&&note.entry!==undefined?'ENTRY: '+note.entry:'',note.target!==null&&note.target!==undefined?'TARGET: '+note.target:'',note.stop!==null&&note.stop!==undefined?'STOP: '+note.stop:''].filter(Boolean).join(' · ');
  el('jarvisAlertBody').textContent=detail.slice(0,420);
  toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
- playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':'standard');
+ playJarvisAlert(['buy','sell'].includes(note.sound_profile)?note.sound_profile:note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':'standard');
  if('Notification' in window&&Notification.permission==='granted'&&document.hidden){try{new Notification(String(note.title||'Jarvis alert'),{body:detail.slice(0,220),tag:String(note.id||'jarvis')})}catch(e){}}
 }
 el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
@@ -2027,7 +2027,7 @@ function onEvent(event){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
    const stamp=Number(event.received_ts||Date.now()/1000),price=Number(event.price),qty=Number(event.quantity||0);
    const h=priceHistory[event.symbol]||(priceHistory[event.symbol]=[]);if(price>0){h.push({t:stamp,p:price,q:qty});if(h.length>5000)h.splice(0,h.length-5000)}
-   const tape=tradeTape[event.symbol]||(tradeTape[event.symbol]=[]);if(price>0&&qty>0){tape.unshift({t:stamp,side:String(event.side||'UNKNOWN').toUpperCase(),price,qty,notional:price*qty});if(tape.length>5000)tape.length=5000;while(tape.length&&stamp-Number(tape[tape.length-1].t)>60)tape.pop();}
+   const tape=tradeTape[event.symbol]||(tradeTape[event.symbol]=[]);if(price>0&&qty>0){tape.unshift({t:stamp,side:String(event.side||'UNKNOWN').toUpperCase(),price,qty,notional:price*qty,large:['LARGE_BUY','LARGE_SELL'].includes(String(event.event_type||'')),threshold:Number(event.large_trade_threshold_usd||0)});if(tape.length>5000)tape.length=5000;while(tape.length&&stamp-Number(tape[tape.length-1].t)>60)tape.pop();}
    renderMarkets();if(el('view-charts').classList.contains('active'))renderChart();if(el('view-book').classList.contains('active'))renderBook();
  }else if(event.type==='spot_candle'){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
