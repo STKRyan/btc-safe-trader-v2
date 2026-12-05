@@ -1965,11 +1965,12 @@ function connectStream(){
 window.addEventListener('obsidian-session-ready',connectStream);
 window.addEventListener('obsidian-membership-ready',connectStream);
 if(document.body.classList.contains('member-authenticated'))connectStream();
+let snapshotAccessDenied=false;
 async function refreshSnapshot(){
- if(!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
+ if(snapshotAccessDenied||!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
  try{
-   const response=await fetch('/api/v1/snapshot',{cache:'no-store'});
-   if(!response.ok)return;
+   const response=await fetch('/api/v1/snapshot',{credentials:'same-origin',cache:'no-store'});
+   if(!response.ok){if(response.status===401||response.status===403){snapshotAccessDenied=true;const message=response.status===401?'SIGN IN TO RESTORE YOUR MARKET SESSION':'PREMIUM ACCESS REQUIRED';set('polyStatus',message);set('kalshiStatus',message);}return;}
    const snapshot=await response.json();
    for(const event of (snapshot.signals||[])){
      const key=String(event.asset)+':'+String(event.timeframe);
@@ -1982,8 +1983,8 @@ async function refreshSnapshot(){
    if(Object.keys(liveMarkets).length)setFeed(true,'LIVE MARKETS');
  }catch(e){}
 }
-window.addEventListener('obsidian-membership-ready',()=>{if(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshSnapshot()});
-if(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){refreshSnapshot();setInterval(refreshSnapshot,2000)}
+window.addEventListener('obsidian-membership-ready',()=>{snapshotAccessDenied=false;if(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshSnapshot()});
+if(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){refreshSnapshot();setInterval(()=>{if(!snapshotAccessDenied)refreshSnapshot()},2000)}
 
 function renderCommodities15m(data){
  const node=el('commodities15mGrid'),note=el('commodities15mNote');
@@ -2001,19 +2002,20 @@ function renderCommodities15m(data){
  }).join('')||'<div class="empty">No commodity markets were returned.</div>';
  if(note)note.textContent=(data.disclaimer||'Indicative futures data; no executable order book.')+' · Source: '+(data.source||'unavailable')+' · Updated '+new Date(data.updated_at||Date.now()).toLocaleTimeString();
 }
+let commodityAccessDenied=false;
 async function refreshCommodities15m(){
- const node=el('commodities15mGrid');if(!node)return;
+ const node=el('commodities15mGrid');if(!node||commodityAccessDenied)return;
  try{
   const response=await fetch('/api/v1/commodities/15m',{cache:'no-store'});
   const data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'Commodity feed unavailable');
+  if(!response.ok){if(response.status===401||response.status===403){commodityAccessDenied=true;node.innerHTML='<div class="empty">'+(response.status===401?'Sign in to restore your market session.':'Commodity markets require Standard or higher.')+'</div>';const note=el('commodities15mNote');if(note)note.textContent='Access restricted by your current membership.';return;}throw new Error(data.detail||'Commodity feed unavailable');}
   renderCommodities15m(data);
  }catch(error){
   node.innerHTML='<div class="empty">Commodity quotes are temporarily unavailable. No prices are being estimated or substituted.</div>';
   const note=el('commodities15mNote');if(note)note.textContent='Feed unavailable · existing crypto markets are unaffected.';
  }
 }
-window.addEventListener('obsidian-membership-ready',()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshCommodities15m()});
+window.addEventListener('obsidian-membership-ready',()=>{commodityAccessDenied=false;if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshCommodities15m()});
 if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){refreshCommodities15m();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshCommodities15m()},30000)}
 
 setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){try{liveSocket.send('ping')}catch(e){}}},20000);
