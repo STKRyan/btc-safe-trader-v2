@@ -1400,7 +1400,7 @@ def health():
 
 # Public spot-market overview. This contains exchange spot quotes only, not prediction-contract execution data.
 _market_overview_cache: tuple[float, dict] | None = None
-_FREE_MARKET_OVERVIEW_SYMBOLS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT"}
+_FREE_MARKET_OVERVIEW_SYMBOLS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT", "XRP": "XRPUSDT"}
 _PREMIUM_MARKET_OVERVIEW_SYMBOLS = {
     **_FREE_MARKET_OVERVIEW_SYMBOLS, "XRP": "XRPUSDT", "DOGE": "DOGEUSDT",
     "BNB": "BNBUSDT", "HYPE": "HYPEUSDT",
@@ -1408,7 +1408,7 @@ _PREMIUM_MARKET_OVERVIEW_SYMBOLS = {
 
 @app.get("/api/v1/market/overview")
 async def market_overview(request: FastAPIRequest):
-    """Fresh public Binance spot prices and top-of-book quotes for the five core assets."""
+    """Fresh public Binance spot prices and top-of-book quotes for each entitled asset."""
     global _market_overview_cache
     plan = _member_plan(request.cookies.get("obsidian_session", ""))
     visible_symbols = (_PREMIUM_MARKET_OVERVIEW_SYMBOLS if plan in ("premium", "insane")
@@ -1661,9 +1661,9 @@ async def stream(websocket: WebSocket):
     await websocket.accept()
     viewers.add(websocket)
     viewer_plans[websocket] = plan
-    free_assets = {"BTC", "ETH", "SOL"}
-    standard_assets = {"BTC", "ETH", "SOL", "GOLD", "SILVER"}
-    standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
+    free_assets = {"BTC", "ETH", "SOL", "XRP"}
+    standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
+    standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
     def visible_signal(event):
         asset = str(event.get("asset") or "").upper()
         raw_timeframe = event.get("timeframe", event.get("timeframe_minutes", 0))
