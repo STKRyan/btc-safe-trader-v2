@@ -1645,6 +1645,32 @@ def scalp_profit_action(roi, target_roi, peak_price, bid, partial_taken,
     return "SCALP_HOLD", 0.0
 
 
+def preliminary_candidate(asset, tf, market, tech, two_sided=None):
+    """Cheap chart/book prefilter; full entry safeguards remain mandatory."""
+    side=str((tech or {}).get("side","WAIT")).upper()
+    score=abs(int((tech or {}).get("score",0) or 0))
+    if side not in ("UP","DOWN") or score<4:
+        return None,"WAIT · preliminary directional evidence below candidate floor"
+    token=tokens(market).get(side)
+    if not token:
+        return None,"WAIT · preliminary outcome token not verified"
+    stats=book_stats(token)
+    if not stats:
+        return None,"WAIT · preliminary order book unavailable"
+    if not book_stats_fresh(stats):
+        return None,"WAIT · preliminary order-book snapshot stale"
+    ask=float(stats.get("ask",0) or 0)
+    if not MIN_ASK<=ask<=MAX_ASK:
+        return None,"WAIT · preliminary contract price outside safe band"
+    if float(stats.get("spread",1) or 1)>MAX_SPREAD or float(stats.get("depth",0) or 0)<MIN_DEPTH:
+        return None,"WAIT · preliminary spread/depth gate not met"
+    risk=flip_risk(tech,side,float(stats.get("imbalance",0) or 0))
+    snipe_item=(two_sided or {}).get(side.lower(),{})
+    snipe_bonus=15 if str(snipe_item.get("status","")).upper()=="CONFIRMED" else 0
+    rank=round(score*10+(100-int(risk))*0.5+snipe_bonus,1)
+    return {"rank":rank,"side":side,"stats":stats},f"CANDIDATE FOR FINAL CHECK · priority {rank:.1f} · full safety review pending"
+
+
 def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None):
     side=tech["side"]
     if side not in ("UP","DOWN"):return "WAIT · mixed indicators"
@@ -3125,6 +3151,7 @@ def cycle(c):
     from concurrent.futures import ThreadPoolExecutor, as_completed
     prefetched={"candles":{},"peers":{},"markets":{}}
     jobs={}
+    market_inputs_started=time.monotonic()
     with ThreadPoolExecutor(max_workers=8,thread_name_prefix="market-prefetch") as pool:
         for asset in selected:
             jobs[pool.submit(reference_candles,asset)]=("candles",asset)
@@ -3137,6 +3164,8 @@ def cycle(c):
                 prefetched[kind][key]=future.result()
             except Exception as exc:
                 prefetched[kind][key]=exc
+    market_inputs_elapsed=time.monotonic()-market_inputs_started
+    if market_inputs_elapsed>3:print(f"MARKET INPUT PREFETCH · {market_inputs_elapsed:.2f}s",flush=True)
     # Warm all verified UP/DOWN books in one concurrent batch instead of
     # serially pausing once per asset. Stale REST snapshots are never entry-grade.
     all_book_tokens=[]
@@ -3152,6 +3181,7 @@ def cycle(c):
         prefetch_book_stats(all_book_tokens,max_workers=14)
     book_prefetch_elapsed=time.monotonic()-book_prefetch_started
     if book_prefetch_elapsed>3:print(f"ORDER BOOK PREFETCH · {len(all_book_tokens)} tokens · {book_prefetch_elapsed:.2f}s",flush=True)
+    asset_scan_started=time.monotonic()
     for asset in selected:
         tfs=TIMEFRAMES[asset]
         try:
@@ -3242,7 +3272,7 @@ def cycle(c):
                         "volatility_regime":exchange.get("volatility_regime"),
                         "source_freshness":"checked"}
                 })
-                action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True,peer_context=peer_by_timeframe[tf])
+                preliminary,action=preliminary_candidate(asset,tf,m,decision_tech,two_sided)
                 # Attach the currently managed paper position to its own asset/timeframe
                 # card so the member dashboard never has to guess entry, target or stop.
                 position_row=c.execute(
@@ -3362,13 +3392,12 @@ def cycle(c):
                 # A legacy-qualified setup is only eligible for paper entry when the
                 # exact selected side also passes independent three-brain adjudication.
                 selected_key=str(decision_tech.get("side","")).lower()
-                if action.startswith("QUALIFIED CANDIDATE · PRIORITY ") and selected_key in ("up","down") and two_sided[selected_key]["status"]=="CONFIRMED":
-                    try: rank=float(action.split("PRIORITY ",1)[1].split(" ",1)[0])
-                    except Exception: rank=0.0
-                    candidate_pool.append({"rank":rank,"asset":asset,"tf":tf,"market":m,"tech":decision_tech,"peer_context":peer_by_timeframe[tf]})
+                if preliminary and selected_key in ("up","down") and two_sided[selected_key]["status"]=="CONFIRMED":
+                    candidate_pool.append({"rank":preliminary["rank"],"asset":asset,"tf":tf,"market":m,
+                                           "tech":decision_tech,"peer_context":peer_by_timeframe[tf]})
                     action="WAIT · three-brain confirmed setup ranked across currencies/timeframes"
-                elif action.startswith("QUALIFIED CANDIDATE · PRIORITY "):
-                    action="WAIT · legacy setup blocked; three-brain snipe confirmation not passed"
+                elif preliminary:
+                    action="WAIT · preliminary setup blocked; three-brain snipe confirmation not passed"
                 # Snipe calls are shown in the single editable dashboard, not separate Discord alerts.
                 side=forecast_side
                 action_display=action.replace("WAIT ·","ENTRY NOT CONFIRMED ·",1)
@@ -3405,18 +3434,35 @@ def cycle(c):
                 lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\n{outlook_line}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
             except Exception as e:
                 msg=f"**{asset} {tf}m** · SCAN ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg)
+    asset_scan_elapsed=time.monotonic()-asset_scan_started
+    if asset_scan_elapsed>3:print(f"ASSET ANALYSIS · {asset_scan_elapsed:.2f}s · {len(candidate_pool)} preliminary candidates",flush=True)
     if candidate_pool:
-        best=max(candidate_pool,key=lambda x:(x["rank"],-x["tf"]))
-        entry_result=maybe_enter(c,best["asset"],best["tf"],best["market"],best["tech"],defer_entry=False,peer_context=best.get("peer_context"))
-        lines.append("🏆 CROSS-CURRENCY BEST QUALIFIED SETUP · "+best["asset"]+" "+str(best["tf"])+"m · priority "+str(round(best["rank"],1))+" · "+entry_result)
+        ranked_candidates=sorted(candidate_pool,key=lambda x:(x["rank"],-x["tf"]),reverse=True)
+        entry_result="WAIT · no preliminary candidate passed final safety checks"
+        chosen=None; last_checked=None
+        for candidate in ranked_candidates[:3]:
+            last_checked=candidate
+            attempt=maybe_enter(c,candidate["asset"],candidate["tf"],candidate["market"],
+                                candidate["tech"],defer_entry=False,peer_context=candidate.get("peer_context"))
+            if attempt.startswith("PAPER ENTRY"):
+                chosen=candidate; entry_result=attempt; break
+            if attempt.startswith("Already paper-tracked"):
+                continue
+            entry_result=attempt
+        display_candidate=chosen or last_checked
+        if display_candidate:
+            lines.append("🏆 TOP CANDIDATE REVIEWED · "+display_candidate["asset"]+" "+str(display_candidate["tf"])+"m · priority "+str(round(display_candidate["rank"],1))+" · "+entry_result)
     else:
-        lines.append("🛡️ STREAK-FIRST FILTER · no setup passed learned 60% confidence, Second Brain, and market checks · WAIT")
+        lines.append("🛡️ STREAK-FIRST FILTER · no candidate passed the preliminary chart and fresh-book checks · WAIT")
     # Keep the most recent scan for every supported coin so the site shows the full radar.
     import re
     for raw in lines:
         m=re.search(r'\*\*([A-Z0-9]{2,12}) (5|15)m\*\*',raw)
         if m: _LATEST_LINES[(m.group(1),int(m.group(2)))]=raw
+    dashboard_started=time.monotonic()
     dashboard(c,list(_LATEST_LINES.values()) or lines)
+    dashboard_elapsed=time.monotonic()-dashboard_started
+    if dashboard_elapsed>3:print(f"DASHBOARD PUBLISH · {dashboard_elapsed:.2f}s",flush=True)
 
 
 def main():

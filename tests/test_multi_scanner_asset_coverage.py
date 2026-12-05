@@ -135,7 +135,7 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         cycle_source = inspect.getsource(scanner.cycle)
         brain_source = inspect.getsource(scanner.second_brain)
         self.assertIn("peer_context=peer_by_timeframe[tf]", cycle_source)
-        self.assertIn("peer_context=best.get(\"peer_context\")", cycle_source)
+        self.assertIn("peer_context=candidate.get(\"peer_context\")", cycle_source)
         self.assertIn("if peer_context is None: peer_context=jarvis_peer_context(asset,tf)", brain_source)
 
 
@@ -198,6 +198,43 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         source = inspect.getsource(scanner.cycle)
         self.assertIn("SETTLEMENT CHECKS", source)
         self.assertIn("ORDER BOOK PREFETCH", source)
+
+
+
+    def test_preliminary_candidate_ranks_only_fresh_directional_book_setups(self):
+        from unittest.mock import patch
+        tech = {"side": "UP", "score": 4}
+        market = {"id": "prelim-test"}
+        stats = {"ask": 0.45, "spread": 0.01, "depth": 5000, "imbalance": 0.1}
+        with patch.object(scanner, "tokens", return_value={"UP": "up-token"}), \
+             patch.object(scanner, "book_stats", return_value=stats), \
+             patch.object(scanner, "book_stats_fresh", return_value=True), \
+             patch.object(scanner, "flip_risk", return_value=30):
+            candidate, label = scanner.preliminary_candidate(
+                "BTC", 5, market, tech, {"up": {"status": "CONFIRMED"}},
+            )
+        self.assertEqual(candidate["rank"], 90.0)
+        self.assertIn("full safety review pending", label)
+
+    def test_preliminary_candidate_rejects_stale_order_book(self):
+        from unittest.mock import patch
+        with patch.object(scanner, "tokens", return_value={"UP": "up-token"}), \
+             patch.object(scanner, "book_stats", return_value={"ask": 0.45, "spread": 0.01, "depth": 5000}), \
+             patch.object(scanner, "book_stats_fresh", return_value=False):
+            candidate, label = scanner.preliminary_candidate(
+                "BTC", 5, {"id": "stale-test"}, {"side": "UP", "score": 5}, {},
+            )
+        self.assertIsNone(candidate)
+        self.assertIn("stale", label.lower())
+
+    def test_cycle_uses_lightweight_ranking_and_limits_full_checks(self):
+        import inspect
+        source = inspect.getsource(scanner.cycle)
+        self.assertIn("preliminary_candidate", source)
+        self.assertNotIn("defer_entry=True", source)
+        self.assertIn("ranked_candidates[:3]", source)
+        self.assertIn("ASSET ANALYSIS", source)
+        self.assertIn("DASHBOARD PUBLISH", source)
 
 
 
