@@ -257,7 +257,7 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
 
     def test_brain_vote_settlement_indexes_are_created(self):
         import inspect
-        source = inspect.getsource(scanner.init_db)
+        source = inspect.getsource(scanner.db)
         self.assertIn("idx_brain_vote_status_market", source)
         self.assertIn("idx_forecast_status_market", source)
 
