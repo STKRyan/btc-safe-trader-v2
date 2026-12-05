@@ -954,7 +954,7 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     # Book stats belong to the selected outcome token; do not invert DOWN.
     imbalance=float(stats.get("top3_imbalance",stats.get("imbalance",0)))
     pos=tech.get("range_position"); support=[]; objections=[]
-    peer_context=peer_context or jarvis_peer_context(asset,tf)
+    if peer_context is None: peer_context=jarvis_peer_context(asset,tf)
     peer_side=str(peer_context.get("side","WAIT")).upper()
     peer_sources=list(peer_context.get("sources",[]))
     if peer_side in ("UP","DOWN"):
