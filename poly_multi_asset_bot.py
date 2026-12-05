@@ -2960,6 +2960,11 @@ def cycle(c):
             tech_by_timeframe={tf:indicators(candles,tf,peer_by_timeframe[tf]) for tf in tfs}
         except Exception as e:
             msg=f"**{asset}** · FEED ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg); continue
+        # Market-wide feeds are shared by both horizons for the same asset.
+        # Read each live snapshot once per asset per cycle instead of repeating
+        # the same websocket aggregation for 5m and 15m.
+        exchange_cycle=exchange_snapshot(asset,seconds=5)
+        coinbase_cycle=coinbase_snapshot(asset,seconds=10)
         for tf in tfs:
             tech=tech_by_timeframe[tf]
             manage_open_calls(c,asset,tech,timeframe=tf)
@@ -2969,8 +2974,8 @@ def cycle(c):
                     lines.append(f"**{asset} {tf}m** · MARKET NOT FOUND · no call"); continue
                 register_live_tokens(list(tokens(m).values()))
                 save_observation(c,asset,tf,m,tech)
-                exchange=exchange_snapshot(asset,seconds=5)
-                coinbase=coinbase_snapshot(asset,seconds=10)
+                exchange=exchange_cycle
+                coinbase=coinbase_cycle
                 adaptive_side,adaptive_reason,adaptive_immediate=adaptive_forecast_side(c,m.get("id"),tf,tech,exchange)
                 two_sided=evaluate_two_sided_snipes(c,asset,tf,m,tech,exchange=exchange,coinbase=coinbase)
                 initial_call=adjudicate_initial_call(tech,exchange,two_sided)
@@ -2986,16 +2991,20 @@ def cycle(c):
                 provisional_chart_call=False
                 tech_side=str(tech.get("side","WAIT")).upper()
                 chart_votes=int((tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0)) or 0)
-                if (candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN")
-                        and not (tech.get("peer_conflict") and max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0))<4)):
-                    side_votes= int(tech.get("up_votes",0) or 0) if tech_side=="UP" else int(tech.get("down_votes",0) or 0)
+                if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN"):
+                    side_votes=int(tech.get("up_votes",0) or 0) if tech_side=="UP" else int(tech.get("down_votes",0) or 0)
                     opposite_votes=int(tech.get("down_votes",0) or 0) if tech_side=="UP" else int(tech.get("up_votes",0) or 0)
-                    # Publish an early directional forecast on a modest but clear
-                    # chart plurality; entry checks still decide whether to stay out.
-                    if side_votes>=1 and side_votes>opposite_votes:
-                        candidate_side=tech_side
-                        provisional_chart_call=True
-                        flip_reason=f"INSTANT DIRECTIONAL CALL {tech_side} · {side_votes}/5 votes · provisional evidence"
+                    # Always publish the best-supported direction, even when the
+                    # independent peer brain disagrees. This is a forecast, not
+                    # permission to enter; the separate safety gate remains intact.
+                    candidate_side=tech_side
+                    provisional_chart_call=True
+                    if side_votes>opposite_votes and side_votes>0:
+                        flip_reason=f"PROVISIONAL DIRECTIONAL CALL {tech_side} · {side_votes}/5 chart votes"
+                    else:
+                        flip_reason=f"PROVISIONAL DIRECTIONAL CALL {tech_side} · short-term price-drift tie-break · {side_votes}/5 chart votes"
+                    if tech.get("peer_conflict"):
+                        flip_reason += " · peer disagreement; reduced evidence"
                 # A fresh, multi-source adaptive reversal takes priority over the
                 # initial snapshot so the forecast can correct itself immediately.
                 if adaptive_immediate and adaptive_side in ("UP","DOWN") and adaptive_side!=candidate_side:
@@ -3105,6 +3114,10 @@ def cycle(c):
                     scalp.startswith("SCALP CALL "),
                 ]
                 scalp_confidence=round(100*sum(bool(x) for x in scalp_checks)/len(scalp_checks)) if scalp_sign else 0
+                # This is a directional-evidence meter, not a statistical win probability.
+                scalp_direction_confidence=min(95,max(50,50+8*abs(int(decision_tech.get("score",0) or 0))
+                    +(4 if initial_call.get("side")==forecast_side else 0)
+                    -(8 if tech.get("peer_conflict") else 0))) if forecast_side in ("UP","DOWN") else 0
                 initial_direction=initial_call.get("side")
                 full_reversal=bool(flip_immediate and initial_direction in ("UP","DOWN") and forecast_side in ("UP","DOWN") and forecast_side!=initial_direction)
                 _queue_website_event({
@@ -3113,7 +3126,8 @@ def cycle(c):
                     "event_slug":str(m.get("_verified_event_slug") or m.get("slug") or ""),
                     "contract":str(m.get("question",m.get("title","")))[:180],
                     "side":forecast_side,"score":decision_tech.get("score",0),"action":action,
-                    "scalp_confidence":scalp_confidence,"scalp_status":"SCALP CALL" if scalp.startswith("SCALP CALL ") else ("BUILDING" if scalp_confidence>=50 else "WAIT"),
+                    "scalp_confidence":scalp_confidence,"scalp_direction_confidence":scalp_direction_confidence,
+                    "scalp_status":"SCALP CALL" if scalp.startswith("SCALP CALL ") else ("BUILDING" if scalp_confidence>=50 else "WAIT"),
                     "scalp_direction":forecast_side,"scalp_evidence_checks":sum(bool(x) for x in scalp_checks),"scalp_evidence_total":len(scalp_checks),
                     "scalp_market_move_pct":float(decision_tech.get("move3",0) or 0),"scalp_min_market_move_pct":scalp_min_move,
                     "scalp_call_qualified":scalp.startswith("SCALP CALL "),
@@ -3165,10 +3179,10 @@ def cycle(c):
                 # Snipe calls are shown in the single editable dashboard, not separate Discord alerts.
                 side=forecast_side
                 action_display=action.replace("WAIT ·","ENTRY NOT CONFIRMED ·",1)
-                scalp_display=scalp
-                if not scalp.startswith("SCALP CALL "):
-                    scalp_display=(f"SCALP BIAS {side} · evidence {int(decision_tech.get('score',0)):+d}/5 · entry unconfirmed · "
-                                   + scalp.replace("SCALP: ","",1))
+                scalp_entry_state="ENTRY CHECK PASSED" if scalp.startswith("SCALP CALL ") else "ENTRY CHECK BLOCKED"
+                scalp_detail=scalp.replace("SCALP: ","",1).replace("SCALP CALL ","",1)
+                scalp_display=(f"SCALP {side} · {scalp_direction_confidence}% DIRECTIONAL EVIDENCE · "
+                               f"{scalp_entry_state} · {scalp_detail}")
                 # Individual per-market Discord alerts are intentionally suppressed.
                 # The persistent, editable board below contains the latest call and avoids channel clutter.
                 brain_short={"CHART":"CH","BINANCE":"BN","COINBASE":"CB","POLYMARKET":"PM"}
