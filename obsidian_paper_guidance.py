@@ -78,3 +78,39 @@ def build_position_guidance(
             "current_net_pct": round(net, 4), "stop_net_pct": round(stop_net, 4),
             "target_net_pct": round(target_net, 4), "peak_return_pct": round(max(peak, net), 4),
             "evidence": "CURRENT PRICE VS. PLAN"}
+
+
+def update_scalp_trailing_stop(
+    *, direction: str, entry_price: float, mark_price: float,
+    stop_price: float, peak_return_pct: float = 0.0,
+    trail_active: bool = False, estimated_cost_pct: float = 0.30,
+) -> dict:
+    """Arm at +1% net and ratchet a protective stop without ever loosening it."""
+    entry = float(entry_price)
+    mark = float(mark_price)
+    old_stop = float(stop_price)
+    cost = max(0.0, float(estimated_cost_pct))
+    if entry <= 0 or mark <= 0 or direction not in ("UP", "DOWN"):
+        raise ValueError("Valid direction, entry and mark prices are required")
+    gross = ((mark / entry - 1.0) * 100.0 if direction == "UP"
+             else (entry / mark - 1.0) * 100.0)
+    net = gross - cost
+    peak = max(float(peak_return_pct or 0.0), net)
+    active = bool(trail_active) or peak >= 1.0
+    gap = None
+    floor = None
+    new_stop = old_stop
+    if active:
+        gap = max(0.25, peak * 0.35)
+        floor = peak - gap
+        gross_floor = floor + cost
+        candidate = (entry * (1.0 + gross_floor / 100.0) if direction == "UP"
+                     else entry / (1.0 + gross_floor / 100.0))
+        new_stop = max(old_stop, candidate) if direction == "UP" else min(old_stop, candidate)
+    return {
+        "peak_return_pct": round(peak, 5),
+        "trail_active": active,
+        "trail_gap_pct": round(gap, 5) if gap is not None else None,
+        "protected_net_floor_pct": round(floor, 5) if floor is not None else None,
+        "stop_price": new_stop,
+    }
