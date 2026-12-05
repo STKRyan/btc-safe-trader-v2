@@ -141,6 +141,32 @@ def large_print_summary(trades, seconds=10, minimum_notional=5000.0):
             "large_net_flow_pct":100*(buy_value-sell_value)/total if total else 0.0}
 
 
+
+def adaptive_large_trade_threshold(trades, minimum_notional=5000.0, multiplier=4.0, now=None):
+    """Market-relative threshold using the prior 60s median executed notional."""
+    current = time.time() if now is None else float(now)
+    history = [
+        float(row[2]) * float(row[3])
+        for row in trades
+        if len(row) >= 4 and 0 <= current - float(row[0]) <= 60
+        and float(row[2]) > 0 and float(row[3]) > 0
+    ]
+    history.sort()
+    median = history[len(history) // 2] if history else 0.0
+    return max(float(minimum_notional), median * float(multiplier))
+
+
+def exchange_large_trade_threshold(asset, minimum_notional=5000.0, multiplier=4.0):
+    """Threshold for the next print; exclude the newest print from its own baseline."""
+    symbol = _ASSET_SYMBOLS.get(str(asset).upper())
+    if not symbol:
+        return float(minimum_notional)
+    with _BX_LOCK:
+        state = _BX_STATE.get(symbol)
+        history = list(state["trades"])[:-1] if state else []
+    return adaptive_large_trade_threshold(history, minimum_notional, multiplier)
+
+
 def flow_snapshot(token, seconds=10):
     now=time.time()
     empty={"trade_count":0,"buy_notional":0.0,"sell_notional":0.0,"net_flow_pct":0.0,
