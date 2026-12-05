@@ -17,6 +17,8 @@ jobs:
         with:
           python-version: "3.11"
       - name: Compile learning and practice worker
-        run: python -m py_compile jarvis_learning.py obsidian_practice_worker.py
+        run: python -m py_compile jarvis_learning.py obsidian_practice_worker.py obsidian_signal_brains.py
       - name: Run Jarvis learning tests
         run: python -m unittest discover -s tests -p 'test_jarvis_learning.py' -v
+      - name: Run timeframe brain tests
+        run: python -m unittest discover -s tests -p 'test_timeframe_brains.py' -v
