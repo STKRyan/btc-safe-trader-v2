@@ -1972,6 +1972,15 @@ setInterval(()=>{if(!practicePerformanceAccessDenied&&['member-standard','member
 
 let jarvisAlertsEnabled=false;
 let jarvisAudioContext=null;
+try{jarvisAlertsEnabled=localStorage.getItem('obsidian_jarvis_market_alerts_v1')==='on'}catch(e){}
+function paintJarvisAlertToggle(){
+ const button=el('jarvisAlertsToggle');if(!button)return;
+ button.textContent=jarvisAlertsEnabled?'MARKET ALERTS ON':'MARKET ALERTS OFF';
+ button.setAttribute('aria-pressed',jarvisAlertsEnabled?'true':'false');
+ button.style.borderColor=jarvisAlertsEnabled?'#35efaa':'';
+ button.style.color=jarvisAlertsEnabled?'#35efaa':'';
+}
+
 function playJarvisAlert(level){
  if(!jarvisAlertsEnabled)return;
  try{
@@ -1997,13 +2006,16 @@ function showJarvisNotification(note){
 }
 el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
  jarvisAlertsEnabled=!jarvisAlertsEnabled;
- const button=el('jarvisAlertsToggle');
+ try{localStorage.setItem('obsidian_jarvis_market_alerts_v1',jarvisAlertsEnabled?'on':'off')}catch(e){}
  if(jarvisAlertsEnabled){
   try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(AudioCtx){jarvisAudioContext=jarvisAudioContext||new AudioCtx();await jarvisAudioContext.resume()}}catch(e){}
   if('Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
-  button.textContent='ALERTS ON';button.style.borderColor='#35efaa';button.style.color='#35efaa';
- }else{button.textContent='ALERTS OFF';button.style.borderColor='';button.style.color=''}
+ }else if(jarvisAudioContext&&jarvisAudioContext.state==='running'){
+  // Audio context stays ready; no tones play while alerts are disabled.
+ }
+ paintJarvisAlertToggle();
 });
+paintJarvisAlertToggle();
 function onEvent(event){
  if(event.type==='jarvis_notification'){showJarvisNotification(event.notification);return;}
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
