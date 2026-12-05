@@ -182,6 +182,28 @@ def _account(conn, user_id, plan="free"):
                         estimated_cost_pct=float((reason.get("risk") or {}).get("estimated_round_trip_cost_pct", 0.30)),
                     )
                     item["guidance"] = guidance
+                    if r[3] == "scalp" and int(r[4]) == 5:
+                        calibration = {"buy_rate": None, "sell_rate": None,
+                                       "buy_sample": 0, "sell_sample": 0,
+                                       "minimum_sample": 10}
+                        samples = conn.execute(
+                            """SELECT direction,count(*),
+                                      count(*) FILTER (WHERE outcome='WIN')
+                               FROM obsidian_member_paper_positions
+                               WHERE user_id=%s AND asset=%s
+                                 AND timeframe_minutes=5 AND strategy='scalp'
+                                 AND outcome IN ('WIN','LOSS')
+                               GROUP BY direction""",
+                            (user_id, r[1]),
+                        ).fetchall()
+                        for side, sample, wins_for_side in samples:
+                            key = "buy" if side == "UP" else "sell"
+                            calibration[key + "_sample"] = int(sample)
+                            if int(sample) >= 10:
+                                calibration[key + "_rate"] = round(
+                                    100.0 * int(wins_for_side) / int(sample), 1
+                                )
+                        item["scalp_calibration"] = calibration
             except Exception:
                 item["mark_price"] = None
                 item["unrealized_pnl"] = None
