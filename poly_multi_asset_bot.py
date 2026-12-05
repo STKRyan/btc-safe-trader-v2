@@ -3028,6 +3028,7 @@ def cycle(c):
                 snipe_down=two_sided.get("down",{}) if isinstance(two_sided,dict) else {}
                 active_snipe_side=two_sided.get("selected_side") if isinstance(two_sided,dict) else None
                 active_snipe=two_sided.get(str(active_snipe_side or "").lower(),{}) if active_snipe_side in ("UP","DOWN") else {}
+                scalp=scalp_call(c,asset,tf,m,decision_tech)
                 # A scalp meter is a timeframe-specific evidence gauge, not a win probability.
                 scalp_sign=1 if forecast_side=="UP" else -1 if forecast_side=="DOWN" else 0
                 scalp_checks=[
@@ -3086,7 +3087,6 @@ def cycle(c):
                 bid_levels=" ".join(f"{float(x['price']):.6g}×{float(x['size']):.4g}" for x in exchange.get("top5_bid_levels",[]))
                 ask_levels=" ".join(f"{float(x['price']):.6g}×{float(x['size']):.4g}" for x in exchange.get("top5_ask_levels",[]))
                 wr += f" · TOP-5 LEVELS BID [{bid_levels or 'warming'}] / ASK [{ask_levels or 'warming'}]"
-                scalp=scalp_call(c,asset,tf,m,decision_tech)
                 if scalp.startswith("SCALP CALL "):
                     scalp=scalp.replace("SCALP CALL ","SCALP CANDIDATE · ",1)
                 # A legacy-qualified setup is only eligible for paper entry when the
