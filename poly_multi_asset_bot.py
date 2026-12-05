@@ -107,6 +107,16 @@ def jarvis_publish(event, force=False):
             print("Jarvis shared knowledge is temporarily unavailable; local learning remains active.",flush=True)
             _JARVIS_LAST_ERROR=stamp
 
+
+def jarvis_publish_batch(events, max_workers=12):
+    """Publish settled market memories concurrently without blocking one-by-one."""
+    events=list(events or [])
+    if not events or not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:return
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=min(max(1,int(max_workers)),len(events)),
+                            thread_name_prefix="jarvis-knowledge-publish") as pool:
+        list(pool.map(lambda event: jarvis_publish(event,force=True),events))
+
 DAILY_LOSS_LIMIT = max(1.0, float(os.getenv("DAILY_LOSS_LIMIT_USD", str(PAPER_STARTING_BANKROLL * 0.01))))
 MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
 # Empirical entry gate: observed settled outcomes, not a fabricated probability.
@@ -360,6 +370,8 @@ def db():
       last_check REAL NOT NULL DEFAULT 0, resolved_at TEXT,
       PRIMARY KEY(market_id,timeframe));
     """)
+    c.execute("CREATE INDEX IF NOT EXISTS idx_brain_vote_status_market ON brain_vote_journal(status,market_id,asset,timeframe)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_forecast_status_market ON forecast_journal(status,market_id,asset,timeframe)")
     # Safe additive migrations for databases created by an earlier draft.
     snipe_cols={r[1] for r in c.execute("PRAGMA table_info(snipe_journal)")}
     if "last_check" not in snipe_cols:
@@ -1781,38 +1793,38 @@ def fetch_gamma_markets(market_ids, max_workers=12):
 
 def resolve_calls(c):
     resolve_forecasts(c)
-    # Score every saved directional brain vote once its market's forecast settles,
-    # including risky/no-entry opportunities (not just confirmed snipe journals).
-    pending_markets=c.execute(
-        "SELECT DISTINCT market_id,asset,timeframe FROM brain_vote_journal WHERE status='OPEN'"
-    ).fetchall()
-    for pending in pending_markets:
-        settled=c.execute(
-            "SELECT winning_side,initial_side,flip_count,outcome FROM forecast_journal WHERE market_id=? AND asset=? AND timeframe=? AND status='RESOLVED'",
-            (str(pending["market_id"]),pending["asset"],int(pending["timeframe"]))
-        ).fetchone()
-        winning=str(settled["winning_side"] or "").upper() if settled else ""
-        if winning not in ("UP","DOWN"): continue
-        vote_rows=c.execute(
-            "SELECT id,vote FROM brain_vote_journal WHERE market_id=? AND asset=? AND timeframe=? AND status='OPEN'",
-            (str(pending["market_id"]),pending["asset"],int(pending["timeframe"]))
-        ).fetchall()
-        resolved_at=iso()
-        for vote_row in vote_rows:
-            scored=settled_brain_score(vote_row["vote"],winning)
-            if scored.get("scored"):
-                c.execute("UPDATE brain_vote_journal SET status='RESOLVED',result=?,winning_side=?,resolved_at=? WHERE id=?",
-                          (scored["result"],winning,resolved_at,vote_row["id"]))
-        c.commit()
-        if settled:
-            jarvis_publish({
-                "bot":"multi","asset":str(pending["asset"]).upper(),"timeframe":int(pending["timeframe"]),
-                "event_type":"settled_outcome","side":winning,
-                "initial_side":str(settled["initial_side"] or winning),
+    # Score all pending brain votes with one join instead of N+1 database reads.
+    pending_votes=c.execute("""
+        SELECT b.id,b.market_id,b.asset,b.timeframe,b.vote,
+               f.winning_side,f.initial_side,f.flip_count,f.outcome
+        FROM brain_vote_journal b
+        JOIN forecast_journal f
+          ON f.market_id=b.market_id AND f.asset=b.asset AND f.timeframe=b.timeframe
+        WHERE b.status='OPEN' AND f.status='RESOLVED'
+        ORDER BY b.id
+    """).fetchall()
+    publish_by_market={}
+    resolved_at=iso()
+    for vote_row in pending_votes:
+        winning=str(vote_row["winning_side"] or "").upper()
+        if winning not in ("UP","DOWN"):continue
+        scored=settled_brain_score(vote_row["vote"],winning)
+        if scored.get("scored"):
+            c.execute("UPDATE brain_vote_journal SET status='RESOLVED',result=?,winning_side=?,resolved_at=? WHERE id=?",
+                      (scored["result"],winning,resolved_at,vote_row["id"]))
+        key=(str(vote_row["market_id"]),str(vote_row["asset"]),int(vote_row["timeframe"]))
+        if key not in publish_by_market:
+            initial=str(vote_row["initial_side"] or winning)
+            publish_by_market[key]={
+                "bot":"multi","asset":str(vote_row["asset"]).upper(),"timeframe":int(vote_row["timeframe"]),
+                "event_type":"settled_outcome","side":winning,"initial_side":initial,
                 "score":0,"market_score":0,"flip_risk":50,
-                "outcome":str(settled["outcome"] or ("WIN" if str(settled["initial_side"] or winning)==winning else "LOSS")),
-                "features":{"flip_count":int(settled["flip_count"] or 0)}
-            },force=True)
+                "outcome":str(vote_row["outcome"] or ("WIN" if initial==winning else "LOSS")),
+                "features":{"flip_count":int(vote_row["flip_count"] or 0)}
+            }
+    if pending_votes:
+        c.commit()
+        jarvis_publish_batch(publish_by_market.values(),max_workers=12)
     # Resolve saved snipe-direction calls separately from ordinary paper entries.
     snipe_rows=c.execute("SELECT * FROM snipe_journal WHERE status='OPEN' ORDER BY id").fetchall()
     stamp=time.time()
