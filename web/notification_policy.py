@@ -9,7 +9,7 @@ import hashlib
 import json
 from typing import Any
 
-ACTIONS = {"BUY", "SELL", "HOLD", "EXIT", "WAIT", "NO_TRADE", "ENTER", "TAKE_PROFIT"}
+ACTIONS = {"BUY", "SELL", "HOLD", "EXIT", "WAIT", "NO_TRADE", "ENTER", "TAKE_PROFIT", "PROTECT", "STAY_IN", "CAUTION"}
 CRITICAL_TYPES = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK", "PARLAY_CRITICAL_NEWS"}
 HIGH_TYPES = {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "TARGET_HIT",
               "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL", "PARLAY_LEG_INVALID"}
@@ -23,7 +23,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
     action = str(event.get("action") or "").strip().upper()
     if action not in ACTIONS:
         action = ""
-    explicit = kind in CRITICAL_TYPES | HIGH_TYPES
+    explicit = kind in CRITICAL_TYPES | HIGH_TYPES | STANDARD_TYPES
     strategy_hint = str(event.get("strategy") or "").strip().lower()
     if "parlay" in strategy_hint and kind not in {"PARLAY_LEG_INVALID", "PARLAY_CRITICAL_NEWS"}:
         return None
@@ -35,7 +35,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
 
     if kind in CRITICAL_TYPES or action == "EXIT":
         importance, sound = "critical", "urgent"
-    elif kind in HIGH_TYPES or (action_changed and confirmed):
+    elif kind in HIGH_TYPES or action in {"PROTECT", "CAUTION"} or (action_changed and confirmed):
         importance, sound = "high", "strong"
     else:
         importance, sound = "standard", "soft"
@@ -79,5 +79,5 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
         "odds": event.get("odds"),
         "evidence_fingerprint": evidence_key,
         "market_type": str(event.get("market_type") or "unknown")[:40],
-        "requires_user_action": action in {"BUY", "SELL", "ENTER", "EXIT", "TAKE_PROFIT"},
+        "requires_user_action": action in {"BUY", "SELL", "ENTER", "EXIT", "TAKE_PROFIT", "PROTECT", "CAUTION"},
     }
