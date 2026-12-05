@@ -51,6 +51,16 @@ class NotificationPolicyTests(unittest.TestCase):
             "event_type": "BUY_CONFIRMATION", "action": "BUY", "confirmed": True,
         }))
 
+    def test_parlays_stay_quiet_except_major_leg_or_news_events(self):
+        routine = {
+            "event_type": "BUY_CONFIRMATION", "market_id": "game-123",
+            "strategy": "sports_parlay", "action": "BUY", "confirmed": True,
+            "evidence_fingerprint": "routine-1",
+        }
+        self.assertIsNone(classify_notification(routine))
+        major = dict(routine, event_type="PARLAY_LEG_INVALID", evidence_fingerprint="injury-2")
+        self.assertEqual(classify_notification(major)["importance"], "high")
+
     def test_duplicate_event_has_stable_id(self):
         event = {"event_type": "SELL_CONFIRMATION", "asset": "SOL",
                  "action": "SELL", "confirmed": True,
