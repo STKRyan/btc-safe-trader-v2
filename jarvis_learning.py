@@ -83,18 +83,44 @@ def evaluate_pattern_history(rows: Iterable[Any], *, min_sample: int = 20) -> di
 
 
 def research_proposal_status(backtest_count: int, paper_count: int,
-                             *, minimum_backtests: int = 100,
+                             *, walk_forward_passed: bool = False,
+                             costs_modeled: bool = False,
+                             security_tests_passed: bool = False,
+                             regression_tests_passed: bool = False,
+                             paper_net_return_pct: float | None = None,
+                             max_drawdown_pct: float | None = None,
+                             minimum_backtests: int = 100,
                              minimum_paper_trades: int = 50) -> dict:
-    """Define promotion gates for ideas Jarvis discovers; never auto-deploy code."""
-    ready = backtest_count >= minimum_backtests and paper_count >= minimum_paper_trades
+    """Gate Jarvis research proposals; no metric count alone can promote an idea."""
+    backtests = max(0, int(backtest_count))
+    paper_trades = max(0, int(paper_count))
+    try:
+        net_return = float(paper_net_return_pct) if paper_net_return_pct is not None else None
+        drawdown = float(max_drawdown_pct) if max_drawdown_pct is not None else None
+    except (TypeError, ValueError):
+        net_return, drawdown = None, None
+    checks = {
+        "minimum_backtests_met": backtests >= minimum_backtests,
+        "minimum_paper_trades_met": paper_trades >= minimum_paper_trades,
+        "walk_forward_passed": bool(walk_forward_passed),
+        "transaction_costs_modeled": bool(costs_modeled),
+        "security_tests_passed": bool(security_tests_passed),
+        "regression_tests_passed": bool(regression_tests_passed),
+        "positive_paper_net_return": net_return is not None and net_return > 0,
+        "drawdown_within_limit": drawdown is not None and 0 <= drawdown <= 10.0,
+    }
+    ready = all(checks.values())
     return {
         "status": "READY_FOR_HUMAN_REVIEW" if ready else "EXPERIMENT_ONLY",
-        "backtests": max(0, int(backtest_count)),
-        "paper_trades": max(0, int(paper_count)),
+        "backtests": backtests,
+        "paper_trades": paper_trades,
         "minimum_backtests": minimum_backtests,
         "minimum_paper_trades": minimum_paper_trades,
-        "requires_walk_forward_and_cost_checks": True,
-        "requires_security_and_regression_tests": True,
+        "paper_net_return_pct": net_return,
+        "max_drawdown_pct": drawdown,
+        "checks": checks,
+        "failed_checks": [name for name, passed in checks.items() if not passed],
         "requires_owner_approval": True,
         "automatic_production_edits": False,
+        "automatic_production_promotion": False,
     }
