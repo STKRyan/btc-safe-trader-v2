@@ -41,6 +41,15 @@ class AdaptiveEntryTimingTests(unittest.TestCase):
         result = evaluate_entry_window(15, evidence(90, 3, 2), 300, 2)
         self.assertTrue(result["ready"])
 
+    def test_hourly_and_four_hour_holds_remain_supported(self):
+        result = evaluate_entry_window(60, evidence(90, 3, 2), 120, 2)
+        self.assertTrue(result["ready"])
+
+    def test_market_window_end_uses_active_candle_boundary(self):
+        from jarvis_entry_timing import market_window_end_epoch
+        self.assertEqual(market_window_end_epoch(5, 601), 900)
+        self.assertEqual(market_window_end_epoch(15, 901), 1800)
+
 
 if __name__ == "__main__":
     unittest.main()
