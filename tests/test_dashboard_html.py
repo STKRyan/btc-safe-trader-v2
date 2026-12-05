@@ -167,5 +167,16 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('id="commodities15mGrid"', source)
         self.assertIn('no executable order book connected', source)
 
+    def test_member_paper_positions_show_evidence_gated_jarvis_guidance(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('JARVIS POSITION GUIDE', source)
+        self.assertIn("state:'STAY IN'", source)
+        self.assertIn("state:'CAUTION'", source)
+        self.assertIn("state:'EXIT'", source)
+        self.assertIn('signalFresh', source)
+        self.assertIn('signalConfidence>=65', source)
+        self.assertIn('signalRisk<35', source)
+
+
 if __name__ == '__main__':
     unittest.main()
