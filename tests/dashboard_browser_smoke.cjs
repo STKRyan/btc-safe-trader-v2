@@ -274,7 +274,7 @@ const { chromium } = require('playwright');
     }
     await page.locator('#buildManualSlip').click();
     await page.waitForFunction(() => /4-LEG PRACTICE SLIP SAVED/i.test(document.querySelector('#manualSlipPreview')?.textContent || ''));
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('obsidian_sports_practice_v1') || '[]'));
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('obsidian_sports_practice_v1_guest') || '[]'));
     if (!saved.length || saved[0].legs?.length !== 4) throw new Error('Four-leg player-prop practice slip was not saved.');
 
     // Every primary navigation button must open its corresponding view.
