@@ -13,7 +13,7 @@ class PaperPositionGuidanceTests(unittest.TestCase):
         self.assertIn("stop and target", result["reason"])
 
     def test_down_position_detects_near_stop(self):
-        result = build_position_guidance(direction="DOWN", entry_price=100, mark_price=100.1,
+        result = build_position_guidance(direction="DOWN", entry_price=100, mark_price=100.8,
             stop_price=101, target_price=98)
         self.assertEqual(result["action"], "EXIT")
 
