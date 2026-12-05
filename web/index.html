@@ -3398,7 +3398,7 @@ async function refreshObsidianMembership(){
   const data=await response.json();
   document.body.classList.remove('member-free','member-standard','member-premium','member-insane','member-owner');
   const isOwner=data.is_owner===true;
-  const tier=(data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free';
+  const tier=isOwner?'insane':((data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free');
   const entitlementSignature=tier+'|'+(isOwner?'owner':'member');
   const membershipChanged=lastObsidianEntitlementSignature===null||
     lastObsidianEntitlementSignature!==entitlementSignature||forceObsidianAccessRefresh;
@@ -7594,7 +7594,7 @@ async function refreshObsidianMembership(){
   const data=await response.json();
   document.body.classList.remove('member-free','member-standard','member-premium','member-insane','member-owner');
   const isOwner=data.is_owner===true;
-  const tier=(data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free';
+  const tier=isOwner?'insane':((data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free');
   const entitlementSignature=tier+'|'+(isOwner?'owner':'member');
   const membershipChanged=lastObsidianEntitlementSignature===null||
     lastObsidianEntitlementSignature!==entitlementSignature||forceObsidianAccessRefresh;
