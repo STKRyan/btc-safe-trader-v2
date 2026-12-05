@@ -58,25 +58,37 @@ def jarvis_peer_context(asset: str, timeframe: int) -> dict:
             headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
         response.raise_for_status()
         events=response.json().get("events",[])
-        latest={}
+        latest={}; settled={}
         for event in events:
             bot=str(event.get("bot","")).lower()
-            if bot in {"","btc"} or event.get("event_type")!="market_snapshot":
+            if bot in {"","btc"}:continue
+            if event.get("event_type")=="settled_outcome":
+                settled.setdefault(bot,[]).append(event)
                 continue
+            if event.get("event_type")!="market_snapshot":continue
             try:
                 stamp=datetime.fromisoformat(str(event.get("received_at","")).replace("Z","+00:00"))
                 age=(datetime.now(timezone.utc)-stamp).total_seconds()
-            except Exception:
-                continue
-            if age>120 or age< -15 or event.get("side") not in ("UP","DOWN"):
-                continue
-            if bot not in latest:
-                latest[bot]={**event,"age_seconds":age}
+            except Exception:continue
+            if age>120 or age< -15 or event.get("side") not in ("UP","DOWN"):continue
+            if bot not in latest:latest[bot]={**event,"age_seconds":age}
+        history={}
+        for bot,rows in settled.items():
+            rows=rows[:30]
+            wins=sum(e.get("outcome")=="WIN" for e in rows)
+            flips=sum(e.get("outcome")=="FLIP" for e in rows)
+            losses=sum(e.get("outcome")=="LOSS" for e in rows)
+            decisive=wins+flips+losses
+            history[bot]={"sample":decisive,"wins":wins,"flips":flips,"losses":losses,
+                "win_rate":round(100*(wins+flips)/decisive,1) if decisive else None}
         votes=[1 if e["side"]=="UP" else -1 for e in latest.values()]
         score=sum(votes)
+        trusted=[h for h in history.values() if h["sample"]>=10 and h["win_rate"] is not None]
+        if trusted and sum(h["win_rate"] for h in trusted)/len(trusted)<45:
+            score=0
         result={"events":list(latest.values()),"score":score,
                 "side":"UP" if score>0 else "DOWN" if score<0 else "WAIT",
-                "sources":list(latest.keys())}
+                "sources":list(latest.keys()),"history":history}
     except Exception:
         pass
     _JARVIS_CACHE[key]=(now,result)
@@ -1505,6 +1517,11 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
         live_sources["peer"] = f"FRESH {peer_context.get('side','WAIT')} · {len(peer_context.get('sources',[]))} bot source(s)"
     else:
         live_sources["peer"] = "NO FRESH PEER VERDICT"
+    for peer_bot,history in (peer_context.get("history") or {}).items():
+        if int(history.get("sample",0) or 0)>=10 and history.get("win_rate") is not None:
+            rate=float(history["win_rate"])
+            if rate>=60: support.append(f"{peer_bot} shared record {rate:.0f}% across {history['sample']} settled calls")
+            elif rate<45: objections.append(f"{peer_bot} shared record weak at {rate:.0f}% across {history['sample']} calls")
     flow = flow or {}; exchange = exchange or {}; coinbase = coinbase or {}
     # Polymarket live contract tape: only fresh prints on the selected outcome count.
     flow_age, quote_age = flow.get("trade_age"), flow.get("quote_age")
