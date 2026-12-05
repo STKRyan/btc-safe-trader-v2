@@ -275,7 +275,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         ).fetchone()
         if current and current[0] in ("active", "trialing", "past_due"):
             raise HTTPException(status_code=409, detail="You already have a subscription. Use Manage subscription to change or cancel your plan; this prevents duplicate charges.")
-        trial_days = product_trial_days = PLANS[plan]["trial_days"] if not current or current[1] is None else 0
+        trial_days = PLANS[plan]["trial_days"] if not current or current[1] is None else 0
         account = conn.execute(
             "SELECT stripe_customer_id FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
