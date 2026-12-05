@@ -455,7 +455,8 @@ def rsi(values: list[float], period: int = 14) -> Optional[float]:
     return 100.0 - (100.0 / (1.0 + rs))
 
 
-def technical_signal(candles: list[list[float]], timeframe: int = 5) -> dict:
+def technical_signal(candles: list[list[float]], timeframe: int = 5,
+                     exchange: Optional[dict] = None, coinbase: Optional[dict] = None) -> dict:
     """Build independent 5m/15m forecasts from the live one-minute feed."""
     timeframe = 15 if int(timeframe) == 15 else 5
     closes = [float(row[4]) for row in candles]
@@ -492,8 +493,31 @@ def technical_signal(candles: list[list[float]], timeframe: int = 5) -> dict:
     votes += 1 if macd_now > macd_prev else (-1 if macd_now < macd_prev else 0)
     votes += 1 if mid_move >= momentum_floor and horizon_move > 0 else (-1 if mid_move <= -momentum_floor and horizon_move < 0 else 0)
     votes += 1 if vol_ratio >= 1.10 and mid_move > 0 else (-1 if vol_ratio >= 1.10 and mid_move < 0 else 0)
-    side = "UP" if votes > 0 else "DOWN" if votes < 0 else "NEUTRAL"
-    return {"timeframe":timeframe,"score":votes,"side":side,
+    # Both brains receive the same independently timestamped exchange evidence.
+    # These market votes can refine the directional forecast, but the original
+    # five chart checks remain separate for the stricter entry gate.
+    market_score = 0
+    exchange = exchange or {}; coinbase = coinbase or {}
+    try:
+        ex_fresh = bool(exchange.get("stream_connected")) and int(exchange.get("trade_count",0) or 0)>=4 and all(
+            x is not None and float(x)<=3 for x in
+            (exchange.get("trade_age"),exchange.get("book_age"),exchange.get("quote_age")))
+    except (TypeError,ValueError):
+        ex_fresh = False
+    if ex_fresh:
+        ex_net=float(exchange.get("net_flow_pct",0) or 0)
+        ex_book=float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)
+        if ex_net>=12 and ex_book>=0.04: market_score += 1
+        elif ex_net<=-12 and ex_book<=-0.04: market_score -= 1
+    cb_fresh=bool(coinbase.get("available")) and bool(coinbase.get("fresh")) and int(coinbase.get("trade_count",0) or 0)>=3
+    if cb_fresh and coinbase.get("net_flow_pct") is not None and coinbase.get("imbalance") is not None:
+        cb_net=float(coinbase.get("net_flow_pct")); cb_book=float(coinbase.get("imbalance"))
+        if cb_net>=12 and cb_book>=0.03: market_score += 1
+        elif cb_net<=-12 and cb_book<=-0.03: market_score -= 1
+    combined_score = votes + market_score
+    side = "UP" if combined_score >= 2 else "DOWN" if combined_score <= -2 else "NEUTRAL"
+    return {"timeframe":timeframe,"score":votes,"chart_score":votes,
+        "market_score":market_score,"combined_score":combined_score,"side":side,
         "rsi":current_rsi if current_rsi is not None else 50.0,
         "move1":move1,"move3":move3,"move10":move10,
         "fast_move_pct":fast_move,"mid_move_pct":mid_move,
@@ -1195,8 +1219,9 @@ def record_btc_forecast(conn: sqlite3.Connection, market: dict, minutes: int, te
     stamp = time.time()
     slug = str(market.get("slug") or market_slug(minutes))
     features = json.dumps({key: tech.get(key) for key in
-                           ("score", "rsi", "move1", "move3", "move10",
-                            "vol_ratio", "range_position", "last_price")})
+                           ("score", "chart_score", "market_score", "combined_score",
+                            "timeframe", "rsi", "move1", "move3", "move10",
+                            "horizon_move_pct", "vol_ratio", "range_position", "last_price")})
     row = conn.execute(
         "SELECT * FROM btc_forecasts WHERE market_id=? AND timeframe=?",
         (market_id, minutes),
@@ -1720,7 +1745,8 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
 
     why = (
         f"**{abs(score)}/5 checks** lean {side if side in ('UP','DOWN') else 'neither'}.\n"
-        f"RSI {rsi_now:.0f} · 1m {move1:+.2f}% · 3m {move3:+.2f}% · 10m {move10:+.2f}%.\n"
+        f"RSI {rsi_now:.0f} · 1m {move1:+.2f}% · 3m {move3:+.2f}% · {minutes}m horizon {float(tech.get('horizon_move_pct',move10)):+.2f}%.\n"
+        f"Chart checks {int(tech.get('chart_score',score)):+d}/5 · live exchange context {int(tech.get('market_score',0)):+d} · "
         f"Second check: **{'AGREES' if confirmed else 'DOES NOT AGREE'}**."
     )
     if float(tech.get("range_position", 50.0)) >= 85:
@@ -2360,7 +2386,12 @@ def main() -> int:
         while True:
             try:
                 candles = get_candles()
-                tech_by_timeframe = {minutes: technical_signal(candles, minutes) for minutes in TIMEFRAMES}
+                exchange_context = exchange_snapshot("BTC", seconds=5)
+                coinbase_context = coinbase_snapshot("BTC", seconds=10)
+                tech_by_timeframe = {
+                    minutes: technical_signal(candles, minutes, exchange_context, coinbase_context)
+                    for minutes in TIMEFRAMES
+                }
                 tech = tech_by_timeframe[5]
                 tech_15 = tech_by_timeframe[15]
                 for minutes, horizon_tech in tech_by_timeframe.items():
