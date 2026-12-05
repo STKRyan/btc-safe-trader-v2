@@ -80,6 +80,14 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('build_position_guidance(', paper)
         self.assertIn('guidance["action"]', paper) if 'guidance["action"]' in paper else self.assertIn('item["guidance"] = guidance', paper)
 
+    def test_scalp_buy_sell_rates_are_shown_only_after_minimum_sample(self):
+        source = HTML.read_text(encoding='utf-8')
+        paper = (ROOT / 'web' / 'member_paper.py').read_text(encoding='utf-8')
+        self.assertIn('SCALP BUY / SELL RECORD', source)
+        self.assertIn('BUILDING SAMPLE', source)
+        self.assertIn('minimum_sample": 10', paper)
+        self.assertIn('if int(sample) >= 10', paper)
+
     def test_scalp_runner_has_one_percent_review_trailing_protection_and_stretch_targets(self):
         worker = (ROOT / 'obsidian_practice_worker.py').read_text(encoding='utf-8')
         guidance = (ROOT / 'obsidian_paper_guidance.py').read_text(encoding='utf-8')
