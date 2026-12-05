@@ -42,7 +42,7 @@ MEMBER_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 MEMBER_COINBASE_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "HYPE")
 STOP = False
 RESEARCH_URL = os.getenv("OBSIDIAN_MARKET_RESEARCH_URL", "https://obsidian-live-market-intelligence.onrender.com/api/v1/market/research")
-RESEARCH_REFRESH_SECONDS = max(60, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECONDS", "90")))
+RESEARCH_REFRESH_SECONDS = max(600, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECONDS", "600")))
 _RESEARCH_CACHE = {}
 _RESEARCH_LOCK = threading.Lock()
 
