@@ -1,0 +1,1 @@
+"""Obsidian web application package."""
