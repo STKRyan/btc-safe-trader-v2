@@ -1720,6 +1720,22 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None):
                  target_roi,stop_roi,max_hold_minutes))
     except sqlite3.IntegrityError:return "Already paper-tracked this market/side"
     return f"PAPER ENTRY {side} @ ask {stats['ask']:.3f} · ${stake:,.2f} invested · {qty:.2f} contracts · cash ${cash:,.2f} · spread {stats['spread']:.3f} · {pm_quote} · {snipe} · COURT: {brain['debate']}"
+def fetch_gamma_markets(market_ids, max_workers=12):
+    """Fetch settlement status for unique open markets concurrently."""
+    ids=list(dict.fromkeys(str(x) for x in market_ids if x))
+    if not ids:return {}
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    results={}
+    with ThreadPoolExecutor(max_workers=min(max(1,int(max_workers)),len(ids)),
+                            thread_name_prefix="settlement-prefetch") as pool:
+        futures={pool.submit(get,f"{GAMMA}/markets/{market_id}"):market_id for market_id in ids}
+        for future in as_completed(futures):
+            market_id=futures[future]
+            try:results[market_id]=future.result()
+            except Exception as exc:results[market_id]={"_fetch_error":str(exc)}
+    return results
+
+
 def resolve_calls(c):
     resolve_forecasts(c)
     # Score every saved directional brain vote once its market's forecast settles,
@@ -1775,10 +1791,11 @@ def resolve_calls(c):
             c.commit()
         except Exception as e: print(f"Snipe resolve {sr['market_id']}: {type(e).__name__}: {e}",flush=True)
     rows=c.execute("SELECT * FROM calls WHERE status='OPEN'").fetchall()
+    market_data=fetch_gamma_markets([r["market_id"] for r in rows],max_workers=12)
     for r in rows:
         try:
-            data=get(f"{GAMMA}/markets/{r['market_id']}")
-            if not data.get("closed"):continue
+            data=market_data.get(str(r["market_id"])) or {}
+            if data.get("_fetch_error") or not data.get("closed"):continue
             outs=jlist(data.get("outcomes")); prices=jlist(data.get("outcomePrices"))
             mapping={str(o).lower():float(p) for o,p in zip(outs,prices)}
             winning=None
