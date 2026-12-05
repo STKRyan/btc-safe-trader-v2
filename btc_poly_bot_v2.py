@@ -1375,6 +1375,14 @@ def resolve_btc_forecasts(conn: sqlite3.Connection) -> None:
                 (outcome, winning, utc_now().isoformat(), row["market_id"], row["timeframe"]),
             )
             conn.commit()
+            jarvis_publish({
+                "bot":"btc","asset":"BTC","timeframe":int(row["timeframe"]),
+                "event_type":"settled_outcome","side":winning,
+                "initial_side":str(row["initial_side"] or row["current_side"]),
+                "score":0,"market_score":0,"flip_risk":50,
+                "outcome":outcome,
+                "features":{"flip_count":int(row["flip_count"] or 0)}
+            },force=True)
             print(f"BTC forecast resolved: {row['timeframe']}m {outcome} · flips={row['flip_count']}", flush=True)
         except Exception as exc:
             print(f"BTC forecast resolve error: {type(exc).__name__}: {exc}", flush=True)
