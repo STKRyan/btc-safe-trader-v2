@@ -68,7 +68,7 @@ def _limits(plan):
                 "strategies": ["scalp", "snipe", "hold", "mixed"], "auto_trade": True,
                 "max_open": 5, "max_notional": 1000}
     if plan == "standard":
-        return {"assets": sorted(STANDARD_ASSETS), "timeframes": [5, 15, 60],
+        return {"assets": sorted(STANDARD_ASSETS), "timeframes": [5, 15],
                 "strategies": ["scalp", "snipe", "hold"], "auto_trade": False,
                 "max_open": 3, "max_notional": 500}
     return {"assets": sorted(FREE_ASSETS), "timeframes": [5, 15],
@@ -77,18 +77,46 @@ def _limits(plan):
 
 
 def _ensure_preferences(conn, user_id, plan):
+    limits = _limits(plan)
     inserted = conn.execute(
         """INSERT INTO obsidian_member_paper_preferences(user_id) VALUES(%s)
            ON CONFLICT(user_id) DO NOTHING RETURNING user_id""", (user_id,)
     ).fetchone()
     if inserted:
-        limits = _limits(plan)
         conn.execute(
             """UPDATE obsidian_member_paper_preferences
                SET assets=%s,strategies=%s,timeframes=%s,auto_trade=%s,updated_at=now()
                WHERE user_id=%s""",
             (limits["assets"], limits["strategies"], limits["timeframes"],
              limits["auto_trade"], user_id),
+        )
+        return
+
+    # Downgrades must immediately remove selections that the new tier cannot use.
+    row = conn.execute(
+        """SELECT assets,strategies,timeframes,auto_trade
+           FROM obsidian_member_paper_preferences WHERE user_id=%s""", (user_id,)
+    ).fetchone()
+    if not row:
+        return
+    assets = [x for x in (row[0] or []) if x in limits["assets"]]
+    strategies = [x for x in (row[1] or []) if x in limits["strategies"]]
+    timeframes = sorted({int(x) for x in (row[2] or []) if int(x) in limits["timeframes"]})
+    if not assets:
+        assets = list(limits["assets"])
+    if not strategies:
+        strategies = list(limits["strategies"])
+    if not timeframes:
+        timeframes = list(limits["timeframes"])
+    auto_trade = bool(row[3]) and bool(limits["auto_trade"])
+    if (assets != list(row[0] or []) or strategies != list(row[1] or [])
+            or timeframes != sorted(int(x) for x in (row[2] or []))
+            or auto_trade != bool(row[3])):
+        conn.execute(
+            """UPDATE obsidian_member_paper_preferences
+               SET assets=%s,strategies=%s,timeframes=%s,auto_trade=%s,updated_at=now()
+               WHERE user_id=%s""",
+            (assets, strategies, timeframes, auto_trade, user_id),
         )
 
 
