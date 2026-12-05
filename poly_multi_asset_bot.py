@@ -75,10 +75,11 @@ def jarvis_publish(event, force=False):
     key=(str(event.get("asset","")).upper(),int(event.get("timeframe",5)),str(event.get("event_type","market_snapshot")))
     stamp=time.time()
     if not force and stamp-_JARVIS_LAST_PUBLISH.get(key,0)<10:return
+    _JARVIS_LAST_PUBLISH[key]=stamp
     try:
         response=requests.post(JARVIS_KNOWLEDGE_URL,json=event,
             headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
-        response.raise_for_status();_JARVIS_LAST_PUBLISH[key]=stamp
+        response.raise_for_status()
     except Exception:
         global _JARVIS_LAST_ERROR
         if stamp-_JARVIS_LAST_ERROR>60:
@@ -2879,7 +2880,8 @@ def cycle(c):
                 provisional_chart_call=False
                 tech_side=str(tech.get("side","WAIT")).upper()
                 chart_votes=int((tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0)) or 0)
-                if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN"):
+                if (candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN")
+                        and not (tech.get("peer_conflict") and max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0))<4)):
                     side_votes= int(tech.get("up_votes",0) or 0) if tech_side=="UP" else int(tech.get("down_votes",0) or 0)
                     opposite_votes=int(tech.get("down_votes",0) or 0) if tech_side=="UP" else int(tech.get("up_votes",0) or 0)
                     # Publish an early directional forecast on a modest but clear
