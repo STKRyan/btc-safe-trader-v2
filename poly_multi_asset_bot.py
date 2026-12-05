@@ -135,6 +135,9 @@ _ASSETS_PER_CYCLE = 3
 _LATEST_LINES = {}
 S = requests.Session(); S.headers.update({"User-Agent": "Poly-Multi-Asset-Paper-Scanner/1.0"})
 _HTTP_LOCAL = threading.local()
+_BOOK_STATS_CACHE = {}
+_BOOK_STATS_CACHE_LOCK = threading.Lock()
+_BOOK_STATS_CACHE_TTL = 6.0
 
 # Persistent outbound event stream to the standalone website. The bot never
 # waits on the dashboard: tape callbacks enqueue events and this worker ships them.
@@ -637,22 +640,54 @@ def indicators(candles, timeframe=5, peer_context=None):
 
 
 def book_stats(token):
-    """Prefer fresh WebSocket quotes/books, with REST snapshot fallback."""
+    """Prefer fresh WebSocket books; reuse only very recent REST fallbacks."""
+    token=str(token or "")
+    if not token: return None
     live=streamed_book_stats(token)
     if live: return live
-    b=get(f"{CLOB}/book",{"token_id":token})
-    bids=sorted(b.get("bids",[]),key=lambda x:float(x["price"]),reverse=True)
-    asks=sorted(b.get("asks",[]),key=lambda x:float(x["price"]))
-    if not bids or not asks:return None
-    bid=float(bids[0]["price"]); ask=float(asks[0]["price"])
-    bd=sum(float(x["price"])*float(x["size"]) for x in bids[:10])
-    ad=sum(float(x["price"])*float(x["size"]) for x in asks[:10])
-    top3_bd=sum(float(x["price"])*float(x["size"]) for x in bids[:3])
-    top3_ad=sum(float(x["price"])*float(x["size"]) for x in asks[:3])
-    return {"bid":bid,"ask":ask,"spread":ask-bid,"depth":min(bd,ad),
-            "imbalance":(bd-ad)/max(1,bd+ad),
-            "top3_imbalance":(top3_bd-top3_ad)/max(1,top3_bd+top3_ad),
-            "top3_bid_depth":top3_bd,"top3_ask_depth":top3_ad,"source":"REST snapshot"}
+    now_ts=time.time()
+    with _BOOK_STATS_CACHE_LOCK:
+        cached=_BOOK_STATS_CACHE.get(token)
+        if cached and now_ts-cached[0] <= _BOOK_STATS_CACHE_TTL:
+            result=dict(cached[1])
+            result["snapshot_age_seconds"]=round(max(0.0,now_ts-cached[0]),2)
+            return result
+    try:
+        b=get(f"{CLOB}/book",{"token_id":token})
+        bids=sorted(b.get("bids",[]),key=lambda x:float(x["price"]),reverse=True)
+        asks=sorted(b.get("asks",[]),key=lambda x:float(x["price"]))
+        if not bids or not asks:return None
+        bid=float(bids[0]["price"]); ask=float(asks[0]["price"])
+        bd=sum(float(x["price"])*float(x["size"]) for x in bids[:10])
+        ad=sum(float(x["price"])*float(x["size"]) for x in asks[:10])
+        top3_bd=sum(float(x["price"])*float(x["size"]) for x in bids[:3])
+        top3_ad=sum(float(x["price"])*float(x["size"]) for x in asks[:3])
+        result={"bid":bid,"ask":ask,"spread":ask-bid,"depth":min(bd,ad),
+                "imbalance":(bd-ad)/max(1,bd+ad),
+                "top3_imbalance":(top3_bd-top3_ad)/max(1,top3_bd+top3_ad),
+                "top3_bid_depth":top3_bd,"top3_ask_depth":top3_ad,
+                "source":"REST snapshot","snapshot_age_seconds":0.0}
+    except Exception:
+        return None
+    with _BOOK_STATS_CACHE_LOCK:
+        _BOOK_STATS_CACHE[token]=(time.time(),result)
+        if len(_BOOK_STATS_CACHE)>800:
+            oldest=min(_BOOK_STATS_CACHE,key=lambda key:_BOOK_STATS_CACHE[key][0])
+            _BOOK_STATS_CACHE.pop(oldest,None)
+    return dict(result)
+
+
+def prefetch_book_stats(token_ids, max_workers=4):
+    """Warm a small batch of outcome books concurrently before evaluating a market."""
+    ids=list(dict.fromkeys(str(token) for token in token_ids if token))
+    if not ids:return
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    with ThreadPoolExecutor(max_workers=min(max(1,int(max_workers)),len(ids)),
+                            thread_name_prefix="book-prefetch") as pool:
+        futures=[pool.submit(book_stats,token) for token in ids]
+        for future in as_completed(futures):
+            try: future.result()
+            except Exception: pass
 def shared_learning_data():
     try: return json.loads(Path("data/shared_learning.json").read_text(encoding="utf-8"))
     except Exception: return {}
@@ -2756,6 +2791,8 @@ def recent_market_result_embeds(c, limit=2):
 
 def dashboard(c, lines):
     update_shared_learning(c)
+    open_book_rows=c.execute("SELECT token_id FROM calls WHERE status='OPEN'").fetchall()
+    prefetch_book_stats([row["token_id"] for row in open_book_rows],max_workers=8)
     live_position_card=live_position_embed(c)
     rows=c.execute('SELECT score FROM observations ORDER BY id DESC LIMIT 24').fetchall()
     wins_rows=c.execute("SELECT pnl FROM calls WHERE status='RESOLVED' AND pnl IS NOT NULL ORDER BY id DESC LIMIT 50").fetchall()
@@ -3058,6 +3095,21 @@ def cycle(c):
         # the same websocket aggregation for 5m and 15m.
         exchange_cycle=exchange_snapshot(asset,seconds=5)
         coinbase_cycle=coinbase_snapshot(asset,seconds=10)
+        asset_book_tokens=[]
+        for market_tf in tfs:
+            market_obj=prefetched["markets"].get((asset,market_tf))
+            if isinstance(market_obj,dict):
+                asset_book_tokens.extend(tokens(market_obj).values())
+        open_book_rows=c.execute(
+            "SELECT token_id FROM calls WHERE status='OPEN' AND asset=? AND timeframe IN ("+
+            ",".join("?" for _ in tfs)+")",
+            (asset,*[int(x) for x in tfs])
+        ).fetchall()
+        asset_book_tokens.extend(row["token_id"] for row in open_book_rows)
+        asset_book_tokens=list(dict.fromkeys(str(x) for x in asset_book_tokens if x))
+        if asset_book_tokens:
+            register_live_tokens(asset_book_tokens)
+            prefetch_book_stats(asset_book_tokens,max_workers=4)
         for tf in tfs:
             tech=tech_by_timeframe[tf]
             manage_open_calls(c,asset,tech,timeframe=tf)
