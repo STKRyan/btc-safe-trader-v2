@@ -88,7 +88,7 @@ async def require_member_for_market_data(request, call_next):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Sign in and verify your email to access Obsidian."}, status_code=401)
         plan = _member_plan(request.cookies.get("obsidian_session", ""))
-        path_requires_standard = path == "/api/v1/commodities/15m" or path.startswith("/api/v1/paper/")
+        path_requires_standard = path in ("/api/v1/commodities/15m", "/api/v1/practice/performance") or path.startswith("/api/v1/paper/")
         path_requires_premium = (
             path in ("/api/v1/snapshot", "/api/v1/market/research",
                      "/api/v1/research", "/api/v1/parlays/games", "/api/v1/parlays/status")
