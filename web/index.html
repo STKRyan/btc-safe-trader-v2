@@ -1224,11 +1224,11 @@ body.member-premium .pt-strategy-result>b{color:#f1d28b}
 /* Free means a useful personal dashboard, not a preview of paid tools. */
 body.member-free #view-radar .layout{display:block!important}
 body.member-free #view-radar .layout>.panel{display:block!important}
-body.member-free #view-radar #markets{display:grid!important;grid-template-columns:1fr!important}
+body.member-free #view-radar #markets{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important}
 body.member-free #view-radar #markets .asset{display:block!important}
 body.member-free #view-five{display:block!important;visibility:visible!important}
 body.member-free #view-five .panel{display:block!important}
-body.member-free #view-five #markets5{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important}
+body.member-free #view-five #markets5{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important}
 body.member-free #view-five .empty{grid-column:1/-1}
 body.member-free .overview-workspace,
 body.member-free #view-five .view-heading .master-chip,
@@ -1236,7 +1236,7 @@ body.member-free #view-radar .hero-right,
 body.member-free #view-radar .obsidian-champagne-radar,
 body.member-free #view-radar .section-meta,
 body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!important}
-@media(max-width:700px){body.member-free #view-five #markets5{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:700px){body.member-free #view-radar #markets,body.member-free #view-five #markets5{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
 </head><body class="member-free"><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
@@ -1431,7 +1431,7 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
 </section>
 <section class="stats" id="stats"><div class="stat"><label>Verified paper calls</label><strong id="siteSettledCount">LOADING</strong><small id="siteSettledNote">Official settled outcomes</small></div><div class="stat"><label>Win rate</label><strong id="siteWinRate">LOADING</strong><small>Settled wins and losses only</small></div><div class="stat"><label>Current streak</label><strong id="siteCurrentStreak">LOADING</strong><small>Verified consecutive outcomes</small></div><div class="stat"><label>Best win streak</label><strong id="siteBestStreak">LOADING</strong><small>All-time in latest paper run</small></div><div class="stat"><label>Open paper trades</label><strong id="siteOpenPaper">LOADING</strong><small>No real orders</small></div></section>
 <div class="section-head"><div><h3>15-MINUTE PRIMARY MARKETS</h3><p>MAIN DIRECTION · LIVE EVIDENCE · RISK · MARKET MOMENTUM</p></div><div class="section-meta" id="marketCount">0 MARKETS</div></div>
-<div class="layout"><section class="panel"><div class="panel-title"><h4>PRIMARY CRYPTO RADAR</h4><span>15M CALLS · SNIPE IS SECONDARY</span></div><div class="asset-grid" id="markets"><div class="empty">Waiting for fresh 15-minute market evidence. No sample calls are shown.</div></div></section>
+<div class="layout"><section class="panel"><div class="panel-title"><h4>PRIMARY CRYPTO RADAR</h4><span>15M CALLS · INDEPENDENT SCALP METER</span></div><div class="asset-grid" id="markets"><div class="empty">Waiting for fresh 15-minute market evidence. No sample calls are shown.</div></div></section>
 </div>
 <section class="panel commodity-15m-panel" id="commodities15mPanel">
  <div class="panel-title"><h4>15-MINUTE COMMODITY MARKETS</h4><span>GOLD · SILVER</span></div>
@@ -1439,7 +1439,7 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
  <p class="commodity-feed-note" id="commodities15mNote">Indicative futures quotes · source and freshness shown per market · no executable order book connected.</p>
 </section>
 </div>
-<section class="extra-view" id="view-five"><div class="view-heading"><div><div class="eyebrow">SEPARATE SHORT-HORIZON WORKSPACE</div><h2>5-MINUTE MARKET BOARD</h2><p>Independent 5-minute calls, their own market columns, evidence bars, and paper-trade results.</p></div><span class="master-chip">5M · INDEPENDENT CALLS</span></div><div class="panel"><div class="panel-title"><h4>5-MINUTE CRYPTO MARKETS</h4><span>THREE-COLUMN MARKET BOARD</span></div><div class="timeframe-grid five-minute-grid" id="markets5"><div class="empty">Waiting for fresh 5-minute market evidence. No sample calls are shown.</div></div></div></section>
+<section class="extra-view" id="view-five"><div class="view-heading"><div><div class="eyebrow">SEPARATE SHORT-HORIZON WORKSPACE</div><h2>5-MINUTE MARKET BOARD</h2><p>Independent 5-minute calls, their own market columns, evidence bars, and paper-trade results.</p></div><span class="master-chip">5M · INDEPENDENT CALLS</span></div><div class="panel"><div class="panel-title"><h4>5-MINUTE CRYPTO MARKETS</h4><span>FOUR-MARKET BOARD · INDEPENDENT SCALP METER</span></div><div class="timeframe-grid five-minute-grid" id="markets5"><div class="empty">Waiting for fresh 5-minute market evidence. No sample calls are shown.</div></div></div></section>
 <div class="overview-workspace"><div class="overview-main"><section class="extra-view" id="view-charts"><div class="view-heading"><div><div class="eyebrow">LIVE PRICE ACTION</div><h2>MARKET CHARTS</h2></div><select id="chartAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="chart-toolbar"><div class="chart-controls" id="candleControls"><button type="button" data-interval="15">15S</button><button type="button" data-interval="60" class="active">1M</button><button type="button" data-interval="300">5M</button><button type="button" data-interval="900">15M</button><button type="button" data-interval="3600">1H</button></div><div class="chart-controls indicator-controls" id="indicatorControls"><button type="button" class="active" data-indicator="ema9">EMA 9</button><button type="button" class="active" data-indicator="ema21">EMA 21</button><button type="button" class="active" data-indicator="vwap">VWAP</button><button type="button" class="active" data-indicator="volume">VOLUME</button><button type="button" class="active" data-indicator="rsi">RSI 14</button><button type="button" class="active" data-indicator="ema50">EMA 50</button><button type="button" data-indicator="bbands">BOLLINGER</button><button type="button" class="active" data-indicator="macd">MACD</button></div></div><div class="panel chart-panel"><div class="chart-top"><b id="chartSymbol">BTCUSDT</b><strong id="chartPrice">—</strong><span id="chartFresh">LOADING EXCHANGE CANDLES</span></div><div class="chart-readout" id="chartReadout">O — &nbsp; H — &nbsp; L — &nbsp; C — &nbsp; VOL —</div><div class="chart-signal-row"><strong id="chartSignal">WAITING FOR INDICATORS</strong><span id="chartSignalDetail">EMA 9/21 · VWAP · RSI 14</span></div><canvas id="priceChart"></canvas><div class="chart-legend"><span><i class="legend-up"></i> BUY CANDLE <i class="legend-down"></i> SELL CANDLE</span><span>EMA 9 / 21 / 50 · VWAP · BOLLINGER · MACD · RSI 14 · VOLUME</span></div><div class="chart-footnote">Native Binance 1m / 5m / 15m / 1h OHLC history; 15-second candles are built from live trades. Live ticks update the active candle. Indicators are technical context, not guaranteed signals.</div></div></section><div class="beginner-guide">
  <div class="guide-heading"><span class="eyebrow">READ THE MARKET IN SECONDS</span><b>WHAT THE SIGNAL MEANS</b></div>
  <div class="guide-cards">
@@ -1764,10 +1764,10 @@ function renderMarket(m){
   :'';
  const activeSnipeValue=activeSnipeSide==='UP'?snipeUp:activeSnipeSide==='DOWN'?snipeDown:0;
  const activeSnipeStatus=String(m.snipe_selected_status||'NONE').toUpperCase();
- const snipePanel=activeSnipeSide==='UP'||activeSnipeSide==='DOWN'
-  ?'<div class="snipe-single '+(activeSnipeSide==='UP'?'up':'down')+'"><div><span>🎯 ACTIVE SNIPE · '+activeSnipeSide+'</span><b>'+(activeSnipeValue>0?activeSnipeValue.toFixed(0)+'%':'—')+'</b></div><i><em style="width:'+activeSnipeValue+'%"></em></i><small>'+snipeLabel(activeSnipeStatus,activeSnipeValue)+'</small></div>'
-  :'<div class="snipe-single waiting"><div><span>🎯 ACTIVE SNIPE</span><b>WAIT</b></div><small>No side has passed the current evidence checks</small></div>';
- const snipeEvidencePanel='<div class="snipe-evidence-grid"><div class="snipe-evidence-card up"><div><b>UP SNIPE</b><strong>'+snipeUp.toFixed(0)+'%</strong></div><i><em style="width:'+snipeUp+'%"></em></i><small>'+snipeLabel(String(m.snipe_up||'NONE').toUpperCase(),snipeUp)+'</small></div><div class="snipe-evidence-card down"><div><b>DOWN SNIPE</b><strong>'+snipeDown.toFixed(0)+'%</strong></div><i><em style="width:'+snipeDown+'%"></em></i><small>'+snipeLabel(String(m.snipe_down||'NONE').toUpperCase(),snipeDown)+'</small></div></div>';
+ const snipePanel=Boolean(m.snipe_confirmed)
+  ?'<div class="snipe-single '+(side==='UP'?'up':'down')+'"><div><span>🎯 SNIPE · FULL REVERSAL CONFIRMED</span><b>'+side+'</b></div><small>'+escapeHtml(m.snipe_reason||'The confirmed direction reversed from the initial call')+'</small></div>'
+  :'<div class="snipe-single waiting"><div><span>FULL REVERSAL / SNIPE</span><b>NOT CONFIRMED</b></div><small>A scalp move alone is not a snipe. This requires a confirmed opposite-direction call.</small></div>';
+ const snipeEvidencePanel='';
  const goldContext=String(m.asset||'').toUpperCase()==='GOLD'?'<div class="gold-context"><b>15M SIGNAL VIEW · KALSHI YES / NO CONTRACT MOMENTUM</b><span>'+escapeHtml(m.contract_title||'Kalshi Gold contract')+'</span>'+(m.contract_close?'<small>CONTRACT CLOSE · '+escapeHtml(m.contract_close)+'</small>':'')+(m.reason?'<small class="gold-wait-reason">ENGINE READ · '+escapeHtml(m.reason)+'</small>':'')+'<em>Contract movement is not a spot-gold forecast.</em></div>':'';
  const goldMomentum=String(m.asset||'').toUpperCase()==='GOLD'&&m.gold_momentum?'<div class="gold-momentum"><span>5S <b>'+(m.gold_momentum['5s']==null?'BUILDING':Number(m.gold_momentum['5s']).toFixed(3)+'%')+'</b></span><span>15S <b>'+(m.gold_momentum['15s']==null?'BUILDING':Number(m.gold_momentum['15s']).toFixed(3)+'%')+'</b></span><span>30S <b>'+(m.gold_momentum['30s']==null?'BUILDING':Number(m.gold_momentum['30s']).toFixed(3)+'%')+'</b></span><span>CONFIRM <b>'+Number(m.snipe_votes||0)+'/3</b></span></div>':'';
  const goldTicker=isGold&&m.contract_id?'<span class="gold-ticker">'+escapeHtml(m.contract_id)+'</span>':'';
@@ -1776,7 +1776,9 @@ function renderMarket(m){
  const evidence=Math.max(0,Math.min(100,Number(m.signal_confidence??score)||0));
  const strength=Number.isFinite(evidence)?evidence:score;
  const meter=(label,value,kind)=>'<div class="metric"><div class="metric-head"><span>'+label+'</span><b>'+Math.round(value)+'%</b></div><div class="metric-track"><i class="'+kind+'" style="width:'+value+'%"></i></div></div>';
- const advancedMetrics=[['SCALP',m.scalp_confidence??m.scalp_pct,'snipe-fill'],['SELL TIMING',m.sell_time_confidence??m.sell_time_pct,'risk-fill']].filter(x=>x[1]!==null&&x[1]!==undefined&&Number.isFinite(Number(x[1]))).map(x=>meter(x[0],Math.max(0,Math.min(100,Number(x[1]))),x[2])).join('');
+ const scalpValue=m.scalp_confidence??m.scalp_pct;
+ const scalpMetric=scalpValue!==null&&scalpValue!==undefined&&Number.isFinite(Number(scalpValue))?meter('SCALP METER · '+Number(m.timeframe||5)+'M',Math.max(0,Math.min(100,Number(scalpValue))),'scalp-fill'):'<div class="metric"><div class="metric-head"><span>SCALP METER · '+Number(m.timeframe||5)+'M</span><b>WAIT</b></div><div class="metric-track"><i class="scalp-fill" style="width:0%"></i></div></div>';
+ const advancedMetrics=[['SELL TIMING',m.sell_time_confidence??m.sell_time_pct,'risk-fill']].filter(x=>x[1]!==null&&x[1]!==undefined&&Number.isFinite(Number(x[1]))).map(x=>meter(x[0],Math.max(0,Math.min(100,Number(x[1]))),x[2])).join('');
  const sparkValues=(priceHistory[String(m.asset||'').toUpperCase()+'USDT']||[]).slice(-32).map(x=>Number(x.p)).filter(Number.isFinite);
  const sparkMin=Math.min(...sparkValues),sparkMax=Math.max(...sparkValues),sparkRange=sparkMax-sparkMin||1;
  const sparkPoints=sparkValues.map((v,i)=>((i/Math.max(1,sparkValues.length-1))*150).toFixed(1)+','+(30-(v-sparkMin)/sparkRange*25).toFixed(1)).join(' ');
@@ -1800,13 +1802,13 @@ function renderMarket(m){
  const buyNotional=buyTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0);
  const sellNotional=sellTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0);
  const executedFlowHtml='<div class="executed-flow"><div class="executed-flow-head"><b>EXECUTED BUY / SELL · LAST 60S</b><span>'+totalTrades+' prints</span></div>'+(totalTrades?'<div class="executed-flow-bar"><i style="width:'+buyShare.toFixed(1)+'%"></i></div><div class="executed-flow-values"><span class="up">BUY '+buyShare.toFixed(0)+'% · '+buyCount+' trades · '+fmtPrice(buyNotional)+'</span><span class="down">SELL '+sellShare.toFixed(0)+'% · '+sellCount+' trades · '+fmtPrice(sellNotional)+'</span></div>':'<small>Waiting for actual exchange trade prints. No estimated buy/sell counts are shown.</small>')+'</div>';
- return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+executedFlowHtml+quickRead+'<div class="asset-meters">'+meter('SIGNAL EVIDENCE',strength,'signal-fill')+meter('FLIP RISK',risk,'risk-fill')+meter('SNIPE EVIDENCE',snipeValue,'snipe-fill')+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+marketProbabilityHTML(m)+goldContext+goldQuotes+tradePlan+positionManagementPanel+snipePanel+snipeEvidencePanel+goldMomentum+brainHtml+recordHtml+'</article>';
+ return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+executedFlowHtml+quickRead+'<div class="asset-meters">'+meter('SIGNAL EVIDENCE',strength,'signal-fill')+meter('FLIP RISK',risk,'risk-fill')+scalpMetric+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+marketProbabilityHTML(m)+goldContext+goldQuotes+tradePlan+positionManagementPanel+snipePanel+snipeEvidencePanel+goldMomentum+brainHtml+recordHtml+'</article>';
 }
 function renderMarkets(){
  const plan=document.body.classList.contains('member-free')?'free':
    document.body.classList.contains('member-standard')?'standard':
    document.body.classList.contains('member-insane')?'insane':'premium';
- const crypto=['BTC','ETH','SOL'];
+ const crypto=['BTC','ETH','SOL','XRP'];
  const renderHorizon=(timeframe,targetId,includeGold=false)=>{
    const assets=includeGold&&plan!=='free'?[...crypto,'GOLD']:crypto;
    const target=el(targetId);if(!target)return;
@@ -1814,11 +1816,11 @@ function renderMarkets(){
      const market=liveMarkets[asset+':'+timeframe];
      return market?renderMarket(market):renderMarket({asset,timeframe,side:'WAIT',action:'NO MARKET',strength:10,signal_confidence:10,flip_risk:100,market_status:'NO MARKET',reason:'Waiting for the next verified '+timeframe+'-minute update'});
    }).join('');
-   target.style.gridTemplateColumns='repeat(3,minmax(0,1fr))';
+   target.style.gridTemplateColumns=plan==='free'?'repeat(4,minmax(0,1fr))':'repeat(3,minmax(0,1fr))';
  };
  renderHorizon(15,'markets',true);
  renderHorizon(5,'markets5',false);
- const count=plan==='free'?'3 CRYPTO': '3 CRYPTO'+(plan==='standard'||plan==='premium'||plan==='insane'?' + GOLD':'');
+ const count=plan==='free'?'4 CRYPTO': '4 CRYPTO'+(plan==='standard'||plan==='premium'||plan==='insane'?' + GOLD':'');
  const label=el('marketCount');if(label)label.textContent='15M · '+count+' · LIVE';
 }
 renderMarkets();
