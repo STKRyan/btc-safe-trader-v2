@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, parse_qsl, quote
+from parlay_markets import annotate_odds_events, odds_validation_summary
 
 ROOT = Path(__file__).resolve().parent
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
@@ -845,7 +846,7 @@ async def parlay_games(sport: str = "nba", date_key: str = ""):
         try:
             odds_events, odds_cached = await asyncio.to_thread(
                 _cached_json, f"getodds:{sport}:{today_iso}", GETODDS_CACHE_SECONDS,
-                lambda: _normalize_odds(_getodds_events(sport))
+                lambda: annotate_odds_events(_normalize_odds(_getodds_events(sport)))
             )
         except Exception as exc:
             odds_error = f"{type(exc).__name__}: {str(exc)[:220]}"
@@ -891,6 +892,7 @@ async def parlay_games(sport: str = "nba", date_key: str = ""):
         "odds_connected": bool(odds_events),
         "odds_cached": odds_cached,
         "odds_events": odds_events,
+        "market_validation": odds_validation_summary(odds_events),
         "odds_error": odds_error,
         "statyx_connected": statyx_ok,
         "statyx_cached": statyx_cached,
