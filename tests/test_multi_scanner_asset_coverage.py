@@ -14,6 +14,13 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
             with self.subTest(asset=asset):
                 self.assertIn(asset, _ASSET_SYMBOLS)
 
+    def test_website_feed_reader_handles_server_ping_frames(self):
+        import inspect
+        source = inspect.getsource(scanner._website_stream_reader)
+        self.assertIn("recv_data_frame(control_frame=True)", source)
+        self.assertIn("WebSocketTimeoutException", source)
+        self.assertIn("failures.put_nowait(exc)", source)
+
 
 if __name__ == "__main__":
     unittest.main()
