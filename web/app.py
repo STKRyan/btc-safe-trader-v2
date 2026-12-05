@@ -218,7 +218,7 @@ async def broadcast(event: dict):
         timeframe = 0
     if kind == "signal_update" and timeframe:
         event["timeframe"] = timeframe
-    standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD"}
+    standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
     for client in tuple(viewers):
         plan = viewer_plans.get(client, "premium")
@@ -1569,6 +1569,8 @@ async def market_history(request: FastAPIRequest, symbol: str = "BTCUSDT", inter
     plan = _member_plan(request.cookies.get("obsidian_session", ""))
     if plan == "free" and (symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT"} or interval not in {"5m", "15m"}):
         raise HTTPException(status_code=403, detail="Free market history is limited to BTC, ETH and SOL on 5-minute and 15-minute intervals.")
+    if plan == "standard" and (symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"} or interval not in {"5m", "15m"}):
+        raise HTTPException(status_code=403, detail="Standard market history is limited to BTC, ETH, SOL and XRP on 5-minute and 15-minute intervals.")
     if symbol not in _MARKET_HISTORY_SYMBOLS:
         from fastapi import HTTPException
         raise HTTPException(status_code=400, detail="Unsupported market symbol")
