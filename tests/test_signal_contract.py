@@ -39,6 +39,19 @@ class SignalContractTests(unittest.TestCase):
         self.assertEqual(result["entry"], 90000)
         self.assertTrue(result["data_fresh"])
 
+    def test_retest_is_a_valid_first_class_action(self):
+        result = build_signal_contract(
+            candidate(
+                action="RETEST",
+                reason="Price is revisiting the prior breakout level",
+                evidence=["support_retest_in_progress"],
+            ),
+            now=NOW,
+        )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["action"], "RETEST")
+        self.assertTrue(result["data_fresh"])
+
     def test_uncalibrated_rates_are_never_invented(self):
         result = build_signal_contract(
             candidate(rates_calibrated=False, buy_rate=99, sell_rate=1), now=NOW
