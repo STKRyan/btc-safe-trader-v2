@@ -230,7 +230,11 @@ async def broadcast(event: dict):
             if kind.startswith("contract_"):
                 continue
         if plan == "standard":
-            if kind == "signal_update" and asset not in standard_assets:
+            if kind == "signal_update" and (
+                asset not in standard_assets
+                or timeframe not in (5, 15)
+                or (asset in {"GOLD", "SILVER"} and timeframe != 15)
+            ):
                 continue
             if kind in ("spot_trade", "spot_book", "spot_candle") and symbol not in standard_symbols:
                 continue
@@ -1660,7 +1664,11 @@ async def ingest(websocket: WebSocket):
 
 @app.websocket("/api/v1/stream")
 async def stream(websocket: WebSocket):
-    plan = _member_plan(websocket.cookies.get("obsidian_session", ""))
+    raw_session = websocket.cookies.get("obsidian_session", "")
+    if not _valid_member_session(raw_session):
+        await websocket.close(code=4401)
+        return
+    plan = _member_plan(raw_session)
     if plan not in ("free", "standard", "premium", "insane"):
         await websocket.close(code=4403)
         return
@@ -1670,16 +1678,27 @@ async def stream(websocket: WebSocket):
     free_assets = {"BTC", "ETH", "SOL"}
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
-    def visible_signal(event):
-        asset = str(event.get("asset") or "").upper()
+    def event_timeframe(event):
         raw_timeframe = event.get("timeframe", event.get("timeframe_minutes", 0))
         if isinstance(raw_timeframe, str) and raw_timeframe.strip().lower().endswith("m"):
             raw_timeframe = raw_timeframe.strip().lower()[:-1]
         try:
-            timeframe = int(raw_timeframe or 0)
+            return int(raw_timeframe or 0)
         except (TypeError, ValueError):
-            timeframe = 0
-        return asset in free_assets and timeframe in (5, 15)
+            return 0
+
+    def visible_signal(event):
+        asset = str(event.get("asset") or "").upper()
+        return asset in free_assets and event_timeframe(event) in (5, 15)
+
+    def visible_standard_signal(event):
+        asset = str(event.get("asset") or "").upper()
+        timeframe = event_timeframe(event)
+        return (
+            asset in standard_assets
+            and timeframe in (5, 15)
+            and (asset not in {"GOLD", "SILVER"} or timeframe == 15)
+        )
     try:
         await websocket.send_json({
             "type": "connected", "mode": "live_event_stream",
@@ -1689,7 +1708,10 @@ async def stream(websocket: WebSocket):
             if plan == "free":
                 if visible_signal(event):
                     await websocket.send_json(event)
-            elif plan != "standard" or str(event.get("asset") or "").upper() in standard_assets:
+            elif plan == "standard":
+                if visible_standard_signal(event):
+                    await websocket.send_json(event)
+            else:
                 await websocket.send_json(event)
         for event in latest_spot.values():
             if plan == "free":
