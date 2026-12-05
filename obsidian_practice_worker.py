@@ -138,6 +138,75 @@ def fetch_json(path, params):
         return json.loads(response.read().decode("utf-8"))
 
 
+def detect_level_retest(candles, tolerance_pct=0.10):
+    """Describe a completed-candle breakout retest without creating an entry.
+
+    Looks for a recent close beyond a prior 12-candle swing level, then checks
+    whether the latest completed candle revisited that level. Returned status
+    is descriptive evidence only; callers must still require full strategy
+    confirmation before any entry.
+    """
+    try:
+        tolerance = float(tolerance_pct) / 100.0
+        if not 0 < tolerance <= 0.01 or not isinstance(candles, (list, tuple)) or len(candles) < 16:
+            return None
+        parsed = []
+        for row in candles:
+            if not isinstance(row, (list, tuple)) or len(row) < 5:
+                return None
+            o, h, low, close = (float(row[i]) for i in (1, 2, 3, 4))
+            if min(o, h, low, close) <= 0 or h < max(o, low, close) or low > min(o, h, close):
+                return None
+            parsed.append((h, low, close))
+        last_high, last_low, last_close = parsed[-1]
+        # Search for the most recent breakout in the previous eight candles.
+        for index in range(len(parsed) - 2, max(11, len(parsed) - 10) - 1, -1):
+            prior = parsed[index - 12:index]
+            if len(prior) != 12:
+                continue
+            resistance = max(item[0] for item in prior)
+            support = min(item[1] for item in prior)
+            breakout_close = parsed[index][2]
+            if breakout_close > resistance * (1 + tolerance):
+                level, direction = resistance, "UP"
+                # A later completed close through the level invalidates this setup.
+                if any(item[2] < level * (1 - tolerance) for item in parsed[index + 1:-1]):
+                    continue
+                if last_low > level * (1 + tolerance):
+                    continue
+                if last_close < level * (1 - tolerance):
+                    status = "FAILED"
+                    reason = "Price closed back below the breakout level; bullish retest failed."
+                elif last_close > level * (1 + tolerance):
+                    status = "CONFIRMED"
+                    reason = "Price revisited the breakout level and the completed candle held above it."
+                else:
+                    status = "IN_PROGRESS"
+                    reason = "Price is testing the breakout level; wait for a clear hold or failure."
+                return {"status": status, "direction": direction, "level": level,
+                        "reason": reason, "source": "completed_candles"}
+            if breakout_close < support * (1 - tolerance):
+                level, direction = support, "DOWN"
+                if any(item[2] > level * (1 + tolerance) for item in parsed[index + 1:-1]):
+                    continue
+                if last_high < level * (1 - tolerance):
+                    continue
+                if last_close > level * (1 + tolerance):
+                    status = "FAILED"
+                    reason = "Price closed back above the breakdown level; bearish retest failed."
+                elif last_close < level * (1 - tolerance):
+                    status = "CONFIRMED"
+                    reason = "Price revisited the breakdown level and the completed candle held below it."
+                else:
+                    status = "IN_PROGRESS"
+                    reason = "Price is testing the breakdown level; wait for a clear hold or failure."
+                return {"status": status, "direction": direction, "level": level,
+                        "reason": reason, "source": "completed_candles"}
+        return None
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+
+
 def market_brain(asset, timeframe_minutes=15):
     """Brain 1: current Binance flow/book plus horizon-matched candle structure."""
     horizon_map = {
