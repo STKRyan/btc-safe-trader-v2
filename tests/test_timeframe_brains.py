@@ -18,18 +18,21 @@ def candles(direction, base):
 
 
 class TimeframeBrainTests(unittest.TestCase):
-    def test_five_minute_call_abstains_when_fifteen_minute_context_opposes(self):
+    def test_five_minute_brain_is_independent_of_fifteen_minute_direction(self):
+        micro = candles("DOWN", 200)
         five = candles("DOWN", 200)
         fifteen = candles("UP", 100)
 
         def fake_get(_url, params):
-            return five if params["interval"] == "5m" else fifteen
+            return {"1m": micro, "5m": five, "15m": fifteen}[params["interval"]]
 
         with patch.object(brains, "_get", side_effect=fake_get):
             result = brains.chart_brain("BTC", 5)
 
         self.assertEqual(result["timeframe_minutes"], 5)
-        self.assertEqual(result["decision"], "VETO")
+        self.assertEqual(result["source"], "FAST_5M")
+        self.assertFalse(result["higher_timeframe_context_is_veto"])
+        self.assertEqual(result["decision"], "DOWN")
 
     def test_fifteen_minute_primary_call_is_not_flipped_by_short_term_context(self):
         five = candles("DOWN", 200)
