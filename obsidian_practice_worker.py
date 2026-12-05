@@ -949,8 +949,12 @@ def scan_member_auto_paper_trades(conn):
                        WHERE x.user_id=p.user_id AND x.status='CLOSED'),0) AS pnl,
              (SELECT count(*) FROM obsidian_member_paper_positions x
               WHERE x.user_id=p.user_id AND x.status='OPEN') AS open_count,
-             CASE WHEN lower(u.email)=lower(%s) THEN 'premium'
-                  ELSE lower(COALESCE(g.plan,b.plan,'standard')) END AS access_plan
+             CASE
+               WHEN g.plan='insane' OR (b.plan='insane' AND b.status IN ('active','trialing')) THEN 'insane'
+               WHEN g.plan='premium' OR (b.plan='premium' AND b.status IN ('active','trialing')) THEN 'premium'
+               WHEN lower(u.email)=lower(%s) THEN 'premium'
+               ELSE lower(COALESCE(g.plan,b.plan,'standard'))
+             END AS access_plan
       FROM obsidian_member_paper_preferences p
       JOIN app_users u ON u.id=p.user_id
       LEFT JOIN app_membership_grants g ON g.user_id=p.user_id
