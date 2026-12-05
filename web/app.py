@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, parse_qsl, quote
 from parlay_markets import annotate_odds_events, odds_validation_summary
+from sports_catalog import normalize_sports_catalog
 
 ROOT = Path(__file__).resolve().parent
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
@@ -103,7 +104,8 @@ async def require_member_for_market_data(request, call_next):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Gold and Silver market data are available with Standard and above."}, status_code=403)
         if path.startswith("/api/v1/") and plan == "free" and path not in (
-            "/api/v1/market/overview", "/api/v1/market/history", "/api/v1/health"
+            "/api/v1/market/overview", "/api/v1/market/history", "/api/v1/health",
+            "/api/v1/sports/catalog"
         ) and not path.startswith(("/api/v1/auth/", "/api/v1/billing/")):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "This feature is restricted on the Free dashboard. Upgrade to Standard or Premium for access."}, status_code=403)
@@ -185,6 +187,7 @@ last_event_at: str | None = None
 # Provider responses are cached server-side. Keys never leave this process.
 _provider_cache: dict[str, tuple[float, object]] = {}
 GETODDS_CACHE_SECONDS = 60
+GETODDS_CATALOG_CACHE_SECONDS = 21600
 STATYX_CACHE_SECONDS = 300
 STATYX_ODDS_CACHE_SECONDS = 30
 
@@ -1076,6 +1079,39 @@ async def sports_research(sport: str = "nba", event_id: str = "", q: str = ""):
             "sources": [], "errors": [f"{type(exc).__name__}: {str(exc)[:160]}"],
             "note": "Research sources are temporarily unavailable. No information has been invented.",
         }
+
+@app.get("/api/v1/sports/catalog")
+async def sports_catalog():
+    """Discover sports actually available to this GetOdds key; safe for Free and paid members."""
+    if not GETODDS_API_KEY:
+        return {
+            "ok": False, "configured": False, "sports": [],
+            "source": "GetOdds", "cached": False,
+            "note": "GetOdds API key is not configured on the website service.",
+        }
+    try:
+        sports, cached = await asyncio.to_thread(
+            _cached_json, "getodds:sports-catalog", GETODDS_CATALOG_CACHE_SECONDS,
+            lambda: normalize_sports_catalog(_request_json(
+                "https://getoddsapi.com/v4/sports",
+                {"Authorization": f"Bearer {GETODDS_API_KEY}"},
+            )),
+        )
+        return {
+            "ok": True, "configured": True, "sports": sports,
+            "sport_count": len(sports), "source": "GetOdds",
+            "cached": cached,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "note": "Coverage reflects the sports returned for the configured account. Odds are not polled by this catalog endpoint.",
+        }
+    except Exception as exc:
+        return {
+            "ok": False, "configured": True, "sports": [],
+            "source": "GetOdds", "cached": False,
+            "error": type(exc).__name__,
+            "note": "Sports catalog is temporarily unavailable; no unsupported sports have been assumed.",
+        }
+
 
 @app.get("/api/v1/parlays/status")
 async def parlay_provider_status():
