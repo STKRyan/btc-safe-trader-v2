@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 import math
 from typing import Any
 
-ACTIONS = {"BUY", "SELL", "HOLD", "EXIT", "WAIT", "NO_TRADE", "ENTER", "TAKE_PROFIT"}
+ACTIONS = {"BUY", "SELL", "HOLD", "EXIT", "WAIT", "NO_TRADE", "ENTER", "TAKE_PROFIT", "RETEST"}
 MARKET_TYPES = {"crypto", "sports", "prediction_market", "commodity"}
 OUTCOMES = {"WIN", "LOSS", "PUSH", "VOID"}
 
