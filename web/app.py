@@ -20,6 +20,7 @@ from urllib.parse import urlencode, urlsplit, parse_qsl, quote
 ROOT = Path(__file__).resolve().parent
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
 GOLD_FEED_TOKEN = os.getenv("OBSIDIAN_GOLD_FEED_TOKEN", "").strip()
+JARVIS_KNOWLEDGE_TOKEN = os.getenv("JARVIS_KNOWLEDGE_TOKEN", "").strip()
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 GETODDS_API_KEY = (os.getenv("GETODDS_API_KEY") or os.getenv("ODDS_API_KEY") or "").strip()
 STATYX_API_KEY = os.getenv("STATYX_API_KEY", "").strip()
@@ -311,6 +312,149 @@ async def persist_signal(event: dict):
         await asyncio.to_thread(write)
     except Exception:
         pass
+
+
+def _jarvis_authorized(request: FastAPIRequest) -> bool:
+    supplied = request.headers.get("x-jarvis-token", "")
+    return bool(JARVIS_KNOWLEDGE_TOKEN) and hmac.compare_digest(supplied, JARVIS_KNOWLEDGE_TOKEN)
+
+
+@app.post("/api/v1/jarvis/knowledge")
+async def ingest_jarvis_knowledge(request: FastAPIRequest):
+    """Private cross-bot market memory ingress; accepts market evidence only."""
+    if not _jarvis_authorized(request):
+        raise HTTPException(status_code=401, detail="Jarvis knowledge authentication failed")
+    body = await request.body()
+    if len(body) > 12288:
+        raise HTTPException(status_code=413, detail="Jarvis knowledge payload too large")
+    try:
+        event = json.loads(body.decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+    if not isinstance(event, dict):
+        raise HTTPException(status_code=400, detail="Knowledge payload must be an object")
+    bot = str(event.get("bot", "")).strip().lower()
+    asset = str(event.get("asset", "")).strip().upper()
+    try:
+        timeframe = int(event.get("timeframe", 0))
+    except (TypeError, ValueError):
+        timeframe = 0
+    event_type = str(event.get("event_type", "market_snapshot")).strip().lower()
+    side = str(event.get("side", "WAIT")).strip().upper()
+    initial_side = str(event.get("initial_side", side)).strip().upper()
+    allowed_assets = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}
+    if bot not in {"btc", "multi", "chart"}:
+        raise HTTPException(status_code=400, detail="Unknown Jarvis source")
+    if asset not in allowed_assets or timeframe not in (5, 15):
+        raise HTTPException(status_code=400, detail="Unsupported asset or timeframe")
+    if event_type not in {"market_snapshot", "settled_outcome", "brain_vote"}:
+        raise HTTPException(status_code=400, detail="Unsupported knowledge event type")
+    if side not in {"UP", "DOWN", "WAIT"} or initial_side not in {"UP", "DOWN", "WAIT"}:
+        raise HTTPException(status_code=400, detail="Invalid direction")
+    features = event.get("features") if isinstance(event.get("features"), dict) else {}
+    safe_features = {}
+    allowed_feature_keys = {
+        "rsi", "move1", "move3", "move10", "fast_move_pct", "mid_move_pct",
+        "horizon_move_pct", "volume_ratio", "range_position", "range_pct",
+        "market_score", "combined_score", "flip_risk", "flip_count",
+        "binance_net_flow_pct", "binance_imbalance", "coinbase_net_flow_pct",
+        "coinbase_imbalance", "polymarket_net_flow_pct", "volatility_regime",
+        "hold_meter", "scalp_fit", "snipe_evidence", "source_freshness"
+    }
+    for key, value in features.items():
+        if key in allowed_feature_keys and isinstance(value, (str, int, float, bool, type(None))):
+            safe_features[key] = value
+    try:
+        score = max(-20, min(20, int(event.get("score", 0) or 0)))
+        market_score = max(-20, min(20, int(event.get("market_score", 0) or 0)))
+        flip_risk = max(0, min(100, int(event.get("flip_risk", 50) or 50)))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid numeric evidence")
+    outcome = str(event.get("outcome", "")).upper()
+    if event_type == "settled_outcome" and outcome not in {"WIN", "FLIP", "LOSS"}:
+        raise HTTPException(status_code=400, detail="Settled outcome must be WIN, FLIP, or LOSS")
+    safe_event = {
+        "bot": bot, "asset": asset, "timeframe": timeframe,
+        "event_type": event_type, "side": side, "initial_side": initial_side,
+        "score": score, "market_score": market_score, "flip_risk": flip_risk,
+        "outcome": outcome if event_type == "settled_outcome" else None,
+        "features": safe_features,
+    }
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Jarvis knowledge database is not configured")
+    try:
+        import psycopg
+        from psycopg.types.json import Jsonb
+        def write():
+            with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS jarvis_knowledge_events (
+                      id BIGSERIAL PRIMARY KEY,
+                      received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                      bot TEXT NOT NULL,
+                      asset TEXT NOT NULL,
+                      timeframe INTEGER NOT NULL,
+                      event_type TEXT NOT NULL,
+                      side TEXT NOT NULL,
+                      initial_side TEXT NOT NULL,
+                      score INTEGER NOT NULL,
+                      market_score INTEGER NOT NULL,
+                      flip_risk INTEGER NOT NULL,
+                      outcome TEXT,
+                      features JSONB NOT NULL DEFAULT '{}'::jsonb
+                    )
+                """)
+                conn.execute("""
+                    CREATE INDEX IF NOT EXISTS jarvis_knowledge_lookup_idx
+                    ON jarvis_knowledge_events(asset,timeframe,received_at DESC)
+                """)
+                conn.execute("""
+                    INSERT INTO jarvis_knowledge_events
+                    (bot,asset,timeframe,event_type,side,initial_side,score,market_score,flip_risk,outcome,features)
+                    VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                """, (bot,asset,timeframe,event_type,side,initial_side,score,market_score,flip_risk,
+                      safe_event["outcome"],Jsonb(safe_features)))
+                conn.commit()
+        await asyncio.to_thread(write)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=503, detail="Jarvis knowledge store temporarily unavailable")
+    return {"ok": True, "bot": bot, "asset": asset, "timeframe": timeframe}
+
+
+@app.get("/api/v1/jarvis/knowledge")
+async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: int, limit: int = 24):
+    """Private read path for recent peer evidence and settled learning."""
+    if not _jarvis_authorized(request):
+        raise HTTPException(status_code=401, detail="Jarvis knowledge authentication failed")
+    asset = asset.strip().upper()
+    if asset not in {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"} or timeframe not in (5,15):
+        raise HTTPException(status_code=400, detail="Unsupported asset or timeframe")
+    limit = max(1, min(60, int(limit)))
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Jarvis knowledge database is not configured")
+    try:
+        import psycopg
+        def read():
+            with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+                rows = conn.execute("""
+                    SELECT bot,event_type,side,initial_side,score,market_score,flip_risk,outcome,features,received_at
+                    FROM jarvis_knowledge_events
+                    WHERE asset=%s AND timeframe=%s
+                      AND received_at > now() - interval '24 hours'
+                    ORDER BY received_at DESC LIMIT %s
+                """, (asset,timeframe,limit)).fetchall()
+                return [{
+                    "bot":r[0],"event_type":r[1],"side":r[2],"initial_side":r[3],
+                    "score":r[4],"market_score":r[5],"flip_risk":r[6],"outcome":r[7],
+                    "features":r[8] or {},"received_at":r[9].isoformat()
+                } for r in rows]
+        events = await asyncio.to_thread(read)
+        return {"ok":True,"asset":asset,"timeframe":timeframe,"events":events}
+    except Exception:
+        raise HTTPException(status_code=503, detail="Jarvis knowledge store temporarily unavailable")
+
 
 def _request_json(url: str, headers: dict | None = None):
     request_headers = {"User-Agent": "OBSIDIAN-Sports-Research/1.0", "Accept": "application/json"}
