@@ -18,6 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, parse_qsl, quote
 from parlay_markets import annotate_odds_events, odds_validation_summary
 from sports_catalog import normalize_sports_catalog
+from notification_policy import classify_notification
 
 ROOT = Path(__file__).resolve().parent
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
@@ -235,6 +236,7 @@ async def broadcast(event: dict):
         event["timeframe"] = timeframe
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
+    notification = classify_notification(event)
     for client in tuple(viewers):
         plan = viewer_plans.get(client, "premium")
         if plan == "free":
@@ -259,6 +261,8 @@ async def broadcast(event: dict):
                 continue
         try:
             await client.send_json(_free_signal_payload(event) if plan == "free" and kind == "signal_update" else event)
+            if notification:
+                await client.send_json({"type": "jarvis_notification", "notification": notification})
         except Exception:
             stale.append(client)
     for client in stale:
