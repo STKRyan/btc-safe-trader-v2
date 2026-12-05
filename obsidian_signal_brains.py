@@ -192,6 +192,7 @@ def chart_brain(asset, timeframe_minutes=15):
     if timeframe not in horizon_map:
         return {"decision": "VETO", "reason": "Unsupported timeframe", "source": "CHART"}
     primary_interval, context_interval = horizon_map[timeframe]
+    symbol = asset.upper() + "USDT"
     # The 5m brain is deliberately self-directed: 1m microstructure plus 5m
     # structure; 15m context is reported for awareness but never vetoes it.
     if timeframe == 5:
@@ -259,7 +260,6 @@ def chart_brain(asset, timeframe_minutes=15):
         except Exception as exc:
             return {"decision":"VETO","reason":"5m fast-feed error: "+type(exc).__name__,
                     "source":"FAST_5M","timeframe_minutes":5}
-    symbol = asset.upper() + "USDT"
     try:
         primary_rows = _get(BINANCE + "klines", {"symbol": symbol, "interval": primary_interval, "limit": 100})
         context_rows = _get(BINANCE + "klines", {"symbol": symbol, "interval": context_interval, "limit": 100})
