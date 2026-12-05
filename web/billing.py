@@ -19,9 +19,9 @@ from auth import _current_user, _require_csrf, _db
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 PLANS = {
-    "standard": {"amount": 1500, "name": "Obsidian Standard"},
-    "premium": {"amount": 2500, "name": "Obsidian Premium"},
-    "insane": {"amount": 3500, "name": "Obsidian Insane"},
+    "standard": {"amount": 1500, "name": "Obsidian Standard", "trial_days": 1},
+    "premium": {"amount": 2500, "name": "Obsidian Premium", "trial_days": 1},
+    "insane": {"amount": 3500, "name": "Obsidian Insane", "trial_days": 1},
 }
 
 
@@ -230,10 +230,10 @@ def admin_stripe_status(request: FastAPIRequest):
             "missing_events": missing_events,
         },
         "plans": {
-            "free": {"amount_cents": 0, "currency": "USD", "access_days": 11},
-            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
-            "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
-            "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "trial_days": 0},
+            "free": {"amount_cents": 0, "currency": "USD", "access_days": 0},
+            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "trial_days": PLANS["standard"]["trial_days"]},
+            "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "trial_days": PLANS["premium"]["trial_days"]},
+            "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "trial_days": PLANS["insane"]["trial_days"]},
         },
         "note": "Prices are created inline when a member starts checkout; saved Stripe Products and Prices are not required for this integration.",
     }
@@ -249,11 +249,11 @@ def public_plans():
         "plans": {
             "free": {"name": "Free", "amount_cents": 0, "access_days": 0,
                      "description": "Basic dashboard access to BTC, ETH and SOL. No card or subscription required."},
-            "standard": {"name": PLANS["standard"]["name"], "amount_cents": PLANS["standard"]["amount"],
-                         "description": "BTC, ETH and SOL plus Gold and Silver market tracking, basic signals and personal practice history."},
-            "premium": {"name": PLANS["premium"]["name"], "amount_cents": PLANS["premium"]["amount"],
+            "standard": {"name": PLANS["standard"]["name"], "amount_cents": PLANS["standard"]["amount"], "trial_days": PLANS["standard"]["trial_days"],
+                         "description": "BTC, ETH, SOL and XRP plus Gold and Silver market tracking, basic signals and personal practice history."},
+            "premium": {"name": PLANS["premium"]["name"], "amount_cents": PLANS["premium"]["amount"], "trial_days": PLANS["premium"]["trial_days"],
                         "description": "All seven crypto markets plus Gold and Silver, advanced radar, deeper multi-brain confirmation, order-book analysis, Combo Maker and Parlay Builder."},
-            "insane": {"name": PLANS["insane"]["name"], "amount_cents": PLANS["insane"]["amount"],
+            "insane": {"name": PLANS["insane"]["name"], "amount_cents": PLANS["insane"]["amount"], "trial_days": PLANS["insane"]["trial_days"],
                        "description": "All Premium markets and tools with a more selective high-risk strategy profile and strict evidence and risk controls."},
         },
     }
@@ -275,6 +275,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         ).fetchone()
         if current and current[0] in ("active", "trialing", "past_due"):
             raise HTTPException(status_code=409, detail="You already have a subscription. Use Manage subscription to change or cancel your plan; this prevents duplicate charges.")
+        trial_days = product_trial_days = PLANS[plan]["trial_days"] if not current or current[1] is None else 0
         account = conn.execute(
             "SELECT stripe_customer_id FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
@@ -300,6 +301,8 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "cancel_url": base + "/?billing=cancelled",
         "allow_promotion_codes": "true",
     }
+    if trial_days:
+        fields["subscription_data[trial_period_days]"] = str(trial_days)
     if os.getenv("STRIPE_AUTOMATIC_TAX_ENABLED", "false").strip().lower() == "true":
         # Enable only after Stripe Tax has been activated and registrations are configured.
         fields["automatic_tax[enabled]"] = "true"
