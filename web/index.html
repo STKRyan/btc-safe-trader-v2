@@ -1998,7 +1998,7 @@ function showJarvisNotification(note){
  const toast=el('jarvisAlertToast');if(!toast)return;
  toast.dataset.level=note.importance||'standard';
  el('jarvisAlertTitle').textContent=String(note.title||'JARVIS ALERT').slice(0,140);
- const detail=[note.body,note.action?'ACTION: '+note.action:'',note.entry!==null&&note.entry!==undefined?'ENTRY: '+note.entry:'',note.target!==null&&note.target!==undefined?'TARGET: '+note.target:'',note.stop!==null&&note.stop!==undefined?'STOP: '+note.stop:''].filter(Boolean).join(' · ');
+ const detail=[note.body,note.action?'ACTION: '+note.action:'',note.side?'DIRECTION: '+note.side:'',note.timeframe?'WINDOW: '+note.timeframe+'m':'',note.confidence!==null&&note.confidence!==undefined?'CONFIDENCE: '+note.confidence+'%':'',note.time_remaining_seconds!==null&&note.time_remaining_seconds!==undefined?'TIME LEFT: '+Math.max(0,Math.round(Number(note.time_remaining_seconds)))+'s':'',note.entry!==null&&note.entry!==undefined?'ENTRY: '+note.entry:'',note.target!==null&&note.target!==undefined?'TARGET: '+note.target:'',note.stop!==null&&note.stop!==undefined?'STOP: '+note.stop:''].filter(Boolean).join(' · ');
  el('jarvisAlertBody').textContent=detail.slice(0,420);
  toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
  playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':'standard');
