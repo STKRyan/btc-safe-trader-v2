@@ -30,6 +30,22 @@ class NotificationPolicyTests(unittest.TestCase):
         self.assertEqual(result["importance"], "high")
         self.assertEqual(result["market_type"], "crypto")
 
+    def test_large_executed_buy_and_sell_have_distinct_sound_profiles(self):
+        buy = classify_notification({
+            "type": "spot_trade", "event_type": "LARGE_BUY", "symbol": "BTCUSDT",
+            "side": "BUY", "price": 90000, "quantity": 0.2,
+            "evidence_fingerprint": "btc-buy-1",
+        })
+        sell = classify_notification({
+            "type": "spot_trade", "event_type": "LARGE_SELL", "symbol": "BTCUSDT",
+            "side": "SELL", "price": 90000, "quantity": 0.2,
+            "evidence_fingerprint": "btc-sell-1",
+        })
+        self.assertEqual(buy["importance"], "high")
+        self.assertEqual(buy["sound_profile"], "buy")
+        self.assertEqual(sell["importance"], "high")
+        self.assertEqual(sell["sound_profile"], "sell")
+
     def test_sports_pick_uses_same_notification_contract(self):
         result = classify_notification({
             "event_type": "ENTRY_CONFIRMATION", "market_id": "game-123",

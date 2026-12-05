@@ -1,0 +1,28 @@
+name: Jarvis live tape integration checks
+
+on:
+  push:
+    branches:
+      - jarvis-learning-spectrum-paper
+  pull_request:
+    branches:
+      - standalone-supreme-dashboard
+
+jobs:
+  live-tape:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install website dependencies
+        run: pip install -r requirements-web.txt
+      - name: Compile live tape and web application
+        run: python -m py_compile live_market_tape.py web/app.py web/notification_policy.py
+      - name: Test adaptive large-print thresholds
+        run: python -m unittest discover -s tests -p 'test_live_market_tape.py' -v
+      - name: Test Jarvis directional alert policy
+        run: python -m unittest discover -s tests -p 'test_notification_policy.py' -v
+      - name: Test dashboard markup and scripts
+        run: python -m unittest discover -s tests -p 'test_dashboard_html.py' -v

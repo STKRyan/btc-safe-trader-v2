@@ -14,7 +14,7 @@ CRITICAL_TYPES = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RIS
 HIGH_TYPES = {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "TARGET_HIT",
               "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL",
               "PROTECT_PROFIT", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED",
-              "PARLAY_LEG_INVALID"}
+              "PARLAY_LEG_INVALID", "LARGE_BUY", "LARGE_SELL"}
 STANDARD_TYPES = {"HOLD_CONFIRMATION", "STAY_IN_CONFIRMATION", "RETEST_CONFIRMED", "MARKET_EXPIRING"}
 
 
@@ -38,6 +38,10 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
 
     if kind in CRITICAL_TYPES or action == "EXIT":
         importance, sound = "critical", "urgent"
+    elif kind == "LARGE_BUY":
+        importance, sound = "high", "buy"
+    elif kind == "LARGE_SELL":
+        importance, sound = "high", "sell"
     elif kind in HIGH_TYPES or action in {"PROTECT", "CAUTION"} or (action_changed and confirmed):
         importance, sound = "high", "strong"
     else:

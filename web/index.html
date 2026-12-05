@@ -1478,7 +1478,7 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
  <section class="overview-performance"><div class="section-head"><div><h3>VERIFIED PERFORMANCE</h3><p>Settled outcomes only · unresolved calls excluded</p></div></div><section class="panel table-wrap"><table><thead><tr><th>TRACKER</th><th>SETTLED</th><th>WINS</th><th>LOSSES</th><th>WIN RATE</th><th>STATUS</th></tr></thead><tbody id="performance"><tr><td colspan="6"><div class="empty">Waiting for settled forecast and brain journals from the primary engine.</div></td></tr></tbody></table></section></section>
 </div>
 
-<section class="extra-view" id="view-book"><div class="view-heading"><div><div class="eyebrow">REAL-TIME LIQUIDITY</div><h2>ORDER BOOK</h2></div><select id="bookAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="book-summary panel"><div><span>BEST BID</span><b class="up" id="bookBid">—</b></div><div><span>SPREAD</span><b id="bookSpread">—</b></div><div><span>BEST ASK</span><b class="down" id="bookAsk">—</b></div><div><span>FEED AGE</span><b id="bookAge">—</b></div></div><div class="flow-panel panel"><div class="flow-head"><b>LIVE BUY / SELL PRESSURE</b><strong id="bookPressure">WAITING FOR FLOW</strong></div><div class="flow-track"><i id="bookPressureBar"></i></div><div class="flow-labels"><span class="up">BUY FLOW <b id="bookBuyFlow">—</b></span><span class="down">SELL FLOW <b id="bookSellFlow">—</b></span></div><div class="imbalance-line"><span>ORDER BOOK IMBALANCE</span><b id="bookImbalance">—</b><span id="bookDepthTotal">DEPTH —</span></div></div><div class="book-columns"><div class="panel book-side asks"><h3>ASKS <small>SELL LIQUIDITY · CUMULATIVE DEPTH</small></h3><div id="asksList" class="depth-list"><div class="empty">Waiting for live depth.</div></div></div><div class="panel book-side bids"><h3>BIDS <small>BUY LIQUIDITY · CUMULATIVE DEPTH</small></h3><div id="bidsList" class="depth-list"><div class="empty">Waiting for live depth.</div></div></div></div><div class="panel tape-panel"><div class="flow-head"><b>RECENT EXECUTED TRADES</b><span>AGGRESSOR SIDE · SPIKE FLAGS</span></div><div id="recentTrades" class="recent-trades"><div class="empty">Waiting for live trades.</div></div></div><p class="data-note">Exchange spot depth and executed trades · public Binance market feed · top 10 price levels. A resting order is liquidity, not proof of a completed buy or sell. This is not the prediction-contract order book.</p><div class="panel contract-book"><h3>PREDICTION CONTRACT QUOTE</h3><div id="contractQuote">No fresh contract quote received yet.</div></div></section>
+<section class="extra-view" id="view-book"><div class="view-heading"><div><div class="eyebrow">REAL-TIME LIQUIDITY</div><h2>ORDER BOOK</h2></div><select id="bookAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="book-summary panel"><div><span>BEST BID</span><b class="up" id="bookBid">—</b></div><div><span>SPREAD</span><b id="bookSpread">—</b></div><div><span>BEST ASK</span><b class="down" id="bookAsk">—</b></div><div><span>FEED AGE</span><b id="bookAge">—</b></div></div><div class="flow-panel panel"><div class="flow-head"><b>LIVE BUY / SELL PRESSURE</b><strong id="bookPressure">WAITING FOR FLOW</strong></div><div class="flow-track"><i id="bookPressureBar"></i></div><div class="flow-labels"><span class="up">BUY FLOW <b id="bookBuyFlow">—</b></span><span class="down">SELL FLOW <b id="bookSellFlow">—</b></span></div><div class="imbalance-line"><span>ORDER BOOK IMBALANCE</span><b id="bookImbalance">—</b><span id="bookDepthTotal">DEPTH —</span></div></div><div class="book-columns"><div class="panel book-side asks"><h3>ASKS <small>SELL LIQUIDITY · CUMULATIVE DEPTH</small></h3><div id="asksList" class="depth-list"><div class="empty">Waiting for live depth.</div></div></div><div class="panel book-side bids"><h3>BIDS <small>BUY LIQUIDITY · CUMULATIVE DEPTH</small></h3><div id="bidsList" class="depth-list"><div class="empty">Waiting for live depth.</div></div></div></div><div class="panel tape-panel"><div class="flow-head"><b>RECENT EXECUTED TRADES</b><span>SAMPLED TAPE · LARGE PRINTS ALWAYS SHOWN</span></div><div id="recentTrades" class="recent-trades"><div class="empty">Waiting for live trades.</div></div></div><p class="data-note">Exchange spot depth and executed trades · public Binance market feed · top 10 price levels. A resting order is liquidity, not proof of a completed buy or sell. This is not the prediction-contract order book.</p><div class="panel contract-book"><h3>PREDICTION CONTRACT QUOTE</h3><div id="contractQuote">No fresh contract quote received yet.</div></div></section>
 
 <section class="extra-view paper-game-view" id="view-paper">
  <div class="paper-game-hero">
@@ -1755,8 +1755,9 @@ function renderPremiumMarketIntel(m){
  const trades=(tradeTape[symbol]||[]).filter(t=>now-Number(t.t||0)<=60&&(t.side==='BUY'||t.side==='SELL'));
  const buys=trades.filter(t=>t.side==='BUY'),sells=trades.filter(t=>t.side==='SELL');
  const notional=t=>Math.max(0,Number(t.notional)||Number(t.p||0)*Number(t.q||t.qty||0)||0);
- const buyUsd=buys.reduce((a,t)=>a+notional(t),0),sellUsd=sells.reduce((a,t)=>a+notional(t),0);
- const whaleBuys=buys.filter(t=>notional(t)>=25000),whaleSells=sells.filter(t=>notional(t)>=25000);
+ const spotBook=liveSpot[symbol]||{},flow60=spotBook.flow_60s||{};
+ const buyUsd=Number(flow60.buy_notional??buys.reduce((a,t)=>a+notional(t),0)),sellUsd=Number(flow60.sell_notional??sells.reduce((a,t)=>a+notional(t),0));
+ const whaleBuys=buys.filter(t=>t.large||notional(t)>=25000),whaleSells=sells.filter(t=>t.large||notional(t)>=25000);
  const tokenMap=m.token_map||{},bookFor=key=>contractBooks[String(tokenMap[key]||'')];
  const depth=book=>{
   if(!book)return null;const age=now-Number(book.received_ts||book.ts||0);if(!Number.isFinite(age)||age< -2||age>12)return null;
@@ -1765,7 +1766,7 @@ function renderPremiumMarketIntel(m){
   return {age,bidUsd,askUsd,total:bidUsd+askUsd,imbalance:(bidUsd-askUsd)/Math.max(1,bidUsd+askUsd)};
  };
  const up=depth(bookFor('UP')),down=depth(bookFor('DOWN')),bookTotal=up&&down?up.total+down.total:null;
- const spotBook=liveSpot[symbol]||{},spotAge=now-Number(spotBook.book_received_ts||0);
+ const spotAge=now-Number(spotBook.book_received_ts||0);
  const spotLevels=k=>(Array.isArray(spotBook[k])?spotBook[k].slice(0,5):[]).map(v=>({p:Number(Array.isArray(v)?v[0]:v&&v.price),q:Number(Array.isArray(v)?v[1]:v&&v.size)})).filter(v=>Number.isFinite(v.p)&&Number.isFinite(v.q)&&v.p>0&&v.q>0);
  const spotBids=spotLevels('bids'),spotAsks=spotLevels('asks');
  const spotBidUsd=spotBids.reduce((a,x)=>a+x.p*x.q,0),spotAskUsd=spotAsks.reduce((a,x)=>a+x.p*x.q,0),spotTotal=spotBidUsd+spotAskUsd;
@@ -1779,7 +1780,7 @@ function renderPremiumMarketIntel(m){
  const depthText=bookTotal===null?'Waiting for fresh UP/DOWN contract books':('UP '+usd(up.total)+' · DOWN '+usd(down.total));
  const whaleText=whaleBuys.length||whaleSells.length?whaleBuys.length+' large BUY · '+whaleSells.length+' large SELL':'No $25k+ executed prints in 60s';
  return '<details class="premium-intel"><summary><span>◈ MORE MARKET INTELLIGENCE</span><b>PREMIUM</b></summary><div class="premium-intel-grid">'+
- '<div><small>WHALE / LARGE PRINTS</small><strong>'+escapeHtml(whaleText)+'</strong><em>BUY '+usd(whaleBuys.reduce((a,t)=>a+notional(t),0))+' · SELL '+usd(whaleSells.reduce((a,t)=>a+notional(t),0))+'</em></div>'+
+ '<div><small>WHALE / LARGE PRINTS</small><strong>'+escapeHtml(whaleText)+'</strong><em>BUY '+usd(whaleBuys.reduce((a,t)=>a+notional(t),0))+' · SELL '+usd(whaleSells.reduce((a,t)=>a+notional(t),0))+' · adaptive size by asset</em></div>'+
  '<div><small>BUYERS VS SELLERS · 60S</small><strong class="'+leadClass+'">'+lead+'</strong><em>BUY '+usd(buyUsd)+' · SELL '+usd(sellUsd)+'</em></div>'+
  '<div><small>EXCHANGE TOP-5 ORDER BOOK</small><strong>'+(spotFresh?'BID '+usd(spotBidUsd)+' · ASK '+usd(spotAskUsd):'Waiting for fresh exchange depth')+'</strong><em>'+(spotFresh?'Imbalance '+(spotImbalance*100).toFixed(0)+'% · '+escapeHtml(spotBook.exchange||spotBook.source||'exchange feed'):'Book stale or incomplete · '+(Number.isFinite(spotAge)?spotAge.toFixed(1)+'s':'—'))+'</em></div>'+
  '<div><small>TOP-5 POLYMARKET CONTRACT LIQUIDITY</small><strong>'+escapeHtml(depthText)+'</strong><em>UP/DOWN contract book imbalance '+(up&&down?((up.imbalance+down.imbalance)/2*100).toFixed(0)+'%':'—')+'</em></div>'+
@@ -1874,10 +1875,11 @@ function renderMarket(m){
  const flowSymbol=String(m.asset||'').toUpperCase()+'USDT';
  const flowTape=(tradeTape[flowSymbol]||[]).filter(t=>Date.now()/1000-Number(t.t||0)<=60&&(t.side==='BUY'||t.side==='SELL'));
  const buyTrades=flowTape.filter(t=>t.side==='BUY'),sellTrades=flowTape.filter(t=>t.side==='SELL');
- const buyCount=buyTrades.length,sellCount=sellTrades.length,totalTrades=buyCount+sellCount;
- const buyShare=totalTrades?buyCount/totalTrades*100:0,sellShare=totalTrades?sellCount/totalTrades*100:0;
- const buyNotional=buyTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0);
- const sellNotional=sellTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0);
+ const flowSummary=(liveSpot[flowSymbol]||{}).flow_60s||{};
+ const buyCount=Number(flowSummary.buy_trade_count??buyTrades.length),sellCount=Number(flowSummary.sell_trade_count??sellTrades.length),totalTrades=Number(flowSummary.trade_count??(buyCount+sellCount));
+ const buyNotional=Number(flowSummary.buy_notional??buyTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0));
+ const sellNotional=Number(flowSummary.sell_notional??sellTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0));
+ const flowTotal=buyNotional+sellNotional,buyShare=flowTotal?buyNotional/flowTotal*100:0,sellShare=flowTotal?sellNotional/flowTotal*100:0;
  const executedFlowHtml='<div class="executed-flow"><div class="executed-flow-head"><b>EXECUTED BUY / SELL · LAST 60S</b><span>'+totalTrades+' prints</span></div>'+(totalTrades?'<div class="executed-flow-bar"><i style="width:'+buyShare.toFixed(1)+'%"></i></div><div class="executed-flow-values"><span class="up">BUY '+buyShare.toFixed(0)+'% · '+buyCount+' trades · '+fmtPrice(buyNotional)+'</span><span class="down">SELL '+sellShare.toFixed(0)+'% · '+sellCount+' trades · '+fmtPrice(sellNotional)+'</span></div>':'<small>Waiting for actual exchange trade prints. No estimated buy/sell counts are shown.</small>')+'</div>';
  const freeCard='<article class="asset free-market-card '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+(side==='UP'?'UP CALL':side==='DOWN'?'DOWN CALL':'HOLD')+'</span></div><div class="free-call-line"><div><span>INITIAL CALL</span><b class="'+(initialSide==='UP'?'up':initialSide==='DOWN'?'down':'hold')+'">'+(initialSide==='UP'?'▲ UP':initialSide==='DOWN'?'▼ DOWN':'HOLD')+'</b></div><div><span>CURRENT CALL</span><b class="'+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':'HOLD')+'</b></div></div><div class="free-flip-note">FLIPS RECORDED · '+Number(m.flip_count||0)+'</div><div class="metric"><div class="metric-head"><span>FLIP RISK</span><b>'+risk.toFixed(0)+'%</b></div><div class="metric-track"><i class="risk-fill" style="width:'+risk+'%"></i></div></div><div class="free-flip-note">'+(risk>=65?'HIGH CHANGE RISK · CALL MAY FLIP':risk>=35?'WATCH · DIRECTION CAN CHANGE':'LOWER FLIP RISK · KEEP MONITORING')+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span></div></article>';
  if(isFree)return freeCard;
@@ -1989,7 +1991,7 @@ function playJarvisAlert(level){
   jarvisAudioContext=jarvisAudioContext||new AudioCtx();
   if(jarvisAudioContext.state==='suspended')jarvisAudioContext.resume();
   const now=jarvisAudioContext.currentTime;
-  const tones=level==='critical'?[880,660,880]:level==='high'?[740,880]:[520];
+  const tones=level==='critical'?[880,660,880]:level==='high'?[740,880]:level==='buy'?[680,940]:level==='sell'?[940,620]:[520];
   tones.forEach((hz,i)=>{const osc=jarvisAudioContext.createOscillator(),gain=jarvisAudioContext.createGain();osc.type='sine';osc.frequency.value=hz;gain.gain.setValueAtTime(.0001,now+i*.13);gain.gain.exponentialRampToValueAtTime(.12,now+i*.13+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.13+.11);osc.connect(gain);gain.connect(jarvisAudioContext.destination);osc.start(now+i*.13);osc.stop(now+i*.13+.12);});
  }catch(e){}
 }
@@ -2001,7 +2003,7 @@ function showJarvisNotification(note){
  const detail=[note.body,note.action?'ACTION: '+note.action:'',note.entry!==null&&note.entry!==undefined?'ENTRY: '+note.entry:'',note.target!==null&&note.target!==undefined?'TARGET: '+note.target:'',note.stop!==null&&note.stop!==undefined?'STOP: '+note.stop:''].filter(Boolean).join(' · ');
  el('jarvisAlertBody').textContent=detail.slice(0,420);
  toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
- playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':'standard');
+ playJarvisAlert(['buy','sell'].includes(note.sound_profile)?note.sound_profile:note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':'standard');
  if('Notification' in window&&Notification.permission==='granted'&&document.hidden){try{new Notification(String(note.title||'Jarvis alert'),{body:detail.slice(0,220),tag:String(note.id||'jarvis')})}catch(e){}}
 }
 el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
@@ -2027,7 +2029,7 @@ function onEvent(event){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
    const stamp=Number(event.received_ts||Date.now()/1000),price=Number(event.price),qty=Number(event.quantity||0);
    const h=priceHistory[event.symbol]||(priceHistory[event.symbol]=[]);if(price>0){h.push({t:stamp,p:price,q:qty});if(h.length>5000)h.splice(0,h.length-5000)}
-   const tape=tradeTape[event.symbol]||(tradeTape[event.symbol]=[]);if(price>0&&qty>0){tape.unshift({t:stamp,side:String(event.side||'UNKNOWN').toUpperCase(),price,qty,notional:price*qty});if(tape.length>5000)tape.length=5000;while(tape.length&&stamp-Number(tape[tape.length-1].t)>60)tape.pop();}
+   const tape=tradeTape[event.symbol]||(tradeTape[event.symbol]=[]);if(price>0&&qty>0){tape.unshift({t:stamp,side:String(event.side||'UNKNOWN').toUpperCase(),price,qty,notional:price*qty,large:['LARGE_BUY','LARGE_SELL'].includes(String(event.event_type||'')),threshold:Number(event.large_trade_threshold_usd||0)});if(tape.length>5000)tape.length=5000;while(tape.length&&stamp-Number(tape[tape.length-1].t)>60)tape.pop();}
    renderMarkets();if(el('view-charts').classList.contains('active'))renderChart();if(el('view-book').classList.contains('active'))renderBook();
  }else if(event.type==='spot_candle'){
    liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);
@@ -3008,7 +3010,7 @@ function renderBook(){
  el('bookAge').textContent=age===null?'—':age.toFixed(1)+'s';
  const fresh=age!==null&&age<=8;
  const bidUsd=bids.reduce((s,x)=>s+Number(x[0])*Number(x[1]),0),askUsd=asks.reduce((s,x)=>s+Number(x[0])*Number(x[1]),0),total=bidUsd+askUsd,imb=total?(bidUsd-askUsd)/total:0;
- const tape=tradeTape[symbol]||[],recent=tape.filter(x=>now-x.t<=60),buyFlow=recent.filter(x=>x.side==='BUY').reduce((s,x)=>s+x.notional,0),sellFlow=recent.filter(x=>x.side==='SELL').reduce((s,x)=>s+x.notional,0),flowTotal=buyFlow+sellFlow,buyPct=flowTotal?100*buyFlow/flowTotal:50;
+ const tape=tradeTape[symbol]||[],recent=tape.filter(x=>now-x.t<=60),flow60=book?.flow_60s||{},buyFlow=Number(flow60.buy_notional??recent.filter(x=>x.side==='BUY').reduce((s,x)=>s+x.notional,0)),sellFlow=Number(flow60.sell_notional??recent.filter(x=>x.side==='SELL').reduce((s,x)=>s+x.notional,0)),flowTotal=buyFlow+sellFlow,buyPct=flowTotal?100*buyFlow/flowTotal:50;
  el('bookPressure').textContent=flowTotal?(buyPct>=58?'BUYERS AGGRESSIVE':buyPct<=42?'SELLERS AGGRESSIVE':'TWO-SIDED FLOW'):'WAITING FOR TRADES';
  el('bookPressureBar').style.width=buyPct+'%';el('bookBuyFlow').textContent=fmtPrice(buyFlow);el('bookSellFlow').textContent=fmtPrice(sellFlow);
  el('bookImbalance').textContent=total?(imb>=0?'+':'')+(imb*100).toFixed(1)+'% '+(imb>0.08?'BID-HEAVY':imb< -0.08?'ASK-HEAVY':'BALANCED'):'—';
@@ -3016,7 +3018,7 @@ function renderBook(){
  function rows(side){const list=side==='bids'?bids:asks,sorted=list.map(x=>[Number(x[0]),Number(x[1])]),max=Math.max(1,...sorted.map(x=>x[0]*x[1]));let cumulative=0;const notionals=sorted.map(x=>x[0]*x[1]),median=[...notionals].sort((a,b)=>a-b)[Math.floor(notionals.length/2)]||0;return list.length?'<div class="depth-head"><span>PRICE</span><span>SIZE</span><span>ORDER USD</span><span>CUM. USD</span></div>'+sorted.map(x=>{const usd=x[0]*x[1];cumulative+=usd;const wall=usd>=Math.max(10000,median*2.2);return '<div class="depth-row '+(wall?'wall-level':'')+'"><i style="width:'+Math.min(100,usd/max*100)+'%"></i><span>'+fmtPrice(x[0])+(wall?'<em> WALL</em>':'')+'</span><span>'+x[1].toFixed(4)+'</span><span>'+fmtPrice(usd)+'</span><span>'+fmtPrice(cumulative)+'</span></div>'}).join(''):'<div class="empty">No depth levels received.</div>'}
  el('asksList').innerHTML=rows('asks');el('bidsList').innerHTML=rows('bids');
  if(!fresh){el('asksList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>');el('bidsList').insertAdjacentHTML('afterbegin','<div class="data-note">STALE / NO FRESH DATA</div>')}
- el('recentTrades').innerHTML=recent.length?recent.slice(0,18).map(x=>'<div class="tape-row '+(x.side==='BUY'?'buy-print':'sell-print')+'"><span class="tape-side">'+x.side+(x.notional>=25000?' · SPIKE':'')+'</span><b>'+fmtPrice(x.price)+'</b><span>'+x.qty.toFixed(4)+'</span><strong>'+fmtPrice(x.notional)+'</strong><small>'+new Date(x.t*1000).toLocaleTimeString()+'</small></div>').join(''):'<div class="empty">No executed trades received in the last minute.</div>';
+ el('recentTrades').innerHTML=recent.length?recent.slice(0,18).map(x=>'<div class="tape-row '+(x.side==='BUY'?'buy-print':'sell-print')+'"><span class="tape-side">'+x.side+(x.large?' · LARGE':x.notional>=25000?' · SPIKE':'')+'</span><b>'+fmtPrice(x.price)+'</b><span>'+x.qty.toFixed(4)+'</span><strong>'+fmtPrice(x.notional)+'</strong><small>'+new Date(x.t*1000).toLocaleTimeString()+'</small></div>').join(''):'<div class="empty">No executed trades received in the last minute.</div>';
  const cq=contractQuotes[symbol.replace('USDT','')];if(cq){const depth=(side)=>Array.isArray(cq[side])?cq[side].slice(0,10):[];const block=(side)=>{const arr=depth(side);return arr.length?'<div class="contract-depth-head"><span>PRICE</span><span>SIZE</span></div>'+arr.map(x=>'<div class="contract-depth-row"><span>'+fmtPrice(x[0])+'</span><b>'+Number(x[1]).toFixed(2)+'</b></div>').join(''):'<div class="data-note">No depth levels in latest event.</div>'};el('contractQuote').innerHTML='<div class="contract-quote-top">POLYMARKET CLOB · TOKEN '+String(cq.token_id||'').slice(0,12)+' · BID '+fmtPrice(cq.bid)+' · ASK '+fmtPrice(cq.ask)+'</div><div class="contract-depth-grid"><div><h4>ASK DEPTH</h4>'+block('asks')+'</div><div><h4>BID DEPTH</h4>'+block('bids')+'</div></div>';}else{el('contractQuote').textContent='No fresh Polymarket contract book for this asset.'}
 }
 el('chartAsset').addEventListener('change',()=>{chartCrosshair=null;loadChartHistory(true)});

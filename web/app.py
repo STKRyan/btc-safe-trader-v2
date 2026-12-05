@@ -6,6 +6,7 @@ import re
 import html as html_lib
 import hmac
 import time
+import threading
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, date
 from pathlib import Path
@@ -21,6 +22,10 @@ from sports_catalog import normalize_sports_catalog
 from notification_policy import classify_notification
 
 ROOT = Path(__file__).resolve().parent
+import sys
+_REPOSITORY_ROOT = ROOT.parent
+if str(_REPOSITORY_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPOSITORY_ROOT))
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
 GOLD_FEED_TOKEN = os.getenv("OBSIDIAN_GOLD_FEED_TOKEN", "").strip()
 JARVIS_KNOWLEDGE_TOKEN = os.getenv("JARVIS_KNOWLEDGE_TOKEN", "").strip()
@@ -186,6 +191,110 @@ latest_spot: dict[str, dict] = {}
 latest_contracts: dict[str, dict] = {}
 latest_contract_books: dict[str, dict] = {}
 last_event_at: str | None = None
+
+_live_tape_loop: asyncio.AbstractEventLoop | None = None
+_LIVE_CRYPTO_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
+_live_tape_last_sent: dict[str, float] = {}
+_live_tape_enqueue_lock = threading.Lock()
+_live_tape_last_enqueued: dict[str, float] = {}
+
+
+async def _publish_live_tape_event(event: dict):
+    """Bridge the in-process exchange tape into the authenticated member stream."""
+    global last_event_at
+    if not isinstance(event, dict) or event.get("type") not in {"spot_trade", "spot_book", "spot_candle"}:
+        return
+    kind = str(event.get("type"))
+    symbol = str(event.get("symbol") or "").upper()
+    if not symbol:
+        return
+    event["exchange"] = "Binance"
+    last_event_at = datetime.now(timezone.utc).isoformat()
+    latest_spot["{}:{}".format(symbol, kind)] = event
+    if len(latest_spot) > 64:
+        latest_spot.pop(next(iter(latest_spot)))
+    if kind == "spot_trade":
+        try:
+            import live_market_tape
+            flow = live_market_tape.exchange_snapshot(symbol.removesuffix("USDT"), seconds=60)
+            event["flow_60s"] = {
+                "trade_count": int(flow.get("trade_count", 0) or 0),
+                "buy_trade_count": int(flow.get("buy_trade_count", 0) or 0),
+                "sell_trade_count": int(flow.get("sell_trade_count", 0) or 0),
+                "buy_notional": float(flow.get("buy_notional", 0) or 0),
+                "sell_notional": float(flow.get("sell_notional", 0) or 0),
+                "net_flow_pct": float(flow.get("net_flow_pct", 0) or 0),
+            }
+        except Exception:
+            pass
+    await broadcast(event)
+
+
+def _live_tape_event_sink(event: dict):
+    """Filter noisy feed ticks and schedule important updates onto the FastAPI loop."""
+    loop = _live_tape_loop
+    if loop is None or not loop.is_running() or not isinstance(event, dict):
+        return
+    kind = str(event.get("type") or "")
+    symbol = str(event.get("symbol") or "").upper()
+    if kind not in {"spot_trade", "spot_book", "spot_candle"} or not symbol:
+        return
+    payload = dict(event)
+    is_large_print = False
+    if kind == "spot_trade":
+        try:
+            price = float(payload.get("price") or 0)
+            quantity = float(payload.get("quantity") or 0)
+            notional = price * quantity
+        except (TypeError, ValueError):
+            notional = 0.0
+        if notional >= 5000.0:
+            try:
+                import live_market_tape
+                threshold = live_market_tape.exchange_large_trade_threshold(symbol.removesuffix("USDT"))
+            except Exception:
+                threshold = 5000.0
+            side = str(payload.get("side") or "").upper()
+            if notional >= threshold and side in {"BUY", "SELL"}:
+                is_large_print = True
+                payload["event_type"] = "LARGE_BUY" if side == "BUY" else "LARGE_SELL"
+                payload["notional_usd"] = round(notional, 2)
+                payload["large_trade_threshold_usd"] = round(threshold, 2)
+                payload["evidence_fingerprint"] = "{}:{}:{}:{}:{}".format(
+                    symbol, side, payload.get("received_ts"), price, quantity
+                )
+                payload["title"] = "{} · LARGE EXECUTED {}".format(symbol.removesuffix("USDT"), side)
+                payload["reason"] = (
+                    "An executed {} print of USD {:,.0f} crossed the adaptive "
+                    "large-trade threshold of USD {:,.0f}. This confirms aggressive "
+                    "flow, not a guaranteed price move."
+                ).format(side.lower(), notional, threshold)
+    interval = 0.25 if kind == "spot_trade" else 0.45 if kind == "spot_book" else 1.0
+    throttle_key = "{}:{}".format(symbol, kind)
+    now_mono = time.monotonic()
+    with _live_tape_enqueue_lock:
+        if not is_large_print and now_mono - _live_tape_last_enqueued.get(throttle_key, 0.0) < interval:
+            return
+        _live_tape_last_enqueued[throttle_key] = now_mono
+    try:
+        asyncio.run_coroutine_threadsafe(_publish_live_tape_event(payload), loop)
+    except RuntimeError:
+        return
+
+
+@app.on_event("startup")
+async def start_live_exchange_tape():
+    global _live_tape_loop
+    _live_tape_loop = asyncio.get_running_loop()
+    try:
+        import live_market_tape
+        live_market_tape.set_live_event_sink(_live_tape_event_sink)
+        live_market_tape.register_exchange_assets(_LIVE_CRYPTO_ASSETS)
+        print("Jarvis exchange tape started for BTC, ETH, SOL, XRP, DOGE, BNB and HYPE (paper/read-only).", flush=True)
+    except Exception as exc:
+        print("Jarvis exchange tape did not start: " + type(exc).__name__, flush=True)
+
+
 
 # Provider responses are cached server-side. Keys never leave this process.
 _provider_cache: dict[str, tuple[float, object]] = {}
