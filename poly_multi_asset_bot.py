@@ -943,7 +943,7 @@ def snipe_learning_adjustment(c, asset, tf):
             "patterns":patterns,"sessions":sessions}
 
 
-def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, flow=None, exchange=None, coinbase=None):
+def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, flow=None, exchange=None, coinbase=None, peer_context=None):
     """Challenge a directional call with current evidence and resolved flip memory."""
     if side not in ("UP","DOWN"):
         return {"agrees":False,"label":"NO VERDICT · WAIT","score":0,
@@ -954,7 +954,7 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     # Book stats belong to the selected outcome token; do not invert DOWN.
     imbalance=float(stats.get("top3_imbalance",stats.get("imbalance",0)))
     pos=tech.get("range_position"); support=[]; objections=[]
-    peer_context=jarvis_peer_context(asset,tf)
+    peer_context=peer_context or jarvis_peer_context(asset,tf)
     peer_side=str(peer_context.get("side","WAIT")).upper()
     peer_sources=list(peer_context.get("sources",[]))
     if peer_side in ("UP","DOWN"):
@@ -1082,7 +1082,7 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
             "score":score,"flip_risk":risk,"market_flips":current_flips,
             "memory":memory,"snipe_memory":snipe_memory,"exchange":exchange,"coinbase":coinbase,"debate":debate}
 
-def _scalp_call_uncached(c, asset, tf, market, tech):
+def _scalp_call_uncached(c, asset, tf, market, tech, peer_context=None):
     """Evaluate a separate 5m or 15m scalp window; this is not a full directional reversal."""
     if tf not in (5,15): return "SCALP: unsupported timeframe"
     window_seconds=int(tf)*60
@@ -1106,7 +1106,7 @@ def _scalp_call_uncached(c, asset, tf, market, tech):
     flow=live_flow_snapshot(tid,seconds=5)
     exchange=exchange_snapshot(asset,seconds=5)
     coinbase=coinbase_snapshot(asset,seconds=10)
-    brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=market.get('id'),flow=flow,exchange=exchange,coinbase=coinbase)
+    brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=market.get('id'),flow=flow,exchange=exchange,coinbase=coinbase,peer_context=peer_context)
     if not brain["agrees"]: return "SCALP: SIT OUT · second brain does not confirm"
     # Reject paper scalp calls without fresh, direction-aligned contract and exchange evidence.
     flow_age=flow.get("trade_age"); q_age=flow.get("quote_age"); tape_move=flow.get("trade_move_pct")
@@ -1148,14 +1148,14 @@ def _scalp_call_uncached(c, asset, tf, market, tech):
     return f"SCALP CALL {side} · entry {ask:.3f} · target {target:.3f} (+4%) · stop {stop:.3f} (-3%) · two brains agree · learned {confidence['rate']:.1f}%/{confidence['sample']}{memory_note}{flow_note}{exchange_note}"
 _SCALP_CALL_CACHE = {}
 
-def scalp_call(c, asset, tf, market, tech):
+def scalp_call(c, asset, tf, market, tech, peer_context=None):
     """Cache expensive scalp validation briefly; the live directional scan remains independent."""
-    key=(str(asset).upper(),int(tf),str(market.get("id") or market.get("slug") or ""),str(tech.get("side","WAIT")))
+    key=(str(asset).upper(),int(tf),str(market.get("id") or market.get("slug") or ""),str(tech.get("side","WAIT")),str((peer_context or {}).get("side","WAIT")))
     cached=_SCALP_CALL_CACHE.get(key)
     now_ts=time.time()
     if cached and now_ts-cached[0]<15:
         return cached[1]
-    result=_scalp_call_uncached(c,asset,tf,market,tech)
+    result=_scalp_call_uncached(c,asset,tf,market,tech,peer_context=peer_context)
     _SCALP_CALL_CACHE[key]=(now_ts,result)
     return result
 
@@ -1616,7 +1616,7 @@ def scalp_profit_action(roi, target_roi, peak_price, bid, partial_taken,
     return "SCALP_HOLD", 0.0
 
 
-def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
+def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None):
     side=tech["side"]
     if side not in ("UP","DOWN"):return "WAIT · mixed indicators"
     mapping=tokens(m); tid=mapping.get(side)
@@ -1631,7 +1631,7 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
     flow=live_flow_snapshot(tid,seconds=10)
     exchange=exchange_snapshot(asset,seconds=10)
     coinbase=coinbase_snapshot(asset,seconds=10)
-    brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=m.get('id'),flow=flow,exchange=exchange,coinbase=coinbase)
+    brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=m.get('id'),flow=flow,exchange=exchange,coinbase=coinbase,peer_context=peer_context)
     snipe=snipe_update(c,m.get("id"),side,stats,tech,brain,token=tid,exchange=exchange,asset=asset,tf=tf)
     legacy_snipe_passed="SNIPE CONFIRMED" in str(snipe).upper()
     trade_type="SCALP" if tf==5 and legacy_snipe_passed else "HOLD"
@@ -1787,7 +1787,7 @@ def resolve_calls(c):
 
 
 
-def manage_open_calls(c, asset, tech, timeframe=None):
+def manage_open_calls(c, asset, tech, timeframe=None, peer_context=None):
     if timeframe in (5,15):
         rows=c.execute("SELECT * FROM calls WHERE status='OPEN' AND asset=? AND timeframe=?",(asset,int(timeframe))).fetchall()
     else:
@@ -1826,7 +1826,7 @@ def manage_open_calls(c, asset, tech, timeframe=None):
             flow=live_flow_snapshot(r["token_id"],seconds=5)
             position_risk=flip_risk(tech,r["side"],float(stats.get("imbalance",0)))
             brain=second_brain(tech,stats,r["side"],c=c,asset=asset,tf=int(r["timeframe"]),
-                               market_id=r["market_id"],flow=flow,exchange=exchange,coinbase=coinbase)
+                               market_id=r["market_id"],flow=flow,exchange=exchange,coinbase=coinbase,peer_context=peer_context)
             ex_fresh=(bool(exchange.get("stream_connected")) and int(exchange.get("trade_count",0) or 0)>=4
                       and all(x is not None and float(x)<=3.0 for x in
                               (exchange.get("trade_age"),exchange.get("book_age"),exchange.get("quote_age"))))
@@ -3112,7 +3112,7 @@ def cycle(c):
             prefetch_book_stats(asset_book_tokens,max_workers=4)
         for tf in tfs:
             tech=tech_by_timeframe[tf]
-            manage_open_calls(c,asset,tech,timeframe=tf)
+            manage_open_calls(c,asset,tech,timeframe=tf,peer_context=peer_by_timeframe[tf])
             try:
                 m=prefetched["markets"].get((asset,tf))
                 if isinstance(m,Exception): raise m
@@ -3183,7 +3183,7 @@ def cycle(c):
                         "volatility_regime":exchange.get("volatility_regime"),
                         "source_freshness":"checked"}
                 })
-                action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True)
+                action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True,peer_context=peer_by_timeframe[tf])
                 # Attach the currently managed paper position to its own asset/timeframe
                 # card so the member dashboard never has to guess entry, target or stop.
                 position_row=c.execute(
@@ -3228,7 +3228,7 @@ def cycle(c):
                 snipe_down=two_sided.get("down",{}) if isinstance(two_sided,dict) else {}
                 active_snipe_side=two_sided.get("selected_side") if isinstance(two_sided,dict) else None
                 active_snipe=two_sided.get(str(active_snipe_side or "").lower(),{}) if active_snipe_side in ("UP","DOWN") else {}
-                scalp=scalp_call(c,asset,tf,m,decision_tech)
+                scalp=scalp_call(c,asset,tf,m,decision_tech,peer_context=peer_by_timeframe[tf])
                 # Scalp is an independent short-window setup. Its direction comes
                 # from the scalp/technical model, never from the settlement forecast.
                 # The percentage is passed evidence checks, not a win probability.
@@ -3306,7 +3306,7 @@ def cycle(c):
                 if action.startswith("QUALIFIED CANDIDATE · PRIORITY ") and selected_key in ("up","down") and two_sided[selected_key]["status"]=="CONFIRMED":
                     try: rank=float(action.split("PRIORITY ",1)[1].split(" ",1)[0])
                     except Exception: rank=0.0
-                    candidate_pool.append({"rank":rank,"asset":asset,"tf":tf,"market":m,"tech":decision_tech})
+                    candidate_pool.append({"rank":rank,"asset":asset,"tf":tf,"market":m,"tech":decision_tech,"peer_context":peer_by_timeframe[tf]})
                     action="WAIT · three-brain confirmed setup ranked across currencies/timeframes"
                 elif action.startswith("QUALIFIED CANDIDATE · PRIORITY "):
                     action="WAIT · legacy setup blocked; three-brain snipe confirmation not passed"
@@ -3348,7 +3348,7 @@ def cycle(c):
                 msg=f"**{asset} {tf}m** · SCAN ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg)
     if candidate_pool:
         best=max(candidate_pool,key=lambda x:(x["rank"],-x["tf"]))
-        entry_result=maybe_enter(c,best["asset"],best["tf"],best["market"],best["tech"],defer_entry=False)
+        entry_result=maybe_enter(c,best["asset"],best["tf"],best["market"],best["tech"],defer_entry=False,peer_context=best.get("peer_context"))
         lines.append("🏆 CROSS-CURRENCY BEST QUALIFIED SETUP · "+best["asset"]+" "+str(best["tf"])+"m · priority "+str(round(best["rank"],1))+" · "+entry_result)
     else:
         lines.append("🛡️ STREAK-FIRST FILTER · no setup passed learned 60% confidence, Second Brain, and market checks · WAIT")
