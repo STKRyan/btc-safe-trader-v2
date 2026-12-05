@@ -2912,6 +2912,7 @@ def dashboard(c, lines):
     update_shared_learning(c)
     shared_learning_elapsed=time.monotonic()-shared_learning_started
     if shared_learning_elapsed>1:print(f"DASHBOARD SHARED LEARNING · {shared_learning_elapsed:.2f}s",flush=True)
+    position_prefetch_started=time.monotonic()
     open_book_rows=c.execute("SELECT token_id FROM calls WHERE status='OPEN'").fetchall()
     prefetch_book_stats([row["token_id"] for row in open_book_rows],max_workers=14)
     live_position_card=live_position_embed(c)
