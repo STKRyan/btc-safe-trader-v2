@@ -178,6 +178,8 @@ async def redact_sensitive_query_parameters(request, call_next):
 
 
 viewers: set[WebSocket] = set()
+notification_seen_ids: set[str] = set()
+notification_seen_order: list[str] = []
 viewer_plans: dict[WebSocket, str] = {}
 latest_signals: dict[str, dict] = {}
 latest_spot: dict[str, dict] = {}
@@ -237,6 +239,16 @@ async def broadcast(event: dict):
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
     notification = classify_notification(event)
+    if notification:
+        notification_id = notification["id"]
+        if notification_id in notification_seen_ids:
+            notification = None
+        else:
+            notification_seen_ids.add(notification_id)
+            notification_seen_order.append(notification_id)
+            if len(notification_seen_order) > 1000:
+                expired_id = notification_seen_order.pop(0)
+                notification_seen_ids.discard(expired_id)
     for client in tuple(viewers):
         plan = viewer_plans.get(client, "premium")
         if plan == "free":
