@@ -17,10 +17,14 @@ jobs:
         with:
           python-version: "3.11"
       - name: Compile learning and practice worker
-        run: python -m py_compile jarvis_learning.py jarvis_entry_timing.py obsidian_practice_worker.py obsidian_signal_brains.py
+        run: python -m py_compile jarvis_learning.py jarvis_entry_timing.py jarvis_market_microstructure.py jarvis_insane_engine.py obsidian_practice_worker.py obsidian_signal_brains.py
       - name: Run Jarvis learning tests
         run: python -m unittest discover -s tests -p 'test_jarvis_learning.py' -v
       - name: Run timeframe brain tests
         run: python -m unittest discover -s tests -p 'test_timeframe_brains.py' -v
       - name: Run adaptive entry timing tests
         run: python -m unittest discover -s tests -p 'test_jarvis_entry_timing.py' -v
+      - name: Run market microstructure tests
+        run: python -m unittest discover -s tests -p 'test_jarvis_market_microstructure.py' -v
+      - name: Run Insane engine tests
+        run: python -m unittest discover -s tests -p 'test_jarvis_insane_engine.py' -v
