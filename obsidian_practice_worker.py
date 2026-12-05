@@ -442,6 +442,7 @@ def initialize(conn):
     """)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS obsidian_entry_watch (
+          scope TEXT NOT NULL DEFAULT 'practice',
           asset TEXT NOT NULL,
           timeframe_minutes INTEGER NOT NULL,
           window_start TIMESTAMPTZ NOT NULL,
@@ -449,7 +450,7 @@ def initialize(conn):
           confirmations INTEGER NOT NULL DEFAULT 1,
           evidence_score NUMERIC(5,1) NOT NULL,
           last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-          PRIMARY KEY (asset,timeframe_minutes,window_start)
+          PRIMARY KEY (scope,asset,timeframe_minutes,window_start)
         )
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_run_idx ON obsidian_practice_calls(run_id, outcome)")
@@ -710,7 +711,7 @@ def scan_timeframe(conn, run_id, timeframe):
 
 
 
-def update_entry_watch(conn, asset, timeframe, direction, score, now):
+def update_entry_watch(conn, asset, timeframe, direction, score, now, scope="practice"):
     """Persist same-direction confirmations inside the current candle window."""
     window_seconds = int(timeframe) * 60
     window_epoch = int(now.timestamp()) // window_seconds * window_seconds
@@ -718,8 +719,8 @@ def update_entry_watch(conn, asset, timeframe, direction, score, now):
     row = conn.execute("""
       SELECT direction,confirmations,last_seen_at
       FROM obsidian_entry_watch
-      WHERE asset=%s AND timeframe_minutes=%s AND window_start=%s
-    """, (asset, timeframe, window_start)).fetchone()
+      WHERE scope=%s AND asset=%s AND timeframe_minutes=%s AND window_start=%s
+    """, (scope, asset, timeframe, window_start)).fetchone()
     if row and row[0] == direction:
         confirmations = int(row[1] or 0)
         last_seen = row[2]
@@ -729,14 +730,14 @@ def update_entry_watch(conn, asset, timeframe, direction, score, now):
         confirmations = 1
     conn.execute("""
       INSERT INTO obsidian_entry_watch
-        (asset,timeframe_minutes,window_start,direction,confirmations,evidence_score,last_seen_at)
-      VALUES(%s,%s,%s,%s,%s,%s,%s)
-      ON CONFLICT(asset,timeframe_minutes,window_start) DO UPDATE SET
+        (scope,asset,timeframe_minutes,window_start,direction,confirmations,evidence_score,last_seen_at)
+      VALUES(%s,%s,%s,%s,%s,%s,%s,%s)
+      ON CONFLICT(scope,asset,timeframe_minutes,window_start) DO UPDATE SET
         direction=EXCLUDED.direction,
         confirmations=EXCLUDED.confirmations,
         evidence_score=EXCLUDED.evidence_score,
         last_seen_at=EXCLUDED.last_seen_at
-    """, (asset, timeframe, window_start, direction, confirmations, score, now))
+    """, (scope, asset, timeframe, window_start, direction, confirmations, score, now))
     elapsed = max(0.0, now.timestamp() - window_epoch)
     return confirmations, elapsed
 
@@ -760,7 +761,7 @@ def scan_best_opportunity(conn, run_id):
                 now = utcnow()
                 confirmations, elapsed = update_entry_watch(
                     conn, asset, timeframe, evidence["direction"],
-                    evidence["evidence_score"], now
+                    evidence["evidence_score"], now, scope="practice"
                 )
                 timing = evaluate_entry_window(timeframe, evidence, elapsed, confirmations)
                 if not timing["ready"]:
@@ -974,7 +975,7 @@ def scan_member_auto_paper_trades(conn):
                             watch_now = utcnow()
                             confirmations, elapsed = update_entry_watch(
                                 conn, asset, timeframe, evidence["direction"],
-                                evidence["evidence_score"], watch_now
+                                evidence["evidence_score"], watch_now, scope="members"
                             )
                             entry_timing_cache[key] = evaluate_entry_window(
                                 timeframe, evidence, elapsed, confirmations
@@ -1053,6 +1054,19 @@ def member_paper_background_loop():
                     time.sleep(5)
                 if STOP:
                     return
+                member_conn.execute("""
+                  CREATE TABLE IF NOT EXISTS obsidian_entry_watch (
+                    scope TEXT NOT NULL DEFAULT 'practice',
+                    asset TEXT NOT NULL,
+                    timeframe_minutes INTEGER NOT NULL,
+                    window_start TIMESTAMPTZ NOT NULL,
+                    direction TEXT NOT NULL CHECK (direction IN ('UP','DOWN')),
+                    confirmations INTEGER NOT NULL DEFAULT 1,
+                    evidence_score NUMERIC(5,1) NOT NULL,
+                    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY (scope,asset,timeframe_minutes,window_start)
+                  )
+                """)
                 print("OBSIDIAN_MEMBER_PAPER_ENGINE_STARTED independent_lock=true", flush=True)
                 while not STOP:
                     try:
