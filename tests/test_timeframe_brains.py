@@ -34,6 +34,22 @@ class TimeframeBrainTests(unittest.TestCase):
         self.assertFalse(result["higher_timeframe_context_is_veto"])
         self.assertEqual(result["decision"], "DOWN")
 
+    def test_five_minute_brain_reads_only_its_own_fast_horizons(self):
+        requested = []
+        micro = candles("UP", 200)
+        five = candles("UP", 200)
+
+        def fake_get(_url, params):
+            requested.append(params["interval"])
+            return {"1m": micro, "5m": five}[params["interval"]]
+
+        with patch.object(brains, "_get", side_effect=fake_get):
+            result = brains.chart_brain("BTC", 5)
+
+        self.assertEqual(result["decision"], "UP")
+        self.assertEqual(set(requested), {"1m", "5m"})
+        self.assertNotIn("15m", requested)
+
     def test_fifteen_minute_primary_call_is_not_flipped_by_short_term_context(self):
         five = candles("DOWN", 200)
         fifteen = candles("UP", 100)
