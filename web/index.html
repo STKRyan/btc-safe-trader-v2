@@ -5719,8 +5719,7 @@ body.member-premium #markets,
 body.member-insane #markets{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 @media(max-width:700px){body.member-standard #markets,body.member-premium #markets,body.member-insane #markets{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
-</body></html>
-
+<style id="mobile-clarity-overlap-fix">
 /* Mobile clarity and fixed-control overlap correction */
 @media(max-width:650px){
  #markets.asset-grid,#markets5.asset-grid,#commodities15mGrid.asset-grid{grid-template-columns:minmax(0,1fr)!important}
@@ -5731,3 +5730,19 @@ body.member-insane #markets{grid-template-columns:repeat(4,minmax(0,1fr))!import
  #obsidianSecurityLauncher{right:10px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;padding:9px 12px!important;font-size:9px!important;letter-spacing:.1em!important;max-width:calc(100vw - 24px)!important}
  .shell{padding-bottom:88px!important}
 }
+</style>
+<a class="obsidian-discord-link" href="https://discord.gg/mdwn8UvGR" target="_blank" rel="noopener noreferrer" aria-label="Join the Obsidian Discord community">
+  <span class="obsidian-discord-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19.7 5.1A18.8 18.8 0 0 0 15.1 3.7l-.6 1.2a17.2 17.2 0 0 0-5 0l-.6-1.2a18.8 18.8 0 0 0-4.6 1.4C1.4 9.4.6 13.6 1 17.8a18.7 18.7 0 0 0 5.7 2.9l1.2-2a12 12 0 0 1-1.9-.9l.5-.4a13.4 13.4 0 0 0 11 0l.5.4a12 12 0 0 1-1.9.9l1.2 2a18.7 18.7 0 0 0 5.7-2.9c.5-4.9-.8-9-3.3-12.7ZM8.7 14.9c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm6.6 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z" fill="currentColor"/></svg></span>
+  <span class="obsidian-discord-copy"><span class="obsidian-discord-kicker">OBSIDIAN COMMUNITY</span><span class="obsidian-discord-title">JOIN OUR DISCORD</span></span><span class="obsidian-discord-arrow" aria-hidden="true">›</span>
+</a>
+<style id="obsidian-discord-community-link">
+.obsidian-discord-link{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9998;display:flex;align-items:center;gap:10px;min-height:48px;padding:9px 15px 9px 11px;border:1px solid #8b78ff88;border-radius:999px;background:linear-gradient(120deg,#211c3bf2,#111a2bf2 72%);color:#f4f0ff;text-decoration:none;box-shadow:0 8px 28px #0009,0 0 22px #7864ff22;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;isolation:isolate}
+.obsidian-discord-link:before{content:"";position:absolute;inset:-4px;border:1px solid #9b88ff66;border-radius:inherit;opacity:0;animation:obsidianDiscordPulse 3.2s ease-out infinite;pointer-events:none}
+.obsidian-discord-link:hover,.obsidian-discord-link:focus-visible{transform:translateY(-2px);border-color:#b7aaff;box-shadow:0 10px 32px #000b,0 0 26px #8873ff55;outline:none}
+.obsidian-discord-icon{width:29px;height:29px;display:grid;place-items:center;flex:0 0 29px;border-radius:10px;background:linear-gradient(145deg,#7865e8,#5143b8);box-shadow:0 0 16px #8873ff55}
+.obsidian-discord-copy{display:flex;flex-direction:column;line-height:1.15}.obsidian-discord-kicker{font-size:8px;font-weight:850;letter-spacing:.19em;color:#b9adff}.obsidian-discord-title{font-size:11px;font-weight:850;letter-spacing:.06em;color:#fff;margin-top:3px}.obsidian-discord-arrow{font-size:17px;color:#b9adff;margin-left:2px;transition:transform .2s ease}.obsidian-discord-link:hover .obsidian-discord-arrow{transform:translateX(3px)}
+@keyframes obsidianDiscordPulse{0%{transform:scale(.98);opacity:.65}75%,100%{transform:scale(1.16);opacity:0}}
+@media(max-width:650px){.obsidian-discord-link{left:10px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:44px;padding:7px 11px 7px 8px;gap:8px}.obsidian-discord-title{font-size:10px}.obsidian-discord-kicker{font-size:7px}.obsidian-discord-icon{width:27px;height:27px;flex-basis:27px}.shell{padding-bottom:100px!important}}
+@media(prefers-reduced-motion:reduce){.obsidian-discord-link,.obsidian-discord-link:before,.obsidian-discord-arrow{animation:none!important;transition:none!important}}
+</style>
+</body></html>
