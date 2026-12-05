@@ -32,7 +32,7 @@ TIMEFRAMES = (5, 15)
 # RISK-FIRST MODE: fewer, stricter paper calls; protection beats activity.
 MIN_VOTES = {5: 3, 15: 3}  # majority of five directional checks; second brain/risk gates still apply
 SCAN_INTERVAL_SECONDS = 1
-DISCORD_DASHBOARD_UPDATE_SECONDS = max(3, int(os.getenv('BTC_DISCORD_REFRESH_SECONDS', '3')))  # faster live board; Discord-safe edit cadence
+DISCORD_DASHBOARD_UPDATE_SECONDS = max(10, int(os.getenv('BTC_DISCORD_REFRESH_SECONDS', '15')))  # keep Discord calm; analysis loop remains independent
 SIGNAL_REPEAT_SECONDS = 30  # keep active paper calls updating without a long quiet period
 PAPER_BANKROLL_USD = 100.00
 PAPER_STAKE_USD = 1.00
