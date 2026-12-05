@@ -86,8 +86,15 @@ def _fetch_market_research(asset):
 
 
 def refresh_market_research_cache():
-    with ThreadPoolExecutor(max_workers=min(7, len(MEMBER_ASSETS))) as pool:
-        results = list(pool.map(_fetch_market_research, MEMBER_ASSETS))
+    # The research provider rate-limits bursts. Fetch assets sequentially with
+    # a small gap so one refresh cycle does not create seven concurrent hits.
+    results = []
+    for index, asset in enumerate(MEMBER_ASSETS):
+        if STOP:
+            break
+        if index:
+            time.sleep(2.0)
+        results.append(_fetch_market_research(asset))
     with _RESEARCH_LOCK:
         for asset, result in zip(MEMBER_ASSETS, results):
             _RESEARCH_CACHE[asset] = result
