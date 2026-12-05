@@ -192,6 +192,73 @@ def chart_brain(asset, timeframe_minutes=15):
     if timeframe not in horizon_map:
         return {"decision": "VETO", "reason": "Unsupported timeframe", "source": "CHART"}
     primary_interval, context_interval = horizon_map[timeframe]
+    # The 5m brain is deliberately self-directed: 1m microstructure plus 5m
+    # structure; 15m context is reported for awareness but never vetoes it.
+    if timeframe == 5:
+        try:
+            micro_rows = _get(BINANCE + "klines", {"symbol": symbol, "interval": "1m", "limit": 100})
+            primary_rows = _get(BINANCE + "klines", {"symbol": symbol, "interval": "5m", "limit": 100})
+            if len(micro_rows) < 60 or len(primary_rows) < 60:
+                return {"decision": "VETO", "reason": "Not enough independent 5m/micro candle history",
+                        "source": "FAST_5M", "timeframe_minutes": 5}
+            micro, primary = micro_rows[:-1], primary_rows[:-1]
+            closes = [float(x[4]) for x in micro]
+            highs = [float(x[2]) for x in micro]
+            lows = [float(x[3]) for x in micro]
+            volumes = [float(x[5]) for x in micro]
+            five_closes = [float(x[4]) for x in primary]
+            if min(closes[-55:]) <= 0 or min(five_closes[-55:]) <= 0:
+                raise ValueError("invalid candle price")
+            e9, e21, e50 = _ema(closes, 9), _ema(closes, 21), _ema(closes, 50)
+            macd, macd_signal = _macd(closes)
+            rsi = _rsi(closes)
+            if not e9 or not e21 or not e50 or macd is None or rsi is None:
+                return {"decision": "VETO", "reason": "5m fast indicators warming up",
+                        "source": "FAST_5M", "timeframe_minutes": 5}
+            last = closes[-1]
+            typical = [(float(x[2])+float(x[3])+float(x[4]))/3.0 for x in micro[-20:]]
+            vwap = sum(p*v for p,v in zip(typical,volumes[-20:]))/max(sum(volumes[-20:]),1e-12)
+            baseline = sum(volumes[-21:-1])/20.0
+            volume_ratio = volumes[-1]/max(baseline,1e-12)
+            prior_high, prior_low = max(highs[-13:-1]), min(lows[-13:-1])
+            sweep = None
+            if lows[-1] < prior_low and last > prior_low and volume_ratio >= 1.35:
+                sweep = "LOW_SWEEP_RECLAIM"
+            elif highs[-1] > prior_high and last < prior_high and volume_ratio >= 1.35:
+                sweep = "HIGH_SWEEP_REJECT"
+            # 5m has its own momentum, VWAP, EMA and breakout votes.
+            checks = {
+                "micro_ema": "UP" if e9[-1] > e21[-1] else "DOWN",
+                "structure_ema": "UP" if e21[-1] > e50[-1] else "DOWN",
+                "macd": "UP" if macd > macd_signal else "DOWN",
+                "rsi": "UP" if rsi >= 54 else ("DOWN" if rsi <= 46 else None),
+                "vwap": "UP" if last > vwap else "DOWN",
+                "breakout": "UP" if last > prior_high else ("DOWN" if last < prior_low else None),
+            }
+            up = sum(v == "UP" for v in checks.values())
+            down = sum(v == "DOWN" for v in checks.values())
+            direction = "UP" if up >= 4 and up > down else ("DOWN" if down >= 4 and down > up else None)
+            # Volume and sweep improve evidence quality but cannot manufacture direction.
+            quality = min(95.0, 66.0 + max(up,down)*4.0 + min(5.0,max(0.0,volume_ratio-1.0)*2.0)
+                          + (3.0 if sweep else 0.0))
+            result = {
+                "source": "FAST_5M", "timeframe_minutes": 5,
+                "primary_interval": "1m", "structure_interval": "5m",
+                "decision": direction or "VETO", "direction": direction,
+                "evidence_quality": round(quality,1), "checks": checks,
+                "rsi": round(rsi,2), "macd": round(macd,8),
+                "macd_signal": round(macd_signal,8), "vwap": round(vwap,8),
+                "volume_ratio": round(volume_ratio,3), "sweep": sweep,
+                "snipe_candidate": bool(sweep and checks["rsi"] == direction and checks["macd"] == direction),
+                "observed_at": time.time(),
+                "higher_timeframe_context_is_veto": False,
+                "reason": ("Independent 5m momentum/flow confluence" if direction else
+                           "5m microstructure is mixed; wait for a cleaner setup"),
+            }
+            return result
+        except Exception as exc:
+            return {"decision":"VETO","reason":"5m fast-feed error: "+type(exc).__name__,
+                    "source":"FAST_5M","timeframe_minutes":5}
     symbol = asset.upper() + "USDT"
     try:
         primary_rows = _get(BINANCE + "klines", {"symbol": symbol, "interval": primary_interval, "limit": 100})
