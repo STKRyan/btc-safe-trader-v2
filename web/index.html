@@ -842,7 +842,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .account-workspace .master-panel{min-width:0}.profile-form{display:grid;gap:12px}.profile-form label{display:grid;gap:6px;color:#a9b9cb;font-size:10px;font-weight:800;letter-spacing:.07em}.profile-form input,.profile-form textarea,.profile-form select{width:100%;min-width:0;border:1px solid #30465e;border-radius:9px;background:#080f19;color:#edf5ff;padding:11px 12px;font:inherit;font-size:12px;letter-spacing:0;outline:none}.profile-form input:focus,.profile-form textarea:focus,.profile-form select:focus{border-color:#55ddff;box-shadow:0 0 0 3px #45dfff18}.profile-form textarea{resize:vertical;min-height:80px}.profile-form label small{font-size:9px;color:#73869d;font-weight:500;letter-spacing:0}.profile-form-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .profile-info-row{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid #ffffff10;font-size:10px}.profile-info-row span{color:#8294aa}.profile-info-row b{color:#e4edf7;text-align:right;overflow-wrap:anywhere}.profile-account-card .master-security-note{margin-top:16px}
 .settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.settings-copy,.settings-note{font-size:10px;color:#91a3b8;line-height:1.6}.settings-note{margin-top:10px}.danger-action{background:linear-gradient(100deg,#4a1c2b,#321724);border-color:#ff587677;color:#ffdce3}
+.notification-preference-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:14px}.notification-preference{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #26394e;border-radius:10px;background:#0a121c;cursor:pointer}.notification-preference span{display:grid;gap:4px}.notification-preference b{font-size:11px;color:#e5f1fc}.notification-preference small{font-size:9px;color:#8296ab;line-height:1.4}.notification-preference input{width:39px;height:22px;flex:0 0 39px;accent-color:#39e5b0;cursor:pointer}@media(max-width:560px){.notification-preference-list{grid-template-columns:1fr}}.settings-copy,.settings-note{font-size:10px;color:#91a3b8;line-height:1.6}.settings-note{margin-top:10px}.danger-action{background:linear-gradient(100deg,#4a1c2b,#321724);border-color:#ff587677;color:#ffdce3}
 .sessions-list{display:grid;gap:8px;margin:12px 0}.session-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px;border:1px solid #26384c;border-radius:9px;background:#0a121c}.session-row b{display:block;font-size:10px}.session-row small{display:block;color:#8294aa;font-size:9px;margin-top:3px}.session-row button{border:1px solid #765061;border-radius:7px;padding:7px 9px;background:#28131d;color:#ffb7c5;font-size:9px;font-weight:850}
 #settingsSecuritySlot .account-security{display:block!important;max-width:none;padding:0;border:0;background:transparent}
 #settingsSecuritySlot .account-security h3{margin:0 0 10px}
@@ -1356,6 +1356,20 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
 <section class="extra-view account-workspace" id="view-settings">
  <div class="view-heading"><div><div class="eyebrow">YOUR ACCOUNT · SECURITY CENTER</div><h2>SETTINGS &amp; SECURITY</h2><p>Manage sign-in protection, active sessions, and your private account.</p></div><span class="master-chip">ACCOUNT PROTECTED</span></div>
  <div class="account-workspace-grid settings-grid">
+  <article class="master-panel notification-preferences-panel" style="grid-column:1/-1">
+   <div class="master-panel-head"><div><small>JARVIS ALERT CONTROL</small><h3>Notification preferences</h3></div><span class="master-chip">YOUR CHOICES</span></div>
+   <p class="settings-copy">Choose which market alerts Jarvis sends to this account. Changes save automatically and follow you across devices.</p>
+   <div class="notification-preference-list">
+    <label class="notification-preference"><span><b>All Jarvis notifications</b><small>Main switch for every alert below</small></span><input type="checkbox" data-notify-pref="master_enabled" checked></label>
+    <label class="notification-preference"><span><b>5-minute market alerts</b><small>5m buy/sell confirmations and updates</small></span><input type="checkbox" data-notify-pref="market_5m" checked></label>
+    <label class="notification-preference"><span><b>15-minute market alerts</b><small>15m buy/sell confirmations and updates</small></span><input type="checkbox" data-notify-pref="market_15m" checked></label>
+    <label class="notification-preference"><span><b>Buy and sell confirmations</b><small>Confirmed entries and exit calls</small></span><input type="checkbox" data-notify-pref="buy_sell_confirmations" checked></label>
+    <label class="notification-preference"><span><b>Reversals and failed retests</b><small>Trend changes and failed support/resistance retests</small></span><input type="checkbox" data-notify-pref="reversals_failed_retests" checked></label>
+    <label class="notification-preference"><span><b>Major buy/sell sweeps</b><small>Significant executed order-flow activity</small></span><input type="checkbox" data-notify-pref="major_sweeps" checked></label>
+    <label class="notification-preference"><span><b>Risk warnings</b><small>Stop, liquidation and capital-protection alerts</small></span><input type="checkbox" data-notify-pref="risk_warnings" checked></label>
+   </div>
+   <p class="account-message" id="notificationPreferencesStatus" role="status" aria-live="polite">Loading your private alert preferences…</p>
+  </article>
   <article class="master-panel"><div class="master-panel-head"><div><small>LOGIN PROTECTION</small><h3>Two-factor authentication</h3></div><span class="master-chip">SECURITY</span></div><div id="settingsSecuritySlot"></div></article>
   <article class="master-panel"><div class="master-panel-head"><div><small>ACTIVE ACCESS</small><h3>Your signed-in devices</h3></div><button class="refresh-sports" id="sessionsRefresh" type="button">↻ REFRESH</button></div><div id="sessionsList" class="sessions-list"><div class="empty">Loading your sessions…</div></div><button class="account-submit danger-action" id="revokeAllSessions" type="button">Sign out all devices</button><p class="settings-note">If you sign out all devices, you will need to sign in again with your password and authenticator.</p></article>
   <article class="master-panel"><div class="master-panel-head"><div><small>PASSWORD SAFETY</small><h3>Reset your password</h3></div><span class="master-chip">EMAIL VERIFIED</span></div><p class="settings-copy">Jarvis Obsidian never stores or displays your readable password. Support cannot view it. A reset requires a short-lived code sent to your verified email.</p>
@@ -3087,6 +3101,31 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
  forms.reset.addEventListener('submit',async e=>{e.preventDefault();say('Requesting reset…');try{const j=await post('password-reset/request',{email:val(forms.reset,'email')});say(j.message||'If the account exists, instructions will be sent.')}catch(err){say(err.message,true)}});
  document.getElementById('accountResetConfirm').addEventListener('click',async()=>{try{const j=await post('password-reset/confirm',{token:val(forms.reset,'token'),password:val(forms.reset,'password')});say(j.message||'Password updated.');}catch(err){say(err.message,true)}});
  const csrfValue=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
+ async function loadNotificationPreferences(){
+  const status=document.getElementById('notificationPreferencesStatus');
+  try{
+   const r=await fetch('/api/v1/auth/notification-preferences',{credentials:'same-origin',cache:'no-store'}),j=await r.json();
+   if(!r.ok)throw new Error(j.detail||'Could not load alert preferences.');
+   for(const input of document.querySelectorAll('[data-notify-pref]'))input.checked=j.preferences[input.dataset.notifyPref]!==false;
+   status.textContent='Your alert preferences are saved privately to this account.';
+  }catch(err){status.textContent=err.message;}
+ }
+ let notificationSaveTimer=null;
+ async function saveNotificationPreferences(){
+  const status=document.getElementById('notificationPreferencesStatus');
+  const preferences={};for(const input of document.querySelectorAll('[data-notify-pref]'))preferences[input.dataset.notifyPref]=input.checked;
+  status.textContent='Saving your alert preferences…';
+  try{
+   const r=await fetch('/api/v1/auth/notification-preferences',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfValue()},body:JSON.stringify(preferences)}),j=await r.json();
+   if(!r.ok)throw new Error(j.detail||'Could not save alert preferences.');
+   status.textContent='Saved. These settings follow your account across devices.';
+  }catch(err){status.textContent=err.message;}
+ }
+ document.querySelectorAll('[data-notify-pref]').forEach(input=>input.addEventListener('change',()=>{
+  const master=document.querySelector('[data-notify-pref="master_enabled"]');
+  if(input===master&&!master.checked){/* Keep individual choices unchanged while pausing delivery. */}
+  clearTimeout(notificationSaveTimer);notificationSaveTimer=setTimeout(saveNotificationPreferences,180);
+ }));
  async function refreshMfaStatus(){try{const r=await fetch('/api/v1/auth/mfa/status',{credentials:'same-origin',cache:'no-store'});if(!r.ok)return;const j=await r.json();document.getElementById('mfaStatus').textContent=j.enabled?'Authenticator protection is ON.':'Authenticator protection is OFF. Turn it on to add a second login check.';document.getElementById('mfaStart').hidden=!!j.enabled;document.getElementById('mfaDisable').hidden=!j.enabled;}catch(_){}}
  async function checkMe(){
   let j;
@@ -3120,6 +3159,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   document.getElementById('settingsSecuritySlot').appendChild(document.getElementById('accountSecurity'));
   document.getElementById('settingsSignoutSlot').appendChild(document.getElementById('accountLogout'));
   try{await refreshMfaStatus()}catch(_){}
+  try{await loadNotificationPreferences()}catch(_){}
   try{await loadProfile()}catch(_){}
   try{await loadSessions()}catch(_){}
   if(j.user.is_owner){try{await loadOwnerTestStatus()}catch(_){}}
