@@ -207,6 +207,12 @@ def market_brain(asset, timeframe_minutes=15):
     aligned = [abs(target_return) / max(threshold * 1.5, 0.01),
                abs(flow_imbalance) / 0.25, abs(book_imbalance) / 0.20]
     quality = min(95.0, 65.0 + min(25.0, sum(aligned) * 2.0))
+    # Large prints only add weight when the visible book independently agrees.
+    confirmed_large_flow = microstructure.get("directional_signal")
+    if confirmed_large_flow == direction:
+        quality = min(95.0, quality + 2.0)
+    elif confirmed_large_flow in ("UP", "DOWN") and confirmed_large_flow != direction:
+        quality = max(0.0, quality - 3.0)
     if quality < 75.0 or atr_pct <= 0:
         return None
     return {
