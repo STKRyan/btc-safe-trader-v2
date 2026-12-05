@@ -1582,7 +1582,7 @@ def resolve_calls(c):
     ).fetchall()
     for pending in pending_markets:
         settled=c.execute(
-            "SELECT winning_side FROM forecast_journal WHERE market_id=? AND asset=? AND timeframe=? AND status='RESOLVED'",
+            "SELECT winning_side,initial_side,flip_count,outcome FROM forecast_journal WHERE market_id=? AND asset=? AND timeframe=? AND status='RESOLVED'",
             (str(pending["market_id"]),pending["asset"],int(pending["timeframe"]))
         ).fetchone()
         winning=str(settled["winning_side"] or "").upper() if settled else ""
@@ -1598,6 +1598,15 @@ def resolve_calls(c):
                 c.execute("UPDATE brain_vote_journal SET status='RESOLVED',result=?,winning_side=?,resolved_at=? WHERE id=?",
                           (scored["result"],winning,resolved_at,vote_row["id"]))
         c.commit()
+        if settled:
+            jarvis_publish({
+                "bot":"multi","asset":str(pending["asset"]).upper(),"timeframe":int(pending["timeframe"]),
+                "event_type":"settled_outcome","side":winning,
+                "initial_side":str(settled["initial_side"] or winning),
+                "score":0,"market_score":0,"flip_risk":50,
+                "outcome":str(settled["outcome"] or ("WIN" if str(settled["initial_side"] or winning)==winning else "LOSS")),
+                "features":{"flip_count":int(settled["flip_count"] or 0)}
+            },force=True)
     # Resolve saved snipe-direction calls separately from ordinary paper entries.
     snipe_rows=c.execute("SELECT * FROM snipe_journal WHERE status='OPEN' ORDER BY id").fetchall()
     for sr in snipe_rows:
@@ -2861,6 +2870,9 @@ def cycle(c):
                 record_initial_brain_predictions(c,asset,tf,m,initial_call)
                 candidate_side=initial_call.get("side") or "WAIT"
                 flip_reason=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
+                if tech.get("peer_conflict") and max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0))<4:
+                    candidate_side="WAIT"
+                    flip_reason="JARVIS PEER DISAGREEMENT · chart plurality not strong enough to overrule the other bot"
                 # Do not leave the radar blank when the full multi-source majority
                 # has not formed: a clear chart plurality can publish an early
                 # provisional direction. Entry checks remain independent.
