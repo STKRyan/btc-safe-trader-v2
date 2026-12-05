@@ -940,10 +940,12 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
             "memory":memory,"snipe_memory":snipe_memory,"exchange":exchange,"coinbase":coinbase,"debate":debate}
 
 def _scalp_call_uncached(c, asset, tf, market, tech):
-    """Readable 5m scalp idea only when momentum and live liquidity align."""
-    if tf!=5: return "SCALP: 5m only · sit out this timeframe"
-    seconds_left=int(300-(time.time()%300))
-    if not 90<=seconds_left<=240: return "SCALP: SIT OUT · wait for the clean 90–240 second window"
+    """Evaluate a separate 5m or 15m scalp window; this is not a full directional reversal."""
+    if tf not in (5,15): return "SCALP: unsupported timeframe"
+    window_seconds=int(tf)*60
+    seconds_left=int(window_seconds-(time.time()%window_seconds))
+    if not 90<=seconds_left<=window_seconds-60:
+        return f"SCALP: SIT OUT · wait for a clean {tf}m entry window"
     side=tech.get("side","WAIT")
     if side not in ("UP","DOWN") or abs(int(tech.get("score",0)))<4:
         return "SCALP: SIT OUT · direction is not strong enough"
@@ -2082,7 +2084,13 @@ def compact_discord_board(embeds):
 
 
 def publish_board(c, embeds):
-    """Post once, then edit the same multi-bot Discord message to prevent alert flooding."""
+    """Post once, then edit the same Discord message on a calm cadence."""
+    last=c.execute("SELECT value FROM bot_state WHERE key='multi_dashboard_last_update'").fetchone()
+    try:
+        if last and time.time()-float(last["value"]) < DISCORD_BOARD_UPDATE_SECONDS:
+            return
+    except (TypeError,ValueError):
+        pass
     webhook=os.getenv("DISCORD_WEBHOOK_URL","").strip()
     if not webhook.startswith(("https://discord.com/api/webhooks/","https://discordapp.com/api/webhooks/")):
         print("Multi-bot Discord webhook missing or invalid; board not sent.")
@@ -2097,6 +2105,7 @@ def publish_board(c, embeds):
                 if not response.ok:
                     print(f"Discord board PATCH rejected: HTTP {response.status_code}: {response.text[:1200]}",flush=True)
                     response.raise_for_status()
+                c.execute("INSERT INTO bot_state(key,value) VALUES('multi_dashboard_last_update',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(time.time()),)); c.commit()
                 print("Discord multi-bot board updated successfully.",flush=True)
                 return
         response=S.post(webhook+"?wait=true",json=payload,timeout=12)
@@ -2104,6 +2113,7 @@ def publish_board(c, embeds):
             print(f"Discord board POST rejected: HTTP {response.status_code}: {response.text[:1200]}",flush=True)
             response.raise_for_status()
         new_id=str(response.json().get("id",""))
+        c.execute("INSERT INTO bot_state(key,value) VALUES('multi_dashboard_last_update',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(time.time()),)); c.commit()
         print("Discord multi-bot board posted successfully.",flush=True)
         if new_id:
             c.execute("INSERT INTO bot_state(key,value) VALUES('multi_dashboard_message_id',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(new_id,))
