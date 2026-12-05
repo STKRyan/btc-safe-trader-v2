@@ -1835,6 +1835,14 @@ async function refreshPracticePerformance(){
  const status=el('practicePerformanceStatus'),kpis=el('practicePerformanceKpis'),history=el('practicePerformanceHistory');
  if(!status||!kpis||!history)return;
  if(!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
+ if(!document.body.classList.contains('member-owner')){
+  status.textContent='OWNER-ONLY PRACTICE RUN · Your personal paper results are available in the Paper workspace.';
+  kpis.innerHTML='<div class="empty">This aggregate practice run is private to the site owner. Your own paper positions and settled results remain in your Paper workspace.</div>';
+  history.innerHTML='<tr><td colspan="7">Open Paper to view your private account history.</td></tr>';
+  const breakdown=el('practicePerformanceBreakdown');
+  if(breakdown)breakdown.innerHTML='<div class="empty">Owner-only aggregate metrics are not shown on member accounts.</div>';
+  return;
+ }
  if(!document.body.classList.contains('member-authenticated')){
   status.textContent='Sign in to view your private paper-trading performance.';
   kpis.innerHTML='<div class="empty">Your wins, losses, flips and streaks appear here after sign-in.</div>';
@@ -1875,7 +1883,7 @@ async function refreshPracticePerformance(){
 el('refreshPracticePerformance')?.addEventListener('click',refreshPracticePerformance);
 window.addEventListener('obsidian-session-ready',refreshPracticePerformance);
 window.addEventListener('obsidian-membership-ready',refreshPracticePerformance);
-if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){refreshPracticePerformance();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshPracticePerformance()},15000)}
+if(document.body.classList.contains('member-owner')){refreshPracticePerformance();setInterval(()=>{if(document.body.classList.contains('member-owner'))refreshPracticePerformance()},15000)}
 
 function onEvent(event){
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
@@ -5505,6 +5513,9 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
   }
  }
  async function loadContractStatus(){
+  if(!(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')||document.body.classList.contains('member-owner'))){
+   set('polyStatus','PREMIUM CONTRACT FEED');set('kalshiStatus','PREMIUM CONTRACT FEED');return;
+  }
   try{
    const r=await fetch("/api/v1/snapshot",{credentials:"same-origin",cache:"no-store"});
    if(!r.ok){const msg=r.status===401?"SIGN IN TO CHECK CONTRACT FEEDS":r.status===402?"MEMBERSHIP REQUIRED":"CONTRACT FEED UNAVAILABLE";set("polyStatus",msg);set("kalshiStatus",msg);return;}
