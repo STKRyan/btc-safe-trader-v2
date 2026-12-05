@@ -866,28 +866,45 @@ def record_forecast(c, market, asset, tf, side, features, flip_reason="", immedi
     return current,note
 
 def resolve_forecasts(c):
-    """Resolve expired forecasts; correct final direction after a flip is a neutral FLIP."""
+    """Resolve expired forecasts with concurrent market lookups."""
     rows=c.execute("SELECT * FROM forecast_journal WHERE status='OPEN' ORDER BY last_seen DESC LIMIT 120").fetchall()
     stamp=time.time()
+    due_rows=[]
     for row in rows:
         try:
             try: market_start=int(row["slug"].rsplit("-",1)[1])
             except Exception: continue
             if stamp < market_start+int(row["timeframe"])*60+15: continue
             if stamp-float(row["last_check"] or 0)<180: continue
-            c.execute("UPDATE forecast_journal SET last_check=? WHERE market_id=? AND timeframe=?",(stamp,row["market_id"],row["timeframe"])); c.commit()
-            data=get(f"{GAMMA}/markets/{row['market_id']}")
-            if not data.get("closed"): continue
+            c.execute("UPDATE forecast_journal SET last_check=? WHERE market_id=? AND timeframe=?",
+                      (stamp,row["market_id"],row["timeframe"]))
+            due_rows.append(row)
+        except Exception:
+            continue
+    if not due_rows:return
+    c.commit()
+    fetch_started=time.monotonic()
+    market_data=fetch_gamma_markets([row["market_id"] for row in due_rows],max_workers=20)
+    fetch_elapsed=time.monotonic()-fetch_started
+    if fetch_elapsed>3:
+        print(f"FORECAST RESOLUTION · {len(due_rows)} markets fetched in {fetch_elapsed:.2f}s",flush=True)
+    for row in due_rows:
+        try:
+            data=market_data.get(str(row["market_id"])) or {}
+            if data.get("_fetch_error") or not data.get("closed"): continue
             outcomes=jlist(data.get("outcomes")); prices=jlist(data.get("outcomePrices"))
             mapping={str(o).lower():float(p) for o,p in zip(outcomes,prices)}
             winning="UP" if mapping.get("up",mapping.get("yes",0))>=0.99 else "DOWN" if mapping.get("down",mapping.get("no",0))>=0.99 else None
             if not winning: continue
             correct=row["current_side"]==winning
             outcome="FLIP" if correct and int(row["flip_count"])>0 else "WIN" if correct else "LOSS"
-            c.execute("UPDATE forecast_journal SET status='RESOLVED',outcome=?,winning_side=?,resolved_at=? WHERE market_id=? AND timeframe=?",(outcome,winning,iso(),row["market_id"],row["timeframe"]))
+            c.execute("UPDATE forecast_journal SET status='RESOLVED',outcome=?,winning_side=?,resolved_at=? WHERE market_id=? AND timeframe=?",
+                      (outcome,winning,iso(),row["market_id"],row["timeframe"]))
             c.commit()
             print(f"Forecast resolved: {row['asset']} {row['timeframe']}m {outcome} · flips={row['flip_count']}",flush=True)
-        except Exception as e: print(f"Forecast resolve {row['market_id']}: {type(e).__name__}: {e}",flush=True)
+        except Exception as e:
+            print(f"Forecast resolve {row['market_id']}: {type(e).__name__}: {e}",flush=True)
+
 
 def save_observation(c, asset, tf, m, tech):
     c.execute("INSERT INTO observations(asset,timeframe,market_id,side,score,features,created_at) VALUES(?,?,?,?,?,?,?)",
@@ -1772,14 +1789,23 @@ def resolve_calls(c):
             },force=True)
     # Resolve saved snipe-direction calls separately from ordinary paper entries.
     snipe_rows=c.execute("SELECT * FROM snipe_journal WHERE status='OPEN' ORDER BY id").fetchall()
+    stamp=time.time()
+    due_snipe_rows=[]
     for sr in snipe_rows:
         try:
-            stamp=time.time()
             if stamp-float(sr["last_check"] or 0)<180: continue
             c.execute("UPDATE snipe_journal SET last_check=? WHERE id=?",(stamp,sr["id"]))
-            c.commit()
-            data=get(f"{GAMMA}/markets/{sr['market_id']}")
-            if not data.get("closed"): continue
+            due_snipe_rows.append(sr)
+        except Exception:
+            continue
+    if due_snipe_rows:c.commit()
+    open_rows=c.execute("SELECT * FROM calls WHERE status='OPEN'").fetchall()
+    market_ids=[row["market_id"] for row in due_snipe_rows]+[row["market_id"] for row in open_rows]
+    market_data=fetch_gamma_markets(market_ids,max_workers=20)
+    for sr in due_snipe_rows:
+        try:
+            data=market_data.get(str(sr["market_id"])) or {}
+            if data.get("_fetch_error") or not data.get("closed"): continue
             outcomes=jlist(data.get("outcomes")); prices=jlist(data.get("outcomePrices"))
             mapping={str(o).lower():float(p) for o,p in zip(outcomes,prices)}
             winning="UP" if mapping.get("up",mapping.get("yes",0))>=0.99 else "DOWN" if mapping.get("down",mapping.get("no",0))>=0.99 else None
@@ -1790,9 +1816,7 @@ def resolve_calls(c):
                       (result,resolved_at,sr["id"]))
             c.commit()
         except Exception as e: print(f"Snipe resolve {sr['market_id']}: {type(e).__name__}: {e}",flush=True)
-    rows=c.execute("SELECT * FROM calls WHERE status='OPEN'").fetchall()
-    market_data=fetch_gamma_markets([r["market_id"] for r in rows],max_workers=12)
-    for r in rows:
+    for r in open_rows:
         try:
             data=market_data.get(str(r["market_id"])) or {}
             if data.get("_fetch_error") or not data.get("closed"):continue
@@ -3088,7 +3112,11 @@ def cycle(c):
     global _ASSET_CYCLE
     register_exchange_assets(TOP_ASSETS)
     register_coinbase_assets(TOP_ASSETS)
-    resolve_calls(c); lines=[]
+    resolution_started=time.monotonic()
+    resolve_calls(c)
+    resolution_elapsed=time.monotonic()-resolution_started
+    if resolution_elapsed>3:print(f"SETTLEMENT CHECKS · {resolution_elapsed:.2f}s",flush=True)
+    lines=[]
     # Fetch independent inputs concurrently. The previous serial pass could
     # spend seconds per upstream request and starve later assets/timeframes.
     selected=list(TOP_ASSETS)
@@ -3118,9 +3146,12 @@ def cycle(c):
     open_book_rows=c.execute("SELECT token_id FROM calls WHERE status='OPEN'").fetchall()
     all_book_tokens.extend(row["token_id"] for row in open_book_rows)
     all_book_tokens=list(dict.fromkeys(str(x) for x in all_book_tokens if x))
+    book_prefetch_started=time.monotonic()
     if all_book_tokens:
         register_live_tokens(all_book_tokens)
         prefetch_book_stats(all_book_tokens,max_workers=14)
+    book_prefetch_elapsed=time.monotonic()-book_prefetch_started
+    if book_prefetch_elapsed>3:print(f"ORDER BOOK PREFETCH · {len(all_book_tokens)} tokens · {book_prefetch_elapsed:.2f}s",flush=True)
     for asset in selected:
         tfs=TIMEFRAMES[asset]
         try:

@@ -167,7 +167,7 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         import inspect
         source = inspect.getsource(scanner.resolve_calls)
         self.assertIn("fetch_gamma_markets", source)
-        self.assertIn("max_workers=12", source)
+        self.assertIn("max_workers=20", source)
 
     def test_scanner_startup_banner_lists_dynamic_assets_and_timeframes(self):
         import inspect
@@ -175,6 +175,29 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         self.assertIn("join(TOP_ASSETS)", source)
         self.assertIn("TIMEFRAMES.values()", source)
         self.assertIn("str(tf)+'m'", source)
+
+
+
+    def test_forecast_resolution_uses_concurrent_market_fetch(self):
+        import inspect
+        source = inspect.getsource(scanner.resolve_forecasts)
+        self.assertIn("fetch_gamma_markets", source)
+        self.assertIn("max_workers=20", source)
+        self.assertNotIn('data=get(f"{GAMMA}/markets/', source)
+
+    def test_snipe_and_open_call_settlement_share_one_market_batch(self):
+        import inspect
+        source = inspect.getsource(scanner.resolve_calls)
+        self.assertIn("due_snipe_rows", source)
+        self.assertIn("market_ids=[row[\"market_id\"] for row in due_snipe_rows]", source)
+        self.assertIn("market_data=fetch_gamma_markets(market_ids,max_workers=20)", source)
+        self.assertIn("for r in open_rows:", source)
+
+    def test_cycle_records_slow_settlement_and_book_prefetch_phases(self):
+        import inspect
+        source = inspect.getsource(scanner.cycle)
+        self.assertIn("SETTLEMENT CHECKS", source)
+        self.assertIn("ORDER BOOK PREFETCH", source)
 
 
 
