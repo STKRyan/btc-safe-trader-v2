@@ -1422,7 +1422,7 @@ def resolve_calls(c):
     ).fetchall()
     for pending in pending_markets:
         settled=c.execute(
-            "SELECT winning_side FROM forecast_journal WHERE market_id=? AND asset=? AND timeframe=? AND status='RESOLVED'",
+            "SELECT winning_side,initial_side,flip_count,outcome FROM forecast_journal WHERE market_id=? AND asset=? AND timeframe=? AND status='RESOLVED'",
             (str(pending["market_id"]),pending["asset"],int(pending["timeframe"]))
         ).fetchone()
         winning=str(settled["winning_side"] or "").upper() if settled else ""
@@ -1438,6 +1438,15 @@ def resolve_calls(c):
                 c.execute("UPDATE brain_vote_journal SET status='RESOLVED',result=?,winning_side=?,resolved_at=? WHERE id=?",
                           (scored["result"],winning,resolved_at,vote_row["id"]))
         c.commit()
+        if settled:
+            jarvis_publish({
+                "bot":"multi","asset":str(pending["asset"]).upper(),"timeframe":int(pending["timeframe"]),
+                "event_type":"settled_outcome","side":winning,
+                "initial_side":str(settled["initial_side"] or winning),
+                "score":0,"market_score":0,"flip_risk":50,
+                "outcome":str(settled["outcome"] or ("WIN" if str(settled["initial_side"] or winning)==winning else "LOSS")),
+                "features":{"flip_count":int(settled["flip_count"] or 0)}
+            },force=True)
     # Resolve saved snipe-direction calls separately from ordinary paper entries.
     snipe_rows=c.execute("SELECT * FROM snipe_journal WHERE status='OPEN' ORDER BY id").fetchall()
     for sr in snipe_rows:
