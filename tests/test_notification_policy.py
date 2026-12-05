@@ -72,6 +72,26 @@ class NotificationPolicyTests(unittest.TestCase):
         major = dict(routine, event_type="PARLAY_LEG_INVALID", evidence_fingerprint="injury-2")
         self.assertEqual(classify_notification(major)["importance"], "high")
 
+    def test_protection_retest_and_flip_alerts_are_high_priority(self):
+        for event_type in ("PROTECT_PROFIT", "RETEST_FAILED", "FLIP_WARNING"):
+            with self.subTest(event_type=event_type):
+                result = classify_notification({
+                    "event_type": event_type, "asset": "ETH",
+                    "timeframe": 15, "reason": "Market structure weakened.",
+                })
+                self.assertIsNotNone(result)
+                self.assertEqual(result["importance"], "high")
+
+    def test_hold_and_retest_confirmation_are_soft_market_alerts(self):
+        for event_type in ("HOLD_CONFIRMATION", "STAY_IN_CONFIRMATION", "RETEST_CONFIRMED"):
+            with self.subTest(event_type=event_type):
+                result = classify_notification({
+                    "event_type": event_type, "asset": "BTC",
+                    "timeframe": 5, "reason": "Trend remains supported.",
+                })
+                self.assertIsNotNone(result)
+                self.assertEqual(result["importance"], "standard")
+
     def test_duplicate_event_has_stable_id(self):
         event = {"event_type": "SELL_CONFIRMATION", "asset": "SOL",
                  "action": "SELL", "confirmed": True,

@@ -1064,7 +1064,16 @@ body.member-premium .premium-value-head>div>span{color:#ffdf91}
 @media(max-width:760px){.paper-command-center{padding:14px;margin:12px 0 16px}.pcc-heading{align-items:flex-start;flex-direction:column}.pcc-state{align-self:stretch;white-space:normal}.pcc-content{grid-template-columns:1fr}.pcc-footer{grid-template-columns:1fr}.pcc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.pcc-kpi{padding:11px 9px}.pcc-kpi small{font-size:7px}.pcc-horizons{grid-template-columns:repeat(2,minmax(0,1fr))}.pcc-position .pcc-position-levels{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
-<style id="position-management-display">
+<style id="jarvis-paper-guidance-style">
+.pt-jarvis-guidance{margin:10px 0;padding:10px 12px;border:1px solid #40536a;border-radius:11px;background:#0c1522}
+.pt-jarvis-guidance>div{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.pt-jarvis-guidance b{font-size:8px;letter-spacing:.13em;color:#9fb3c9}
+.pt-jarvis-guidance strong{font-size:11px;letter-spacing:.1em}
+.pt-jarvis-guidance small{display:block;margin-top:5px;color:#aab9ca;font-size:9px;line-height:1.45}
+.pt-jarvis-guidance.stay{border-color:#267c5d;background:#0c211b}.pt-jarvis-guidance.stay strong{color:#6cf0b5}
+.pt-jarvis-guidance.caution{border-color:#8a6a35;background:#241c10}.pt-jarvis-guidance.caution strong{color:#ffd27b}
+.pt-jarvis-guidance.exit{border-color:#934b58;background:#261319}.pt-jarvis-guidance.exit strong{color:#ff8b9b}
+</style><style id="position-management-display">
 .snipe-evidence-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:9px;color:#d5e4f4}
 .snipe-evidence-head b{font-size:9px;letter-spacing:.12em}.snipe-evidence-head span{font-size:8px;color:#94a8bd}
 .snipe-evidence-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
@@ -1573,7 +1582,7 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
 </div>
 
 <div class="research-desk panel"><div class="research-desk-head"><div><span class="eyebrow">MULTI-SOURCE RESEARCH</span><h3>RESEARCH DESK</h3><p>Search players, teams, injuries, matchups and breaking updates</p></div><span class="research-badge">ESPN + NEWS BACKUP</span></div><div class="research-search"><input id="researchQuery" type="search" maxlength="180" placeholder="Search a player, team, matchup or injury report"><button type="button" id="researchRun">SEARCH SOURCES</button></div><div id="researchStatus" class="research-status">Research runs on demand and shows source links and update times.</div><div id="researchResults" class="research-results"><div class="empty">Choose RESEARCH on a matchup or search for a player or team.</div></div></div>
-<div class="panel practice-history"><div class="sports-section-head"><div><h3>PRACTICE SPIN HISTORY</h3><p>MARK EACH COMPLETED SLIP WIN OR LOSS TO TRACK THE RECORD</p></div></div><div id="practiceHistory"><div class="empty">Your practice spins will appear here.</div></div></div>
+<div class="panel practice-history"><div class="sports-section-head"><div><h3>PRACTICE SPIN HISTORY</h3><p>MARK EACH COMPLETED SLIP WIN OR LOSS TO TRACK THE RECORD</p></div></div><small id="practiceSyncStatus">SIGN IN WITH PREMIUM TO SYNC PRACTICE HISTORY ACROSS DEVICES</small><div id="practiceHistory"><div class="empty">Your practice spins will appear here.</div></div></div>
 <div class="panel sports-method"><h3>THREE-BRAIN REVIEW · NO FORCED PICKS</h3><div class="three-brain-grid"><div><b>01 · MARKET BRAIN</b><span>De-vig consensus, best price, spread and cross-book disagreement.</span></div><div><b>02 · RESEARCH BRAIN</b><span>ESPN event context, injury/status notes and recent source-linked reporting.</span></div><div><b>03 · RISK BRAIN</b><span>Game phase, stale data, correlated legs, edge quality and stop/go discipline.</span></div></div><div class="sports-disclaimer">80%+ is an aspiration, not a verified result or guarantee. No calibrated player-projection model is currently connected, so the engine will not invent player probabilities or force a parlay.</div></div>
 </section>
 
@@ -2166,17 +2175,115 @@ setInterval(refreshLogsStatus,2500);
 const sportNames={nba:'NBA',nfl:'NFL',ncaaf:'COLLEGE FOOTBALL'};
 let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[];
 
-const PRACTICE_KEY='obsidian_sports_practice_v1';
+const PRACTICE_KEY_BASE='obsidian_sports_practice_v1';
+let PRACTICE_KEY=PRACTICE_KEY_BASE+'_guest';
 let practiceHistory=[],practiceStorageAvailable=true;
 try{
- const saved=JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]');
- if(Array.isArray(saved))practiceHistory=saved.filter(x=>x&&typeof x==='object').slice(0,100);
+ const guestSaved=JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]');
+ if(Array.isArray(guestSaved))practiceHistory=guestSaved.filter(x=>x&&typeof x==='object').slice(0,100);
 }catch(_){practiceStorageAvailable=false;}
-function savePracticeHistory(){
- try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)));practiceStorageAvailable=true;}
- catch(_){practiceStorageAvailable=false;}
- renderPracticeHistory();
+let practiceSyncReady=false,practiceSyncBusy=false,practiceSyncQueued=false,practiceSyncTimer=null,practiceSyncLoading=false;
+let practicePendingLocal=[];
+function hasSportsPaperAccess(){
+ return document.body.classList.contains('member-premium')||
+        document.body.classList.contains('member-insane')||
+        document.body.classList.contains('member-owner');
 }
+function sportsPaperCsrf(){
+ const part=document.cookie.split(';').map(x=>x.trim()).find(x=>x.startsWith('obsidian_csrf='));
+ if(!part)return '';
+ try{return decodeURIComponent(part.slice(13))}catch(_){return part.slice(13)}
+}
+function setPracticeSyncStatus(message){
+ const node=el('practiceSyncStatus');if(node)node.textContent=message;
+}
+async function syncPracticeHistory(){
+ if(!practiceSyncReady||!PRACTICE_KEY||!document.body.classList.contains('member-authenticated')||!hasSportsPaperAccess())return;
+ if(practiceSyncBusy){practiceSyncQueued=true;return;}
+ practiceSyncBusy=true;
+ try{
+  const response=await fetch('/api/v1/sports-paper/history',{
+   method:'PUT',credentials:'same-origin',cache:'no-store',
+   headers:{'Content-Type':'application/json','X-CSRF-Token':sportsPaperCsrf()},
+   body:JSON.stringify({history:practiceHistory.slice(0,100)})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||'Account sync unavailable');
+  setPracticeSyncStatus('SYNCED TO YOUR ACCOUNT · AVAILABLE ON PC AND MOBILE');
+ }catch(_){setPracticeSyncStatus('ACCOUNT SYNC UNAVAILABLE · THIS DEVICE COPY IS PRESERVED');}
+ finally{
+  practiceSyncBusy=false;
+  if(practiceSyncQueued){practiceSyncQueued=false;queuePracticeHistorySync();}
+ }
+}
+function queuePracticeHistorySync(){
+ if(!practiceSyncReady)return;
+ if(practiceSyncTimer)clearTimeout(practiceSyncTimer);
+ practiceSyncTimer=setTimeout(()=>{practiceSyncTimer=null;syncPracticeHistory();},450);
+}
+function savePracticeHistory(){
+ try{if(PRACTICE_KEY)localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)));practiceStorageAvailable=true;}
+ catch(_){practiceStorageAvailable=false;}
+ if(!PRACTICE_KEY)practicePendingLocal=practiceHistory.slice(0,100);
+ renderPracticeHistory();
+ queuePracticeHistorySync();
+}
+function practiceSlipStamp(slip){
+ return Date.parse(slip?.settledAt||slip?.createdAt||'')||0;
+}
+async function loadSportsPracticeHistory(){
+ if(!document.body.classList.contains('member-authenticated')||!hasSportsPaperAccess()){
+  practiceSyncReady=false;
+  PRACTICE_KEY=PRACTICE_KEY_BASE+'_guest';
+  practiceHistory=[];
+  practicePendingLocal=[];
+  try{
+   const guestSaved=JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]');
+   if(Array.isArray(guestSaved))practiceHistory=guestSaved.filter(x=>x&&typeof x==='object').slice(0,100);
+  }catch(_){practiceStorageAvailable=false;}
+  renderPracticeHistory();
+  return;
+ }
+ if(practiceSyncLoading)return;
+ practiceSyncLoading=true;
+ practiceSyncReady=false;
+ PRACTICE_KEY=null;
+ practiceHistory=[];
+ practicePendingLocal=[];
+ try{
+  const meResponse=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
+  const meData=await meResponse.json().catch(()=>({}));
+  if(!meResponse.ok||!meData.user?.id)throw new Error('Account identity unavailable');
+  const userId=String(meData.user.id).replace(/[^a-zA-Z0-9_-]/g,'');
+  if(!userId)throw new Error('Account identity unavailable');
+  PRACTICE_KEY=PRACTICE_KEY_BASE+'_'+userId;
+  const accountSaved=JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]');
+  const pending=practicePendingLocal.slice(0,100);
+  practiceHistory=[...(Array.isArray(accountSaved)?accountSaved.filter(x=>x&&typeof x==='object').slice(0,100):[]),...pending];
+  const response=await fetch('/api/v1/sports-paper/history',{credentials:'same-origin',cache:'no-store'});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||'Account sync unavailable');
+  const merged=new Map();
+  [...(Array.isArray(data.history)?data.history:[]),...practiceHistory].forEach(slip=>{
+   if(!slip||!slip.id)return;
+   const key=String(slip.id),prior=merged.get(key);
+   if(!prior||practiceSlipStamp(slip)>=practiceSlipStamp(prior))merged.set(key,slip);
+  });
+  practiceHistory=[...merged.values()].sort((a,b)=>practiceSlipStamp(b)-practiceSlipStamp(a)).slice(0,100);
+  practicePendingLocal=[];
+  practiceSyncReady=true;
+  savePracticeHistory();
+  setPracticeSyncStatus('SYNCED TO YOUR ACCOUNT · AVAILABLE ON PC AND MOBILE');
+ }catch(_){
+  practiceSyncReady=false;
+  setPracticeSyncStatus('ACCOUNT SYNC UNAVAILABLE · THIS DEVICE COPY IS PRESERVED');
+ }finally{
+  practiceSyncLoading=false;
+ }
+}
+window.addEventListener('obsidian-session-ready',loadSportsPracticeHistory);
+window.addEventListener('obsidian-membership-ready',loadSportsPracticeHistory);
+loadSportsPracticeHistory();
 function renderPracticeHistory(){
  const node=el('practiceHistory');if(!node)return;
  const settled=practiceHistory.filter(x=>x.result!=='PENDING'),wins=practiceHistory.filter(x=>x.result==='WIN').length,losses=practiceHistory.filter(x=>x.result==='LOSS').length;
@@ -5231,7 +5338,29 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
    const progress=Math.max(0,Math.min(100,favorable?towardTarget:towardStop));
    const progressLabel=favorable?progress.toFixed(0)+'% of path to target':Math.max(0,Math.min(100,towardStop)).toFixed(0)+'% of path to stop';
    const floating=Number(p.unrealized_pnl||0),floatingPct=Number(p.current_return_pct||0);
-   return '<article class="pt-position-card pt-position-live"><div class="pt-position-main"><div class="pt-position-title"><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><span class="pt-live-chip">● LIVE SIM</span></div><small>'+p.timeframe+'m horizon · Virtual size $'+Number(p.notional).toFixed(2)+' · Entry $'+entry.toLocaleString()+'</small><div class="pt-trade-progress '+(favorable?'favorable':'adverse')+'"><div class="pt-trade-progress-head"><span>'+esc(progressLabel)+'</span><b>'+(floating>=0?'+':'')+'$'+floating.toFixed(2)+' · '+(floatingPct>=0?'+':'')+floatingPct.toFixed(3)+'%</b></div><div class="pt-trade-progress-track"><i style="width:'+progress.toFixed(1)+'%"></i></div></div><div class="pt-position-prices"><span>LIVE <b>$'+mark.toLocaleString()+'</b></span><span>STOP <b>$'+stop.toLocaleString()+'</b></span><span>TARGET <b>$'+target.toLocaleString()+'</b></span></div><details class="pt-reason-details"><summary>WHY THIS TRADE?</summary><p>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.brain_consensus?.reason||'Member-selected practice entry')+'</p><p>Evidence score: '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'Member choice')+' · Brain votes: '+esc(p.reasoning?.brain_consensus?.votes??p.reasoning?.member_auto_entry?.brain_votes??'—')+'/3</p><p>Risk: '+esc(p.reasoning?.risk?.stop_pct??p.reasoning?.risk?.stop_distance_pct??'—')+'% stop · '+esc(p.reasoning?.risk?.target_pct??p.reasoning?.risk?.target_distance_pct??'—')+'% target</p></details></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>';
+   const liveSignal=liveMarkets[String(p.asset||'').toUpperCase()+':'+Number(p.timeframe||0)];
+   const signalAge=liveSignal?Date.now()/1000-Number(liveSignal.received_ts||0):Infinity;
+   const signalFresh=Number.isFinite(signalAge)&&signalAge>=-3&&signalAge<=30;
+   const signalSide=String(liveSignal?.side||'WAIT').toUpperCase();
+   const signalConfidence=Math.max(0,Math.min(100,Number(liveSignal?.signal_confidence??liveSignal?.strength??0)));
+   const signalRisk=Math.max(0,Math.min(100,Number(liveSignal?.flip_risk??50)));
+   const nearStop=towardStop>=70,nearTarget=towardTarget>=85;
+   let guide={state:'CAUTION',kind:'caution',reason:'No fresh Jarvis confirmation. Keep the preset stop and do not add risk.'};
+   if(signalFresh&&signalSide===p.direction&&signalConfidence>=65&&signalRisk<35&&!nearStop&&!nearTarget){
+    guide={state:'STAY IN',kind:'stay',reason:'Fresh market direction agrees with this position and flip risk is below 35%.'};
+   }else if(signalFresh&&['UP','DOWN'].includes(signalSide)&&signalSide!==p.direction&&signalConfidence>=65&&signalRisk<35){
+    guide={state:'EXIT',kind:'exit',reason:'A confirmed opposite-direction signal is stronger than this position. Protect the remaining paper balance.'};
+   }else if(signalFresh&&nearStop){
+    guide={state:'CAUTION',kind:'caution',reason:'Price is close to the planned stop. Do not widen the stop to avoid a loss.'};
+   }else if(signalFresh&&nearTarget){
+    guide={state:'CAUTION',kind:'caution',reason:'Price is near the target. Protect open gains and wait for fresh confirmation before extending.'};
+   }else if(signalFresh&&signalRisk>=35){
+    guide={state:'CAUTION',kind:'caution',reason:'Flip risk is elevated. Reduce risk or wait for the next confirmed update.'};
+   }else if(signalFresh){
+    guide={state:'CAUTION',kind:'caution',reason:'The current evidence is not strong enough to recommend holding confidently.'};
+   }
+   const guideHtml='<div class="pt-jarvis-guidance '+guide.kind+'"><div><b>JARVIS POSITION GUIDE</b><strong>'+guide.state+'</strong></div><small>'+esc(guide.reason)+'</small></div>';
+   return '<article class="pt-position-card pt-position-live"><div class="pt-position-main"><div class="pt-position-title"><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><span class="pt-live-chip">● LIVE SIM</span></div><small>'+p.timeframe+'m horizon · Virtual size $'+Number(p.notional).toFixed(2)+' · Entry $'+entry.toLocaleString()+'</small>'+guideHtml+'<div class="pt-trade-progress '+(favorable?'favorable':'adverse')+'"><div class="pt-trade-progress-head"><span>'+esc(progressLabel)+'</span><b>'+(floating>=0?'+':'')+'$'+floating.toFixed(2)+' · '+(floatingPct>=0?'+':'')+floatingPct.toFixed(3)+'%</b></div><div class="pt-trade-progress-track"><i style="width:'+progress.toFixed(1)+'%"></i></div></div><div class="pt-position-prices"><span>LIVE <b>$'+mark.toLocaleString()+'</b></span><span>STOP <b>$'+stop.toLocaleString()+'</b></span><span>TARGET <b>$'+target.toLocaleString()+'</b></span></div><details class="pt-reason-details"><summary>WHY THIS TRADE?</summary><p>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.brain_consensus?.reason||'Member-selected practice entry')+'</p><p>Evidence score: '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'Member choice')+' · Brain votes: '+esc(p.reasoning?.brain_consensus?.votes??p.reasoning?.member_auto_entry?.brain_votes??'—')+'/3</p><p>Risk: '+esc(p.reasoning?.risk?.stop_pct??p.reasoning?.risk?.stop_distance_pct??'—')+'% stop · '+esc(p.reasoning?.risk?.target_pct??p.reasoning?.risk?.target_distance_pct??'—')+'% target</p></details></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>';
   }).join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium background scanning.</div>';
   root.querySelectorAll('[data-pt-close]').forEach(btn=>btn.addEventListener('click',()=>closePosition(btn.dataset.ptClose,btn)));
   root.querySelectorAll('[data-pt-flip]').forEach(btn=>btn.addEventListener('click',()=>flipPosition(btn.dataset.ptFlip,btn)));

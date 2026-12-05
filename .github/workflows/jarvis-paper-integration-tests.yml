@@ -1,0 +1,28 @@
+name: Jarvis paper integration tests
+
+on:
+  push:
+    branches:
+      - jarvis-paper-integration
+  pull_request:
+    branches:
+      - standalone-supreme-dashboard
+
+jobs:
+  paper-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install website dependencies
+        run: pip install -r requirements-web.txt
+      - name: Compile website and paper modules
+        run: python -m py_compile web/app.py web/sports_paper.py web/member_paper.py obsidian_practice_worker.py
+      - name: Run sports paper history tests
+        run: python -m unittest discover -s tests -p 'test_sports_paper_history.py' -v
+      - name: Run dashboard HTML and JavaScript checks
+        run: python -m unittest discover -s tests -p 'test_dashboard_html.py' -v
+      - name: Run risk and decision tests
+        run: python -m unittest discover -s tests -p 'test_obsidian_risk_policy.py' -v
