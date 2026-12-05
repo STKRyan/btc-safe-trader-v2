@@ -21,12 +21,18 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         self.assertIn("WebSocketTimeoutException", source)
         self.assertIn("failures.put_nowait(exc)", source)
 
-    def test_peer_disagreement_still_publishes_a_provisional_direction(self):
+    def test_missing_four_brain_forecast_does_not_force_a_chart_only_call(self):
         import inspect
         source = inspect.getsource(scanner.cycle)
-        self.assertIn("PROVISIONAL DIRECTIONAL CALL", source)
-        self.assertIn("peer disagreement; reduced evidence", source)
-        self.assertIn('if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN"):', source)
+        self.assertIn("do not manufacture a call from a chart plurality", source)
+        self.assertNotIn('candidate_side=tech_side', source)
+
+    def test_scalp_direction_is_independent_from_settlement_forecast(self):
+        import inspect
+        source = inspect.getsource(scanner.cycle)
+        self.assertIn('scalp_side=str(decision_tech.get("side","WAIT")).upper()', source)
+        self.assertIn('"scalp_direction":scalp_side', source)
+        self.assertIn("scalp_direction_confidence=scalp_confidence", source)
 
     def test_shared_exchange_feeds_are_sampled_once_per_asset_cycle(self):
         import inspect
