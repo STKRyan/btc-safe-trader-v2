@@ -134,6 +134,17 @@ class DashboardHtmlTests(unittest.TestCase):
         for destination in destinations:
             self.assertIn('id="view-' + destination + '"', source, f'Missing workspace for {destination}')
 
+    def test_remember_me_uses_secure_persistent_or_browser_session_cookies(self):
+        auth = (ROOT / 'web' / 'auth.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('remember_me: bool = True', auth)
+        self.assertIn('cookie_lifetime = SESSION_SECONDS if remember_me else None', auth)
+        self.assertIn('_set_session(response, raw_session, body.remember_me)', auth)
+        self.assertIn('id="rememberMe"', source)
+        self.assertIn('type="checkbox" checked', source)
+        self.assertIn('remember_me:!!forms.login.elements.remember_me.checked', source)
+        self.assertIn('remember_me:mfaRememberMe', source)
+
     def test_password_signup_can_work_without_email_verification(self):
         auth = (ROOT / 'web' / 'auth.py').read_text(encoding='utf-8')
         self.assertIn('AUTH_REGISTRATION_ENABLED", "true"', auth)
