@@ -263,5 +263,45 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
 
 
 
+    def test_paper_trade_stats_filters_asset_and_mode_without_changing_results(self):
+        import sqlite3
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.execute("CREATE TABLE calls(asset TEXT,pnl REAL,features TEXT,resolved_at TEXT,id INTEGER,status TEXT)")
+        conn.executemany(
+            "INSERT INTO calls VALUES(?,?,?,?,?,?)",
+            [
+                ("BTC", 2.0, '{"trade_mode":"SCALP"}', "2026-01-01T00:00:00Z", 1, "RESOLVED"),
+                ("BTC", -1.0, '{"trade_mode":"HOLD"}', "2026-01-02T00:00:00Z", 2, "RESOLVED"),
+                ("ETH", -3.0, '{"trade_mode":"SCALP"}', "2026-01-03T00:00:00Z", 3, "RESOLVED"),
+                ("BTC", 1.0, '{}', "2026-01-04T00:00:00Z", 4, "RESOLVED"),
+            ],
+        )
+        scalp = scanner.paper_trade_stats(conn, asset="BTC", mode="SCALP")
+        hold = scanner.paper_trade_stats(conn, asset="BTC", mode="HOLD")
+        self.assertEqual((scalp["wins"], scalp["losses"]), (1, 0))
+        self.assertEqual((hold["wins"], hold["losses"]), (1, 1))
+        conn.close()
+
+    def test_dashboard_indexes_and_phase_diagnostics_are_present(self):
+        import inspect
+        db_source = inspect.getsource(scanner.db)
+        dashboard_source = inspect.getsource(scanner.dashboard)
+        self.assertIn("idx_calls_status_asset_resolved", db_source)
+        self.assertIn("idx_forecast_status_asset_tf_resolved", db_source)
+        self.assertIn("idx_brain_vote_status_result_brain", db_source)
+        self.assertIn("DASHBOARD SITE DATA", dashboard_source)
+        self.assertIn("DASHBOARD POSITION CARDS", dashboard_source)
+        self.assertIn("DASHBOARD DISCORD UPDATE", dashboard_source)
+
+    def test_dashboard_refreshes_open_position_books_before_position_cards(self):
+        import inspect
+        source = inspect.getsource(scanner.dashboard)
+        self.assertIn("position_rows=c.execute", source)
+        self.assertIn("prefetch_book_stats([row[\"token_id\"] for row in position_rows]", source)
+        self.assertIn("positions=position_embeds(c)", source)
+
+
+
 if __name__ == "__main__":
     unittest.main()
