@@ -63,6 +63,17 @@ class TimeframeBrainTests(unittest.TestCase):
         self.assertEqual(result["timeframe_minutes"], 15)
         self.assertEqual(result["decision"], "UP")
 
+    def test_fast_brain_abstains_when_feed_fails(self):
+        with patch.object(brains, "_get", side_effect=TimeoutError("feed timeout")):
+            result = brains.chart_brain("BTC", 5)
+        self.assertEqual(result["decision"], "VETO")
+        self.assertEqual(result["source"], "FAST_5M")
+
+    def test_fast_brain_abstains_when_candle_history_is_incomplete(self):
+        with patch.object(brains, "_get", return_value=[]):
+            result = brains.chart_brain("BTC", 5)
+        self.assertEqual(result["decision"], "VETO")
+
     def test_distinct_existing_bots_are_combined_once_per_source(self):
         rows = [
             ({"asset": "BTC", "timeframe": "15m", "source": "btc-bot", "side": "UP", "strength": 82}, 2),
