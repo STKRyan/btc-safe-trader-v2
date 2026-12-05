@@ -81,5 +81,45 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
 
 
 
+    def test_recent_rest_book_snapshot_is_reused_but_live_stream_wins(self):
+        from unittest.mock import patch
+        with scanner._BOOK_STATS_CACHE_LOCK:
+            scanner._BOOK_STATS_CACHE.clear()
+        book = {
+            "bids": [{"price": "0.40", "size": "100"}],
+            "asks": [{"price": "0.42", "size": "100"}],
+        }
+        try:
+            with patch.object(scanner, "streamed_book_stats", return_value=None), \
+                 patch.object(scanner, "get", return_value=book) as get_book:
+                first = scanner.book_stats("cache-test-token")
+                second = scanner.book_stats("cache-test-token")
+                self.assertEqual(get_book.call_count, 1)
+                self.assertEqual(first["bid"], 0.40)
+                self.assertGreaterEqual(second["snapshot_age_seconds"], 0)
+            live = {"bid": 0.41, "ask": 0.42, "source": "websocket"}
+            with patch.object(scanner, "streamed_book_stats", return_value=live), \
+                 patch.object(scanner, "get") as get_book:
+                self.assertEqual(scanner.book_stats("cache-test-token"), live)
+                get_book.assert_not_called()
+        finally:
+            with scanner._BOOK_STATS_CACHE_LOCK:
+                scanner._BOOK_STATS_CACHE.clear()
+
+    def test_book_prefetch_deduplicates_tokens(self):
+        from unittest.mock import patch
+        with patch.object(scanner, "book_stats", side_effect=lambda token: {"token": token}) as book:
+            scanner.prefetch_book_stats(["up-token", "down-token", "up-token"], max_workers=2)
+        self.assertEqual(book.call_count, 2)
+        self.assertEqual({call.args[0] for call in book.call_args_list}, {"up-token", "down-token"})
+
+    def test_cycle_prefetches_outcome_books_before_market_evaluation(self):
+        import inspect
+        source = inspect.getsource(scanner.cycle)
+        self.assertIn("prefetch_book_stats(asset_book_tokens,max_workers=4)", source)
+        self.assertIn("register_live_tokens(asset_book_tokens)", source)
+
+
+
 if __name__ == "__main__":
     unittest.main()
