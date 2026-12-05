@@ -186,6 +186,7 @@ viewers: set[WebSocket] = set()
 notification_seen_ids: set[str] = set()
 notification_seen_order: list[str] = []
 viewer_plans: dict[WebSocket, str] = {}
+viewer_notification_preferences: dict[WebSocket, dict] = {}
 latest_signals: dict[str, dict] = {}
 latest_spot: dict[str, dict] = {}
 latest_contracts: dict[str, dict] = {}
@@ -331,6 +332,62 @@ def _free_signal_payload(event: dict) -> dict:
     return {key: value for key, value in event.items() if key in allowed}
 
 
+def _notification_preferences_for_session(raw_session: str) -> dict:
+    defaults = {
+        "master_enabled": True, "market_5m": True, "market_15m": True,
+        "buy_sell_confirmations": True, "reversals_failed_retests": True,
+        "major_sweeps": True, "risk_warnings": True,
+    }
+    if not raw_session or not DATABASE_URL:
+        return defaults
+    try:
+        import psycopg
+        from auth import _digest
+        with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+            row = conn.execute(
+                """SELECT p.notification_preferences
+                   FROM app_sessions s JOIN app_user_profiles p ON p.user_id=s.user_id
+                   WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at>now()
+                   LIMIT 1""",
+                (_digest(raw_session),),
+            ).fetchone()
+        stored = row[0] if row and isinstance(row[0], dict) else {}
+        defaults.update({key: value for key, value in stored.items()
+                         if key in defaults and isinstance(value, bool)})
+    except Exception:
+        pass
+    return defaults
+
+
+def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
+    if not prefs.get("master_enabled", True):
+        return False
+    timeframe = note.get("timeframe")
+    try:
+        timeframe = int(str(timeframe).lower().removesuffix("m"))
+    except (TypeError, ValueError):
+        timeframe = 0
+    if timeframe == 5 and not prefs.get("market_5m", True):
+        return False
+    if timeframe == 15 and not prefs.get("market_15m", True):
+        return False
+    kind = str(note.get("event_type") or "").upper()
+    action = str(note.get("action") or "").upper()
+    if kind in {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "SNIPE_CONFIRMED"} or action in {"BUY", "SELL", "ENTER"}:
+        if not prefs.get("buy_sell_confirmations", True):
+            return False
+    if kind in {"MAJOR_REVERSAL", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED", "RETEST_CONFIRMED"}:
+        if not prefs.get("reversals_failed_retests", True):
+            return False
+    if kind in {"BUY_SWEEP", "SELL_SWEEP", "LARGE_BUY", "LARGE_SELL"}:
+        if not prefs.get("major_sweeps", True):
+            return False
+    if kind in {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK", "PROTECT_PROFIT"}:
+        if not prefs.get("risk_warnings", True):
+            return False
+    return True
+
+
 async def broadcast(event: dict):
     stale = []
     asset = str(event.get("asset") or "").upper()
@@ -382,7 +439,8 @@ async def broadcast(event: dict):
                 continue
         try:
             await client.send_json(_free_signal_payload(event) if plan == "free" and kind == "signal_update" else event)
-            if notification:
+            prefs = viewer_notification_preferences.get(client, {})
+            if notification and _notification_allowed_for_preferences(notification, prefs):
                 await client.send_json({"type": "jarvis_notification", "notification": notification})
         except Exception:
             stale.append(client)
@@ -1855,6 +1913,7 @@ async def stream(websocket: WebSocket):
     await websocket.accept()
     viewers.add(websocket)
     viewer_plans[websocket] = plan
+    viewer_notification_preferences[websocket] = await asyncio.to_thread(_notification_preferences_for_session, raw_session)
     free_assets = {"BTC", "ETH", "SOL"}
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
@@ -1914,6 +1973,7 @@ async def stream(websocket: WebSocket):
     finally:
         viewers.discard(websocket)
         viewer_plans.pop(websocket, None)
+        viewer_notification_preferences.pop(websocket, None)
 
 @app.get("/")
 def dashboard():
