@@ -2,7 +2,6 @@ import unittest
 from unittest.mock import patch
 
 import obsidian_signal_brains as brains
-import obsidian_practice_worker as practice_worker
 
 
 def candles(direction, base):
@@ -28,7 +27,7 @@ class TimeframeBrainTests(unittest.TestCase):
         rows.append([15, "100.8", "102", "100.7", "101.5", "20"])
         # Latest completed candle retests the level but closes on it.
         rows.append([16, "101.4", "101.6", "100.95", "101.02", "15"])
-        result = practice_worker.detect_level_retest(rows)
+        result = brains.detect_level_retest(rows)
         self.assertEqual(result["status"], "IN_PROGRESS")
         self.assertEqual(result["direction"], "UP")
 
