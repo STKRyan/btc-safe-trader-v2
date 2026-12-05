@@ -74,6 +74,16 @@ class MfaRecoveryConfirmBody(TokenBody):
     pass
 
 
+class NotificationPreferences(BaseModel):
+    master_enabled: bool = True
+    market_5m: bool = True
+    market_15m: bool = True
+    buy_sell_confirmations: bool = True
+    reversals_failed_retests: bool = True
+    major_sweeps: bool = True
+    risk_warnings: bool = True
+
+
 class ProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=40)
     username: str | None = Field(default=None, max_length=20)
@@ -557,6 +567,45 @@ def update_private_profile(
         raise HTTPException(status_code=409, detail="That username is already in use") from None
     return {"ok": True, "profile": profile, "email": user["email"],
             "email_editable": False, "visibility": "private", "is_owner": user["is_owner"]}
+
+
+@router.get("/notification-preferences")
+def get_notification_preferences(request: FastAPIRequest):
+    user = _current_user(request)
+    with _db() as conn:
+        conn.execute(
+            "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
+            (user["id"], user["email"].split("@", 1)[0][:40]),
+        )
+        row = conn.execute(
+            "SELECT notification_preferences FROM app_user_profiles WHERE user_id=%s",
+            (user["id"],),
+        ).fetchone()
+    defaults = NotificationPreferences().dict()
+    stored = row[0] if row and isinstance(row[0], dict) else {}
+    defaults.update({k: v for k, v in stored.items() if k in defaults and isinstance(v, bool)})
+    return {"ok": True, "preferences": defaults}
+
+
+@router.put("/notification-preferences")
+def update_notification_preferences(
+    body: NotificationPreferences,
+    request: FastAPIRequest,
+    x_csrf_token: str | None = Header(default=None),
+):
+    _require_csrf(request, x_csrf_token)
+    user = _current_user(request)
+    preferences = body.dict()
+    with _db() as conn:
+        conn.execute(
+            "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
+            (user["id"], user["email"].split("@", 1)[0][:40]),
+        )
+        conn.execute(
+            "UPDATE app_user_profiles SET notification_preferences=%s,updated_at=now() WHERE user_id=%s",
+            (Jsonb(preferences), user["id"]),
+        )
+    return {"ok": True, "preferences": preferences}
 
 
 @router.get("/sessions")
