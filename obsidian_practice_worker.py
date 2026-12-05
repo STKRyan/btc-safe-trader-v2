@@ -611,6 +611,27 @@ def learned_pattern_gate(conn, asset, timeframe, direction):
     return rate >= 0.65, sample, round(rate * 100.0, 1)
 
 
+def scalp_calibration_rates(conn, asset, timeframe=5, lookback=30, min_sample=10):
+    """Use only settled five-minute scalp outcomes for side-specific rates."""
+    result = {"buy_rate": None, "sell_rate": None, "buy_sample": 0,
+              "sell_sample": 0, "calibrated": False, "minimum_sample": min_sample}
+    for direction, rate_key, sample_key in (("UP", "buy_rate", "buy_sample"),
+                                             ("DOWN", "sell_rate", "sell_sample")):
+        rows = conn.execute("""
+          SELECT outcome FROM obsidian_practice_calls
+          WHERE asset=%s AND timeframe_minutes=%s AND strategy='scalp'
+            AND direction=%s AND outcome IN ('WIN','LOSS')
+          ORDER BY settled_at DESC LIMIT %s
+        """, (asset, timeframe, direction, lookback)).fetchall()
+        sample = len(rows)
+        result[sample_key] = sample
+        if sample >= min_sample:
+            wins = sum(row[0] == "WIN" for row in rows)
+            result[rate_key] = round(100.0 * wins / sample, 1)
+    result["calibrated"] = result["buy_rate"] is not None or result["sell_rate"] is not None
+    result["source"] = "settled_5m_scalp_paper_outcomes"
+    return result
+
 def counts(conn, run_id):
     row = conn.execute("""
       SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
@@ -964,6 +985,14 @@ def scan_member_auto_paper_trades(conn):
                 opened = utcnow()
                 expires = opened.timestamp() + int(timeframe) * 60
                 reason = dict(evidence)
+                if strategy == "scalp" and timeframe == 5:
+                    reason["scalp_intelligence"] = {
+                        "calibration": scalp_calibration_rates(conn, asset, 5),
+                        "first_profit_review_pct": 1.0,
+                        "stretch_targets_pct": [2.0, 5.0, 10.0],
+                        "target_policy": "Review profit at 1%; extend only while fresh momentum and trailing protection remain valid.",
+                        "rates_are_probabilities": True,
+                    }
                 reason["member_auto_entry"] = {
                     "strategy": strategy, "brain_votes": votes,
                     "evidence_score": score, "required_score": 65,
