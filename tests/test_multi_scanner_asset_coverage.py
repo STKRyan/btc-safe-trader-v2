@@ -238,5 +238,30 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
 
 
 
+    def test_brain_vote_resolution_uses_single_join_not_n_plus_one_queries(self):
+        import inspect
+        source = inspect.getsource(scanner.resolve_calls)
+        self.assertIn("JOIN forecast_journal", source)
+        self.assertIn("WHERE b.status='OPEN' AND f.status='RESOLVED'", source)
+        self.assertNotIn("SELECT DISTINCT market_id,asset,timeframe", source)
+        self.assertIn("jarvis_publish_batch", source)
+
+    def test_jarvis_publish_batch_dispatches_all_events_concurrently(self):
+        from unittest.mock import patch
+        events = [{"asset": "BTC", "timeframe": 5, "event_type": "settled_outcome", "n": i} for i in range(6)]
+        with patch.object(scanner, "JARVIS_KNOWLEDGE_URL", "https://knowledge.invalid"), \
+             patch.object(scanner, "JARVIS_KNOWLEDGE_TOKEN", "test-token"), \
+             patch.object(scanner, "jarvis_publish") as publish:
+            scanner.jarvis_publish_batch(events, max_workers=3)
+        self.assertEqual(publish.call_count, len(events))
+
+    def test_brain_vote_settlement_indexes_are_created(self):
+        import inspect
+        source = inspect.getsource(scanner.db)
+        self.assertIn("idx_brain_vote_status_market", source)
+        self.assertIn("idx_forecast_status_market", source)
+
+
+
 if __name__ == "__main__":
     unittest.main()
