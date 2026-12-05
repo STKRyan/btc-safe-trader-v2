@@ -26,6 +26,7 @@ from research_auth import internal_research_headers
 from jarvis_learning import evaluate_pattern_history
 from jarvis_entry_timing import evaluate_entry_window, market_window_end_epoch
 from jarvis_market_microstructure import analyze_large_trades, analyze_book_concentration, combine_microstructure
+from jarvis_insane_engine import evaluate_insane_candidate
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
@@ -934,26 +935,30 @@ def learned_member_pattern_gate(conn, user_id, asset, timeframe, direction):
 
 
 def scan_member_auto_paper_trades(conn):
-    """Premium members opt in to their own background simulated strategy."""
+    """Paid members opt in to tier-gated, isolated paper strategies."""
+    owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
     members = conn.execute("""
       SELECT p.user_id,p.assets,p.strategies,p.timeframes,
              COALESCE((SELECT sum(realized_pnl) FROM obsidian_member_paper_positions x
                        WHERE x.user_id=p.user_id AND x.status='CLOSED'),0) AS pnl,
              (SELECT count(*) FROM obsidian_member_paper_positions x
-              WHERE x.user_id=p.user_id AND x.status='OPEN') AS open_count
+              WHERE x.user_id=p.user_id AND x.status='OPEN') AS open_count,
+             CASE WHEN lower(u.email)=lower(%s) THEN 'premium'
+                  ELSE lower(COALESCE(g.plan,b.plan,'standard')) END AS access_plan
       FROM obsidian_member_paper_preferences p
       JOIN app_users u ON u.id=p.user_id
       LEFT JOIN app_membership_grants g ON g.user_id=p.user_id
         AND (g.expires_at IS NULL OR g.expires_at>now())
       LEFT JOIN app_billing_accounts b ON b.user_id=p.user_id
       WHERE p.auto_trade=true
-        AND (g.plan='premium' OR (b.plan='premium' AND b.status IN ('active','trialing'))
+        AND (g.plan IN ('premium','insane')
+             OR (b.plan IN ('premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
       ORDER BY p.updated_at DESC LIMIT 250
-    """, (os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower(),)).fetchall()
+    """, (owner_email, owner_email)).fetchall()
     evidence_cache = {}
     entry_timing_cache = {}
-    for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
+    for user_id, assets, strategies, timeframes, realized_pnl, open_count, access_plan in members:
         try:
             if int(open_count or 0) >= 5:
                 continue
@@ -986,6 +991,8 @@ def scan_member_auto_paper_trades(conn):
                         candidate_timeframes = [5]
                     elif strategy == "hold":
                         candidate_timeframes = [15, 60, 240]
+                    elif strategy == "whale" and access_plan == "insane":
+                        candidate_timeframes = [5, 15]
                     else:
                         candidate_timeframes = list(timeframes or [])
                     for timeframe in candidate_timeframes:
@@ -1032,6 +1039,12 @@ def scan_member_auto_paper_trades(conn):
                             continue
                         if strategy == "scalp" and not bool(evidence.get("scalp_candidate")):
                             continue
+                        if strategy == "whale" and access_plan != "insane":
+                            continue
+                        if access_plan == "insane":
+                            insane_gate = evaluate_insane_candidate(evidence, strategy)
+                            if not insane_gate["approved"]:
+                                continue
                         allowed, sample, prior_rate = learned_member_pattern_gate(
                             conn, user_id, asset, timeframe, evidence["direction"]
                         )
@@ -1039,7 +1052,9 @@ def scan_member_auto_paper_trades(conn):
                             continue
                         selected_strategy = strategy
                         if strategy == "mixed":
-                            if bool((evidence.get("brain2") or {}).get("snipe_candidate")):
+                            if access_plan == "insane":
+                                selected_strategy = insane_gate["selected_strategy"]
+                            elif bool((evidence.get("brain2") or {}).get("snipe_candidate")):
                                 selected_strategy = "snipe"
                             elif timeframe == 5 and bool(evidence.get("scalp_candidate")):
                                 selected_strategy = "scalp"
@@ -1061,7 +1076,7 @@ def scan_member_auto_paper_trades(conn):
                 notional = min(1000.0, equity * 0.10)
                 if notional < 5:
                     continue
-                target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
+                target_pct = stop_pct * (1.8 if strategy in ("snipe", "whale") else 1.5)
                 sign = 1 if evidence["direction"] == "UP" else -1
                 stop = price * (1 - sign * stop_pct / 100.0)
                 target = price * (1 + sign * target_pct / 100.0)
@@ -1069,9 +1084,10 @@ def scan_member_auto_paper_trades(conn):
                 expires = market_window_end_epoch(timeframe, opened.timestamp())
                 reason = dict(evidence)
                 reason["member_auto_entry"] = {
-                    "strategy": strategy, "brain_votes": votes,
-                    "evidence_score": score, "required_score": 65,
-                    "explanation": "Opt-in Premium paper engine: fresh evidence passed the multi-brain and learning gates.",
+                    "strategy": strategy, "tier": access_plan,
+                    "brain_votes": votes, "evidence_score": score,
+                    "required_score": 85 if access_plan == "insane" else 65,
+                    "explanation": "Opt-in tier-specific paper engine: fresh evidence passed its independent strategy, multi-brain, and private-learning gates.",
                     "risk": {"stop_pct": stop_pct, "target_pct": target_pct,
                              "max_allocation_pct": 10.0, "estimated_cost_pct": 0.30},
                 }
