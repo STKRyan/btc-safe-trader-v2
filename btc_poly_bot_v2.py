@@ -81,11 +81,15 @@ def jarvis_peer_context(asset: str, timeframe: int) -> dict:
             decisive=wins+flips+losses
             history[bot]={"sample":decisive,"wins":wins,"flips":flips,"losses":losses,
                 "win_rate":round(100*(wins+flips)/decisive,1) if decisive else None}
-        votes=[1 if e["side"]=="UP" else -1 for e in latest.values()]
-        score=sum(votes)
+        score=0.0
+        for bot,event in latest.items():
+            h=history.get(bot,{})
+            rate=h.get("win_rate")
+            weight=max(0.65,min(1.25,float(rate)/65.0)) if h.get("sample",0)>=10 and rate is not None else 1.0
+            score += (1 if event["side"]=="UP" else -1)*weight
         trusted=[h for h in history.values() if h["sample"]>=10 and h["win_rate"] is not None]
         if trusted and sum(h["win_rate"] for h in trusted)/len(trusted)<45:
-            score=0
+            score=0.0
         result={"events":list(latest.values()),"score":score,
                 "side":"UP" if score>0 else "DOWN" if score<0 else "WAIT",
                 "sources":list(latest.keys()),"history":history}
