@@ -939,7 +939,7 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
             "score":score,"flip_risk":risk,"market_flips":current_flips,
             "memory":memory,"snipe_memory":snipe_memory,"exchange":exchange,"coinbase":coinbase,"debate":debate}
 
-def scalp_call(c, asset, tf, market, tech):
+def _scalp_call_uncached(c, asset, tf, market, tech):
     """Readable 5m scalp idea only when momentum and live liquidity align."""
     if tf!=5: return "SCALP: 5m only · sit out this timeframe"
     seconds_left=int(300-(time.time()%300))
@@ -1000,6 +1000,20 @@ def scalp_call(c, asset, tf, market, tech):
     if confidence["rate"]<MIN_ENTRY_CONFIDENCE:
         return "SCALP: SIT OUT · learned snipe success rate "+str(round(confidence["rate"],1))+"% is below 60%"
     return f"SCALP CALL {side} · entry {ask:.3f} · target {target:.3f} (+4%) · stop {stop:.3f} (-3%) · two brains agree · learned {confidence['rate']:.1f}%/{confidence['sample']}{memory_note}{flow_note}{exchange_note}"
+_SCALP_CALL_CACHE = {}
+
+def scalp_call(c, asset, tf, market, tech):
+    """Cache expensive scalp validation briefly; the live directional scan remains independent."""
+    key=(str(asset).upper(),int(tf),str(market.get("id") or market.get("slug") or ""),str(tech.get("side","WAIT")))
+    cached=_SCALP_CALL_CACHE.get(key)
+    now_ts=time.time()
+    if cached and now_ts-cached[0]<15:
+        return cached[1]
+    result=_scalp_call_uncached(c,asset,tf,market,tech)
+    _SCALP_CALL_CACHE[key]=(now_ts,result)
+    return result
+
+
 def snipe_update(c, market_id, side, stats, tech, brain, token=None, exchange=None, asset="BTC", tf=5):
     """Confirm a snipe only when fresh selected-token buying, movement and liquidity align."""
     ask=float(stats["ask"]); stamp=time.time()
