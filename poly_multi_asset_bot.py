@@ -1377,6 +1377,10 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         result[key]=adjudicate_side(side,result["brains"],flip_risk=side_risks[side],
             contract_ok=ok,contract_reason=reason,legacy_gate_passed=bool(side_brains[side].get("legacy_gate_passed")))
         result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
+        ask=float(contracts[key].get("ask") or 0)
+        result[key]["entry_ask"]=ask if ask>0 else None
+        result[key]["target_ask"]=ask*1.04 if ask>0 else None
+        result[key]["stop_ask"]=ask*0.97 if ask>0 else None
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"three_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
@@ -1425,8 +1429,12 @@ def format_two_sided_snipe(result):
         headline=f"👀 **SNIPE WATCH: {side}** · NOT APPROVED"
     supporters=", ".join(item.get("supporting_brains") or []) or "no independent brain yet"
     reasons="; ".join((item.get("reasons") or [])[:2])
+    entry=item.get("entry_ask"); target=item.get("target_ask"); stop=item.get("stop_ask")
+    marks=(f" · ENTRY {float(entry):.3f} · SNIPE TILL {float(target):.3f} · INVALIDATE {float(stop):.3f}"
+           if entry is not None and target is not None and stop is not None
+           else " · target marks warming from fresh contract quote")
     return (f"{direction_fill} {headline} · SNIPE BUILD {evidence_build}/100 · {votes}/3 brains · source confidence {source_confidence}/100 (not win probability) · "
-            f"flip-risk score {flip_color} {flip_risk}/100 · support {supporters}"
+            f"flip-risk score {flip_color} {flip_risk}/100 · support {supporters}{marks}"
             +(f" · {reasons}" if reasons else ""))
 
 
@@ -1804,7 +1812,7 @@ def manage_open_calls(c, asset, tech, timeframe=None):
 
 def flip_risk(tech, side, imbalance=0.0):
     """Heuristic flip-risk score; higher means more reversal warning, not probability."""
-    score=int(tech.get('score',0)); m1=float(tech.get('move1',0)); m3=float(tech.get('move3',0)); rsi=float(tech.get('rsi',50))
+    score=int(tech.get('score',0)); m1=float(tech.get('fast_move_pct',tech.get('move1',0))); m3=float(tech.get('mid_move_pct',tech.get('move3',0))); rsi=float(tech.get('rsi',50))
     risk=48-abs(score)*6
     against=(side=='UP' and (m1<0 or m3<0)) or (side=='DOWN' and (m1>0 or m3>0))
     strongly_against=(side=='UP' and m1<0 and m3<0) or (side=='DOWN' and m1>0 and m3>0)
@@ -1828,20 +1836,28 @@ def live_hold_outlook(tech, side, three_brain):
     votes=int(review.get("votes",0) or 0)
     score=0.65*confidence+0.35*(100-risk)
     sign=1 if side=="UP" else -1
-    m1=float(tech.get("move1",0) or 0)*sign
-    m3=float(tech.get("move3",0) or 0)*sign
-    m10=float(tech.get("move10",0) or 0)*sign
+    m1=float(tech.get("fast_move_pct",tech.get("move1",0)) or 0)*sign
+    m3=float(tech.get("mid_move_pct",tech.get("move3",0)) or 0)*sign
+    m10=float(tech.get("horizon_move_pct",tech.get("move10",0)) or 0)*sign
     if m1>0 and m3>0 and m10>0: score+=6
     elif m1<=0 and m3<=0: score-=12
     elif m1<=0 or m3<=0: score-=6
     if votes<2: score-=12
     score=max(5,min(95,int(round(score))))
+    price=float(tech.get("price",0) or 0)
+    tf=int(tech.get("timeframe",5) or 5)
+    range_pct=max(0.0,float(tech.get("range_pct",0) or 0))
+    target_pct=max(0.15,min(0.60 if tf==5 else 1.20,range_pct*(0.18 if tf==5 else 0.22)))
+    stop_pct=max(0.08,target_pct*0.55)
+    target=price*(1+sign*target_pct/100) if price>0 else 0
+    invalid=price*(1-sign*stop_pct/100) if price>0 else 0
+    marks=(f" · HOLD TILL ${target:,.6g} · invalidate ${invalid:,.6g}" if target>0 and invalid>0 else " · hold target warming")
     if risk>=70 or score<45:
-        plan="WEAK HOLD · protect / wait for fresh agreement; do not hold blindly to close"
+        plan="WEAK HOLD · protect / wait for fresh agreement; do not hold blindly"+marks
     elif score>=75 and risk<45:
-        plan="HOLD while three-brain evidence stays aligned; reassess each scan, max until market close"
+        plan="HOLD while evidence stays aligned; reassess each scan"+marks
     else:
-        plan="CAUTIOUS HOLD · reassess next scan, max until market close"
+        plan="CAUTIOUS HOLD · reassess next scan"+marks
     return score, plan
 
 
