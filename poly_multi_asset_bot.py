@@ -30,6 +30,60 @@ PAPER_GOAL_USD = max(PAPER_STARTING_BANKROLL, float(os.getenv("PAPER_GOAL_USD", 
 PAPER_POSITION_FRACTION = min(0.05, max(0.001, float(os.getenv("PAPER_POSITION_FRACTION", "0.01"))))
 # Hard account-wide exposure ceiling: 5% of the original bankroll, not 5% per trade.
 PAPER_TOTAL_EXPOSURE_FRACTION = 0.05
+JARVIS_KNOWLEDGE_URL=os.getenv("JARVIS_KNOWLEDGE_URL","").strip()
+JARVIS_KNOWLEDGE_TOKEN=os.getenv("JARVIS_KNOWLEDGE_TOKEN","").strip()
+_JARVIS_CACHE={}
+_JARVIS_LAST_PUBLISH={}
+_JARVIS_LAST_ERROR=0.0
+
+
+def jarvis_peer_context(asset, timeframe):
+    key=(str(asset).upper(),int(timeframe)); stamp=time.time()
+    cached=_JARVIS_CACHE.get(key)
+    if cached and stamp-cached[0]<8:return cached[1]
+    result={"events":[],"score":0,"side":"WAIT","sources":[]}
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
+        _JARVIS_CACHE[key]=(stamp,result);return result
+    try:
+        response=requests.get(JARVIS_KNOWLEDGE_URL,
+            params={"asset":key[0],"timeframe":key[1],"limit":24},
+            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
+        response.raise_for_status();events=response.json().get("events",[])
+        latest={}
+        for event in events:
+            bot=str(event.get("bot","")).lower()
+            if bot in {"","multi"} or event.get("event_type")!="market_snapshot":continue
+            try:
+                event_at=datetime.fromisoformat(str(event.get("received_at","")).replace("Z","+00:00"))
+                age=(datetime.now(timezone.utc)-event_at).total_seconds()
+            except Exception:continue
+            if age>120 or age< -15 or event.get("side") not in ("UP","DOWN"):continue
+            if bot not in latest:latest[bot]={**event,"age_seconds":age}
+        votes=[1 if e["side"]=="UP" else -1 for e in latest.values()]
+        score=sum(votes)
+        result={"events":list(latest.values()),"score":score,
+                "side":"UP" if score>0 else "DOWN" if score<0 else "WAIT",
+                "sources":list(latest.keys())}
+    except Exception:pass
+    _JARVIS_CACHE[key]=(stamp,result);return result
+
+
+def jarvis_publish(event, force=False):
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:return
+    key=(str(event.get("asset","")).upper(),int(event.get("timeframe",5)),str(event.get("event_type","market_snapshot")))
+    stamp=time.time()
+    if not force and stamp-_JARVIS_LAST_PUBLISH.get(key,0)<10:return
+    _JARVIS_LAST_PUBLISH[key]=stamp
+    try:
+        response=requests.post(JARVIS_KNOWLEDGE_URL,json=event,
+            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
+        response.raise_for_status()
+    except Exception:
+        global _JARVIS_LAST_ERROR
+        if stamp-_JARVIS_LAST_ERROR>60:
+            print("Jarvis shared knowledge is temporarily unavailable; local learning remains active.",flush=True)
+            _JARVIS_LAST_ERROR=stamp
+
 DAILY_LOSS_LIMIT = max(1.0, float(os.getenv("DAILY_LOSS_LIMIT_USD", str(PAPER_STARTING_BANKROLL * 0.01))))
 MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
 # Empirical entry gate: observed settled outcomes, not a fabricated probability.
@@ -402,12 +456,17 @@ def reference_candles(asset):
     return [(float(p),float(v or 0)) for p,v in zip(closes,volumes) if p is not None]
 
 
-def indicators(candles):
+def indicators(candles, timeframe=5, peer_context=None):
+    timeframe=15 if int(timeframe)==15 else 5
     closes=[x[0] for x in candles]; vols=[x[1] for x in candles]
     highs=[x[2] if len(x)>2 else x[0] for x in candles]
     lows=[x[3] if len(x)>3 else x[0] for x in candles]
     if len(closes)<55: raise RuntimeError(f"Reference feed only returned {len(closes)} completed candles")
-    recent_high=max(highs[-20:]); recent_low=min(lows[-20:])
+    fast_n,mid_n,horizon_n=(1,3,5) if timeframe==5 else (3,5,15)
+    ema_fast_n,ema_mid_n,ema_slow_n=(9,21,50) if timeframe==5 else (15,30,60)
+    rsi_n=14 if timeframe==5 else 21
+    recent_window=20 if timeframe==5 else 45
+    recent_high=max(highs[-recent_window:]); recent_low=min(lows[-recent_window:])
     range_position=100*(closes[-1]-recent_low)/max(1e-12,recent_high-recent_low)
     range_pct=100*(recent_high-recent_low)/max(1e-12,closes[-1])
     def ema(vals,n):
@@ -415,22 +474,34 @@ def indicators(candles):
         for x in vals[1:]: out.append(a*x+(1-a)*out[-1])
         return out
     changes=[closes[i]-closes[i-1] for i in range(1,len(closes))]
-    gains=[max(x,0) for x in changes[-14:]]; losses=[max(-x,0) for x in changes[-14:]]
-    ag=sum(gains)/14; al=sum(losses)/14; rsi=100-(100/(1+ag/al)) if al else (100 if ag else 50)
-    e9,e21,e50=ema(closes,9),ema(closes,21),ema(closes,50)
-    macd=ema(closes,12)[-1]-ema(closes,26)[-1]
-    prev=ema(closes,12)[-2]-ema(closes,26)[-2]
+    gains=[max(x,0) for x in changes[-rsi_n:]]; losses=[max(-x,0) for x in changes[-rsi_n:]]
+    ag=sum(gains)/rsi_n; al=sum(losses)/rsi_n; rsi=100-(100/(1+ag/al)) if al else (100 if ag else 50)
+    e_fast,e_mid,e_slow=ema(closes,ema_fast_n),ema(closes,ema_mid_n),ema(closes,ema_slow_n)
+    macd_fast_n,macd_slow_n=(12,26) if timeframe==5 else (18,39)
+    macd_fast,macd_slow=ema(closes,macd_fast_n),ema(closes,macd_slow_n)
+    macd=macd_fast[-1]-macd_slow[-1]; prev=macd_fast[-2]-macd_slow[-2]
     move1=(closes[-1]/closes[-2]-1)*100; move3=(closes[-1]/closes[-4]-1)*100; move10=(closes[-1]/closes[-11]-1)*100
-    vavg=sum(vols[-21:-1])/max(1,len(vols[-21:-1])); vr=vols[-1]/vavg if vavg else 0
-    votes=[1 if e9[-1]>e21[-1]>e50[-1] else -1 if e9[-1]<e21[-1]<e50[-1] else 0,
+    fast_move=(closes[-1]/closes[-1-fast_n]-1)*100; mid_move=(closes[-1]/closes[-1-mid_n]-1)*100
+    horizon_move=(closes[-1]/closes[-1-horizon_n]-1)*100
+    volume_window=10 if timeframe==5 else 20
+    vavg=sum(vols[-(volume_window+1):-1])/max(1,len(vols[-(volume_window+1):-1])); vr=vols[-1]/vavg if vavg else 0
+    floor=0.035 if timeframe==5 else 0.055
+    votes=[1 if e_fast[-1]>e_mid[-1]>e_slow[-1] else -1 if e_fast[-1]<e_mid[-1]<e_slow[-1] else 0,
            1 if 52<=rsi<=68 else -1 if 32<=rsi<=48 else 0,
            1 if macd>prev else -1 if macd<prev else 0,
-           1 if move3>=0.035 and move10>0 else -1 if move3<=-0.035 and move10<0 else 0,
-           1 if vr>=1.1 and move3>0 else -1 if vr>=1.1 and move3<0 else 0]
-    up_votes=votes.count(1); down_votes=votes.count(-1)
-    majority_side="UP" if up_votes>=3 else "DOWN" if down_votes>=3 else ("UP" if sum(votes)>0 else "DOWN" if sum(votes)<0 else ("UP" if move1>=0 else "DOWN"))
-    return {"score":sum(votes),"side":majority_side,"up_votes":up_votes,"down_votes":down_votes,
-            "rsi":rsi,"move1":move1,"move3":move3,"move10":move10,"volume_ratio":vr,"price":closes[-1],"range_high":recent_high,"range_low":recent_low,"range_position":range_position,"range_pct":range_pct,"votes":votes}
+           1 if mid_move>=floor and horizon_move>0 else -1 if mid_move<=-floor and horizon_move<0 else 0,
+           1 if vr>=1.1 and mid_move>0 else -1 if vr>=1.1 and mid_move<0 else 0]
+    up_votes=votes.count(1); down_votes=votes.count(-1); chart_score=sum(votes)
+    peer_context=peer_context or {}; peer_score=int(peer_context.get("score",0) or 0)
+    peer_side=str(peer_context.get("side","WAIT")).upper()
+    majority_side="UP" if up_votes>=3 else "DOWN" if down_votes>=3 else ("UP" if chart_score>0 else "DOWN" if chart_score<0 else ("UP" if move1>=0 else "DOWN"))
+    peer_conflict=peer_side in ("UP","DOWN") and peer_side!=majority_side
+    return {"timeframe":timeframe,"score":chart_score,"side":majority_side,"up_votes":up_votes,"down_votes":down_votes,
+            "peer_score":peer_score,"peer_side":peer_side,"peer_conflict":peer_conflict,
+            "rsi":rsi,"move1":move1,"move3":move3,"move10":move10,"fast_move_pct":fast_move,
+            "mid_move_pct":mid_move,"horizon_move_pct":horizon_move,"volume_ratio":vr,"price":closes[-1],
+            "range_high":recent_high,"range_low":recent_low,"range_position":range_position,
+            "range_pct":range_pct,"votes":votes}
 
 
 def book_stats(token):
@@ -716,11 +787,16 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
         return {"agrees":False,"label":"NO VERDICT · WAIT","score":0,
                 "flip_risk":95,"memory":None,"debate":"No directional case; WAIT."}
     sign=1 if side=="UP" else -1
-    m1=float(tech.get("move1",0)); m3=float(tech.get("move3",0)); m10=float(tech.get("move10",0))
+    m1=float(tech.get("move1",0)); m3=float(tech.get("mid_move_pct",tech.get("move3",0))); m10=float(tech.get("horizon_move_pct",tech.get("move10",0)))
     rsi=float(tech.get("rsi",50)); vr=float(tech.get("volume_ratio",0))
     # Book stats belong to the selected outcome token; do not invert DOWN.
     imbalance=float(stats.get("top3_imbalance",stats.get("imbalance",0)))
     pos=tech.get("range_position"); support=[]; objections=[]
+    peer_context=jarvis_peer_context(asset,tf)
+    peer_side=str(peer_context.get("side","WAIT")).upper()
+    if peer_side in ("UP","DOWN"):
+        if peer_side==side:support.append("peer Jarvis brain confirms "+peer_side)
+        else:objections.append("peer Jarvis brain disagrees: "+peer_side)
     if m1*sign>0 and m3*sign>0: support.append("1m/3m momentum aligned")
     else: objections.append("short momentum conflicts")
     if m10*sign>0: support.append("10m trend supports")
@@ -1408,8 +1484,11 @@ def resolve_calls(c):
 
 
 
-def manage_open_calls(c, asset, tech):
-    rows=c.execute("SELECT * FROM calls WHERE status='OPEN' AND asset=?",(asset,)).fetchall()
+def manage_open_calls(c, asset, tech, timeframe=None):
+    if timeframe in (5,15):
+        rows=c.execute("SELECT * FROM calls WHERE status='OPEN' AND asset=? AND timeframe=?",(asset,int(timeframe))).fetchall()
+    else:
+        rows=c.execute("SELECT * FROM calls WHERE status='OPEN' AND asset=?",(asset,)).fetchall()
     for r in rows:
         try:
             stats=book_stats(r["token_id"])
@@ -2615,11 +2694,15 @@ def cycle(c):
     candidate_pool=[]
     for asset in selected:
         tfs=TIMEFRAMES[asset]
-        try: tech=indicators(reference_candles(asset))
+        try:
+            candles=reference_candles(asset)
+            peer_by_timeframe={tf:jarvis_peer_context(asset,tf) for tf in tfs}
+            tech_by_timeframe={tf:indicators(candles,tf,peer_by_timeframe[tf]) for tf in tfs}
         except Exception as e:
             msg=f"**{asset}** · FEED ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg); continue
-        manage_open_calls(c,asset,tech)
         for tf in tfs:
+            tech=tech_by_timeframe[tf]
+            manage_open_calls(c,asset,tech,timeframe=tf)
             try:
                 m=discover(asset,tf)
                 if not m:
@@ -2634,13 +2717,17 @@ def cycle(c):
                 record_initial_brain_predictions(c,asset,tf,m,initial_call)
                 candidate_side=initial_call.get("side") or "WAIT"
                 flip_reason=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
+                if tech.get("peer_conflict") and max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0))<4:
+                    candidate_side="WAIT"
+                    flip_reason="JARVIS PEER DISAGREEMENT · chart plurality not strong enough to overrule the other bot"
                 # Do not leave the radar blank when the full multi-source majority
                 # has not formed: a clear chart plurality can publish an early
                 # provisional direction. Entry checks remain independent.
                 provisional_chart_call=False
                 tech_side=str(tech.get("side","WAIT")).upper()
                 chart_votes=int((tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0)) or 0)
-                if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN"):
+                if (candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN")
+                        and not (tech.get("peer_conflict") and max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0))<4)):
                     side_votes= int(tech.get("up_votes",0) or 0) if tech_side=="UP" else int(tech.get("down_votes",0) or 0)
                     opposite_votes=int(tech.get("down_votes",0) or 0) if tech_side=="UP" else int(tech.get("up_votes",0) or 0)
                     # Publish an early directional forecast on a modest but clear
@@ -2668,6 +2755,23 @@ def cycle(c):
                 forecast_side,forecast_note=record_forecast(
                     c,m,asset,tf,candidate_side,forecast_features,
                     flip_reason=flip_reason,immediate=flip_immediate)
+                jarvis_publish({
+                    "bot":"multi","asset":asset,"timeframe":tf,"event_type":"market_snapshot",
+                    "side":forecast_side if forecast_side in ("UP","DOWN") else candidate_side,
+                    "initial_side":candidate_side if candidate_side in ("UP","DOWN") else "WAIT",
+                    "score":tech.get("score",0),"market_score":tech.get("peer_score",0),
+                    "flip_risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
+                    "features":{"rsi":tech.get("rsi"),"move1":tech.get("move1"),
+                        "move3":tech.get("mid_move_pct",tech.get("move3")),
+                        "horizon_move_pct":tech.get("horizon_move_pct"),
+                        "market_score":tech.get("peer_score",0),"combined_score":tech.get("score",0),
+                        "binance_net_flow_pct":exchange.get("net_flow_pct"),
+                        "binance_imbalance":exchange.get("imbalance"),
+                        "coinbase_net_flow_pct":coinbase.get("net_flow_pct"),
+                        "coinbase_imbalance":coinbase.get("imbalance"),
+                        "volatility_regime":exchange.get("volatility_regime"),
+                        "source_freshness":"checked"}
+                })
                 decision_tech=dict(tech)
                 if forecast_side not in ("UP","DOWN"):
                     decision_tech["side"]="WAIT"
