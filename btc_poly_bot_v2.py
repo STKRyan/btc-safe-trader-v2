@@ -1499,7 +1499,7 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
                    flow: Optional[dict] = None, exchange: Optional[dict] = None,
                    coinbase: Optional[dict] = None, peer_context: Optional[dict] = None) -> dict:
     """Second-brain challenge: momentum, book pressure, exhaustion and resolved memory."""
-    move1 = float(tech.get("move1", 0.0))
+    move1 = float(tech.get("fast_move_pct", tech.get("move1", 0.0)))
     move3 = float(tech.get("mid_move_pct", tech.get("move3", 0.0)))
     move10 = float(tech.get("horizon_move_pct", tech.get("move10", 0.0)))
     score = 0
@@ -1521,11 +1521,12 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
         live_sources["peer"] = f"FRESH {peer_context.get('side','WAIT')} · {len(peer_context.get('sources',[]))} bot source(s)"
     else:
         live_sources["peer"] = "NO FRESH PEER VERDICT"
+    peer_history_notes=[]
     for peer_bot,history in (peer_context.get("history") or {}).items():
         if int(history.get("sample",0) or 0)>=10 and history.get("win_rate") is not None:
             rate=float(history["win_rate"])
-            if rate>=60: support.append(f"{peer_bot} shared record {rate:.0f}% across {history['sample']} settled calls")
-            elif rate<45: objections.append(f"{peer_bot} shared record weak at {rate:.0f}% across {history['sample']} calls")
+            if rate>=60: peer_history_notes.append(f"{peer_bot} shared record {rate:.0f}% across {history['sample']} settled calls")
+            elif rate<45: peer_history_notes.append(f"{peer_bot} shared record weak at {rate:.0f}% across {history['sample']} calls")
     flow = flow or {}; exchange = exchange or {}; coinbase = coinbase or {}
     # Polymarket live contract tape: only fresh prints on the selected outcome count.
     flow_age, quote_age = flow.get("trade_age"), flow.get("quote_age")
@@ -1615,9 +1616,12 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
     )
     live_summary = " · ".join(f"{name.upper()} {state}" for name,state in live_sources.items())
     debate += " · LIVE: " + live_summary
+    if peer_history_notes:
+        debate += " · PEER HISTORY: " + "; ".join(peer_history_notes[:3])
     return {"side": side, "score": score, "agrees": agrees, "label": label,
             "flip_risk": risk, "market_flips": market_flips, "memory": memory,
-            "loss_guard":loss_guard,"live_sources":live_sources,"peer_score":peer_score,"debate": debate}
+            "loss_guard":loss_guard,"live_sources":live_sources,"peer_score":peer_score,
+            "peer_history":peer_history_notes,"debate": debate}
 
 def _live_market_odds(minutes: int) -> dict:
     """Cached current Polymarket UP/DOWN best-ask prices for dashboard meters."""
