@@ -204,6 +204,17 @@ STATYX_SCHEDULE_PATHS = {
 }
 STATYX_BOARD_SPORTS = {"nba": "nba", "nfl": "nfl", "ncaaf": "cfb"}
 
+def _free_signal_payload(event: dict) -> dict:
+    """Expose only the basic initial call and flip-risk fields to Free members."""
+    allowed = {
+        "type", "asset", "timeframe", "timeframe_minutes", "side", "initial_side",
+        "action", "strength", "score", "signal_confidence", "flip_risk", "flipRisk",
+        "flip_count", "market_status", "bid", "ask", "contract_id", "venue",
+        "received_ts", "server_received_at"
+    }
+    return {key: value for key, value in event.items() if key in allowed}
+
+
 async def broadcast(event: dict):
     stale = []
     asset = str(event.get("asset") or "").upper()
@@ -225,7 +236,7 @@ async def broadcast(event: dict):
         if plan == "free":
             if kind == "signal_update" and (asset not in {"BTC", "ETH", "SOL"} or timeframe not in (5, 15)):
                 continue
-            if kind in ("spot_trade", "spot_book", "spot_candle") and symbol not in standard_symbols:
+            if kind in ("spot_trade", "spot_book", "spot_candle") and symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT"}:
                 continue
             if kind.startswith("contract_"):
                 continue
@@ -241,7 +252,7 @@ async def broadcast(event: dict):
             if kind.startswith("contract_"):
                 continue
         try:
-            await client.send_json(event)
+            await client.send_json(_free_signal_payload(event) if plan == "free" and kind == "signal_update" else event)
         except Exception:
             stale.append(client)
     for client in stale:
@@ -1678,6 +1689,7 @@ async def stream(websocket: WebSocket):
     viewer_plans[websocket] = plan
     free_assets = {"BTC", "ETH", "SOL"}
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
+    free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
     def event_timeframe(event):
         raw_timeframe = event.get("timeframe", event.get("timeframe_minutes", 0))
@@ -1708,7 +1720,7 @@ async def stream(websocket: WebSocket):
         for event in latest_signals.values():
             if plan == "free":
                 if visible_signal(event):
-                    await websocket.send_json(event)
+                    await websocket.send_json(_free_signal_payload(event))
             elif plan == "standard":
                 if visible_standard_signal(event):
                     await websocket.send_json(event)
@@ -1716,7 +1728,7 @@ async def stream(websocket: WebSocket):
                 await websocket.send_json(event)
         for event in latest_spot.values():
             if plan == "free":
-                if str(event.get("symbol") or "").upper() in standard_symbols:
+                if str(event.get("symbol") or "").upper() in free_symbols:
                     await websocket.send_json(event)
             elif plan != "standard" or str(event.get("symbol") or "").upper() in standard_symbols:
                 await websocket.send_json(event)
