@@ -24,6 +24,7 @@ from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bo
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
 from jarvis_learning import evaluate_pattern_history
+from jarvis_entry_timing import evaluate_entry_window
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
@@ -439,6 +440,18 @@ def initialize(conn):
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS obsidian_entry_watch (
+          asset TEXT NOT NULL,
+          timeframe_minutes INTEGER NOT NULL,
+          window_start TIMESTAMPTZ NOT NULL,
+          direction TEXT NOT NULL CHECK (direction IN ('UP','DOWN')),
+          confirmations INTEGER NOT NULL DEFAULT 1,
+          evidence_score NUMERIC(5,1) NOT NULL,
+          last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          PRIMARY KEY (asset,timeframe_minutes,window_start)
+        )
+    """)
     conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_run_idx ON obsidian_practice_calls(run_id, outcome)")
     conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_due_idx ON obsidian_practice_calls(run_id, settle_at) WHERE outcome IS NULL")
     conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS position_notional NUMERIC(24,10)")
@@ -697,6 +710,37 @@ def scan_timeframe(conn, run_id, timeframe):
 
 
 
+def update_entry_watch(conn, asset, timeframe, direction, score, now):
+    """Persist same-direction confirmations inside the current candle window."""
+    window_seconds = int(timeframe) * 60
+    window_epoch = int(now.timestamp()) // window_seconds * window_seconds
+    window_start = datetime.fromtimestamp(window_epoch, tz=timezone.utc)
+    row = conn.execute("""
+      SELECT direction,confirmations,last_seen_at
+      FROM obsidian_entry_watch
+      WHERE asset=%s AND timeframe_minutes=%s AND window_start=%s
+    """, (asset, timeframe, window_start)).fetchone()
+    if row and row[0] == direction:
+        confirmations = int(row[1] or 0)
+        last_seen = row[2]
+        if (now - last_seen).total_seconds() >= max(5, SCAN_SECONDS * 0.5):
+            confirmations += 1
+    else:
+        confirmations = 1
+    conn.execute("""
+      INSERT INTO obsidian_entry_watch
+        (asset,timeframe_minutes,window_start,direction,confirmations,evidence_score,last_seen_at)
+      VALUES(%s,%s,%s,%s,%s,%s,%s)
+      ON CONFLICT(asset,timeframe_minutes,window_start) DO UPDATE SET
+        direction=EXCLUDED.direction,
+        confirmations=EXCLUDED.confirmations,
+        evidence_score=EXCLUDED.evidence_score,
+        last_seen_at=EXCLUDED.last_seen_at
+    """, (asset, timeframe, window_start, direction, confirmations, score, now))
+    elapsed = max(0.0, now.timestamp() - window_epoch)
+    return confirmations, elapsed
+
+
 def scan_best_opportunity(conn, run_id):
     """Compare all supported horizons before choosing one paper entry."""
     options = []
@@ -712,6 +756,20 @@ def scan_best_opportunity(conn, run_id):
             try:
                 evidence = three_brain_decision(asset, timeframe, conn)
                 if not evidence:
+                    continue
+                now = utcnow()
+                confirmations, elapsed = update_entry_watch(
+                    conn, asset, timeframe, evidence["direction"],
+                    evidence["evidence_score"], now
+                )
+                timing = evaluate_entry_window(timeframe, evidence, elapsed, confirmations)
+                if not timing["ready"]:
+                    print(
+                        f"JARVIS_ENTRY_WAIT asset={asset} tf={timeframe}m elapsed={elapsed:.0f}s "
+                        f"confirmations={confirmations} required={timing.get('wait_seconds', 0):.0f}s "
+                        f"reason={timing['reason']}",
+                        flush=True,
+                    )
                     continue
                 previous_exit = conn.execute("""
                   SELECT settled_at FROM obsidian_practice_calls
@@ -854,6 +912,7 @@ def scan_member_auto_paper_trades(conn):
       ORDER BY p.updated_at DESC LIMIT 250
     """, (os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower(),)).fetchall()
     evidence_cache = {}
+    entry_timing_cache = {}
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
             if int(open_count or 0) >= 5:
@@ -910,6 +969,18 @@ def scan_member_auto_paper_trades(conn):
                                 evidence_cache[key] = None
                         evidence = evidence_cache[key]
                         if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
+                            continue
+                        if key not in entry_timing_cache:
+                            watch_now = utcnow()
+                            confirmations, elapsed = update_entry_watch(
+                                conn, asset, timeframe, evidence["direction"],
+                                evidence["evidence_score"], watch_now
+                            )
+                            entry_timing_cache[key] = evaluate_entry_window(
+                                timeframe, evidence, elapsed, confirmations
+                            )
+                        timing = entry_timing_cache[key]
+                        if not timing["ready"]:
                             continue
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
                         score = float(evidence.get("evidence_score") or 0)
