@@ -167,7 +167,7 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         import inspect
         source = inspect.getsource(scanner.resolve_calls)
         self.assertIn("fetch_gamma_markets", source)
-        self.assertIn("max_workers=12", source)
+        self.assertIn("max_workers=20", source)
 
     def test_scanner_startup_banner_lists_dynamic_assets_and_timeframes(self):
         import inspect
