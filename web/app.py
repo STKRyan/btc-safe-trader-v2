@@ -1240,7 +1240,10 @@ async def market_research(asset: str = "BTC", q: str = ""):
             "note": "Research is contextual evidence only. It does not silently override the live bot signal or represent a calibrated probability.",
         }
     try:
-        result, cached = await asyncio.to_thread(_cached_json, cache_key, 90, load_market_research)
+        # Seven-asset refreshes otherwise fan out to Google News every 90 seconds and trigger 429s.
+        # Keep each asset's external research snapshot cached for ten minutes; callers still
+        # receive the cached marker and original updated_at timestamp.
+        result, cached = await asyncio.to_thread(_cached_json, cache_key, 600, load_market_research)
         result = dict(result)
         result["cached"] = cached
         return result
