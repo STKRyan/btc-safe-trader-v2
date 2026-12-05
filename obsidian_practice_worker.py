@@ -23,6 +23,7 @@ from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
+from jarvis_learning import evaluate_pattern_history
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
@@ -583,22 +584,23 @@ def settle_due(conn, run_id):
 
 
 def learned_pattern_gate(conn, asset, timeframe, direction):
-    """Use only already-settled paper outcomes; block weak recurring patterns conservatively."""
+    """Learn from settled net outcomes without overfitting small samples."""
     rows = conn.execute("""
-      SELECT outcome FROM obsidian_practice_calls
+      SELECT outcome, net_return_pct FROM obsidian_practice_calls
       WHERE asset=%s AND timeframe_minutes=%s AND direction=%s
         AND outcome IN ('WIN','LOSS')
-      ORDER BY settled_at DESC LIMIT 20
+      ORDER BY settled_at DESC LIMIT 50
     """, (asset, timeframe, direction)).fetchall()
-    sample = len(rows)
-    if sample < 10:
-        return True, sample, None
-    wins = sum(row[0] == "WIN" for row in rows)
-    rate = wins / sample
-    # A small-sample learning veto reduces repeat exposure to patterns that
-    # have demonstrably underperformed after conservative paper costs.
-    return rate >= 0.65, sample, round(rate * 100.0, 1)
-
+    profile = evaluate_pattern_history(rows, min_sample=20)
+    if profile["sample"] >= 20:
+        print(
+            f"JARVIS_LEARNING asset={asset} tf={timeframe}m side={direction} "
+            f"sample={profile['sample']} win_rate={profile['win_rate_pct']}% "
+            f"lower90={profile['wilson_lower_90_pct']}% "
+            f"avg_net={profile['average_net_return_pct']}% lesson={profile['lesson']}",
+            flush=True,
+        )
+    return not profile["veto"], profile["sample"], profile["win_rate_pct"]
 
 def counts(conn, run_id):
     row = conn.execute("""
