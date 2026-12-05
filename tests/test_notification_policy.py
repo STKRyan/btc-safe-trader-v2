@@ -51,6 +51,17 @@ class NotificationPolicyTests(unittest.TestCase):
             "event_type": "BUY_CONFIRMATION", "action": "BUY", "confirmed": True,
         }))
 
+    def test_confirmed_signal_can_use_stable_evidence_snapshot_without_random_id(self):
+        event = {
+            "type": "signal_update", "asset": "BTC", "timeframe": 5,
+            "strategy": "primary", "action": "BUY", "signal_confirmed": True,
+            "signal_confidence": 72, "entry": 90000,
+        }
+        first = classify_notification(event)
+        second = classify_notification(dict(event, received_ts=9999999999))
+        self.assertIsNotNone(first)
+        self.assertEqual(first["id"], second["id"])
+
     def test_parlays_stay_quiet_except_major_leg_or_news_events(self):
         routine = {
             "event_type": "BUY_CONFIRMATION", "market_id": "game-123",
