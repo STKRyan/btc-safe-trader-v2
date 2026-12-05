@@ -196,6 +196,19 @@ const { chromium } = require('playwright');
     if (await marketCard.locator('.snipe-chip').count()) throw new Error('Duplicate snipe chip should not replace the single active snipe display.');
     if (!marketText.includes('68%')) throw new Error('Active DOWN snipe percentage was not displayed independently of the UP market call.');
     // Confirm tier-specific market content: Free gets no scalp/snipe; whale intelligence is Premium-only.
+    const retestRendering = await page.evaluate(() => {
+      const node = document.createElement('div');
+      node.innerHTML = renderMarket({
+        asset: 'BTC', timeframe: 5, side: 'UP', action: 'BUY',
+        strength: 70, flip_risk: 20,
+        retest: { status: 'IN_PROGRESS', direction: 'UP', reason: 'Price is testing the breakout level.' }
+      });
+      return { visible: !!node.querySelector('.retest-explain'), text: node.querySelector('.retest-explain')?.textContent || '' };
+    });
+    if (!retestRendering.visible || !retestRendering.text.includes('WAIT FOR CONFIRMATION') || !retestRendering.text.includes('testing the breakout level')) {
+      throw new Error('Completed-candle retest evidence did not render with its explanation.');
+    }
+
     const tierMarketAccess = await page.evaluate(() => {
       const body = document.body, original = body.className;
       const market = { asset: 'BTC', timeframe: 5, side: 'UP', action: 'BUY', strength: 70, signal_confidence: 70, flip_risk: 20 };
