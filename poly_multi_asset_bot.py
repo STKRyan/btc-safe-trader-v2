@@ -3018,16 +3018,35 @@ def cycle(c):
     register_exchange_assets(TOP_ASSETS)
     register_coinbase_assets(TOP_ASSETS)
     resolve_calls(c); lines=[]
-    # Scan every supported top asset each cycle instead of rotating only two.
-    # The service remains paper-only; API latency may make a cycle exceed 5 seconds.
+    # Fetch independent inputs concurrently. The previous serial pass could
+    # spend seconds per upstream request and starve later assets/timeframes.
     selected=list(TOP_ASSETS)
     _ASSET_CYCLE+=1
     candidate_pool=[]
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    prefetched={"candles":{},"peers":{},"markets":{}}
+    jobs={}
+    with ThreadPoolExecutor(max_workers=14,thread_name_prefix="market-prefetch") as pool:
+        for asset in selected:
+            jobs[pool.submit(reference_candles,asset)]=("candles",asset)
+            for tf in TIMEFRAMES[asset]:
+                jobs[pool.submit(jarvis_peer_context,asset,tf)]=("peers",(asset,tf))
+                jobs[pool.submit(discover,asset,tf)]=("markets",(asset,tf))
+        for future in as_completed(jobs):
+            kind,key=jobs[future]
+            try:
+                prefetched[kind][key]=future.result()
+            except Exception as exc:
+                prefetched[kind][key]=exc
     for asset in selected:
         tfs=TIMEFRAMES[asset]
         try:
-            candles=reference_candles(asset)
-            peer_by_timeframe={tf:jarvis_peer_context(asset,tf) for tf in tfs}
+            candles=prefetched["candles"].get(asset)
+            if isinstance(candles,Exception): raise candles
+            if not candles: raise RuntimeError("reference candles unavailable")
+            peer_by_timeframe={tf:prefetched["peers"].get((asset,tf),{}) for tf in tfs}
+            for tf,peer in peer_by_timeframe.items():
+                if isinstance(peer,Exception): peer_by_timeframe[tf]={}
             tech_by_timeframe={tf:indicators(candles,tf,peer_by_timeframe[tf]) for tf in tfs}
         except Exception as e:
             msg=f"**{asset}** · FEED ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg); continue
@@ -3040,7 +3059,8 @@ def cycle(c):
             tech=tech_by_timeframe[tf]
             manage_open_calls(c,asset,tech,timeframe=tf)
             try:
-                m=discover(asset,tf)
+                m=prefetched["markets"].get((asset,tf))
+                if isinstance(m,Exception): raise m
                 if not m:
                     lines.append(f"**{asset} {tf}m** · MARKET NOT FOUND · no call"); continue
                 register_live_tokens(list(tokens(m).values()))
@@ -3177,8 +3197,10 @@ def cycle(c):
                 scalp_direction_confidence=scalp_confidence if scalp_side in ("UP","DOWN") else 0
                 initial_direction=initial_call.get("side")
                 full_reversal=bool(flip_immediate and initial_direction in ("UP","DOWN") and forecast_side in ("UP","DOWN") and forecast_side!=initial_direction)
+                outlook=market_outlook(tech,exchange,coinbase,two_sided)
                 _queue_website_event({
                     "type":"signal_update","asset":asset,"timeframe":tf,"venue":"POLYMARKET",
+                    "market_outlook":outlook,
                     "contract_id":str(m.get("id","")),"token_ids":[str(x) for x in tokens(m).values() if x],"token_map":tokens(m),
                     "event_slug":str(m.get("_verified_event_slug") or m.get("slug") or ""),
                     "contract":str(m.get("question",m.get("title","")))[:180],
@@ -3254,12 +3276,19 @@ def cycle(c):
                         correction="FAST CORRECTION" if flip_immediate else "CORRECTED FORECAST"
                         vote_line += f" · {correction}: {forecast_side}"
                 elif forecast_side in ("UP","DOWN"):
-                    call_label="FAST ADAPTIVE CALL" if flip_immediate else "EARLY TECHNICAL CALL"
-                    vote_line=f"{call_label}: {forecast_side} · {chart_votes}/5 chart votes · provisional directional evidence · {brain_detail}"
+                    if initial_side=="WAIT" and "HOLDING CURRENT SIDE" in str(forecast_note):
+                        vote_line=f"RETAINED FORECAST: {forecast_side} · no confirmed opposing evidence · {brain_detail}"
+                    elif flip_immediate:
+                        vote_line=f"FAST REVERSAL CONFIRMED: {forecast_side} · {adaptive_reason} · {brain_detail}"
+                    else:
+                        vote_line=f"FORECAST CARRIED FORWARD: {forecast_side} · awaiting fresh four-brain confirmation · {brain_detail}"
                 else:
                     vote_line=f"INITIAL CALL: WAIT / STAY OUT · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
-                lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
+                outlook_line=(f"MARKET OUTLOOK: {outlook['bias']} · UP IF {outlook['up_scenario']} · "
+                              f"DOWN IF {outlook['down_scenario']} · SIDEWAYS IF {outlook['sideways_scenario']} · "
+                              f"WATCH: {outlook['watch']} · EVIDENCE: {outlook['evidence']}")
+                lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\n{outlook_line}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
             except Exception as e:
                 msg=f"**{asset} {tf}m** · SCAN ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg)
     if candidate_pool:
