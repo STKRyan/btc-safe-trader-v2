@@ -1756,9 +1756,15 @@ function renderPremiumMarketIntel(m){
   return {age,bidUsd,askUsd,total:bidUsd+askUsd,imbalance:(bidUsd-askUsd)/Math.max(1,bidUsd+askUsd)};
  };
  const up=depth(bookFor('UP')),down=depth(bookFor('DOWN')),bookTotal=up&&down?up.total+down.total:null;
+ const spotBook=liveSpot[symbol]||{},spotAge=now-Number(spotBook.book_received_ts||0);
+ const spotLevels=k=>(Array.isArray(spotBook[k])?spotBook[k].slice(0,5):[]).map(v=>({p:Number(Array.isArray(v)?v[0]:v&&v.price),q:Number(Array.isArray(v)?v[1]:v&&v.size)})).filter(v=>Number.isFinite(v.p)&&Number.isFinite(v.q)&&v.p>0&&v.q>0);
+ const spotBids=spotLevels('bids'),spotAsks=spotLevels('asks');
+ const spotBidUsd=spotBids.reduce((a,x)=>a+x.p*x.q,0),spotAskUsd=spotAsks.reduce((a,x)=>a+x.p*x.q,0),spotTotal=spotBidUsd+spotAskUsd;
+ const spotFresh=Number.isFinite(spotAge)&&spotAge>=0&&spotAge<=8&&spotBids.length>0&&spotAsks.length>0;
+ const spotImbalance=spotTotal?(spotBidUsd-spotAskUsd)/spotTotal:0;
  const key=symbol+':'+Number(m.timeframe||0),hist=premiumBookDepthHistory[key]||(premiumBookDepthHistory[key]=[]);
  let pull='INSUFFICIENT HISTORY',pullClass='intel-muted';
- if(bookTotal!==null){hist.push({t:now,d:bookTotal});while(hist.length&&now-hist[0].t>15)hist.shift();const old=hist.find(x=>now-x.t>=5);if(old&&old.d>0){const drop=(old.d-bookTotal)/old.d*100;if(drop>=35){pull='LIQUIDITY PULL · '+drop.toFixed(0)+'%';pullClass='intel-danger'}else if(drop>=18){pull='DEPTH WEAKENING · '+drop.toFixed(0)+'%';pullClass='intel-warn'}else{pull='BOOK HOLDING';pullClass='intel-good'}}}
+ if(spotFresh){hist.push({t:now,d:spotTotal});while(hist.length&&now-hist[0].t>15)hist.shift();const old=hist.find(x=>now-x.t>=5);if(old&&old.d>0){const drop=(old.d-spotTotal)/old.d*100;if(drop>=35){pull='LIQUIDITY PULL · '+drop.toFixed(0)+'%';pullClass='intel-danger'}else if(drop>=18){pull='DEPTH WEAKENING · '+drop.toFixed(0)+'%';pullClass='intel-warn'}else{pull='BOOK HOLDING';pullClass='intel-good'}}}
  const lead=buyUsd>sellUsd*1.2?'BUYERS LEADING':sellUsd>buyUsd*1.2?'SELLERS LEADING':'HEAD-TO-HEAD',leadClass=lead==='BUYERS LEADING'?'intel-good':lead==='SELLERS LEADING'?'intel-danger':'intel-warn';
  const usd=v=>v>=1e6?'$'+(v/1e6).toFixed(2)+'m':v>=1000?'$'+(v/1000).toFixed(1)+'k':'$'+v.toFixed(0);
  const depthText=bookTotal===null?'Waiting for fresh UP/DOWN contract books':('UP '+usd(up.total)+' · DOWN '+usd(down.total));
@@ -1766,8 +1772,9 @@ function renderPremiumMarketIntel(m){
  return '<details class="premium-intel"><summary><span>◈ MORE MARKET INTELLIGENCE</span><b>PREMIUM</b></summary><div class="premium-intel-grid">'+
  '<div><small>WHALE / LARGE PRINTS</small><strong>'+escapeHtml(whaleText)+'</strong><em>BUY '+usd(whaleBuys.reduce((a,t)=>a+notional(t),0))+' · SELL '+usd(whaleSells.reduce((a,t)=>a+notional(t),0))+'</em></div>'+
  '<div><small>BUYERS VS SELLERS · 60S</small><strong class="'+leadClass+'">'+lead+'</strong><em>BUY '+usd(buyUsd)+' · SELL '+usd(sellUsd)+'</em></div>'+
- '<div><small>TOP-5 CONTRACT LIQUIDITY</small><strong>'+escapeHtml(depthText)+'</strong><em>UP/DOWN book imbalance '+(up&&down?((up.imbalance+down.imbalance)/2*100).toFixed(0)+'%':'—')+'</em></div>'+
- '<div><small>LIQUIDITY PULL / RUG-PULL WATCH</small><strong class="'+pullClass+'">'+escapeHtml(pull)+'</strong><em>Rapid depth removal is a warning, not proof of manipulation.</em></div>'+
+ '<div><small>EXCHANGE TOP-5 ORDER BOOK</small><strong>'+(spotFresh?'BID '+usd(spotBidUsd)+' · ASK '+usd(spotAskUsd):'Waiting for fresh exchange depth')+'</strong><em>'+(spotFresh?'Imbalance '+(spotImbalance*100).toFixed(0)+'% · '+escapeHtml(spotBook.exchange||spotBook.source||'exchange feed'):'Book stale or incomplete · '+(Number.isFinite(spotAge)?spotAge.toFixed(1)+'s':'—'))+'</em></div>'+
+ '<div><small>TOP-5 POLYMARKET CONTRACT LIQUIDITY</small><strong>'+escapeHtml(depthText)+'</strong><em>UP/DOWN contract book imbalance '+(up&&down?((up.imbalance+down.imbalance)/2*100).toFixed(0)+'%':'—')+'</em></div>'+
+ '<div><small>LIQUIDITY PULL / RUG-PULL WATCH</small><strong class="'+pullClass+'">'+escapeHtml(pull)+'</strong><em>Based on exchange top-five depth change; a warning, not proof of manipulation.</em></div>'+
  '<div><small>MARKET READ</small><strong>'+((lead==='HEAD-TO-HEAD'||pullClass==='intel-danger')?'CONTESTED / CAUTION':lead)+'</strong><em>Confirm large trades, liquidity and price follow-through before calling control.</em></div>'+
  '</div><p class="premium-intel-foot">Exchange trades and Polymarket contract liquidity are separate evidence sources. Resting orders are not confirmed trades. Stale feeds are not treated as safe.</p></details>';
 }
