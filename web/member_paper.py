@@ -17,7 +17,7 @@ ASSET_SYMBOLS = {
     "XRP": "XRPUSDT", "DOGE": "DOGEUSDT", "BNB": "BNBUSDT", "HYPE": "HYPEUSDT",
 }
 FREE_ASSETS = {"BTC", "ETH", "SOL"}
-STANDARD_ASSETS = {"BTC", "ETH", "SOL"}
+STANDARD_ASSETS = {"BTC", "ETH", "SOL", "XRP"}
 STRATEGIES = {"scalp", "snipe", "hold", "mixed"}
 TIMEFRAMES = {5, 15, 60, 240}
 
