@@ -160,6 +160,7 @@ def market_brain(asset, timeframe_minutes=15):
         return None
     # Do not use a still-forming candle for directional evidence.
     candles = candles[:-1]
+    retest = detect_level_retest(candles)
     closes = [float(row[4]) for row in candles]
     highs = [float(row[2]) for row in candles]
     lows = [float(row[3]) for row in candles]
@@ -217,6 +218,7 @@ def market_brain(asset, timeframe_minutes=15):
         "suggested_stop_distance_pct": round(max(atr_pct * 1.5, 0.15), 5),
         "flow_imbalance": round(flow_imbalance, 4),
         "book_imbalance": round(book_imbalance, 4),
+        "retest": retest,
         "observed_at": utcnow().isoformat(),
     }
 
@@ -313,6 +315,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
             "flow_imbalance": brain1.get("flow_imbalance"),
             "book_imbalance": brain1.get("book_imbalance"),
             "volume_ratio": brain1.get("volume_ratio"),
+            "retest": brain1.get("retest"),
         },
         "chart": {
             "decision": brain2.get("decision"),
@@ -397,6 +400,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "okx": okx,
         "bot_brain": bot_brain,
         "venue_confirmations": venue_confirmations,
+        "retest": brain1.get("retest"),
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
         "observed_at": utcnow().isoformat(),
         "evidence_is_probability": False,
