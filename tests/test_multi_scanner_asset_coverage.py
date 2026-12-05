@@ -116,8 +116,8 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
     def test_cycle_prefetches_outcome_books_before_market_evaluation(self):
         import inspect
         source = inspect.getsource(scanner.cycle)
-        self.assertIn("prefetch_book_stats(asset_book_tokens,max_workers=4)", source)
-        self.assertIn("register_live_tokens(asset_book_tokens)", source)
+        self.assertIn("prefetch_book_stats(all_book_tokens,max_workers=14)", source)
+        self.assertIn("register_live_tokens(all_book_tokens)", source)
 
 
 
@@ -137,6 +137,44 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         self.assertIn("peer_context=peer_by_timeframe[tf]", cycle_source)
         self.assertIn("peer_context=best.get(\"peer_context\")", cycle_source)
         self.assertIn("if peer_context is None: peer_context=jarvis_peer_context(asset,tf)", brain_source)
+
+
+
+    def test_rest_book_freshness_gate_never_treats_old_snapshot_as_entry_grade(self):
+        self.assertTrue(scanner.book_stats_fresh({"source": "REST snapshot", "snapshot_age_seconds": 4.9}))
+        self.assertFalse(scanner.book_stats_fresh({"source": "REST snapshot", "snapshot_age_seconds": 5.1}))
+        self.assertTrue(scanner.book_stats_fresh({"source": "Polymarket WebSocket L2", "snapshot_age_seconds": 30}))
+        self.assertFalse(scanner.book_stats_fresh(None))
+
+    def test_maybe_enter_refuses_stale_order_book_before_any_trade_checks(self):
+        from unittest.mock import patch
+        market = {"id": "freshness-test", "slug": "btc-updown-5m-1"}
+        with patch.object(scanner, "tokens", return_value={"UP": "up-token", "DOWN": "down-token"}), \
+             patch.object(scanner, "register_live_tokens"), \
+             patch.object(scanner, "book_stats", return_value={"bid": 0.4, "ask": 0.42}), \
+             patch.object(scanner, "book_stats_fresh", return_value=False):
+            result = scanner.maybe_enter(None, "BTC", 5, market, {"side": "UP"})
+        self.assertIn("snapshot stale", result.lower())
+
+    def test_settlement_market_fetch_deduplicates_and_runs_batch_helper(self):
+        from unittest.mock import patch
+        with patch.object(scanner, "get", side_effect=lambda url: {"id": url.rsplit("/", 1)[-1]}) as get_market:
+            result = scanner.fetch_gamma_markets(["market-a", "market-b", "market-a"], max_workers=2)
+        self.assertEqual(get_market.call_count, 2)
+        self.assertEqual(set(result), {"market-a", "market-b"})
+
+    def test_open_call_resolution_uses_concurrent_market_fetch_helper(self):
+        import inspect
+        source = inspect.getsource(scanner.resolve_calls)
+        self.assertIn("fetch_gamma_markets", source)
+        self.assertIn("max_workers=12", source)
+
+    def test_scanner_startup_banner_lists_dynamic_assets_and_timeframes(self):
+        import inspect
+        source = inspect.getsource(scanner.main)
+        self.assertIn("join(TOP_ASSETS)", source)
+        self.assertIn("TIMEFRAMES.values()", source)
+        self.assertIn("str(tf)+'m'", source)
 
 
 

@@ -137,7 +137,7 @@ S = requests.Session(); S.headers.update({"User-Agent": "Poly-Multi-Asset-Paper-
 _HTTP_LOCAL = threading.local()
 _BOOK_STATS_CACHE = {}
 _BOOK_STATS_CACHE_LOCK = threading.Lock()
-_BOOK_STATS_CACHE_TTL = 6.0
+_BOOK_STATS_CACHE_TTL = 30.0
 
 # Persistent outbound event stream to the standalone website. The bot never
 # waits on the dashboard: tape callbacks enqueue events and this worker ships them.
@@ -677,6 +677,15 @@ def book_stats(token):
     return dict(result)
 
 
+def book_stats_fresh(stats, max_age=5.0):
+    """A REST book older than five seconds may inform context, never authorize entry."""
+    if not stats:return False
+    source=str(stats.get("source","")).lower()
+    if source and "rest" not in source:return True
+    try:return float(stats.get("snapshot_age_seconds",0) or 0)<=float(max_age)
+    except (TypeError,ValueError):return False
+
+
 def prefetch_book_stats(token_ids, max_workers=4):
     """Warm a small batch of outcome books concurrently before evaluating a market."""
     ids=list(dict.fromkeys(str(token) for token in token_ids if token))
@@ -1101,6 +1110,7 @@ def _scalp_call_uncached(c, asset, tf, market, tech, peer_context=None):
     register_live_tokens(list(tokens(market).values()))
     stats=book_stats(tid)
     if not stats: return "SCALP: SIT OUT · order book unavailable"
+    if not book_stats_fresh(stats): return "SCALP: SIT OUT · order-book snapshot stale"
     if not (0.20<=stats["ask"]<=0.80 and stats["spread"]<=0.02 and stats["depth"]>=1000):
         return "SCALP: SIT OUT · price, spread, or liquidity is not safe enough"
     flow=live_flow_snapshot(tid,seconds=5)
@@ -1425,8 +1435,10 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         imbalance=float((stats or {}).get("top3_imbalance",(stats or {}).get("imbalance",0)) or 0)
         side_risks[side]=flip_risk(tech,side,imbalance)
         quote_age=flow.get("quote_age")
+        book_age=float((stats or {}).get("snapshot_age_seconds",0) or 0)
+        effective_quote_age=max(float(quote_age) if quote_age is not None else 999999,book_age)
         contracts[side.lower()]={"bid":(stats or {}).get("bid"),"ask":(stats or {}).get("ask"),
-            "depth_usd":(stats or {}).get("depth",0),"quote_age_seconds":quote_age if quote_age is not None else 999999,
+            "depth_usd":(stats or {}).get("depth",0),"quote_age_seconds":effective_quote_age,
             "min_depth_usd":MIN_DEPTH,"max_spread_pct":MAX_SPREAD*100,"max_quote_age_seconds":5}
         # Snipe confirmation uses its three independent live evidence sources below.
         # The separate Snipe Second Brain has been removed; the primary trade brain remains.
@@ -1441,7 +1453,7 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         contract_buying=(float(flow.get("net_flow_pct",0) or 0)>=20
                          and flow.get("trade_move_pct") is not None
                          and float(flow["trade_move_pct"])>=0.20)
-        legacy_ok=bool(stats and directional_votes==5 and momentum_ok
+        legacy_ok=bool(stats and book_stats_fresh(stats) and directional_votes==5 and momentum_ok
             and confidence.get("ready") and float(confidence.get("rate",0) or 0)>=MIN_ENTRY_CONFIDENCE
             and side_risks[side]<65 and float(stats.get("top3_imbalance",stats.get("imbalance",0)) or 0)>=-0.10
             and float(stats.get("spread",1))<=MAX_SPREAD and float(stats.get("depth",0))>=MIN_DEPTH
@@ -1624,6 +1636,7 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None):
     register_live_tokens(list(tokens(m).values()))
     stats=book_stats(tid)
     if not stats:return "WAIT · order book unavailable"
+    if not book_stats_fresh(stats):return "WAIT · order book snapshot stale; waiting for fresh confirmation"
     learn=learning_adjustment(c,asset,tf)
     required=learn["threshold"]
     signed_imb=float(stats["imbalance"])
@@ -1707,6 +1720,22 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None):
                  target_roi,stop_roi,max_hold_minutes))
     except sqlite3.IntegrityError:return "Already paper-tracked this market/side"
     return f"PAPER ENTRY {side} @ ask {stats['ask']:.3f} · ${stake:,.2f} invested · {qty:.2f} contracts · cash ${cash:,.2f} · spread {stats['spread']:.3f} · {pm_quote} · {snipe} · COURT: {brain['debate']}"
+def fetch_gamma_markets(market_ids, max_workers=12):
+    """Fetch settlement status for unique open markets concurrently."""
+    ids=list(dict.fromkeys(str(x) for x in market_ids if x))
+    if not ids:return {}
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    results={}
+    with ThreadPoolExecutor(max_workers=min(max(1,int(max_workers)),len(ids)),
+                            thread_name_prefix="settlement-prefetch") as pool:
+        futures={pool.submit(get,f"{GAMMA}/markets/{market_id}"):market_id for market_id in ids}
+        for future in as_completed(futures):
+            market_id=futures[future]
+            try:results[market_id]=future.result()
+            except Exception as exc:results[market_id]={"_fetch_error":str(exc)}
+    return results
+
+
 def resolve_calls(c):
     resolve_forecasts(c)
     # Score every saved directional brain vote once its market's forecast settles,
@@ -1762,10 +1791,11 @@ def resolve_calls(c):
             c.commit()
         except Exception as e: print(f"Snipe resolve {sr['market_id']}: {type(e).__name__}: {e}",flush=True)
     rows=c.execute("SELECT * FROM calls WHERE status='OPEN'").fetchall()
+    market_data=fetch_gamma_markets([r["market_id"] for r in rows],max_workers=12)
     for r in rows:
         try:
-            data=get(f"{GAMMA}/markets/{r['market_id']}")
-            if not data.get("closed"):continue
+            data=market_data.get(str(r["market_id"])) or {}
+            if data.get("_fetch_error") or not data.get("closed"):continue
             outs=jlist(data.get("outcomes")); prices=jlist(data.get("outcomePrices"))
             mapping={str(o).lower():float(p) for o,p in zip(outs,prices)}
             winning=None
@@ -1795,7 +1825,7 @@ def manage_open_calls(c, asset, tech, timeframe=None, peer_context=None):
     for r in rows:
         try:
             stats=book_stats(r["token_id"])
-            if not stats: continue
+            if not stats or not book_stats_fresh(stats): continue
             entry=float(r["entry"]); bid=float(stats["bid"])
             if entry<=0: continue
             roi=bid/entry-1.0; rem=float(r["remaining_qty"] or 0.0)
@@ -2082,7 +2112,7 @@ def write_site_data(c, lines):
     positions=[]
     for r in c.execute("SELECT * FROM calls WHERE status='OPEN' ORDER BY id DESC").fetchall():
         try:
-            b=book_stats(r['token_id']); bid=float(b['bid']) if b else None; entry=float(r['entry'])
+            b=book_stats(r['token_id']); bid=float(b['bid']) if b and book_stats_fresh(b) else None; entry=float(r['entry'])
             roi=(bid/entry-1)*100 if bid is not None and entry else None
             feat=json.loads(r['features'] or '{}'); aligned=int(feat.get('score',0))*(1 if r['side']=='UP' else -1)
             risk=flip_risk(feat,r['side'],float(b.get('imbalance',0)) if b else 0)
@@ -2237,7 +2267,7 @@ def position_embeds(c):
     rows=c.execute("SELECT * FROM calls WHERE status='OPEN' ORDER BY id DESC").fetchall()
     for r in rows:
         try:
-            b=book_stats(r['token_id']); bid=float(b['bid']) if b else None; entry=float(r['entry'])
+            b=book_stats(r['token_id']); bid=float(b['bid']) if b and book_stats_fresh(b) else None; entry=float(r['entry'])
             roi=(bid/entry-1)*100 if bid is not None and entry>0 else None
             feat=json.loads(r['features'] or '{}')
             aligned=int(feat.get('score',0))*(1 if r['side']=='UP' else -1)
@@ -2289,8 +2319,9 @@ def live_position_embed(c):
         except Exception as e:
             quote=None
             print(f"Live paper mark {r['id']}: {type(e).__name__}: {e}",flush=True)
-        bid=float(quote["bid"]) if quote and quote.get("bid") is not None else None
-        ask=float(quote["ask"]) if quote and quote.get("ask") is not None else None
+        quote_is_fresh=book_stats_fresh(quote)
+        bid=float(quote["bid"]) if quote_is_fresh and quote.get("bid") is not None else None
+        ask=float(quote["ask"]) if quote_is_fresh and quote.get("ask") is not None else None
         mark=bid if bid is not None else float(r["last_mark"] or entry)
         value=mark*qty
         unrealized=(mark-entry)*qty
@@ -2792,7 +2823,7 @@ def recent_market_result_embeds(c, limit=2):
 def dashboard(c, lines):
     update_shared_learning(c)
     open_book_rows=c.execute("SELECT token_id FROM calls WHERE status='OPEN'").fetchall()
-    prefetch_book_stats([row["token_id"] for row in open_book_rows],max_workers=8)
+    prefetch_book_stats([row["token_id"] for row in open_book_rows],max_workers=14)
     live_position_card=live_position_embed(c)
     rows=c.execute('SELECT score FROM observations ORDER BY id DESC LIMIT 24').fetchall()
     wins_rows=c.execute("SELECT pnl FROM calls WHERE status='RESOLVED' AND pnl IS NOT NULL ORDER BY id DESC LIMIT 50").fetchall()
@@ -3078,6 +3109,18 @@ def cycle(c):
                 prefetched[kind][key]=future.result()
             except Exception as exc:
                 prefetched[kind][key]=exc
+    # Warm all verified UP/DOWN books in one concurrent batch instead of
+    # serially pausing once per asset. Stale REST snapshots are never entry-grade.
+    all_book_tokens=[]
+    for market_obj in prefetched["markets"].values():
+        if isinstance(market_obj,dict):
+            all_book_tokens.extend(tokens(market_obj).values())
+    open_book_rows=c.execute("SELECT token_id FROM calls WHERE status='OPEN'").fetchall()
+    all_book_tokens.extend(row["token_id"] for row in open_book_rows)
+    all_book_tokens=list(dict.fromkeys(str(x) for x in all_book_tokens if x))
+    if all_book_tokens:
+        register_live_tokens(all_book_tokens)
+        prefetch_book_stats(all_book_tokens,max_workers=14)
     for asset in selected:
         tfs=TIMEFRAMES[asset]
         try:
@@ -3095,21 +3138,6 @@ def cycle(c):
         # the same websocket aggregation for 5m and 15m.
         exchange_cycle=exchange_snapshot(asset,seconds=5)
         coinbase_cycle=coinbase_snapshot(asset,seconds=10)
-        asset_book_tokens=[]
-        for market_tf in tfs:
-            market_obj=prefetched["markets"].get((asset,market_tf))
-            if isinstance(market_obj,dict):
-                asset_book_tokens.extend(tokens(market_obj).values())
-        open_book_rows=c.execute(
-            "SELECT token_id FROM calls WHERE status='OPEN' AND asset=? AND timeframe IN ("+
-            ",".join("?" for _ in tfs)+")",
-            (asset,*[int(x) for x in tfs])
-        ).fetchall()
-        asset_book_tokens.extend(row["token_id"] for row in open_book_rows)
-        asset_book_tokens=list(dict.fromkeys(str(x) for x in asset_book_tokens if x))
-        if asset_book_tokens:
-            register_live_tokens(asset_book_tokens)
-            prefetch_book_stats(asset_book_tokens,max_workers=4)
         for tf in tfs:
             tech=tech_by_timeframe[tf]
             manage_open_calls(c,asset,tech,timeframe=tf,peer_context=peer_by_timeframe[tf])
@@ -3365,7 +3393,7 @@ def main():
     p.add_argument("--duration",type=int,default=0,help="0 runs continuously")
     args=p.parse_args(); c=db()
     _start_website_stream()
-    print("SignalForge dashboard scanner online · BTC / ETH / SOL / XRP · 5m markets · paper only",flush=True)
+    print(f"SignalForge multi-asset scanner online · {' / '.join(TOP_ASSETS)} · {' / '.join(str(tf)+'m' for tf in sorted({t for values in TIMEFRAMES.values() for t in values}))} markets · paper only",flush=True)
     start=time.time()
     try:
         while True:
