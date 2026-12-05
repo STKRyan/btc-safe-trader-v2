@@ -1403,7 +1403,7 @@ def health():
     }
 
 # Public spot-market overview. This contains exchange spot quotes only, not prediction-contract execution data.
-_market_overview_cache: tuple[float, dict] | None = None
+_market_overview_cache: dict[str, tuple[float, dict]] = {}
 _FREE_MARKET_OVERVIEW_SYMBOLS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT"}
 _STANDARD_MARKET_OVERVIEW_SYMBOLS = {**_FREE_MARKET_OVERVIEW_SYMBOLS, "XRP": "XRPUSDT"}
 _PREMIUM_MARKET_OVERVIEW_SYMBOLS = {
@@ -1423,8 +1423,9 @@ async def market_overview(request: FastAPIRequest):
     else:
         visible_symbols, cache_key = _FREE_MARKET_OVERVIEW_SYMBOLS, "free"
     now = time.time()
-    if _market_overview_cache and now - _market_overview_cache[0] < 3 and _market_overview_cache[1].get("membership_scope") == cache_key:
-        return _market_overview_cache[1]
+    cached = _market_overview_cache.get(cache_key)
+    if cached and now - cached[0] < 3:
+        return cached[1]
     symbols = list(visible_symbols.values())
     params = urlencode({"symbols": json.dumps(symbols, separators=(",", ":"))})
     base = "https://data-api.binance.vision/api/v3/"
@@ -1479,7 +1480,7 @@ async def market_overview(request: FastAPIRequest):
             "membership_scope": cache_key,
             "note": "Live spot quotes are temporarily unavailable (" + type(exc).__name__ + ").",
         }
-    _market_overview_cache = (now, payload)
+    _market_overview_cache[cache_key] = (now, payload)
     return payload
 
 
