@@ -36,6 +36,72 @@ DISCORD_DASHBOARD_UPDATE_SECONDS = max(3, int(os.getenv('BTC_DISCORD_REFRESH_SEC
 SIGNAL_REPEAT_SECONDS = 30  # keep active paper calls updating without a long quiet period
 PAPER_BANKROLL_USD = 100.00
 PAPER_STAKE_USD = 1.00
+JARVIS_KNOWLEDGE_URL = os.getenv("JARVIS_KNOWLEDGE_URL", "").strip()
+JARVIS_KNOWLEDGE_TOKEN = os.getenv("JARVIS_KNOWLEDGE_TOKEN", "").strip()
+_JARVIS_CACHE: dict[tuple[str,int], tuple[float,dict]] = {}
+_JARVIS_LAST_PUBLISH: dict[tuple[str,int,str], float] = {}
+_JARVIS_LAST_ERROR = 0.0
+
+
+def jarvis_peer_context(asset: str, timeframe: int) -> dict:
+    """Fetch fresh cross-bot market memory; stale peers abstain automatically."""
+    key=(str(asset).upper(),int(timeframe)); now=time.time()
+    cached=_JARVIS_CACHE.get(key)
+    if cached and now-cached[0]<8:
+        return cached[1]
+    result={"events":[],"score":0,"side":"WAIT","sources":[]}
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
+        _JARVIS_CACHE[key]=(now,result); return result
+    try:
+        response=requests.get(JARVIS_KNOWLEDGE_URL,
+            params={"asset":key[0],"timeframe":key[1],"limit":24},
+            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
+        response.raise_for_status()
+        events=response.json().get("events",[])
+        latest={}
+        for event in events:
+            bot=str(event.get("bot","")).lower()
+            if bot in {"","btc"} or event.get("event_type")!="market_snapshot":
+                continue
+            try:
+                stamp=datetime.fromisoformat(str(event.get("received_at","")).replace("Z","+00:00"))
+                age=(datetime.now(timezone.utc)-stamp).total_seconds()
+            except Exception:
+                continue
+            if age>120 or age< -15 or event.get("side") not in ("UP","DOWN"):
+                continue
+            if bot not in latest:
+                latest[bot]={**event,"age_seconds":age}
+        votes=[1 if e["side"]=="UP" else -1 for e in latest.values()]
+        score=sum(votes)
+        result={"events":list(latest.values()),"score":score,
+                "side":"UP" if score>0 else "DOWN" if score<0 else "WAIT",
+                "sources":list(latest.keys())}
+    except Exception:
+        pass
+    _JARVIS_CACHE[key]=(now,result)
+    return result
+
+
+def jarvis_publish(event: dict, force: bool = False) -> None:
+    """Publish only sanitized market evidence to the private shared knowledge service."""
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
+        return
+    key=(str(event.get("asset","BTC")).upper(),int(event.get("timeframe",5)),str(event.get("event_type","market_snapshot")))
+    now=time.time()
+    if not force and now-_JARVIS_LAST_PUBLISH.get(key,0)<10:
+        return
+    try:
+        response=requests.post(JARVIS_KNOWLEDGE_URL,json=event,
+            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
+        response.raise_for_status()
+        _JARVIS_LAST_PUBLISH[key]=now
+    except Exception:
+        global _JARVIS_LAST_ERROR
+        if now-_JARVIS_LAST_ERROR>60:
+            print("Jarvis shared knowledge is temporarily unavailable; local learning remains active.",flush=True)
+            _JARVIS_LAST_ERROR=now
+
 MAX_DAILY_PAPER_LOSS_USD = 4.00
 MAX_DAILY_ENTRIES = 3
 MAX_OPEN_PAPER_TRADES = 1
@@ -456,7 +522,8 @@ def rsi(values: list[float], period: int = 14) -> Optional[float]:
 
 
 def technical_signal(candles: list[list[float]], timeframe: int = 5,
-                     exchange: Optional[dict] = None, coinbase: Optional[dict] = None) -> dict:
+                     exchange: Optional[dict] = None, coinbase: Optional[dict] = None,
+                     peer_context: Optional[dict] = None) -> dict:
     """Build independent 5m/15m forecasts from the live one-minute feed."""
     timeframe = 15 if int(timeframe) == 15 else 5
     closes = [float(row[4]) for row in candles]
@@ -514,10 +581,12 @@ def technical_signal(candles: list[list[float]], timeframe: int = 5,
         cb_net=float(coinbase.get("net_flow_pct")); cb_book=float(coinbase.get("imbalance"))
         if cb_net>=12 and cb_book>=0.03: market_score += 1
         elif cb_net<=-12 and cb_book<=-0.03: market_score -= 1
-    combined_score = votes + market_score
+    peer_context=peer_context or {}
+    peer_score=int(peer_context.get("score",0) or 0)
+    combined_score = votes + market_score + peer_score
     side = "UP" if combined_score >= 2 else "DOWN" if combined_score <= -2 else "NEUTRAL"
     return {"timeframe":timeframe,"score":votes,"chart_score":votes,
-        "market_score":market_score,"combined_score":combined_score,"side":side,
+        "market_score":market_score,"peer_score":peer_score,"combined_score":combined_score,"side":side,
         "rsi":current_rsi if current_rsi is not None else 50.0,
         "move1":move1,"move3":move3,"move10":move10,
         "fast_move_pct":fast_move,"mid_move_pct":mid_move,
@@ -1087,8 +1156,10 @@ def scan_scalp(conn: sqlite3.Connection, tech: dict) -> None:
     scalp_flow = live_flow_snapshot(token_id, seconds=5)
     scalp_exchange = exchange_snapshot("BTC", seconds=5)
     scalp_coinbase = coinbase_snapshot("BTC", seconds=10)
+    scalp_peer_context = jarvis_peer_context("BTC", 5)
     scalp_opinion = second_opinion(tech, stats, conn=conn, minutes=5, slug=slug, trade_type="SCALP",
-                                   flow=scalp_flow, exchange=scalp_exchange, coinbase=scalp_coinbase)
+                                   flow=scalp_flow, exchange=scalp_exchange, coinbase=scalp_coinbase,
+                                   peer_context=scalp_peer_context)
     if not scalp_opinion["agrees"]:
         return
     scalp_streak = btc_streak_guard(conn, 5, "SCALP")
@@ -1402,7 +1473,7 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
                    conn: Optional[sqlite3.Connection] = None, minutes: int = 5,
                    slug: Optional[str] = None, trade_type: str = "STANDARD",
                    flow: Optional[dict] = None, exchange: Optional[dict] = None,
-                   coinbase: Optional[dict] = None) -> dict:
+                   coinbase: Optional[dict] = None, peer_context: Optional[dict] = None) -> dict:
     """Second-brain challenge: momentum, book pressure, exhaustion and resolved memory."""
     move1 = float(tech.get("move1", 0.0))
     move3 = float(tech.get("mid_move_pct", tech.get("move3", 0.0)))
@@ -1419,6 +1490,13 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
         selected_book_pressure = imbalance * primary_sign
         score += 1 if selected_book_pressure > 0.12 else -1 if selected_book_pressure < -0.12 else 0
     live_sources = {"polymarket": "STALE / ABSTAIN", "binance": "STALE / ABSTAIN", "coinbase": "STALE / ABSTAIN"}
+    peer_context = peer_context or {}
+    peer_score = int(peer_context.get("score",0) or 0)
+    if peer_score:
+        score += 1 if peer_score>0 else -1
+        live_sources["peer"] = f"FRESH {peer_context.get('side','WAIT')} · {len(peer_context.get('sources',[]))} bot source(s)"
+    else:
+        live_sources["peer"] = "NO FRESH PEER VERDICT"
     flow = flow or {}; exchange = exchange or {}; coinbase = coinbase or {}
     # Polymarket live contract tape: only fresh prints on the selected outcome count.
     flow_age, quote_age = flow.get("trade_age"), flow.get("quote_age")
@@ -1510,7 +1588,7 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
     debate += " · LIVE: " + live_summary
     return {"side": side, "score": score, "agrees": agrees, "label": label,
             "flip_risk": risk, "market_flips": market_flips, "memory": memory,
-            "loss_guard":loss_guard,"live_sources":live_sources,"debate": debate}
+            "loss_guard":loss_guard,"live_sources":live_sources,"peer_score":peer_score,"debate": debate}
 
 def _live_market_odds(minutes: int) -> dict:
     """Cached current Polymarket UP/DOWN best-ask prices for dashboard meters."""
@@ -2224,8 +2302,27 @@ def scan_one(conn: sqlite3.Connection, minutes: int, tech: dict) -> None:
     flow = live_flow_snapshot(token_id, seconds=5)
     exchange = exchange_snapshot("BTC", seconds=5)
     coinbase = coinbase_snapshot("BTC", seconds=10)
+    peer_context = jarvis_peer_context("BTC", minutes)
     opinions = second_opinion(tech, stats, conn=conn, minutes=minutes, slug=slug,
-                              flow=flow, exchange=exchange, coinbase=coinbase)
+                              flow=flow, exchange=exchange, coinbase=coinbase,
+                              peer_context=peer_context)
+    jarvis_publish({
+        "bot":"btc","asset":"BTC","timeframe":minutes,"event_type":"market_snapshot",
+        "side":tech.get("side","WAIT"),"initial_side":tech.get("side","WAIT"),
+        "score":tech.get("chart_score",tech.get("score",0)),
+        "market_score":tech.get("market_score",0),
+        "flip_risk":opinions.get("flip_risk",50),
+        "features":{"rsi":tech.get("rsi"),"move1":tech.get("move1"),
+            "move3":tech.get("mid_move_pct",tech.get("move3")),
+            "horizon_move_pct":tech.get("horizon_move_pct"),
+            "market_score":tech.get("market_score"),"combined_score":tech.get("combined_score"),
+            "binance_net_flow_pct":exchange.get("net_flow_pct"),
+            "binance_imbalance":exchange.get("imbalance"),
+            "coinbase_net_flow_pct":coinbase.get("net_flow_pct"),
+            "coinbase_imbalance":coinbase.get("imbalance"),
+            "polymarket_net_flow_pct":flow.get("net_flow_pct"),
+            "source_freshness":"checked"}
+    })
     ask = stats["ask"]
     market_p = ask
     model_p = model_probability(int(tech["score"]), side)
@@ -2388,8 +2485,10 @@ def main() -> int:
                 candles = get_candles()
                 exchange_context = exchange_snapshot("BTC", seconds=5)
                 coinbase_context = coinbase_snapshot("BTC", seconds=10)
+                peer_by_timeframe = {minutes: jarvis_peer_context("BTC", minutes) for minutes in TIMEFRAMES}
                 tech_by_timeframe = {
-                    minutes: technical_signal(candles, minutes, exchange_context, coinbase_context)
+                    minutes: technical_signal(candles, minutes, exchange_context, coinbase_context,
+                                              peer_by_timeframe[minutes])
                     for minutes in TIMEFRAMES
                 }
                 tech = tech_by_timeframe[5]
