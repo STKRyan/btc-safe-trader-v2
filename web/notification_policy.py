@@ -29,7 +29,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
         return None
     prev_action = str(previous.get("action") or "").strip().upper() if isinstance(previous, dict) else ""
     action_changed = bool(action and action != prev_action and action in {"BUY", "SELL", "EXIT", "TAKE_PROFIT", "ENTER"})
-    confirmed = event.get("confirmed") is True or event.get("entry_confirmed") is True
+    confirmed = any(event.get(flag) is True for flag in ("confirmed", "entry_confirmed", "signal_confirmed", "snipe_confirmed"))
     if not explicit and not (action_changed and confirmed):
         return None
 
@@ -44,8 +44,20 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
     strategy = str(event.get("strategy") or event.get("timeframe") or "signal")[:80]
     evidence_key = str(event.get("evidence_fingerprint") or event.get("source_event_id") or "")
     if not evidence_key:
-        # Without a source identity, do not emit a repeatable notification.
-        return None
+        # Stable evidence snapshot: excludes receipt timestamps so identical
+        # stream refreshes cannot create fresh alerts.
+        snapshot_fields = (
+            "market_id", "contract_id", "asset", "symbol", "timeframe",
+            "strategy", "action", "side", "signal_confidence", "confidence",
+            "flip_risk", "entry", "target", "stop", "price", "odds", "reason",
+            "event_type", "type",
+        )
+        snapshot = {key: event.get(key) for key in snapshot_fields if event.get(key) is not None}
+        if len(snapshot) < 3:
+            return None
+        evidence_key = hashlib.sha256(
+            json.dumps(snapshot, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+        ).hexdigest()[:24]
     identity = "|".join((kind, market, strategy, action, evidence_key))
     notification_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
     title = str(event.get("title") or f"{action or kind.replace('_', ' ')} · {market}")[:140]
