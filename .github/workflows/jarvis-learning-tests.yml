@@ -8,6 +8,7 @@ on:
   pull_request:
     branches:
       - standalone-supreme-dashboard
+      - jarvis-adaptive-learning
 
 jobs:
   learning-tests:
