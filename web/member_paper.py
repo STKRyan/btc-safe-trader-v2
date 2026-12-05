@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
 from auth import _current_user, _require_csrf, _db
+from obsidian_paper_guidance import build_position_guidance
 
 router = APIRouter(prefix="/api/v1/paper", tags=["member-paper"])
 
@@ -171,6 +172,16 @@ def _account(conn, user_id, plan="free"):
                     item["mark_price"] = mark
                     item["unrealized_pnl"] = round(float(r[7]) * net_now / 100, 4)
                     item["current_return_pct"] = round(net_now, 4)
+                    reason = r[12] or {}
+                    scalp = reason.get("scalp_intelligence") or {}
+                    guidance = build_position_guidance(
+                        direction=r[2], entry_price=float(r[5]), mark_price=mark,
+                        stop_price=float(r[16] or 0), target_price=float(r[17] or 0),
+                        strategy=r[3], peak_return_pct=scalp.get("peak_return_pct", 0),
+                        trail_active=bool(scalp.get("trail_active")),
+                        estimated_cost_pct=float((reason.get("risk") or {}).get("estimated_round_trip_cost_pct", 0.30)),
+                    )
+                    item["guidance"] = guidance
             except Exception:
                 item["mark_price"] = None
                 item["unrealized_pnl"] = None
@@ -329,12 +340,13 @@ def open_paper_position(body: OpenPositionBody, request: FastAPIRequest,
         price = float(ticker.get("price") or 0)
         if price <= 0:
             raise HTTPException(status_code=503, detail="A fresh market price is unavailable; no simulated trade was opened")
-        stop_pct = 0.35 if body.strategy == "scalp" else (0.55 if body.strategy == "snipe" else 1.0)
-        target_pct = stop_pct * (1.5 if body.strategy != "snipe" else 1.8)
+        scalp_runner = body.strategy == "scalp" and body.timeframe_minutes == 5
+        target_pct = 10.0 if scalp_runner else stop_pct * (1.5 if body.strategy != "snipe" else 1.8)
         sign = 1 if body.direction == "UP" else -1
         stop = price * (1 - sign * stop_pct / 100)
         target = price * (1 + sign * target_pct / 100)
-        expires = datetime.now(timezone.utc).timestamp() + body.timeframe_minutes * 60
+        holding_minutes = 30 if scalp_runner else body.timeframe_minutes
+        expires = datetime.now(timezone.utc).timestamp() + holding_minutes * 60
         position_id = str(uuid.uuid4())
         reason = {
             "source": "member_manual_paper_entry",
@@ -344,6 +356,13 @@ def open_paper_position(body: OpenPositionBody, request: FastAPIRequest,
             "risk": {"stop_distance_pct": stop_pct, "target_distance_pct": target_pct,
                      "estimated_round_trip_cost_pct": 0.30},
         }
+        if scalp_runner:
+            reason["scalp_intelligence"] = {
+                "first_profit_review_pct": 1.0,
+                "stretch_targets_pct": [2.0, 5.0, 10.0],
+                "target_policy": "Review net profit at 1%; the paper worker trails protection and allows a runner up to 30 minutes. Stretch targets are not guaranteed.",
+                "peak_return_pct": 0.0, "trail_active": False,
+            }
         conn.execute(
             """INSERT INTO obsidian_member_paper_positions
                (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,entry_price,
@@ -431,15 +450,22 @@ def flip_paper_position(position_id: str, request: FastAPIRequest,
             raise HTTPException(status_code=409, detail="Position was already closed")
         new_direction = "DOWN" if old_direction == "UP" else "UP"
         stop_pct = 0.35 if strategy == "scalp" else (0.55 if strategy == "snipe" else 1.0)
-        target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
+        scalp_runner = strategy == "scalp" and int(timeframe) == 5
+        target_pct = 10.0 if scalp_runner else stop_pct * (1.8 if strategy == "snipe" else 1.5)
         sign = 1 if new_direction == "UP" else -1
         stop = price * (1 - sign * stop_pct / 100)
         target = price * (1 + sign * target_pct / 100)
-        expires = datetime.now(timezone.utc).timestamp() + int(timeframe) * 60
+        expires = datetime.now(timezone.utc).timestamp() + (30 if scalp_runner else int(timeframe)) * 60
         new_id = str(uuid.uuid4())
         reason = {"source": "member_flip", "flipped_from": old_direction,
                   "entry_explanation": "Member corrected the simulated direction. The original call is recorded separately as FLIP, not LOSS.",
                   "stop_price": stop, "target_price": target}
+        if scalp_runner:
+            reason["scalp_intelligence"] = {
+                "first_profit_review_pct": 1.0, "stretch_targets_pct": [2.0, 5.0, 10.0],
+                "target_policy": "Review net profit at 1%; extend only with active trailing protection.",
+                "peak_return_pct": 0.0, "trail_active": False,
+            }
         conn.execute(
             """INSERT INTO obsidian_member_paper_positions
                (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,entry_price,
