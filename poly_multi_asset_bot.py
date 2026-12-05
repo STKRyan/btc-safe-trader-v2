@@ -23,6 +23,7 @@ DB_PATH = os.getenv("POLY_BOT_DB", "poly_multi_asset.sqlite3")
 WEBHOOK = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 # Faster risk-aware refresh: configurable 2-second pause between cycles; network/API latency can make a full cycle longer.
 SCAN_SECONDS = max(2.0, float(os.getenv("SCAN_INTERVAL_SECONDS", "2")))
+DISCORD_BOARD_UPDATE_SECONDS = max(10, int(os.getenv("MULTI_DISCORD_REFRESH_SECONDS", "15")))
 SIGNAL_REPEAT_SECONDS = int(os.getenv("SIGNAL_REPEAT_SECONDS", "30"))
 # Realistic paper portfolio only. These settings never place real orders.
 PAPER_STARTING_BANKROLL = max(1000.0, float(os.getenv("PAPER_STARTING_BANKROLL_USD", "100000")))
