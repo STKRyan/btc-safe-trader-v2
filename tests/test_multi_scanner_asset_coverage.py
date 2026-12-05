@@ -121,5 +121,14 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
 
 
 
+    def test_membership_refresh_does_not_repeat_restricted_api_polls_without_a_change(self):
+        from pathlib import Path
+        html = Path("web/index.html").read_text(encoding="utf-8")
+        self.assertIn("lastObsidianEntitlementSignature", html)
+        self.assertIn("if(membershipChanged)window.dispatchEvent(new CustomEvent('obsidian-membership-ready'", html)
+        self.assertIn("forceObsidianAccessRefresh=true;refreshObsidianMembership()", html)
+
+
+
 if __name__ == "__main__":
     unittest.main()
