@@ -1040,7 +1040,7 @@ def scan_member_auto_paper_trades(conn):
                         "first_profit_review_pct": 1.0,
                         "stretch_targets_pct": [2.0, 5.0, 10.0],
                         "target_policy": "Review net profit at 1%; trail protection and extend only while price holds the protected floor. Stretch targets are not guaranteed.",
-                        "rates_are_probabilities": True,
+                        "rates_are_historical_win_rates": True,
                         "peak_return_pct": 0.0,
                         "trail_active": False,
                     }
