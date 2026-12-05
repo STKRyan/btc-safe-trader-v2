@@ -1531,8 +1531,11 @@ def btc_snipe_meter(conn: sqlite3.Connection, minutes: int, side: str,
         (slug,minutes,side)
     ).fetchone()
     move=None
+    trigger_mark=None
     if row and 2<=stamp-float(row["ts"])<=90 and float(row["ask"])>0:
-        move=(float(ask)/float(row["ask"])-1)*100
+        previous_ask=float(row["ask"])
+        move=(float(ask)/previous_ask-1)*100
+        trigger_mark=round(min(0.99,previous_ask*1.01),3)
     conn.execute(
         "INSERT INTO btc_snipe_ticks(market_slug,timeframe,side,ask,ts) VALUES(?,?,?,?,?) "
         "ON CONFLICT(market_slug,timeframe,side) DO UPDATE SET ask=excluded.ask,ts=excluded.ts",
@@ -1550,7 +1553,7 @@ def btc_snipe_meter(conn: sqlite3.Connection, minutes: int, side: str,
     else:
         status="SNIPE WATCH · move not strong enough"
     strength=0 if move is None else max(0,min(100,round(max(0.0,move)*3+(20 if move>=1 and confirmed else 0))))
-    return {"strength":strength,"move":move,"status":status}
+    return {"strength":strength,"move":move,"status":status,"trigger_mark":trigger_mark}
 
 
 _GOLD_SPOT_CACHE = {"at": 0.0, "data": None}
@@ -1652,6 +1655,22 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
     up_odds, down_odds = live_odds.get("up"), live_odds.get("down")
     snipe = btc_snipe_meter(conn, minutes, side, live_odds, confirmed, flip)
     snipe_move = "—" if snipe["move"] is None else f"{snipe['move']:+.2f}%"
+    selected_ask = live_odds.get("raw", {}).get(safe_call.lower()) if safe_call in ("UP","DOWN") else None
+    if selected_ask is not None:
+        selected_ask = float(selected_ask)
+        scalp_target_mark = min(0.99, selected_ask * (1.0 + SCALP_TAKE_PROFIT))
+        scalp_stop_mark = max(0.01, selected_ask * (1.0 - SCALP_STOP_LOSS))
+        hold_target_mark = min(0.99, selected_ask * 1.10)
+        hold_stop_mark = max(0.01, selected_ask * 0.95)
+        scalp_mark_text = f"SCALP +4% ${scalp_target_mark:.3f} · stop -3% ${scalp_stop_mark:.3f}"
+        hold_mark_text = f"HOLD +10% ${hold_target_mark:.3f} · protect -5% ${hold_stop_mark:.3f}"
+    else:
+        scalp_mark_text = "SCALP marks waiting for a live contract ask"
+        hold_mark_text = "HOLD marks waiting for a live contract ask"
+    snipe_mark_text = (f"SNIPE trigger +1% ${float(snipe['trigger_mark']):.3f}"
+                       if snipe.get("trigger_mark") is not None
+                       else "SNIPE trigger mark building from live contract ticks")
+    strategy_marks = f"{hold_mark_text}\n{scalp_mark_text}\n{snipe_mark_text}"
 
     momentum_aligned = move1 * move3 > 0
     signal_strength = max(0, min(100,
@@ -1784,6 +1803,7 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict,
             {"name":"🧒 WHAT DOES IT MEAN?","value":f"**{call_words}**\n{plain_reason}\n{position_line}","inline":False},
             {"name":"📡 LATEST CALL NOTE","value":latest_call_note[:900],"inline":False},
             {"name":"🩵 LIVE SNIPE METER","value":snipe_text[:900],"inline":False},
+            {"name":"🎯 HOLD · SCALP · SNIPE MARKS","value":strategy_marks[:900],"inline":False},
             {"name":"📊 WINS · FLIPS · LOSSES","value":forecast_record[:900],"inline":False},
             {"name":"🔥 WINS & STREAK","value":(perf_line+"\n"+streak_line)[:900],"inline":True},
             {"name":"🛡️ HOLD / FLIP","value":risk_text[:900],"inline":True},
