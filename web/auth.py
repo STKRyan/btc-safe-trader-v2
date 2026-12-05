@@ -55,6 +55,7 @@ class TokenBody(BaseModel):
 class LoginBody(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=128)
+    remember_me: bool = True
 
 
 class ResetBody(TokenBody):
@@ -68,6 +69,7 @@ class TotpBody(BaseModel):
 class MfaChallengeBody(BaseModel):
     challenge: str = Field(min_length=20, max_length=256)
     code: str = Field(min_length=6, max_length=32)
+    remember_me: bool = True
 
 
 class MfaRecoveryConfirmBody(TokenBody):
@@ -209,15 +211,17 @@ def _issue_email_token(conn, user_id: str, purpose: str, minutes: int) -> str:
     return raw
 
 
-def _set_session(response: JSONResponse, raw_session: str):
+def _set_session(response: JSONResponse, raw_session: str, remember_me: bool = True):
     csrf = hmac.new(_csrf_secret(), raw_session.encode("utf-8"), hashlib.sha256).hexdigest()
     secure = os.getenv("APP_ENV", "production").lower() != "development"
+    # Remembered sessions persist for 30 days; unchecked sessions end when the browser closes.
+    cookie_lifetime = SESSION_SECONDS if remember_me else None
     response.set_cookie(
-        SESSION_COOKIE, raw_session, max_age=SESSION_SECONDS, httponly=True,
+        SESSION_COOKIE, raw_session, max_age=cookie_lifetime, httponly=True,
         secure=secure, samesite="lax", path="/",
     )
     response.set_cookie(
-        CSRF_COOKIE, csrf, max_age=SESSION_SECONDS, httponly=False,
+        CSRF_COOKIE, csrf, max_age=cookie_lifetime, httponly=False,
         secure=secure, samesite="lax", path="/",
     )
 
@@ -462,7 +466,7 @@ def login(body: LoginBody):
     if raw_session is None or user_id is None:
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     response = JSONResponse({"ok": True, "user": {"id": user_id, "email": email}})
-    _set_session(response, raw_session)
+    _set_session(response, raw_session, body.remember_me)
     return response
 
 @router.get("/me")
@@ -935,7 +939,7 @@ def mfa_verify(body: MfaChallengeBody):
     if raw_session is None:
         raise HTTPException(status_code=401, detail="Verification code is incorrect")
     response = JSONResponse({"ok": True, "user": {"email": email}})
-    _set_session(response, raw_session)
+    _set_session(response, raw_session, body.remember_me)
     return response
 
 
