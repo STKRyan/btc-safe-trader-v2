@@ -168,7 +168,7 @@ const { chromium } = require('playwright');
     await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('QUICK READ'), null, { timeout: 8000 });
     const marketCard = page.locator('#markets5 .asset').first();
     const marketText = await marketCard.textContent();
-    for (const label of ['▲ UP', 'QUICK READ', 'MARKET DIRECTION', 'ENTRY STATUS', 'STRENGTH OF EVIDENCE', 'CHANCE OF A SIGNAL CHANGE', 'ACTIVE SNIPE · DOWN', 'UP SNIPE', 'DOWN SNIPE', 'SNIPE EVIDENCE']) {
+    for (const label of ['▲ UP', 'QUICK READ', 'MARKET DIRECTION', 'ENTRY STATUS', 'EVIDENCE SUPPORT', 'NOT A WIN PROBABILITY', 'CHANCE OF A SIGNAL CHANGE', 'ACTIVE SNIPE · DOWN', 'UP SNIPE', 'DOWN SNIPE', 'SNIPE EVIDENCE']) {
       if (!marketText.includes(label)) throw new Error('Market display is missing required wording: ' + label);
     }
     if (/undefined|NaN/.test(marketText)) throw new Error('Market display contains an invalid placeholder.');
