@@ -49,3 +49,14 @@ def evaluate_entry_window(timeframe_minutes, evidence, elapsed_seconds, confirma
     if elapsed < required:
         return {"ready": False, "wait_seconds": required, "reason": "Holding entry while market conditions settle"}
     return {"ready": True, "wait_seconds": required, "reason": "Adaptive wait complete; evidence remains confirmed"}
+
+
+
+def market_window_end_epoch(timeframe_minutes, now_epoch):
+    """Return the UTC epoch at the end of the active timeframe candle."""
+    timeframe = int(timeframe_minutes)
+    if timeframe not in MAX_WAIT_SECONDS:
+        raise ValueError("Unsupported entry timeframe")
+    seconds = timeframe * 60
+    start = int(float(now_epoch)) // seconds * seconds
+    return start + seconds
