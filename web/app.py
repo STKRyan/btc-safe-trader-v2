@@ -248,6 +248,20 @@ async def _publish_live_tape_event(event: dict):
     if not is_large_print and now_mono - _live_tape_last_sent.get(throttle_key, 0.0) < interval:
         return
     _live_tape_last_sent[throttle_key] = now_mono
+    if kind == "spot_trade":
+        try:
+            import live_market_tape
+            flow = live_market_tape.exchange_snapshot(symbol.removesuffix("USDT"), seconds=60)
+            event["flow_60s"] = {
+                "trade_count": int(flow.get("trade_count", 0) or 0),
+                "buy_trade_count": int(flow.get("buy_trade_count", 0) or 0),
+                "sell_trade_count": int(flow.get("sell_trade_count", 0) or 0),
+                "buy_notional": float(flow.get("buy_notional", 0) or 0),
+                "sell_notional": float(flow.get("sell_notional", 0) or 0),
+                "net_flow_pct": float(flow.get("net_flow_pct", 0) or 0),
+            }
+        except Exception:
+            pass
     await broadcast(event)
 
 
