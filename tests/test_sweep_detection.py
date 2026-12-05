@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from web.sweep_detection import detect_sweep
 
@@ -7,7 +7,7 @@ NOW = datetime(2026, 12, 5, 21, 0, tzinfo=timezone.utc)
 
 
 def trade(side, price, quantity, level, *, seconds_ago=1, aggressor=True):
-    stamp = NOW.replace(second=max(0, NOW.second - seconds_ago))
+    stamp = NOW - timedelta(seconds=seconds_ago)
     return {
         "aggressor_side": side,
         "is_aggressor": aggressor,
