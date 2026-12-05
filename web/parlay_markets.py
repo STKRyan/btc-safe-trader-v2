@@ -111,3 +111,69 @@ def normalize_market(
         "age_seconds": max(0, int(age)),
         "outcomes": cleaned,
     }
+
+
+def annotate_odds_events(events: Any, *, now: datetime | None = None) -> list[dict]:
+    """Attach conservative selection validation without removing display data.
+
+    The provider's original event/book/market/outcome fields are preserved.
+    Invalid or stale markets remain visible for diagnostics but are explicitly
+    marked unusable for selection.
+    """
+    annotated = []
+    for event in events if isinstance(events, list) else []:
+        if not isinstance(event, dict):
+            continue
+        event_copy = dict(event)
+        books = []
+        for book in event.get("bookmakers", []) or []:
+            if not isinstance(book, dict):
+                continue
+            book_copy = dict(book)
+            markets = []
+            for market in book.get("markets", []) or []:
+                if not isinstance(market, dict):
+                    continue
+                market_copy = dict(market)
+                validation = normalize_market(
+                    market.get("key"),
+                    market.get("outcomes"),
+                    book.get("last_update"),
+                    now=now,
+                )
+                market_copy["selection_validation"] = validation
+                markets.append(market_copy)
+            book_copy["markets"] = markets
+            books.append(book_copy)
+        event_copy["bookmakers"] = books
+        annotated.append(event_copy)
+    return annotated
+
+
+def odds_validation_summary(events: Any) -> dict:
+    """Summarize validated and rejected provider markets without exposing secrets."""
+    accepted = 0
+    rejected = 0
+    reasons: dict[str, int] = {}
+    for event in events if isinstance(events, list) else []:
+        if not isinstance(event, dict):
+            continue
+        for book in event.get("bookmakers", []) or []:
+            if not isinstance(book, dict):
+                continue
+            for market in book.get("markets", []) or []:
+                if not isinstance(market, dict):
+                    continue
+                validation = market.get("selection_validation") or {}
+                if validation.get("ok") is True:
+                    accepted += 1
+                else:
+                    rejected += 1
+                    reason = str(validation.get("reason") or "not_validated")
+                    reasons[reason] = reasons.get(reason, 0) + 1
+    return {
+        "validated_markets": accepted,
+        "rejected_markets": rejected,
+        "rejection_reasons": reasons,
+        "selection_ready": accepted > 0,
+    }
