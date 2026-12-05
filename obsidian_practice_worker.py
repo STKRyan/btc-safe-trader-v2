@@ -26,7 +26,7 @@ from research_auth import internal_research_headers
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
-from obsidian_paper_guidance import build_position_guidance
+from obsidian_paper_guidance import build_position_guidance, update_scalp_trailing_stop
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
@@ -847,26 +847,18 @@ def settle_member_paper_positions(conn):
 
             if scalp_runner:
                 scalp = dict(reason.get("scalp_intelligence") or {})
-                peak_net = max(float(scalp.get("peak_return_pct") or 0.0), net)
-                trail_active = bool(scalp.get("trail_active")) or peak_net >= 1.0
-                scalp["peak_return_pct"] = round(peak_net, 5)
+                trail = update_scalp_trailing_stop(
+                    direction=direction, entry_price=entry, mark_price=live_price,
+                    stop_price=stop, peak_return_pct=scalp.get("peak_return_pct", 0),
+                    trail_active=bool(scalp.get("trail_active")),
+                )
+                stop = trail["stop_price"]
+                scalp.update({key: trail[key] for key in (
+                    "peak_return_pct", "trail_active", "trail_gap_pct",
+                    "protected_net_floor_pct"
+                )})
                 scalp["first_profit_review_pct"] = 1.0
                 scalp["stretch_targets_pct"] = [2.0, 5.0, 10.0]
-                if trail_active:
-                    # Lock a growing share of the move while leaving room for
-                    # normal pullbacks. The stop can only move in a protective direction.
-                    trail_gap = max(0.25, peak_net * 0.35)
-                    protected_net_floor = peak_net - trail_gap
-                    protected_gross_floor = protected_net_floor + 0.30
-                    if direction == "UP":
-                        candidate_stop = entry * (1.0 + protected_gross_floor / 100.0)
-                        stop = max(stop, candidate_stop)
-                    else:
-                        candidate_stop = entry / (1.0 + protected_gross_floor / 100.0)
-                        stop = min(stop, candidate_stop)
-                    scalp["trail_active"] = True
-                    scalp["trail_gap_pct"] = round(trail_gap, 5)
-                    scalp["protected_net_floor_pct"] = round(protected_net_floor, 5)
                 reason["scalp_intelligence"] = scalp
 
             # Check the current (possibly tightened) stop before any time exit.
