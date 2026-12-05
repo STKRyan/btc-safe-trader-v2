@@ -453,46 +453,51 @@ def rsi(values: list[float], period: int = 14) -> Optional[float]:
     return 100.0 - (100.0 / (1.0 + rs))
 
 
-def technical_signal(candles: list[list[float]]) -> dict:
+def technical_signal(candles: list[list[float]], timeframe: int = 5) -> dict:
+    """Build independent 5m/15m forecasts from the live one-minute feed."""
+    timeframe = 15 if int(timeframe) == 15 else 5
     closes = [float(row[4]) for row in candles]
     volumes = [float(row[5]) for row in candles]
     highs = [float(row[2]) for row in candles]
     lows = [float(row[1]) for row in candles]
     if len(closes) < 55:
         raise RuntimeError(f"Not enough Coinbase candles ({len(closes)}); need at least 55")
-    e9, e21, e50 = ema(closes, 9), ema(closes, 21), ema(closes, 50)
-    current_rsi = rsi(closes)
-    macd_fast, macd_slow = ema(closes, 12), ema(closes, 26)
-    macd_now = macd_fast[-1] - macd_slow[-1]
-    macd_prev = macd_fast[-2] - macd_slow[-2]
+    fast_n, mid_n, horizon_n = (1, 3, 5) if timeframe == 5 else (3, 5, 15)
+    ema_fast_n, ema_mid_n, ema_slow_n = (9, 21, 50) if timeframe == 5 else (15, 30, 60)
+    rsi_n = 14 if timeframe == 5 else 21
+    macd_fast_n, macd_slow_n = (12, 26) if timeframe == 5 else (18, 39)
+    e_fast, e_mid, e_slow = ema(closes, ema_fast_n), ema(closes, ema_mid_n), ema(closes, ema_slow_n)
+    current_rsi = rsi(closes, rsi_n)
+    macd_fast, macd_slow = ema(closes, macd_fast_n), ema(closes, macd_slow_n)
+    macd_now, macd_prev = macd_fast[-1] - macd_slow[-1], macd_fast[-2] - macd_slow[-2]
+    move1 = (closes[-1] / closes[-2] - 1.0) * 100.0
     move3 = (closes[-1] / closes[-4] - 1.0) * 100.0
     move10 = (closes[-1] / closes[-11] - 1.0) * 100.0
-    vol_avg = sum(volumes[-21:-1]) / max(1, len(volumes[-21:-1]))
+    fast_move = (closes[-1] / closes[-1-fast_n] - 1.0) * 100.0
+    mid_move = (closes[-1] / closes[-1-mid_n] - 1.0) * 100.0
+    horizon_move = (closes[-1] / closes[-1-horizon_n] - 1.0) * 100.0
+    volume_window = 10 if timeframe == 5 else 20
+    vol_avg = sum(volumes[-(volume_window+1):-1]) / max(1, len(volumes[-(volume_window+1):-1]))
     vol_ratio = volumes[-1] / vol_avg if vol_avg > 0 else 0.0
-    recent_high=max(highs[-20:]); recent_low=min(lows[-20:])
-    range_position=100.0*(closes[-1]-recent_low)/max(1e-12,recent_high-recent_low)
-    range_pct=100.0*(recent_high-recent_low)/max(1e-12,closes[-1])
+    range_window = 20 if timeframe == 5 else 45
+    recent_high, recent_low = max(highs[-range_window:]), min(lows[-range_window:])
+    range_position = 100.0 * (closes[-1]-recent_low) / max(1e-12,recent_high-recent_low)
+    range_pct = 100.0 * (recent_high-recent_low) / max(1e-12,closes[-1])
+    momentum_floor = 0.035 if timeframe == 5 else 0.055
     votes = 0
-    votes += 1 if e9[-1] > e21[-1] > e50[-1] else (-1 if e9[-1] < e21[-1] < e50[-1] else 0)
+    votes += 1 if e_fast[-1] > e_mid[-1] > e_slow[-1] else (-1 if e_fast[-1] < e_mid[-1] < e_slow[-1] else 0)
     votes += 1 if current_rsi is not None and 52 <= current_rsi <= 68 else (-1 if current_rsi is not None and 32 <= current_rsi <= 48 else 0)
     votes += 1 if macd_now > macd_prev else (-1 if macd_now < macd_prev else 0)
-    votes += 1 if move3 >= 0.035 and move10 > 0 else (-1 if move3 <= -0.035 and move10 < 0 else 0)
-    votes += 1 if vol_ratio >= 1.10 and move3 > 0 else (-1 if vol_ratio >= 1.10 and move3 < 0 else 0)
+    votes += 1 if mid_move >= momentum_floor and horizon_move > 0 else (-1 if mid_move <= -momentum_floor and horizon_move < 0 else 0)
+    votes += 1 if vol_ratio >= 1.10 and mid_move > 0 else (-1 if vol_ratio >= 1.10 and mid_move < 0 else 0)
     side = "UP" if votes > 0 else "DOWN" if votes < 0 else "NEUTRAL"
-    return {
-        "score": votes,
-        "side": side,
-        "rsi": current_rsi if current_rsi is not None else 50.0,
-        "move1": (closes[-1] / closes[-2] - 1.0) * 100.0,
-        "move3": move3,
-        "move10": move10,
-        "vol_ratio": vol_ratio,
-        "last_price": closes[-1],
-        "range_high": recent_high,
-        "range_low": recent_low,
-        "range_position": range_position,
-        "range_pct": range_pct,
-    }
+    return {"timeframe":timeframe,"score":votes,"side":side,
+        "rsi":current_rsi if current_rsi is not None else 50.0,
+        "move1":move1,"move3":move3,"move10":move10,
+        "fast_move_pct":fast_move,"mid_move_pct":mid_move,
+        "horizon_move_pct":horizon_move,"vol_ratio":vol_ratio,
+        "last_price":closes[-1],"range_high":recent_high,"range_low":recent_low,
+        "range_position":range_position,"range_pct":range_pct}
 
 
 def seconds_remaining(minutes: int, now_epoch: Optional[float] = None) -> int:
@@ -856,8 +861,11 @@ def hold_and_flip(roi: float, score: int, position_side: str, imbalance: float) 
 # It uses the bot's existing data, hold_and_flip(), SQLite fields and Discord sender.
 # No new package, API key, or extra service is required.
 
-def manage_open_trades(conn: sqlite3.Connection, tech: dict) -> None:
-    rows = conn.execute("SELECT * FROM paper_trades WHERE status='OPEN'").fetchall()
+def manage_open_trades(conn: sqlite3.Connection, tech: dict, minutes: Optional[int] = None) -> None:
+    if minutes in (5, 15):
+        rows = conn.execute("SELECT * FROM paper_trades WHERE status='OPEN' AND timeframe=?", (int(minutes),)).fetchall()
+    else:
+        rows = conn.execute("SELECT * FROM paper_trades WHERE status='OPEN'").fetchall()
     for trade in rows:
         book = get_book(trade["token_id"])
         stats = book_stats(book) if book else None
@@ -1363,8 +1371,8 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
                    slug: Optional[str] = None, trade_type: str = "STANDARD") -> dict:
     """Second-brain challenge: momentum, book pressure, exhaustion and resolved memory."""
     move1 = float(tech.get("move1", 0.0))
-    move3 = float(tech.get("move3", 0.0))
-    move10 = float(tech.get("move10", 0.0))
+    move3 = float(tech.get("mid_move_pct", tech.get("move3", 0.0)))
+    move10 = float(tech.get("horizon_move_pct", tech.get("move10", 0.0)))
     score = 0
     score += 1 if move1 > 0.015 else -1 if move1 < -0.015 else 0
     score += 1 if move3 > 0.025 else -1 if move3 < -0.025 else 0
@@ -2272,24 +2280,27 @@ def main() -> int:
         while True:
             try:
                 candles = get_candles()
-                tech = technical_signal(candles)
-                manage_open_trades(conn, tech)
+                tech_by_timeframe = {minutes: technical_signal(candles, minutes) for minutes in TIMEFRAMES}
+                tech = tech_by_timeframe[5]
+                tech_15 = tech_by_timeframe[15]
+                for minutes, horizon_tech in tech_by_timeframe.items():
+                    manage_open_trades(conn, horizon_tech, minutes=minutes)
                 record_btc_loss_reviews(conn)
                 scan_scalp(conn, tech)
                 dashboard_opinion = second_opinion(
                     tech, conn=conn, minutes=5, slug=market_slug(5)
                 )
                 dashboard_opinion_15 = second_opinion(
-                    tech, conn=conn, minutes=15, slug=market_slug(15)
+                    tech_15, conn=conn, minutes=15, slug=market_slug(15)
                 )
                 for minutes in TIMEFRAMES:
                     try:
-                        scan_one(conn, minutes, tech)
+                        scan_one(conn, minutes, tech_by_timeframe[minutes])
                     except Exception as exc:
                         print(f"BTC {minutes}m scan error: {type(exc).__name__}: {exc}")
                 update_dashboard(conn, tech, dashboard_opinion, dashboard_opinion_15)
                 update_btc_live_channel(conn, tech, dashboard_opinion)
-                update_btc_15m_live_channel(conn, tech, dashboard_opinion_15)
+                update_btc_15m_live_channel(conn, tech_15, dashboard_opinion_15)
                 # BTC Live chart delivery remains paused and separate from signal delivery.
                 # Resolve a small, bounded settlement batch only after fresh calls
                 # and Discord dashboards have been delivered for this cycle.
