@@ -372,6 +372,17 @@ def db():
     """)
     c.execute("CREATE INDEX IF NOT EXISTS idx_brain_vote_status_market ON brain_vote_journal(status,market_id,asset,timeframe)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_forecast_status_market ON forecast_journal(status,market_id,asset,timeframe)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_calls_status_id ON calls(status,id)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_calls_status_asset_resolved ON calls(status,asset,resolved_at,id)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_calls_status_asset_timeframe ON calls(status,asset,timeframe)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_forecast_status_resolved ON forecast_journal(status,resolved_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_forecast_status_asset_tf_resolved ON forecast_journal(status,asset,timeframe,resolved_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_snipe_status_asset_tf_resolved ON snipe_journal(status,asset,timeframe,resolved_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_brain_vote_status_result_brain ON brain_vote_journal(status,result,brain)")
+    try:
+        c.execute("CREATE INDEX IF NOT EXISTS idx_calls_status_trade_mode ON calls(status,UPPER(COALESCE(json_extract(features,'$.trade_mode'),'HOLD')),resolved_at,id)")
+    except sqlite3.OperationalError:
+        pass
     # Safe additive migrations for databases created by an earlier draft.
     snipe_cols={r[1] for r in c.execute("PRAGMA table_info(snipe_journal)")}
     if "last_check" not in snipe_cols:
@@ -2698,17 +2709,30 @@ def entry_confidence(c, asset, tf, trade_type):
 
 
 def paper_trade_stats(c, asset=None, mode=None):
-    """Settled paper-entry win/loss and streak, optionally by asset or trade mode."""
-    rows=c.execute(
-        "SELECT asset,pnl,features,resolved_at,id FROM calls WHERE status='RESOLVED' "
-        "ORDER BY resolved_at ASC,id ASC").fetchall()
+    """Settled paper-entry win/loss and streak, filtered in SQL where supported."""
+    where=["status='RESOLVED'","pnl IS NOT NULL"]
+    params=[]
+    if asset:
+        where.append("asset=?"); params.append(asset)
+    base="SELECT asset,pnl,features,resolved_at,id FROM calls WHERE "+" AND ".join(where)
+    mode_in_sql=False
+    if mode:
+        try:
+            rows=c.execute(
+                base+" AND UPPER(COALESCE(json_extract(features,'$.trade_mode'),'HOLD'))=? ORDER BY resolved_at ASC,id ASC",
+                tuple(params+[str(mode).upper()])
+            ).fetchall()
+            mode_in_sql=True
+        except sqlite3.OperationalError:
+            rows=c.execute(base+" ORDER BY resolved_at ASC,id ASC",tuple(params)).fetchall()
+    else:
+        rows=c.execute(base+" ORDER BY resolved_at ASC,id ASC",tuple(params)).fetchall()
     outcomes=[]
     for row in rows:
-        if asset and row["asset"]!=asset: continue
-        try: features=json.loads(row["features"] or "{}")
-        except Exception: features={}
-        trade_mode=str(features.get("trade_mode","HOLD")).upper()
-        if mode and trade_mode!=str(mode).upper(): continue
+        if mode and not mode_in_sql:
+            try: features=json.loads(row["features"] or "{}")
+            except Exception: features={}
+            if str(features.get("trade_mode","HOLD")).upper()!=str(mode).upper():continue
         value=float(row["pnl"] or 0)
         if value>0: outcomes.append("WIN")
         elif value<0: outcomes.append("LOSS")
@@ -2883,10 +2907,17 @@ def recent_market_result_embeds(c, limit=2):
 
 
 def dashboard(c, lines):
+    dashboard_total_started=time.monotonic()
+    shared_learning_started=time.monotonic()
     update_shared_learning(c)
+    shared_learning_elapsed=time.monotonic()-shared_learning_started
+    if shared_learning_elapsed>1:print(f"DASHBOARD SHARED LEARNING · {shared_learning_elapsed:.2f}s",flush=True)
+    position_prefetch_started=time.monotonic()
     open_book_rows=c.execute("SELECT token_id FROM calls WHERE status='OPEN'").fetchall()
     prefetch_book_stats([row["token_id"] for row in open_book_rows],max_workers=14)
     live_position_card=live_position_embed(c)
+    position_prefetch_elapsed=time.monotonic()-position_prefetch_started
+    if position_prefetch_elapsed>1:print(f"DASHBOARD OPEN-POSITION PREFETCH · {position_prefetch_elapsed:.2f}s",flush=True)
     rows=c.execute('SELECT score FROM observations ORDER BY id DESC LIMIT 24').fetchall()
     wins_rows=c.execute("SELECT pnl FROM calls WHERE status='RESOLVED' AND pnl IS NOT NULL ORDER BY id DESC LIMIT 50").fetchall()
     paper_outcomes=["WIN" if float(x["pnl"])>0 else "LOSS" for x in wins_rows if float(x["pnl"])!=0]
@@ -2903,7 +2934,10 @@ def dashboard(c, lines):
     desc='\n'.join(display_lines)[:2500] or 'No matching active markets found.'
     scores=[max(-5,min(5,int(r['score']))) for r in reversed(rows)]
     bars='▁▂▃▄▅▆▇█'; spark=''.join(bars[round((s+5)/10*7)] for s in scores) or 'No signal history yet'
+    site_data_started=time.monotonic()
     write_site_data(c,display_lines)
+    site_data_elapsed=time.monotonic()-site_data_started
+    if site_data_elapsed>1:print(f"DASHBOARD SITE DATA · {site_data_elapsed:.2f}s",flush=True)
     print('\n=== PAPER SCANNER SIGNALS ===',flush=True); print(desc,flush=True); print(f'Signal trend (-5 to +5): {spark}',flush=True); print('=== END PAPER SCANNER SIGNALS ===\n',flush=True)
     frows=c.execute("SELECT outcome FROM forecast_journal WHERE status='RESOLVED' ORDER BY resolved_at ASC").fetchall()
     fw=sum(x["outcome"]=="WIN" for x in frows)
@@ -2957,7 +2991,10 @@ def dashboard(c, lines):
             f"{asset_name} {forecast_asset['wins']}/{forecast_asset['flips']}/{forecast_asset['losses']} · "
             f"P {trade_asset['wins']}/{trade_asset['losses']}"
         )
+    brain_stats_started=time.monotonic()
     brain_stats=brain_accuracy_stats(c)
+    brain_stats_elapsed=time.monotonic()-brain_stats_started
+    if brain_stats_elapsed>1:print(f"DASHBOARD BRAIN STATS · {brain_stats_elapsed:.2f}s",flush=True)
     brain_lines=[]
     for brain_name in ("INITIAL_CHART","INITIAL_BINANCE","INITIAL_COINBASE","INITIAL_POLYMARKET","INITIAL_MAJORITY",
                        "ORDERFLOW","CHART","CONTRACT","MAJORITY"):
@@ -2977,7 +3014,13 @@ def dashboard(c, lines):
         f"GLOBAL PAPER {paper_all['wins']}W/{paper_all['losses']}L · {paper_all_rate} win · current {paper_all['current_streak']} / best {paper_all['best_streak']}\n"
         f"SCALP {paper_scalp['wins']}W/{paper_scalp['losses']}L · HOLD {paper_hold['wins']}W/{paper_hold['losses']}L")[:1024],"inline":False}
     summary={'title':'SIGNALFORGE · PAPER TRADING DESK','description':'**MARKET SCAN COMPLETE**\nMulti-crypto · courtroom review · 5m / 15m\nNo real orders are placed.','color':0x4bd9ff,'fields':[brain_field,daily_target_field,streak_field,currency_forecast_field,{'name':'PAPER WIN / LOSS','value':f'**{wins} WINS · {losses} LOSSES**\nWin rate {100*wins/n:.1f}% · loss rate {100*losses/n:.1f}%' if n else 'Collecting resolved calls','inline':True},{'name':'🎯 ALL-CURRENCY SNIPE W/L','value':f'**{snipe_stats["wins"]} WINS · {snipe_stats["losses"]} LOSSES** · {snipe_stats["win_rate"]:.1f}% win rate' if snipe_stats['sample'] else 'No settled snipes yet','inline':True},{'name':'🔥 GLOBAL SNIPE STREAK','value':f'**{snipe_stats["current_streak"]}** current · **{snipe_stats["best_streak"]}** best','inline':True},{'name':'🪙 PER-CURRENCY SNIPE RECORD','value':'\n'.join(asset_snipe_lines)[:1024],'inline':False},{'name':'📈 FORECAST RECORD','value':f'**{fw} W · {ff} FLIP · {fl} L** · correct {forecast_correct_rate:.1f}% · loss {forecast_loss_rate:.1f}% · streak {current_streak} · best {best_streak}' if forecast_n else 'No settled forecasts yet','inline':False},{'name':'OPEN PAPER POSITIONS','value':str(opens),'inline':True}],'footer':{'text':'UP/DOWN forecast scored at market settlement · FLIP = correct after direction changed · PAPER ONLY'},'timestamp':iso()}
-    cards=market_embeds(display_lines); positions=position_embeds(c)
+    cards=market_embeds(display_lines)
+    position_cards_started=time.monotonic()
+    position_rows=c.execute("SELECT token_id FROM calls WHERE status='OPEN'").fetchall()
+    prefetch_book_stats([row["token_id"] for row in position_rows],max_workers=14)
+    positions=position_embeds(c)
+    position_cards_elapsed=time.monotonic()-position_cards_started
+    if position_cards_elapsed>1:print(f"DASHBOARD POSITION CARDS · {position_cards_elapsed:.2f}s",flush=True)
     # One editable message per multi-bot channel: summary, organized crypto radar, and positions.
     # Seven concise coin cards, refreshed with the latest scan values.
     import re
@@ -3145,7 +3188,12 @@ def dashboard(c, lines):
         })
     if not asset_embeds:
         asset_embeds=[{'title':'⚪ CRYPTO RADAR · WAITING','description':'No verified markets this scan.','color':0x8794a8}]
+    discord_publish_started=time.monotonic()
     publish_board(c,[summary]+asset_embeds[:7])
+    discord_publish_elapsed=time.monotonic()-discord_publish_started
+    if discord_publish_elapsed>1:print(f"DASHBOARD DISCORD UPDATE · {discord_publish_elapsed:.2f}s",flush=True)
+    dashboard_total_elapsed=time.monotonic()-dashboard_total_started
+    if dashboard_total_elapsed>3:print(f"DASHBOARD INTERNAL TOTAL · {dashboard_total_elapsed:.2f}s",flush=True)
 def cycle(c):
     global _ASSET_CYCLE
     register_exchange_assets(TOP_ASSETS)
