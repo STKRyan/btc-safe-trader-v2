@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Dict
 
+from jarvis_openrouter import review_market_context
+
 
 SIDES = {"UP", "DOWN"}
 
@@ -56,6 +58,12 @@ def build_context_brain(coinbase: Dict[str, Any] | None,
         sources.append({"name": name, "side": side, "confidence": round(quality, 1)})
 
     research = research or {}
+    # OpenRouter is an optional research reviewer, not a fourth vote. It only
+    # runs when at least two independent context feeds are available.
+    ai_review = review_market_context(research) if len(sources) >= 2 else {
+        "available": False, "reason": "Waiting for at least two independent context feeds",
+        "advisory_only": True,
+    }
     articles = research.get("articles") if isinstance(research.get("articles"), list) else []
     high_impact_terms = (
         "hack", "exploited", "exploit", "security breach", "exchange attack",
@@ -104,6 +112,7 @@ def build_context_brain(coinbase: Dict[str, Any] | None,
         "high_impact_news_risk": bool(high_impact_flags),
         "macro_event_watch": bool(macro_flags),
         "risk_flags": sorted(set(high_impact_flags + macro_flags)),
+        "ai_review": ai_review,
     }
 
     if high_impact_flags:
