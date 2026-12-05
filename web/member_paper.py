@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
 from auth import _current_user, _require_csrf, _db
-from obsidian_paper_guidance import build_position_guidance
+from paper_guidance import build_position_guidance
 
 router = APIRouter(prefix="/api/v1/paper", tags=["member-paper"])
 
