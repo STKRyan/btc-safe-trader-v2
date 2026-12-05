@@ -234,11 +234,13 @@ async def broadcast(event: dict):
     for client in tuple(viewers):
         plan = viewer_plans.get(client, "premium")
         if plan == "free":
-            if kind == "signal_update" and (asset not in {"BTC", "ETH", "SOL"} or timeframe not in (5, 15)):
-                continue
-            if kind != "spot_trade" or symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT"}:
-                continue
-            if kind.startswith("contract_"):
+            if kind == "signal_update":
+                if asset not in {"BTC", "ETH", "SOL"} or timeframe not in (5, 15):
+                    continue
+            elif kind == "spot_trade":
+                if symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT"}:
+                    continue
+            else:
                 continue
         if plan == "standard":
             if kind == "signal_update" and (
