@@ -574,7 +574,8 @@ def get_notification_preferences(request: FastAPIRequest):
     user = _current_user(request)
     with _db() as conn:
         conn.execute(
-            "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
+            "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"reversals_failed_retests":true,"major_sweeps":true,"risk_warnings":true}'::jsonb""")
+
             (user["id"], user["email"].split("@", 1)[0][:40]),
         )
         row = conn.execute(
@@ -598,7 +599,8 @@ def update_notification_preferences(
     preferences = body.dict()
     with _db() as conn:
         conn.execute(
-            "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
+            "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"reversals_failed_retests":true,"major_sweeps":true,"risk_warnings":true}'::jsonb""")
+
             (user["id"], user["email"].split("@", 1)[0][:40]),
         )
         conn.execute(
