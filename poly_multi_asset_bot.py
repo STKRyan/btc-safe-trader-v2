@@ -50,21 +50,41 @@ def jarvis_peer_context(asset, timeframe):
             params={"asset":key[0],"timeframe":key[1],"limit":24},
             headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
         response.raise_for_status();events=response.json().get("events",[])
-        latest={}
+        latest={}; settled={}
         for event in events:
             bot=str(event.get("bot","")).lower()
-            if bot in {"","multi"} or event.get("event_type")!="market_snapshot":continue
+            if bot in {"","multi"}:continue
+            if event.get("event_type")=="settled_outcome":
+                settled.setdefault(bot,[]).append(event)
+                continue
+            if event.get("event_type")!="market_snapshot":continue
             try:
                 event_at=datetime.fromisoformat(str(event.get("received_at","")).replace("Z","+00:00"))
                 age=(datetime.now(timezone.utc)-event_at).total_seconds()
             except Exception:continue
             if age>120 or age< -15 or event.get("side") not in ("UP","DOWN"):continue
             if bot not in latest:latest[bot]={**event,"age_seconds":age}
-        votes=[1 if e["side"]=="UP" else -1 for e in latest.values()]
-        score=sum(votes)
+        history={}
+        for bot,rows in settled.items():
+            rows=rows[:30]
+            wins=sum(e.get("outcome")=="WIN" for e in rows)
+            flips=sum(e.get("outcome")=="FLIP" for e in rows)
+            losses=sum(e.get("outcome")=="LOSS" for e in rows)
+            decisive=wins+flips+losses
+            history[bot]={"sample":decisive,"wins":wins,"flips":flips,"losses":losses,
+                "win_rate":round(100*(wins+flips)/decisive,1) if decisive else None}
+        score=0.0
+        for bot,event in latest.items():
+            h=history.get(bot,{})
+            rate=h.get("win_rate")
+            weight=max(0.65,min(1.25,float(rate)/65.0)) if h.get("sample",0)>=10 and rate is not None else 1.0
+            score += (1 if event["side"]=="UP" else -1)*weight
+        trusted=[h for h in history.values() if h["sample"]>=10 and h["win_rate"] is not None]
+        if trusted and sum(h["win_rate"] for h in trusted)/len(trusted)<45:
+            score=0.0
         result={"events":list(latest.values()),"score":score,
-                "side":"UP" if score>0 else "DOWN" if score<0 else "WAIT",
-                "sources":list(latest.keys())}
+                "side":"UP" if score>0.25 else "DOWN" if score< -0.25 else "WAIT",
+                "sources":list(latest.keys()),"history":history}
     except Exception:pass
     _JARVIS_CACHE[key]=(stamp,result);return result
 
@@ -2909,6 +2929,16 @@ def cycle(c):
                 forecast_side,forecast_note=record_forecast(
                     c,m,asset,tf,candidate_side,forecast_features,
                     flip_reason=flip_reason,immediate=flip_immediate)
+                decision_tech=dict(tech)
+                if forecast_side not in ("UP","DOWN"):
+                    decision_tech["side"]="WAIT"
+                    decision_tech["score"]=0
+                    decision_tech["initial_call_wait"]=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
+                elif tech.get("side") in ("UP","DOWN") and forecast_side!=tech["side"]:
+                    decision_tech["side"]=forecast_side
+                    decision_tech["score"]=-int(tech.get("score",0))
+                    decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
+                    decision_tech["adaptive_flip"]=forecast_note
                 jarvis_publish({
                     "bot":"multi","asset":asset,"timeframe":tf,"event_type":"market_snapshot",
                     "side":forecast_side if forecast_side in ("UP","DOWN") else candidate_side,
@@ -2926,16 +2956,6 @@ def cycle(c):
                         "volatility_regime":exchange.get("volatility_regime"),
                         "source_freshness":"checked"}
                 })
-                decision_tech=dict(tech)
-                if forecast_side not in ("UP","DOWN"):
-                    decision_tech["side"]="WAIT"
-                    decision_tech["score"]=0
-                    decision_tech["initial_call_wait"]=initial_call.get("label","NO FOUR-BRAIN MAJORITY")
-                elif tech.get("side") in ("UP","DOWN") and forecast_side!=tech["side"]:
-                    decision_tech["side"]=forecast_side
-                    decision_tech["score"]=-int(tech.get("score",0))
-                    decision_tech["up_votes"],decision_tech["down_votes"]=tech.get("down_votes",0),tech.get("up_votes",0)
-                    decision_tech["adaptive_flip"]=forecast_note
                 action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True)
                 # Attach the currently managed paper position to its own asset/timeframe
                 # card so the member dashboard never has to guess entry, target or stop.
