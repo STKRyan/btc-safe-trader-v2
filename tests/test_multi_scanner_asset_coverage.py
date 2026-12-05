@@ -43,5 +43,43 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         self.assertIn("coinbase=coinbase_cycle", source)
 
 
+    def test_no_entry_market_outlook_still_shows_three_possible_paths(self):
+        outlook = scanner.market_outlook(
+            {"up_votes": 1, "down_votes": 1, "move1": 0, "move3": 0,
+             "range_high": 101.0, "range_low": 99.0},
+            {}, {}, {},
+        )
+        self.assertEqual(outlook["bias"], "MIXED / RANGE")
+        self.assertIn("buyers break and hold", outlook["up_scenario"])
+        self.assertIn("sellers break below", outlook["down_scenario"])
+        self.assertIn("neither boundary breaks", outlook["sideways_scenario"])
+        self.assertIn("watch", outlook)
+        self.assertNotIn("probability", str(outlook).lower())
+
+    def test_fresh_multi_source_evidence_can_create_an_outlook_lean(self):
+        outlook = scanner.market_outlook(
+            {"up_votes": 4, "down_votes": 0, "move1": 0.08, "move3": 0.12,
+             "range_high": 101.0, "range_low": 99.0},
+            {"stream_connected": True, "trade_count": 8, "trade_age": 0.5,
+             "book_age": 0.5, "net_flow_pct": 25, "imbalance": 0.10},
+            {}, {},
+        )
+        self.assertEqual(outlook["bias"], "UPWARD LEAN")
+
+    def test_cycle_labels_persisted_forecast_as_retained_not_early_chart_call(self):
+        import inspect
+        source = inspect.getsource(scanner.cycle)
+        self.assertIn("RETAINED FORECAST", source)
+        self.assertNotIn("EARLY TECHNICAL CALL", source)
+
+    def test_cycle_prefetches_market_inputs_concurrently(self):
+        import inspect
+        source = inspect.getsource(scanner.cycle)
+        self.assertIn("ThreadPoolExecutor", source)
+        self.assertIn('prefetched["markets"]', source)
+        self.assertIn('prefetched["peers"]', source)
+
+
+
 if __name__ == "__main__":
     unittest.main()

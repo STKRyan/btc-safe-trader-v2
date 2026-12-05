@@ -134,6 +134,7 @@ _ASSET_CYCLE = 0
 _ASSETS_PER_CYCLE = 3
 _LATEST_LINES = {}
 S = requests.Session(); S.headers.update({"User-Agent": "Poly-Multi-Asset-Paper-Scanner/1.0"})
+_HTTP_LOCAL = threading.local()
 
 # Persistent outbound event stream to the standalone website. The bot never
 # waits on the dashboard: tape callbacks enqueue events and this worker ships them.
@@ -237,7 +238,13 @@ def jlist(v):
         except Exception: return []
     return []
 def get(url, params=None):
-    r=S.get(url, params=params, timeout=12); r.raise_for_status(); return r.json()
+    # Thread-local sessions allow independent market requests to run concurrently.
+    session=getattr(_HTTP_LOCAL,"session",None)
+    if session is None:
+        session=requests.Session()
+        session.headers.update({"User-Agent":"Poly-Multi-Asset-Paper-Scanner/1.0"})
+        _HTTP_LOCAL.session=session
+    r=session.get(url,params=params,timeout=(3,8)); r.raise_for_status(); return r.json()
 def send(text, embed=None):
     if not WEBHOOK.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
         print("Discord webhook missing or invalid; message not sent."); return False
@@ -447,7 +454,8 @@ def discover(asset, tf):
     # A verified contract is stable for its 5m/15m round. Reuse it across
     # scan cycles; the slot in cache_key changes automatically at rollover.
     # Negative results stay short-lived so newly listed markets are detected quickly.
-    if cached and time.time() - cached[0] < (60.0 if cached[1] else 3.0):
+    positive_ttl=max(1.0,seconds-(time.time()-slot)+1.0)
+    if cached and time.time() - cached[0] < (positive_ttl if cached[1] else 3.0):
         return cached[1]
 
     now_ts = time.time()
@@ -1888,10 +1896,73 @@ def flip_risk(tech, side, imbalance=0.0):
     if range_pos is not None and ((side=="UP" and float(range_pos)>=90) or (side=="DOWN" and float(range_pos)<=10)): risk+=8
     return max(5,min(95,int(round(risk))))
 
+def market_outlook(tech, exchange=None, coinbase=None, two_sided=None):
+    """Describe plausible market paths without turning a weak read into a trade call."""
+    tech=tech or {}; exchange=exchange or {}; coinbase=coinbase or {}; two_sided=two_sided or {}
+    up=0.0; down=0.0; evidence=[]
+    up_votes=int(tech.get("up_votes",0) or 0); down_votes=int(tech.get("down_votes",0) or 0)
+    up+=up_votes; down+=down_votes
+    if up_votes or down_votes:
+        evidence.append("chart votes UP {}/5, DOWN {}/5".format(up_votes,down_votes))
+    try:
+        fresh=(bool(exchange.get("stream_connected")) and int(exchange.get("trade_count",0) or 0)>=3
+               and exchange.get("trade_age") is not None and float(exchange.get("trade_age"))<=3
+               and exchange.get("book_age") is not None and float(exchange.get("book_age"))<=3)
+        flow=float(exchange.get("net_flow_pct",0) or 0)
+        imbalance=float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)
+        if fresh and flow>=12 and imbalance>=0.04:
+            up+=2; evidence.append("fresh Binance spot flow and book lean UP")
+        elif fresh and flow<=-12 and imbalance<=-0.04:
+            down+=2; evidence.append("fresh Binance spot flow and book lean DOWN")
+    except (TypeError,ValueError):
+        pass
+    try:
+        if bool(coinbase.get("available")) and bool(coinbase.get("fresh")) and int(coinbase.get("trade_count",0) or 0)>=3:
+            cb_flow=float(coinbase.get("net_flow_pct") or 0)
+            cb_imb=float(coinbase.get("imbalance") or 0)
+            if cb_flow>=12 and cb_imb>=0.03:
+                up+=1.5; evidence.append("fresh Coinbase flow leans UP")
+            elif cb_flow<=-12 and cb_imb<=-0.03:
+                down+=1.5; evidence.append("fresh Coinbase flow leans DOWN")
+    except (TypeError,ValueError):
+        pass
+    for key in ("up","down"):
+        votes=int((two_sided.get(key) or {}).get("votes",0) or 0)
+        if votes>=2:
+            if key=="up": up+=1.0
+            else: down+=1.0
+            evidence.append("Polymarket {} contract has {} supporting votes".format(key.upper(),votes))
+    m1=float(tech.get("move1",0) or 0)
+    m3=float(tech.get("mid_move_pct",tech.get("move3",0)) or 0)
+    if m1>0.02 and m3>0.02:
+        up+=1; evidence.append("1m and 3m momentum are rising")
+    elif m1< -0.02 and m3< -0.02:
+        down+=1; evidence.append("1m and 3m momentum are falling")
+    if up-down>=2.0: bias="UPWARD LEAN"
+    elif down-up>=2.0: bias="DOWNWARD LEAN"
+    else: bias="MIXED / RANGE"
+    high=float(tech.get("range_high",0) or 0); low=float(tech.get("range_low",0) or 0)
+    def px(value):
+        return "$"+format(value,",.6g") if value>0 else "the recent range boundary"
+    up_path="buyers break and hold above {} with fresh volume and positive spot flow".format(px(high))
+    down_path="sellers break below {} with fresh volume and negative spot flow".format(px(low))
+    range_path="neither boundary breaks; momentum and order flow remain mixed"
+    if bias=="UPWARD LEAN":
+        watch="watch for acceptance above {}; the lean weakens if price loses near-term support".format(px(high))
+    elif bias=="DOWNWARD LEAN":
+        watch="watch for acceptance below {}; the lean weakens if price reclaims near-term resistance".format(px(low))
+    else:
+        watch="wait for a confirmed break of {} or {}; until then, a range is plausible".format(px(high),px(low))
+    evidence_text="; ".join(evidence[:4]) if evidence else "no fresh directional confirmation yet"
+    return {"bias":bias,"up_scenario":up_path,"down_scenario":down_path,
+            "sideways_scenario":range_path,"watch":watch,"evidence":evidence_text,
+            "up_score":round(up,1),"down_score":round(down,1)}
+
+
 def live_hold_outlook(tech, side, three_brain):
     """Live hold-support meter from three-brain evidence and current chart alignment; never odds."""
     if side not in ("UP","DOWN"):
-        return 0, "No directional hold · WAIT for agreement"
+        return 0, "NO DIRECTIONAL HOLD · review MARKET OUTLOOK scenarios; no entry until evidence confirms a side"
     review=(three_brain or {}).get(side.lower(),{})
     confidence=float(review.get("confidence",0) or 0)
     risk=float(review.get("flip_risk",100) or 100)
@@ -1967,7 +2038,8 @@ def write_site_data(c, lines):
         status='MARKET NOT FOUND' if 'MARKET NOT FOUND' in clean else 'SCANNED'
         action='NO TRADE' if status!='SCANNED' else ('PAPER ENTRY' if 'PAPER ENTRY' in clean else ('WAIT' if 'WAIT' in clean else 'CHECK SIGNAL'))
         if status!='SCANNED': risk=None
-        markets.append({'asset':asset,'timeframe':tf,'side':side,'score':score,'score_bar':score_bar(score),'rsi':rsi,'range_position':range_position,'move1_pct':move1,'move3_pct':move3,'move10_pct':move10,'risk':risk,'risk_bar':pct_bar(risk) if risk is not None else '', 'risk_label':'HIGH' if risk is not None and risk>=70 else ('MODERATE' if risk is not None and risk>=45 else 'LOW'), 'status':status,'action':action,'scalp':scalp,'details':clean[:700]})
+        outlook_m=re.search(r"MARKET OUTLOOK:\s*(.*)",clean)
+        markets.append({'asset':asset,'timeframe':tf,'side':side,'score':score,'score_bar':score_bar(score),'rsi':rsi,'range_position':range_position,'move1_pct':move1,'move3_pct':move3,'move10_pct':move10,'risk':risk,'risk_bar':pct_bar(risk) if risk is not None else '', 'risk_label':'HIGH' if risk is not None and risk>=70 else ('MODERATE' if risk is not None and risk>=45 else 'LOW'), 'status':status,'action':action,'scalp':scalp,'market_outlook':outlook_m.group(1) if outlook_m else 'Awaiting fresh market evidence','details':clean[:700]})
     rr=c.execute("SELECT pnl FROM calls WHERE status='RESOLVED' ORDER BY id DESC LIMIT 50").fetchall()
     wins=sum(float(x['pnl'] or 0)>0 for x in rr); n=len(rr); pnl=sum(float(x['pnl'] or 0) for x in rr)
     fr=c.execute("SELECT outcome FROM forecast_journal WHERE status='RESOLVED' ORDER BY resolved_at DESC LIMIT 100").fetchall()
@@ -2091,6 +2163,8 @@ def market_embeds(lines):
         snipe_display=(f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\n'
                        f'**CONTRACT MOVE {snipe_move:+.2f}%**\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
                        f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\nBuilding live price baseline')
+        outlook_match=re.search(r"MARKET OUTLOOK:\s*([^\n]+)",body)
+        outlook_display=outlook_match.group(1).strip() if outlook_match else "No directional edge yet; monitor upside break, downside break, or continued range."
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
         up_count=int(re.search(r'SECONDARY 3-OF-4 CONFIRMATION: UP (\d)/4',raw).group(1)) if re.search(r'SECONDARY 3-OF-4 CONFIRMATION: UP (\d)/4',raw) else 0
         down_count=int(re.search(r'SECONDARY 3-OF-4 CONFIRMATION: DOWN (\d)/4',raw).group(1)) if re.search(r'SECONDARY 3-OF-4 CONFIRMATION: DOWN (\d)/4',raw) else 0
@@ -2119,7 +2193,7 @@ def market_embeds(lines):
             scalp_direction=scalp_direction_match.group(1) if scalp_direction_match else 'NO VERIFIED SIDE'
             scalp_value=f'🎯 **TWO-SIDED SNIPE METERS**\n{two_sided_display}\n{scalp_line[:180]}'
         scalp_value += '\nDirectional evidence scores are not win probabilities.'
-        result.append({'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}','description':f'╭━━━━━━━━━━━━━━━━━━━━╮\n  **{asset}  ·  {tf} MIN MARKET**\n  **{("🟢 UP BIAS" if side=="UP" else "🔴 DOWN BIAS" if side=="DOWN" else "⚪ WAIT / MIXED")}**\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n{body[:780]}','color':color,'fields':[{'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},{'name':'🎯  SNIPE METER · BOTH SIDES / ENTRY','value':scalp_value[:1024],'inline':False},{'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\n{hold_plan} · evidence meter, not odds','inline':False},{'name':'💎  SNIPE · HOLD METER','value':f'{snipe_hold_bar} **{snipe_hold}%**\\nIndependent fast-snipe hold evidence · not odds' if snipe_hold is not None else 'Awaiting snipe evidence','inline':False},{'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},{'name':'🟥  SNIPE · FLIP-RISK METER','value':f'{snipe_flip_bar} **{snipe_flip_risk}%**\\nIndependent fast-snipe reversal risk · not odds' if snipe_flip_risk is not None else 'Awaiting snipe flip-risk evidence','inline':False},{'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},{'name':'🚀  LIVE SNIPE · CONTRACT MOVE','value':snipe_display[:900],'inline':False},{'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low**','inline':True},{'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}],'footer':{'text':'✦ SIGNALFORGE  /  forecast ≠ certainty  /  heuristic meters  /  PAPER TRADING ONLY'}})
+        result.append({'title':f'{"🟢" if side=="UP" else "🔴" if side=="DOWN" else "⚪"}  ✦  {asset}  /  {tf}M  /  {side}','description':f'╭━━━━━━━━━━━━━━━━━━━━╮\n  **{asset}  ·  {tf} MIN MARKET**\n  **{("🟢 UP BIAS" if side=="UP" else "🔴 DOWN BIAS" if side=="DOWN" else "⚪ WAIT / MIXED")}**\n╰━━━━━━━━━━━━━━━━━━━━╯\n\n{body[:780]}','color':color,'fields':[{'name':'🧭  MARKET OUTLOOK · WHAT COULD HAPPEN','value':outlook_display[:1024],'inline':False},{'name':'💡  THE CALL · PLAIN ENGLISH','value':plain_reason[:1024],'inline':False},{'name':'🎯  SNIPE METER · BOTH SIDES / ENTRY','value':scalp_value[:1024],'inline':False},{'name':'💎  INITIAL CALL · HOLD METER','value':f'{color_pct_bar(hold,"🩵")} **{hold}%**\\n{hold_plan} · evidence meter, not odds','inline':False},{'name':'💎  SNIPE · HOLD METER','value':f'{snipe_hold_bar} **{snipe_hold}%**\\nIndependent fast-snipe hold evidence · not odds' if snipe_hold is not None else 'Awaiting snipe evidence','inline':False},{'name':'⚠️  INITIAL CALL · FLIP-RISK METER','value':f'{color_pct_bar(risk,"🟧")} **{risk}%**\\n{level} · initial call only','inline':False},{'name':'🟥  SNIPE · FLIP-RISK METER','value':f'{snipe_flip_bar} **{snipe_flip_risk}%**\\nIndependent fast-snipe reversal risk · not odds' if snipe_flip_risk is not None else 'Awaiting snipe flip-risk evidence','inline':False},{'name':'🟣  POLYMARKET LIVE ODDS','value':pm_value[:220],'inline':False},{'name':'🚀  LIVE SNIPE · CONTRACT MOVE','value':snipe_display[:900],'inline':False},{'name':'📈  MOMENTUM','value':f'1m **{float(m1):+.3f}%**\n3m **{float(m3):+.3f}%**\n20m range **{float(range_position):.0f}% from low**','inline':True},{'name':'🧭  RSI','value':f'**{rsi}** / 100','inline':True}],'footer':{'text':'✦ SIGNALFORGE  /  forecast ≠ certainty  /  heuristic meters  /  PAPER TRADING ONLY'}})
     return result
 
 def position_embeds(c):
@@ -2947,16 +3021,35 @@ def cycle(c):
     register_exchange_assets(TOP_ASSETS)
     register_coinbase_assets(TOP_ASSETS)
     resolve_calls(c); lines=[]
-    # Scan every supported top asset each cycle instead of rotating only two.
-    # The service remains paper-only; API latency may make a cycle exceed 5 seconds.
+    # Fetch independent inputs concurrently. The previous serial pass could
+    # spend seconds per upstream request and starve later assets/timeframes.
     selected=list(TOP_ASSETS)
     _ASSET_CYCLE+=1
     candidate_pool=[]
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    prefetched={"candles":{},"peers":{},"markets":{}}
+    jobs={}
+    with ThreadPoolExecutor(max_workers=8,thread_name_prefix="market-prefetch") as pool:
+        for asset in selected:
+            jobs[pool.submit(reference_candles,asset)]=("candles",asset)
+            for tf in TIMEFRAMES[asset]:
+                jobs[pool.submit(jarvis_peer_context,asset,tf)]=("peers",(asset,tf))
+                jobs[pool.submit(discover,asset,tf)]=("markets",(asset,tf))
+        for future in as_completed(jobs):
+            kind,key=jobs[future]
+            try:
+                prefetched[kind][key]=future.result()
+            except Exception as exc:
+                prefetched[kind][key]=exc
     for asset in selected:
         tfs=TIMEFRAMES[asset]
         try:
-            candles=reference_candles(asset)
-            peer_by_timeframe={tf:jarvis_peer_context(asset,tf) for tf in tfs}
+            candles=prefetched["candles"].get(asset)
+            if isinstance(candles,Exception): raise candles
+            if not candles: raise RuntimeError("reference candles unavailable")
+            peer_by_timeframe={tf:prefetched["peers"].get((asset,tf),{}) for tf in tfs}
+            for tf,peer in peer_by_timeframe.items():
+                if isinstance(peer,Exception): peer_by_timeframe[tf]={}
             tech_by_timeframe={tf:indicators(candles,tf,peer_by_timeframe[tf]) for tf in tfs}
         except Exception as e:
             msg=f"**{asset}** · FEED ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg); continue
@@ -2969,7 +3062,8 @@ def cycle(c):
             tech=tech_by_timeframe[tf]
             manage_open_calls(c,asset,tech,timeframe=tf)
             try:
-                m=discover(asset,tf)
+                m=prefetched["markets"].get((asset,tf))
+                if isinstance(m,Exception): raise m
                 if not m:
                     lines.append(f"**{asset} {tf}m** · MARKET NOT FOUND · no call"); continue
                 register_live_tokens(list(tokens(m).values()))
@@ -3106,8 +3200,10 @@ def cycle(c):
                 scalp_direction_confidence=scalp_confidence if scalp_side in ("UP","DOWN") else 0
                 initial_direction=initial_call.get("side")
                 full_reversal=bool(flip_immediate and initial_direction in ("UP","DOWN") and forecast_side in ("UP","DOWN") and forecast_side!=initial_direction)
+                outlook=market_outlook(tech,exchange,coinbase,two_sided)
                 _queue_website_event({
                     "type":"signal_update","asset":asset,"timeframe":tf,"venue":"POLYMARKET",
+                    "market_outlook":outlook,
                     "contract_id":str(m.get("id","")),"token_ids":[str(x) for x in tokens(m).values() if x],"token_map":tokens(m),
                     "event_slug":str(m.get("_verified_event_slug") or m.get("slug") or ""),
                     "contract":str(m.get("question",m.get("title","")))[:180],
@@ -3183,12 +3279,19 @@ def cycle(c):
                         correction="FAST CORRECTION" if flip_immediate else "CORRECTED FORECAST"
                         vote_line += f" · {correction}: {forecast_side}"
                 elif forecast_side in ("UP","DOWN"):
-                    call_label="FAST ADAPTIVE CALL" if flip_immediate else "EARLY TECHNICAL CALL"
-                    vote_line=f"{call_label}: {forecast_side} · {chart_votes}/5 chart votes · provisional directional evidence · {brain_detail}"
+                    if initial_side=="WAIT" and "HOLDING CURRENT SIDE" in str(forecast_note):
+                        vote_line=f"RETAINED FORECAST: {forecast_side} · no confirmed opposing evidence · {brain_detail}"
+                    elif flip_immediate:
+                        vote_line=f"FAST REVERSAL CONFIRMED: {forecast_side} · {adaptive_reason} · {brain_detail}"
+                    else:
+                        vote_line=f"FORECAST CARRIED FORWARD: {forecast_side} · awaiting fresh four-brain confirmation · {brain_detail}"
                 else:
                     vote_line=f"INITIAL CALL: WAIT / STAY OUT · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
-                lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
+                outlook_line=(f"MARKET OUTLOOK: {outlook['bias']} · UP IF {outlook['up_scenario']} · "
+                              f"DOWN IF {outlook['down_scenario']} · SIDEWAYS IF {outlook['sideways_scenario']} · "
+                              f"WATCH: {outlook['watch']} · EVIDENCE: {outlook['evidence']}")
+                lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\n{outlook_line}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
             except Exception as e:
                 msg=f"**{asset} {tf}m** · SCAN ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg)
     if candidate_pool:
