@@ -2985,26 +2985,12 @@ def cycle(c):
                 if tech.get("peer_conflict") and max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0))<4:
                     candidate_side="WAIT"
                     flip_reason="JARVIS PEER DISAGREEMENT · chart plurality not strong enough to overrule the other bot"
-                # Do not leave the radar blank when the full multi-source majority
-                # has not formed: a clear chart plurality can publish an early
-                # provisional direction. Entry checks remain independent.
+                # Keep the settlement forecast separate from short-window trades.
+                # If the independent four-brain adjudicator has no valid direction,
+                # do not manufacture a call from a chart plurality or price-drift tie.
                 provisional_chart_call=False
                 tech_side=str(tech.get("side","WAIT")).upper()
                 chart_votes=int((tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0)) or 0)
-                if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN"):
-                    side_votes=int(tech.get("up_votes",0) or 0) if tech_side=="UP" else int(tech.get("down_votes",0) or 0)
-                    opposite_votes=int(tech.get("down_votes",0) or 0) if tech_side=="UP" else int(tech.get("up_votes",0) or 0)
-                    # Always publish the best-supported direction, even when the
-                    # independent peer brain disagrees. This is a forecast, not
-                    # permission to enter; the separate safety gate remains intact.
-                    candidate_side=tech_side
-                    provisional_chart_call=True
-                    if side_votes>opposite_votes and side_votes>0:
-                        flip_reason=f"PROVISIONAL DIRECTIONAL CALL {tech_side} · {side_votes}/5 chart votes"
-                    else:
-                        flip_reason=f"PROVISIONAL DIRECTIONAL CALL {tech_side} · short-term price-drift tie-break · {side_votes}/5 chart votes"
-                    if tech.get("peer_conflict"):
-                        flip_reason += " · peer disagreement; reduced evidence"
                 # A fresh, multi-source adaptive reversal takes priority over the
                 # initial snapshot so the forecast can correct itself immediately.
                 if adaptive_immediate and adaptive_side in ("UP","DOWN") and adaptive_side!=candidate_side:
@@ -3097,8 +3083,11 @@ def cycle(c):
                 active_snipe_side=two_sided.get("selected_side") if isinstance(two_sided,dict) else None
                 active_snipe=two_sided.get(str(active_snipe_side or "").lower(),{}) if active_snipe_side in ("UP","DOWN") else {}
                 scalp=scalp_call(c,asset,tf,m,decision_tech)
-                # A scalp meter is a timeframe-specific evidence gauge, not a win probability.
-                scalp_sign=1 if forecast_side=="UP" else -1 if forecast_side=="DOWN" else 0
+                # Scalp is an independent short-window setup. Its direction comes
+                # from the scalp/technical model, never from the settlement forecast.
+                # The percentage is passed evidence checks, not a win probability.
+                scalp_side=str(decision_tech.get("side","WAIT")).upper()
+                scalp_sign=1 if scalp_side=="UP" else -1 if scalp_side=="DOWN" else 0
                 scalp_min_move=0.035 if tf==5 else 0.08
                 scalp_checks=[
                     abs(int(decision_tech.get("score",0) or 0))>=3,
@@ -3114,10 +3103,7 @@ def cycle(c):
                     scalp.startswith("SCALP CALL "),
                 ]
                 scalp_confidence=round(100*sum(bool(x) for x in scalp_checks)/len(scalp_checks)) if scalp_sign else 0
-                # This is a directional-evidence meter, not a statistical win probability.
-                scalp_direction_confidence=min(95,max(50,50+8*abs(int(decision_tech.get("score",0) or 0))
-                    +(4 if initial_call.get("side")==forecast_side else 0)
-                    -(8 if tech.get("peer_conflict") else 0))) if forecast_side in ("UP","DOWN") else 0
+                scalp_direction_confidence=scalp_confidence if scalp_side in ("UP","DOWN") else 0
                 initial_direction=initial_call.get("side")
                 full_reversal=bool(flip_immediate and initial_direction in ("UP","DOWN") and forecast_side in ("UP","DOWN") and forecast_side!=initial_direction)
                 _queue_website_event({
@@ -3128,7 +3114,7 @@ def cycle(c):
                     "side":forecast_side,"score":decision_tech.get("score",0),"action":action,
                     "scalp_confidence":scalp_confidence,"scalp_direction_confidence":scalp_direction_confidence,
                     "scalp_status":"SCALP CALL" if scalp.startswith("SCALP CALL ") else ("BUILDING" if scalp_confidence>=50 else "WAIT"),
-                    "scalp_direction":forecast_side,"scalp_evidence_checks":sum(bool(x) for x in scalp_checks),"scalp_evidence_total":len(scalp_checks),
+                    "scalp_direction":scalp_side,"scalp_evidence_checks":sum(bool(x) for x in scalp_checks),"scalp_evidence_total":len(scalp_checks),
                     "scalp_market_move_pct":float(decision_tech.get("move3",0) or 0),"scalp_min_market_move_pct":scalp_min_move,
                     "scalp_call_qualified":scalp.startswith("SCALP CALL "),
                     "snipe_confirmed":full_reversal,"snipe_reason":"CONFIRMED FULL DIRECTIONAL REVERSAL" if full_reversal else "NO CONFIRMED FULL REVERSAL",
@@ -3181,8 +3167,8 @@ def cycle(c):
                 action_display=action.replace("WAIT ·","ENTRY NOT CONFIRMED ·",1)
                 scalp_entry_state="ENTRY CHECK PASSED" if scalp.startswith("SCALP CALL ") else "ENTRY CHECK BLOCKED"
                 scalp_detail=scalp.replace("SCALP: ","",1).replace("SCALP CALL ","",1)
-                scalp_display=(f"SCALP {side} · {scalp_direction_confidence}% DIRECTIONAL EVIDENCE · "
-                               f"{scalp_entry_state} · {scalp_detail}")
+                scalp_display=(f"SCALP {scalp_side if scalp_side in ('UP','DOWN') else 'NO DIRECTION'} · "
+                               f"{scalp_direction_confidence}% CHECKS PASSED · {scalp_entry_state} · {scalp_detail}")
                 # Individual per-market Discord alerts are intentionally suppressed.
                 # The persistent, editable board below contains the latest call and avoids channel clutter.
                 brain_short={"CHART":"CH","BINANCE":"BN","COINBASE":"CB","POLYMARKET":"PM"}
