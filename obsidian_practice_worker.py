@@ -26,7 +26,7 @@ from research_auth import internal_research_headers
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
-from obsidian_paper_guidance import build_position_guidance, update_scalp_trailing_stop
+from web.paper_guidance import build_position_guidance, update_scalp_trailing_stop
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
