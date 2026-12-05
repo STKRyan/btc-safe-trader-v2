@@ -1831,11 +1831,12 @@ renderMarkets();
 window.addEventListener('obsidian-session-ready',renderMarkets);
 window.addEventListener('obsidian-membership-ready',renderMarkets);
 
+let practicePerformanceAccessDenied=false;
 async function refreshPracticePerformance(){
  const status=el('practicePerformanceStatus'),kpis=el('practicePerformanceKpis'),history=el('practicePerformanceHistory');
  if(!status||!kpis||!history)return;
  const paid=['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c));
- if(!paid)return;
+ if(!paid||practicePerformanceAccessDenied)return;
  if(!document.body.classList.contains('member-authenticated')){
   status.textContent='Sign in to view your private paper-trading performance.';
   kpis.innerHTML='<div class="empty">Your wins, losses, flips and streaks appear here after sign-in.</div>';
@@ -1849,7 +1850,7 @@ async function refreshPracticePerformance(){
   const endpoint=isOwner?'/api/v1/practice/performance':'/api/v1/paper/dashboard';
   const response=await fetch(endpoint,{credentials:'same-origin',cache:'no-store'});
   const data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'Performance data unavailable');
+  if(!response.ok){if(response.status===401||response.status===403){practicePerformanceAccessDenied=true;status.textContent=response.status===401?'Your session expired. Sign in again to load private performance.':'This paper-trading view is not included in your current membership.';kpis.innerHTML='<div class="empty">Private performance is unavailable for this account tier.</div>';history.innerHTML='<tr><td colspan="7">No account data is exposed for this tier.</td></tr>';return;}throw new Error(data.detail||'Performance data unavailable');}
   if(!isOwner){
    const a=data.account||{},wins=Number(a.wins||0),losses=Number(a.losses||0),flips=Number(a.flips||0);
    const settled=Number(a.closed||0),rate=a.win_rate==null?'—':Number(a.win_rate).toFixed(1)+'%';
@@ -1897,10 +1898,10 @@ async function refreshPracticePerformance(){
  }
 }
 el('refreshPracticePerformance')?.addEventListener('click',refreshPracticePerformance);
-window.addEventListener('obsidian-session-ready',refreshPracticePerformance);
-window.addEventListener('obsidian-membership-ready',refreshPracticePerformance);
+window.addEventListener('obsidian-session-ready',()=>{practicePerformanceAccessDenied=false;refreshPracticePerformance()});
+window.addEventListener('obsidian-membership-ready',()=>{practicePerformanceAccessDenied=false;refreshPracticePerformance()});
 if(['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance();
-setInterval(()=>{if(['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance()},15000);
+setInterval(()=>{if(!practicePerformanceAccessDenied&&['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance()},15000);
 
 function onEvent(event){
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
