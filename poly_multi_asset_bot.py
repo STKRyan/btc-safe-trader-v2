@@ -3058,6 +3058,7 @@ def cycle(c):
                     scalp_sign!=0 and float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)*scalp_sign>=0.03,
                     float(exchange.get("depth_usd",0) or 0)>=5000,
                     scalp_sign!=0 and int(two_sided.get(str(forecast_side).lower(),{}).get("votes",0) or 0)>=2,
+                    scalp.startswith("SCALP CALL "),
                 ]
                 scalp_confidence=round(100*sum(bool(x) for x in scalp_checks)/len(scalp_checks)) if scalp_sign else 0
                 initial_direction=initial_call.get("side")
@@ -3070,6 +3071,8 @@ def cycle(c):
                     "side":forecast_side,"score":decision_tech.get("score",0),"action":action,
                     "scalp_confidence":scalp_confidence,"scalp_status":"SCALP CALL" if scalp.startswith("SCALP CALL ") else ("BUILDING" if scalp_confidence>=50 else "WAIT"),
                     "scalp_direction":forecast_side,"scalp_evidence_checks":sum(bool(x) for x in scalp_checks),"scalp_evidence_total":len(scalp_checks),
+                    "scalp_market_move_pct":float(decision_tech.get("move3",0) or 0),"scalp_min_market_move_pct":scalp_min_move,
+                    "scalp_call_qualified":scalp.startswith("SCALP CALL "),
                     "snipe_confirmed":full_reversal,"snipe_reason":"CONFIRMED FULL DIRECTIONAL REVERSAL" if full_reversal else "NO CONFIRMED FULL REVERSAL",
                     "risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
