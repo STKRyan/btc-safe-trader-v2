@@ -372,6 +372,17 @@ def db():
     """)
     c.execute("CREATE INDEX IF NOT EXISTS idx_brain_vote_status_market ON brain_vote_journal(status,market_id,asset,timeframe)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_forecast_status_market ON forecast_journal(status,market_id,asset,timeframe)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_calls_status_id ON calls(status,id)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_calls_status_asset_resolved ON calls(status,asset,resolved_at,id)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_calls_status_asset_timeframe ON calls(status,asset,timeframe)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_forecast_status_resolved ON forecast_journal(status,resolved_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_forecast_status_asset_tf_resolved ON forecast_journal(status,asset,timeframe,resolved_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_snipe_status_asset_tf_resolved ON snipe_journal(status,asset,timeframe,resolved_at)")
+    c.execute("CREATE INDEX IF NOT EXISTS idx_brain_vote_status_result_brain ON brain_vote_journal(status,result,brain)")
+    try:
+        c.execute("CREATE INDEX IF NOT EXISTS idx_calls_status_trade_mode ON calls(status,UPPER(COALESCE(json_extract(features,'$.trade_mode'),'HOLD')),resolved_at,id)")
+    except sqlite3.OperationalError:
+        pass
     # Safe additive migrations for databases created by an earlier draft.
     snipe_cols={r[1] for r in c.execute("PRAGMA table_info(snipe_journal)")}
     if "last_check" not in snipe_cols:
@@ -2698,17 +2709,30 @@ def entry_confidence(c, asset, tf, trade_type):
 
 
 def paper_trade_stats(c, asset=None, mode=None):
-    """Settled paper-entry win/loss and streak, optionally by asset or trade mode."""
-    rows=c.execute(
-        "SELECT asset,pnl,features,resolved_at,id FROM calls WHERE status='RESOLVED' "
-        "ORDER BY resolved_at ASC,id ASC").fetchall()
+    """Settled paper-entry win/loss and streak, filtered in SQL where supported."""
+    where=["status='RESOLVED'","pnl IS NOT NULL"]
+    params=[]
+    if asset:
+        where.append("asset=?"); params.append(asset)
+    base="SELECT asset,pnl,features,resolved_at,id FROM calls WHERE "+" AND ".join(where)
+    mode_in_sql=False
+    if mode:
+        try:
+            rows=c.execute(
+                base+" AND UPPER(COALESCE(json_extract(features,'$.trade_mode'),'HOLD'))=? ORDER BY resolved_at ASC,id ASC",
+                tuple(params+[str(mode).upper()])
+            ).fetchall()
+            mode_in_sql=True
+        except sqlite3.OperationalError:
+            rows=c.execute(base+" ORDER BY resolved_at ASC,id ASC",tuple(params)).fetchall()
+    else:
+        rows=c.execute(base+" ORDER BY resolved_at ASC,id ASC",tuple(params)).fetchall()
     outcomes=[]
     for row in rows:
-        if asset and row["asset"]!=asset: continue
-        try: features=json.loads(row["features"] or "{}")
-        except Exception: features={}
-        trade_mode=str(features.get("trade_mode","HOLD")).upper()
-        if mode and trade_mode!=str(mode).upper(): continue
+        if mode and not mode_in_sql:
+            try: features=json.loads(row["features"] or "{}")
+            except Exception: features={}
+            if str(features.get("trade_mode","HOLD")).upper()!=str(mode).upper():continue
         value=float(row["pnl"] or 0)
         if value>0: outcomes.append("WIN")
         elif value<0: outcomes.append("LOSS")
