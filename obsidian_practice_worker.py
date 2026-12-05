@@ -724,7 +724,10 @@ def update_entry_watch(conn, asset, timeframe, direction, score, now, scope="pra
     if row and row[0] == direction:
         confirmations = int(row[1] or 0)
         last_seen = row[2]
-        if (now - last_seen).total_seconds() >= max(5, SCAN_SECONDS * 0.5):
+        gap = (now - last_seen).total_seconds()
+        if gap > max(30, SCAN_SECONDS * 2):
+            confirmations = 1
+        elif gap >= max(5, SCAN_SECONDS * 0.5):
             confirmations += 1
     else:
         confirmations = 1
