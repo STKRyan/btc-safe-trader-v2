@@ -24,6 +24,8 @@ def evaluate_entry_window(timeframe_minutes, evidence, elapsed_seconds, confirma
     if timeframe not in MAX_WAIT_SECONDS:
         return {"ready": False, "reason": "Unsupported entry timeframe"}
     maximum = float(MAX_WAIT_SECONDS[timeframe])
+    if elapsed > maximum:
+        return {"ready": False, "wait_seconds": maximum, "reason": "Entry window expired; no late entry"}
     if elapsed >= maximum:
         if score >= 85.0 and votes >= 2 and confirmations >= 2:
             return {"ready": True, "wait_seconds": maximum, "reason": "Maximum adaptive wait reached with confirmed evidence"}
