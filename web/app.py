@@ -1401,8 +1401,9 @@ def health():
 # Public spot-market overview. This contains exchange spot quotes only, not prediction-contract execution data.
 _market_overview_cache: tuple[float, dict] | None = None
 _FREE_MARKET_OVERVIEW_SYMBOLS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT"}
+_STANDARD_MARKET_OVERVIEW_SYMBOLS = {**_FREE_MARKET_OVERVIEW_SYMBOLS, "XRP": "XRPUSDT"}
 _PREMIUM_MARKET_OVERVIEW_SYMBOLS = {
-    **_FREE_MARKET_OVERVIEW_SYMBOLS, "XRP": "XRPUSDT", "DOGE": "DOGEUSDT",
+    **_STANDARD_MARKET_OVERVIEW_SYMBOLS, "DOGE": "DOGEUSDT",
     "BNB": "BNBUSDT", "HYPE": "HYPEUSDT",
 }
 
@@ -1411,10 +1412,13 @@ async def market_overview(request: FastAPIRequest):
     """Fresh public Binance spot prices and top-of-book quotes for each entitled asset."""
     global _market_overview_cache
     plan = _member_plan(request.cookies.get("obsidian_session", ""))
-    visible_symbols = (_PREMIUM_MARKET_OVERVIEW_SYMBOLS if plan in ("premium", "insane")
-                       else _FREE_MARKET_OVERVIEW_SYMBOLS)
+    if plan in ("premium", "insane"):
+        visible_symbols, cache_key = _PREMIUM_MARKET_OVERVIEW_SYMBOLS, "premium"
+    elif plan == "standard":
+        visible_symbols, cache_key = _STANDARD_MARKET_OVERVIEW_SYMBOLS, "standard"
+    else:
+        visible_symbols, cache_key = _FREE_MARKET_OVERVIEW_SYMBOLS, "free"
     now = time.time()
-    cache_key = "premium" if plan in ("premium", "insane") else "free"
     if _market_overview_cache and now - _market_overview_cache[0] < 3 and _market_overview_cache[1].get("membership_scope") == cache_key:
         return _market_overview_cache[1]
     symbols = list(visible_symbols.values())
