@@ -24,7 +24,7 @@ from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bo
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
 from jarvis_learning import evaluate_pattern_history
-from jarvis_entry_timing import evaluate_entry_window
+from jarvis_entry_timing import evaluate_entry_window, market_window_end_epoch
 from jarvis_market_microstructure import analyze_large_trades, analyze_book_concentration, combine_microstructure
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
@@ -778,8 +778,8 @@ def scan_best_opportunity(conn, run_id):
                 return
             if conn.execute("""
               SELECT 1 FROM obsidian_practice_calls
-              WHERE run_id=%s AND asset=%s AND outcome IS NULL LIMIT 1
-            """, (run_id, asset)).fetchone():
+              WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s AND outcome IS NULL LIMIT 1
+            """, (run_id, asset, timeframe)).fetchone():
                 continue
             try:
                 evidence = three_brain_decision(asset, timeframe, conn)
@@ -801,9 +801,9 @@ def scan_best_opportunity(conn, run_id):
                     continue
                 previous_exit = conn.execute("""
                   SELECT settled_at FROM obsidian_practice_calls
-                  WHERE run_id=%s AND asset=%s AND outcome IS NOT NULL
+                  WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s AND outcome IS NOT NULL
                   ORDER BY settled_at DESC LIMIT 1
-                """, (run_id, asset)).fetchone()
+                """, (run_id, asset, timeframe)).fetchone()
                 if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
                     continue
                 allowed, sample, rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
@@ -845,7 +845,7 @@ def scan_best_opportunity(conn, run_id):
         print(f"OBSIDIAN_RISK_VETO asset={best['asset']} tf={best['timeframe']}m reason=position_size_unavailable", flush=True)
         return
     now = utcnow()
-    settle_at = now.timestamp() + best["timeframe"] * 60
+    settle_at = market_window_end_epoch(best["timeframe"], now.timestamp())
     conn.execute("""
       INSERT INTO obsidian_practice_calls
       (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
@@ -919,6 +919,18 @@ def settle_member_paper_positions(conn):
             print(f"MEMBER_PAPER_SETTLED id={position_id} symbol={symbol} exit={exit_reason} outcome={outcome} net_pct={net:.4f}", flush=True)
         except Exception as exc:
             print(f"MEMBER_PAPER_SETTLE_RETRY id={position_id} error={type(exc).__name__}", flush=True)
+
+
+def learned_member_pattern_gate(conn, user_id, asset, timeframe, direction):
+    """Use only this member's own settled outcomes; never pool private histories."""
+    rows = conn.execute("""
+      SELECT outcome,net_return_pct FROM obsidian_member_paper_positions
+      WHERE user_id=%s AND asset=%s AND timeframe_minutes=%s AND direction=%s
+        AND status='CLOSED' AND outcome IN ('WIN','LOSS')
+      ORDER BY closed_at DESC LIMIT 50
+    """, (user_id, asset, timeframe, direction)).fetchall()
+    profile = evaluate_pattern_history(rows, min_sample=20)
+    return not profile["veto"], profile["sample"], profile["win_rate_pct"]
 
 
 def scan_member_auto_paper_trades(conn):
@@ -1018,15 +1030,23 @@ def scan_member_auto_paper_trades(conn):
                         # any 5-minute scalp. Require the chart brain's explicit tag.
                         if strategy == "snipe" and not bool((evidence.get("brain2") or {}).get("snipe_candidate")):
                             continue
-                        allowed, sample, prior_rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
+                        if strategy == "scalp" and not bool(evidence.get("scalp_candidate")):
+                            continue
+                        allowed, sample, prior_rate = learned_member_pattern_gate(
+                            conn, user_id, asset, timeframe, evidence["direction"]
+                        )
                         if not allowed:
                             continue
                         selected_strategy = strategy
                         if strategy == "mixed":
-                            selected_strategy = (
-                                "snipe" if bool((evidence.get("brain2") or {}).get("snipe_candidate"))
-                                else ("scalp" if timeframe == 5 else "hold")
-                            )
+                            if bool((evidence.get("brain2") or {}).get("snipe_candidate")):
+                                selected_strategy = "snipe"
+                            elif timeframe == 5 and bool(evidence.get("scalp_candidate")):
+                                selected_strategy = "scalp"
+                            elif timeframe >= 15:
+                                selected_strategy = "hold"
+                            else:
+                                continue
                         chosen = (selected_strategy, timeframe, evidence)
                         break
                     if chosen:
@@ -1046,7 +1066,7 @@ def scan_member_auto_paper_trades(conn):
                 stop = price * (1 - sign * stop_pct / 100.0)
                 target = price * (1 + sign * target_pct / 100.0)
                 opened = utcnow()
-                expires = opened.timestamp() + int(timeframe) * 60
+                expires = market_window_end_epoch(timeframe, opened.timestamp())
                 reason = dict(evidence)
                 reason["member_auto_entry"] = {
                     "strategy": strategy, "brain_votes": votes,
