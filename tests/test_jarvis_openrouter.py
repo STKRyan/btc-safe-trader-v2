@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from datetime import datetime, timezone
 from unittest.mock import patch
 
 import jarvis_openrouter as router
@@ -71,6 +72,7 @@ class OpenRouterTests(unittest.TestCase):
         with patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-secret"}, clear=True), patch.object(
             router, "urlopen"
         ) as call:
+            router._daily_date = datetime.now(timezone.utc).date()
             router._daily_count = router.MAX_DAILY_REQUESTS
             result = router.review_market_context({"ok": True, "asset": "SOL"})
         self.assertFalse(result["available"])
