@@ -174,6 +174,31 @@ const { chromium } = require('playwright');
     if (/undefined|NaN/.test(marketText)) throw new Error('Market display contains an invalid placeholder.');
     if (await marketCard.locator('.snipe-chip').count()) throw new Error('Duplicate snipe chip should not replace the single active snipe display.');
     if (!marketText.includes('68%')) throw new Error('Active DOWN snipe percentage was not displayed independently of the UP market call.');
+    // Confirm tier-specific market content: Free gets no scalp/snipe; whale intelligence is Premium-only.
+    const tierMarketAccess = await page.evaluate(() => {
+      const body = document.body, original = body.className;
+      const market = { asset: 'BTC', timeframe: 5, side: 'UP', action: 'BUY', strength: 70, signal_confidence: 70, flip_risk: 20 };
+      const renderTier = tier => {
+        body.className = tier;
+        const node = document.createElement('div');
+        node.innerHTML = renderMarket(market);
+        const text = node.textContent || '';
+        return { intel: !!node.querySelector('.premium-intel'), snipe: text.includes('SNIPE EVIDENCE'), scalp: text.includes('SCALP ') };
+      };
+      const result = {
+        free: renderTier('member-free'),
+        standard: renderTier('member-standard'),
+        premium: renderTier('member-premium'),
+        insane: renderTier('member-insane'),
+        owner: renderTier('member-insane member-owner')
+      };
+      body.className = original;
+      return result;
+    });
+    if (tierMarketAccess.free.intel || tierMarketAccess.free.snipe || tierMarketAccess.free.scalp) throw new Error('Free market card exposed a paid scalp, snipe, or premium intelligence panel.');
+    if (tierMarketAccess.standard.intel || tierMarketAccess.insane.intel) throw new Error('Premium-only whale intelligence leaked into a non-Premium tier.');
+    if (!tierMarketAccess.premium.intel || !tierMarketAccess.owner.intel) throw new Error('Premium or owner market intelligence panel is missing.');
+
     const missingMarket = await page.evaluate(() => {
       const holder = document.createElement('div');
       holder.innerHTML = renderMarket({
