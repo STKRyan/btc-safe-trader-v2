@@ -173,7 +173,8 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         import inspect
         source = inspect.getsource(scanner.main)
         self.assertIn("join(TOP_ASSETS)", source)
-        self.assertIn("5m", source) if False else None
+        self.assertIn("TIMEFRAMES.values()", source)
+        self.assertIn("str(tf)+'m'", source)
 
 
 
