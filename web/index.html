@@ -1242,7 +1242,15 @@ body.member-free #view-radar .section-meta,
 body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!important}
 @media(max-width:700px){body.member-free #view-radar #markets,body.member-free #view-five #markets5{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
-</head><body class="member-free"><main class="shell">
+<style id="premium-market-intel-styles">
+.premium-intel{margin:9px 0 2px;border:1px solid rgba(173,139,255,.28);border-radius:12px;background:linear-gradient(135deg,rgba(132,89,220,.11),rgba(18,26,42,.35));overflow:hidden}
+.premium-intel>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 11px;cursor:pointer;font-size:10px;font-weight:850;letter-spacing:.09em;color:#d9c6ff}
+.premium-intel>summary::-webkit-details-marker{display:none}.premium-intel>summary b{font-size:8px;padding:4px 6px;border-radius:5px;background:rgba(173,139,255,.16);color:#d9c6ff}
+.premium-intel-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:0 9px 9px}.premium-intel-grid>div{min-width:0;padding:8px;border:1px solid rgba(255,255,255,.07);border-radius:8px;background:rgba(5,10,20,.25)}
+.premium-intel-grid small,.premium-intel-grid em{display:block;font-size:8px;line-height:1.4;color:#91a0b5;font-style:normal}.premium-intel-grid strong{display:block;margin:4px 0;font-size:10px;line-height:1.35;color:#e9efff;overflow-wrap:anywhere}.premium-intel-grid em{color:#9eacc0}
+.premium-intel .intel-good{color:#49e0a1}.premium-intel .intel-danger{color:#ff7189}.premium-intel .intel-warn{color:#ffc56a}.premium-intel .intel-muted{color:#9eacc0}.premium-intel-foot{margin:0;padding:0 10px 10px;font-size:8px;line-height:1.45;color:#8292a8}
+.free-market-card{padding:12px!important}.free-call-line{display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px}.free-call-line b{font-size:21px}.free-call-line span,.free-flip-note{font-size:9px;letter-spacing:.08em;color:#91a0b5}.free-flip-note{padding-top:7px}
+</style></head><body class="member-free"><main class="shell">
 <header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
  <button type="button" class="quick-nav-btn active" data-view="radar">◉ RADAR</button>
@@ -1732,8 +1740,41 @@ function renderBrainIntelligence(m){
   gate.className='intel-live-value '+(fresh>=2&&Math.max(sides.UP,sides.DOWN)>=2?'up':'wait');
  }
 }
+const premiumBookDepthHistory={};
+function renderPremiumMarketIntel(m){
+ const symbol=String(m.asset||'').toUpperCase()+'USDT',now=Date.now()/1000;
+ const trades=(tradeTape[symbol]||[]).filter(t=>now-Number(t.t||0)<=60&&(t.side==='BUY'||t.side==='SELL'));
+ const buys=trades.filter(t=>t.side==='BUY'),sells=trades.filter(t=>t.side==='SELL');
+ const notional=t=>Math.max(0,Number(t.notional)||Number(t.p||0)*Number(t.q||t.qty||0)||0);
+ const buyUsd=buys.reduce((a,t)=>a+notional(t),0),sellUsd=sells.reduce((a,t)=>a+notional(t),0);
+ const whaleBuys=buys.filter(t=>notional(t)>=25000),whaleSells=sells.filter(t=>notional(t)>=25000);
+ const tokenMap=m.token_map||{},bookFor=key=>contractBooks[String(tokenMap[key]||'')];
+ const depth=book=>{
+  if(!book)return null;const age=now-Number(book.received_ts||book.ts||0);if(!Number.isFinite(age)||age< -2||age>12)return null;
+  const levels=k=>(Array.isArray(book[k])?book[k].slice(0,5):[]).map(v=>({p:Number(Array.isArray(v)?v[0]:v&&v.price),q:Number(Array.isArray(v)?v[1]:v&&v.size)})).filter(v=>Number.isFinite(v.p)&&Number.isFinite(v.q)&&v.p>0&&v.q>0);
+  const bids=levels('bids'),asks=levels('asks'),bidUsd=bids.reduce((a,x)=>a+x.p*x.q,0),askUsd=asks.reduce((a,x)=>a+x.p*x.q,0);
+  return {age,bidUsd,askUsd,total:bidUsd+askUsd,imbalance:(bidUsd-askUsd)/Math.max(1,bidUsd+askUsd)};
+ };
+ const up=depth(bookFor('UP')),down=depth(bookFor('DOWN')),bookTotal=up&&down?up.total+down.total:null;
+ const key=symbol+':'+Number(m.timeframe||0),hist=premiumBookDepthHistory[key]||(premiumBookDepthHistory[key]=[]);
+ let pull='INSUFFICIENT HISTORY',pullClass='intel-muted';
+ if(bookTotal!==null){hist.push({t:now,d:bookTotal});while(hist.length&&now-hist[0].t>15)hist.shift();const old=hist.find(x=>now-x.t>=5);if(old&&old.d>0){const drop=(old.d-bookTotal)/old.d*100;if(drop>=35){pull='LIQUIDITY PULL · '+drop.toFixed(0)+'%';pullClass='intel-danger'}else if(drop>=18){pull='DEPTH WEAKENING · '+drop.toFixed(0)+'%';pullClass='intel-warn'}else{pull='BOOK HOLDING';pullClass='intel-good'}}}
+ const lead=buyUsd>sellUsd*1.2?'BUYERS LEADING':sellUsd>buyUsd*1.2?'SELLERS LEADING':'HEAD-TO-HEAD',leadClass=lead==='BUYERS LEADING'?'intel-good':lead==='SELLERS LEADING'?'intel-danger':'intel-warn';
+ const usd=v=>v>=1e6?'$'+(v/1e6).toFixed(2)+'m':v>=1000?'$'+(v/1000).toFixed(1)+'k':'$'+v.toFixed(0);
+ const depthText=bookTotal===null?'Waiting for fresh UP/DOWN contract books':('UP '+usd(up.total)+' · DOWN '+usd(down.total));
+ const whaleText=whaleBuys.length||whaleSells.length?whaleBuys.length+' large BUY · '+whaleSells.length+' large SELL':'No $25k+ executed prints in 60s';
+ return '<details class="premium-intel"><summary><span>◈ MORE MARKET INTELLIGENCE</span><b>PREMIUM</b></summary><div class="premium-intel-grid">'+
+ '<div><small>WHALE / LARGE PRINTS</small><strong>'+escapeHtml(whaleText)+'</strong><em>BUY '+usd(whaleBuys.reduce((a,t)=>a+notional(t),0))+' · SELL '+usd(whaleSells.reduce((a,t)=>a+notional(t),0))+'</em></div>'+
+ '<div><small>BUYERS VS SELLERS · 60S</small><strong class="'+leadClass+'">'+lead+'</strong><em>BUY '+usd(buyUsd)+' · SELL '+usd(sellUsd)+'</em></div>'+
+ '<div><small>TOP-5 CONTRACT LIQUIDITY</small><strong>'+escapeHtml(depthText)+'</strong><em>UP/DOWN book imbalance '+(up&&down?((up.imbalance+down.imbalance)/2*100).toFixed(0)+'%':'—')+'</em></div>'+
+ '<div><small>LIQUIDITY PULL / RUG-PULL WATCH</small><strong class="'+pullClass+'">'+escapeHtml(pull)+'</strong><em>Rapid depth removal is a warning, not proof of manipulation.</em></div>'+
+ '<div><small>MARKET READ</small><strong>'+((lead==='HEAD-TO-HEAD'||pullClass==='intel-danger')?'CONTESTED / CAUTION':lead)+'</strong><em>Confirm large trades, liquidity and price follow-through before calling control.</em></div>'+
+ '</div><p class="premium-intel-foot">Exchange trades and Polymarket contract liquidity are separate evidence sources. Resting orders are not confirmed trades. Stale feeds are not treated as safe.</p></details>';
+}
 function renderMarket(m){
  if(String(m.asset||'').toUpperCase()==='BTC'&&Number(m.timeframe)===15)renderBrainIntelligence(m);
+ const membershipPlan=document.body.classList.contains('member-free')?'free':document.body.classList.contains('member-standard')?'standard':'premium';
+ const isFree=membershipPlan==='free',isPremium=!isFree&&membershipPlan==='premium';
  const side=String(m.side||'WAIT').toUpperCase();
  const rawAction=String(m.action||'WAIT').toUpperCase();
  const action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('QUALIFIED CANDIDATE')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
@@ -1815,7 +1856,10 @@ function renderMarket(m){
  const buyNotional=buyTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0);
  const sellNotional=sellTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0);
  const executedFlowHtml='<div class="executed-flow"><div class="executed-flow-head"><b>EXECUTED BUY / SELL · LAST 60S</b><span>'+totalTrades+' prints</span></div>'+(totalTrades?'<div class="executed-flow-bar"><i style="width:'+buyShare.toFixed(1)+'%"></i></div><div class="executed-flow-values"><span class="up">BUY '+buyShare.toFixed(0)+'% · '+buyCount+' trades · '+fmtPrice(buyNotional)+'</span><span class="down">SELL '+sellShare.toFixed(0)+'% · '+sellCount+' trades · '+fmtPrice(sellNotional)+'</span></div>':'<small>Waiting for actual exchange trade prints. No estimated buy/sell counts are shown.</small>')+'</div>';
- return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+executedFlowHtml+quickRead+outlookPanel+'<div class="asset-meters">'+meter('SIGNAL EVIDENCE',strength,'signal-fill')+meter('FLIP RISK',risk,'risk-fill')+scalpMetric+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+marketProbabilityHTML(m)+goldContext+goldQuotes+tradePlan+positionManagementPanel+snipePanel+snipeEvidencePanel+goldMomentum+brainHtml+recordHtml+'</article>';
+ const freeCard='<article class="asset free-market-card '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+(side==='UP'?'UP CALL':side==='DOWN'?'DOWN CALL':'HOLD')+'</span></div><div class="free-call-line"><b class="'+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':'HOLD')+'</b><span>INITIAL CALL</span></div><div class="metric"><div class="metric-head"><span>FLIP RISK</span><b>'+risk.toFixed(0)+'%</b></div><div class="metric-track"><i class="risk-fill" style="width:'+risk+'%"></i></div></div><div class="free-flip-note">'+(risk>=65?'HIGH CHANGE RISK · CALL MAY FLIP':risk>=35?'WATCH · DIRECTION CAN CHANGE':'LOWER FLIP RISK · KEEP MONITORING')+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span></div></article>';
+ if(isFree)return freeCard;
+ const premiumIntelHtml=isPremium?renderPremiumMarketIntel(m):'';
+ return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+executedFlowHtml+quickRead+outlookPanel+'<div class="asset-meters">'+meter('SIGNAL EVIDENCE',strength,'signal-fill')+meter('FLIP RISK',risk,'risk-fill')+scalpMetric+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+marketProbabilityHTML(m)+goldContext+goldQuotes+tradePlan+positionManagementPanel+snipePanel+snipeEvidencePanel+goldMomentum+brainHtml+recordHtml+premiumIntelHtml+'</article>';
 }
 function renderMarkets(){
  const plan=document.body.classList.contains('member-free')?'free':
