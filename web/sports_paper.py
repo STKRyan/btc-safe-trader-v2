@@ -7,8 +7,10 @@ from fastapi import APIRouter, Header, HTTPException, Request as FastAPIRequest
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
-from auth import _current_user, _require_csrf, _db
-from member_paper import _entitlement
+try:
+    from auth import _current_user, _require_csrf, _db
+except ModuleNotFoundError:
+    from .auth import _current_user, _require_csrf, _db
 
 router = APIRouter(prefix="/api/v1/sports-paper", tags=["sports-paper"])
 
@@ -109,6 +111,24 @@ def sanitize_history(history: Any) -> list[dict]:
 
 class SportsHistoryBody(BaseModel):
     history: list[dict] = Field(default_factory=list, max_length=100)
+
+
+def _entitlement(conn, user):
+    if user.get("is_owner"):
+        return "insane"
+    grant = conn.execute(
+        "SELECT plan FROM app_membership_grants WHERE user_id=%s AND (expires_at IS NULL OR expires_at>now())",
+        (user["id"],),
+    ).fetchone()
+    if grant:
+        return grant[0]
+    billing = conn.execute(
+        "SELECT plan,status FROM app_billing_accounts WHERE user_id=%s",
+        (user["id"],),
+    ).fetchone()
+    if billing and billing[1] in ("active", "trialing") and billing[0] in ("standard", "premium", "insane"):
+        return billing[0]
+    return "free"
 
 
 def _require_premium_sports(conn, user):
