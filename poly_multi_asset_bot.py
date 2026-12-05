@@ -134,6 +134,7 @@ _ASSET_CYCLE = 0
 _ASSETS_PER_CYCLE = 3
 _LATEST_LINES = {}
 S = requests.Session(); S.headers.update({"User-Agent": "Poly-Multi-Asset-Paper-Scanner/1.0"})
+_HTTP_LOCAL = threading.local()
 
 # Persistent outbound event stream to the standalone website. The bot never
 # waits on the dashboard: tape callbacks enqueue events and this worker ships them.
@@ -237,7 +238,13 @@ def jlist(v):
         except Exception: return []
     return []
 def get(url, params=None):
-    r=S.get(url, params=params, timeout=12); r.raise_for_status(); return r.json()
+    # Thread-local sessions allow independent market requests to run concurrently.
+    session=getattr(_HTTP_LOCAL,"session",None)
+    if session is None:
+        session=requests.Session()
+        session.headers.update({"User-Agent":"Poly-Multi-Asset-Paper-Scanner/1.0"})
+        _HTTP_LOCAL.session=session
+    r=session.get(url,params=params,timeout=(3,8)); r.raise_for_status(); return r.json()
 def send(text, embed=None):
     if not WEBHOOK.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
         print("Discord webhook missing or invalid; message not sent."); return False
@@ -447,7 +454,8 @@ def discover(asset, tf):
     # A verified contract is stable for its 5m/15m round. Reuse it across
     # scan cycles; the slot in cache_key changes automatically at rollover.
     # Negative results stay short-lived so newly listed markets are detected quickly.
-    if cached and time.time() - cached[0] < (60.0 if cached[1] else 3.0):
+    positive_ttl=max(1.0,seconds-(time.time()-slot)+1.0)
+    if cached and time.time() - cached[0] < (positive_ttl if cached[1] else 3.0):
         return cached[1]
 
     now_ts = time.time()
@@ -1888,10 +1896,73 @@ def flip_risk(tech, side, imbalance=0.0):
     if range_pos is not None and ((side=="UP" and float(range_pos)>=90) or (side=="DOWN" and float(range_pos)<=10)): risk+=8
     return max(5,min(95,int(round(risk))))
 
+def market_outlook(tech, exchange=None, coinbase=None, two_sided=None):
+    """Describe plausible market paths without turning a weak read into a trade call."""
+    tech=tech or {}; exchange=exchange or {}; coinbase=coinbase or {}; two_sided=two_sided or {}
+    up=0.0; down=0.0; evidence=[]
+    up_votes=int(tech.get("up_votes",0) or 0); down_votes=int(tech.get("down_votes",0) or 0)
+    up+=up_votes; down+=down_votes
+    if up_votes or down_votes:
+        evidence.append("chart votes UP {}/5, DOWN {}/5".format(up_votes,down_votes))
+    try:
+        fresh=(bool(exchange.get("stream_connected")) and int(exchange.get("trade_count",0) or 0)>=3
+               and exchange.get("trade_age") is not None and float(exchange.get("trade_age"))<=3
+               and exchange.get("book_age") is not None and float(exchange.get("book_age"))<=3)
+        flow=float(exchange.get("net_flow_pct",0) or 0)
+        imbalance=float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)
+        if fresh and flow>=12 and imbalance>=0.04:
+            up+=2; evidence.append("fresh Binance spot flow and book lean UP")
+        elif fresh and flow<=-12 and imbalance<=-0.04:
+            down+=2; evidence.append("fresh Binance spot flow and book lean DOWN")
+    except (TypeError,ValueError):
+        pass
+    try:
+        if bool(coinbase.get("available")) and bool(coinbase.get("fresh")) and int(coinbase.get("trade_count",0) or 0)>=3:
+            cb_flow=float(coinbase.get("net_flow_pct") or 0)
+            cb_imb=float(coinbase.get("imbalance") or 0)
+            if cb_flow>=12 and cb_imb>=0.03:
+                up+=1.5; evidence.append("fresh Coinbase flow leans UP")
+            elif cb_flow<=-12 and cb_imb<=-0.03:
+                down+=1.5; evidence.append("fresh Coinbase flow leans DOWN")
+    except (TypeError,ValueError):
+        pass
+    for key in ("up","down"):
+        votes=int((two_sided.get(key) or {}).get("votes",0) or 0)
+        if votes>=2:
+            if key=="up": up+=1.0
+            else: down+=1.0
+            evidence.append("Polymarket {} contract has {} supporting votes".format(key.upper(),votes))
+    m1=float(tech.get("move1",0) or 0)
+    m3=float(tech.get("mid_move_pct",tech.get("move3",0)) or 0)
+    if m1>0.02 and m3>0.02:
+        up+=1; evidence.append("1m and 3m momentum are rising")
+    elif m1< -0.02 and m3< -0.02:
+        down+=1; evidence.append("1m and 3m momentum are falling")
+    if up-down>=2.0: bias="UPWARD LEAN"
+    elif down-up>=2.0: bias="DOWNWARD LEAN"
+    else: bias="MIXED / RANGE"
+    high=float(tech.get("range_high",0) or 0); low=float(tech.get("range_low",0) or 0)
+    def px(value):
+        return "$"+format(value,",.6g") if value>0 else "the recent range boundary"
+    up_path="buyers break and hold above {} with fresh volume and positive spot flow".format(px(high))
+    down_path="sellers break below {} with fresh volume and negative spot flow".format(px(low))
+    range_path="neither boundary breaks; momentum and order flow remain mixed"
+    if bias=="UPWARD LEAN":
+        watch="watch for acceptance above {}; the lean weakens if price loses near-term support".format(px(high))
+    elif bias=="DOWNWARD LEAN":
+        watch="watch for acceptance below {}; the lean weakens if price reclaims near-term resistance".format(px(low))
+    else:
+        watch="wait for a confirmed break of {} or {}; until then, a range is plausible".format(px(high),px(low))
+    evidence_text="; ".join(evidence[:4]) if evidence else "no fresh directional confirmation yet"
+    return {"bias":bias,"up_scenario":up_path,"down_scenario":down_path,
+            "sideways_scenario":range_path,"watch":watch,"evidence":evidence_text,
+            "up_score":round(up,1),"down_score":round(down,1)}
+
+
 def live_hold_outlook(tech, side, three_brain):
     """Live hold-support meter from three-brain evidence and current chart alignment; never odds."""
     if side not in ("UP","DOWN"):
-        return 0, "No directional hold · WAIT for agreement"
+        return 0, "NO DIRECTIONAL HOLD · review MARKET OUTLOOK scenarios; no entry until evidence confirms a side"
     review=(three_brain or {}).get(side.lower(),{})
     confidence=float(review.get("confidence",0) or 0)
     risk=float(review.get("flip_risk",100) or 100)
