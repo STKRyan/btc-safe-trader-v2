@@ -457,12 +457,18 @@ def reference_candles(asset):
     return [(float(p),float(v or 0)) for p,v in zip(closes,volumes) if p is not None]
 
 
-def indicators(candles):
+def indicators(candles, timeframe=5):
+    """Independent horizon model: fast 5m structure vs broader 15m structure."""
+    timeframe=15 if int(timeframe)==15 else 5
     closes=[x[0] for x in candles]; vols=[x[1] for x in candles]
     highs=[x[2] if len(x)>2 else x[0] for x in candles]
     lows=[x[3] if len(x)>3 else x[0] for x in candles]
     if len(closes)<55: raise RuntimeError(f"Reference feed only returned {len(closes)} completed candles")
-    recent_high=max(highs[-20:]); recent_low=min(lows[-20:])
+    fast_n,mid_n,horizon_n=(1,3,5) if timeframe==5 else (3,5,15)
+    ema_fast_n,ema_mid_n,ema_slow_n=(9,21,50) if timeframe==5 else (15,30,60)
+    rsi_n=14 if timeframe==5 else 21
+    recent_window=20 if timeframe==5 else 45
+    recent_high=max(highs[-recent_window:]); recent_low=min(lows[-recent_window:])
     range_position=100*(closes[-1]-recent_low)/max(1e-12,recent_high-recent_low)
     range_pct=100*(recent_high-recent_low)/max(1e-12,closes[-1])
     def ema(vals,n):
@@ -470,22 +476,29 @@ def indicators(candles):
         for x in vals[1:]: out.append(a*x+(1-a)*out[-1])
         return out
     changes=[closes[i]-closes[i-1] for i in range(1,len(closes))]
-    gains=[max(x,0) for x in changes[-14:]]; losses=[max(-x,0) for x in changes[-14:]]
-    ag=sum(gains)/14; al=sum(losses)/14; rsi=100-(100/(1+ag/al)) if al else (100 if ag else 50)
-    e9,e21,e50=ema(closes,9),ema(closes,21),ema(closes,50)
-    macd=ema(closes,12)[-1]-ema(closes,26)[-1]
-    prev=ema(closes,12)[-2]-ema(closes,26)[-2]
+    gains=[max(x,0) for x in changes[-rsi_n:]]; losses=[max(-x,0) for x in changes[-rsi_n:]]
+    ag=sum(gains)/rsi_n; al=sum(losses)/rsi_n; rsi=100-(100/(1+ag/al)) if al else (100 if ag else 50)
+    e_fast,e_mid,e_slow=ema(closes,ema_fast_n),ema(closes,ema_mid_n),ema(closes,ema_slow_n)
+    macd_fast_n,macd_slow_n=(12,26) if timeframe==5 else (18,39)
+    macd_fast,macd_slow=ema(closes,macd_fast_n),ema(closes,macd_slow_n)
+    macd=macd_fast[-1]-macd_slow[-1]; prev=macd_fast[-2]-macd_slow[-2]
     move1=(closes[-1]/closes[-2]-1)*100; move3=(closes[-1]/closes[-4]-1)*100; move10=(closes[-1]/closes[-11]-1)*100
-    vavg=sum(vols[-21:-1])/max(1,len(vols[-21:-1])); vr=vols[-1]/vavg if vavg else 0
-    votes=[1 if e9[-1]>e21[-1]>e50[-1] else -1 if e9[-1]<e21[-1]<e50[-1] else 0,
+    fast_move=(closes[-1]/closes[-1-fast_n]-1)*100; mid_move=(closes[-1]/closes[-1-mid_n]-1)*100
+    horizon_move=(closes[-1]/closes[-1-horizon_n]-1)*100
+    volume_window=10 if timeframe==5 else 20
+    vavg=sum(vols[-(volume_window+1):-1])/max(1,len(vols[-(volume_window+1):-1])); vr=vols[-1]/vavg if vavg else 0
+    floor=0.035 if timeframe==5 else 0.055
+    votes=[1 if e_fast[-1]>e_mid[-1]>e_slow[-1] else -1 if e_fast[-1]<e_mid[-1]<e_slow[-1] else 0,
            1 if 52<=rsi<=68 else -1 if 32<=rsi<=48 else 0,
            1 if macd>prev else -1 if macd<prev else 0,
-           1 if move3>=0.035 and move10>0 else -1 if move3<=-0.035 and move10<0 else 0,
-           1 if vr>=1.1 and move3>0 else -1 if vr>=1.1 and move3<0 else 0]
+           1 if mid_move>=floor and horizon_move>0 else -1 if mid_move<=-floor and horizon_move<0 else 0,
+           1 if vr>=1.1 and mid_move>0 else -1 if vr>=1.1 and mid_move<0 else 0]
     up_votes=votes.count(1); down_votes=votes.count(-1)
     majority_side="UP" if up_votes>=3 else "DOWN" if down_votes>=3 else ("UP" if sum(votes)>0 else "DOWN" if sum(votes)<0 else ("UP" if move1>=0 else "DOWN"))
-    return {"score":sum(votes),"side":majority_side,"up_votes":up_votes,"down_votes":down_votes,
-            "rsi":rsi,"move1":move1,"move3":move3,"move10":move10,"volume_ratio":vr,"price":closes[-1],"range_high":recent_high,"range_low":recent_low,"range_position":range_position,"range_pct":range_pct,"votes":votes}
+    return {"timeframe":timeframe,"score":sum(votes),"side":majority_side,"up_votes":up_votes,"down_votes":down_votes,
+            "rsi":rsi,"move1":move1,"move3":move3,"move10":move10,"fast_move_pct":fast_move,
+            "mid_move_pct":mid_move,"horizon_move_pct":horizon_move,"volume_ratio":vr,"price":closes[-1],
+            "range_high":recent_high,"range_low":recent_low,"range_position":range_position,"range_pct":range_pct,"votes":votes}
 
 
 def book_stats(token):
@@ -766,7 +779,7 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
         return {"agrees":False,"label":"NO VERDICT · WAIT","score":0,
                 "flip_risk":95,"memory":None,"debate":"No directional case; WAIT."}
     sign=1 if side=="UP" else -1
-    m1=float(tech.get("move1",0)); m3=float(tech.get("move3",0)); m10=float(tech.get("move10",0))
+    m1=float(tech.get("move1",0)); m3=float(tech.get("mid_move_pct",tech.get("move3",0))); m10=float(tech.get("horizon_move_pct",tech.get("move10",0)))
     rsi=float(tech.get("rsi",50)); vr=float(tech.get("volume_ratio",0))
     # Book stats belong to the selected outcome token; do not invert DOWN.
     imbalance=float(stats.get("top3_imbalance",stats.get("imbalance",0)))
@@ -1564,8 +1577,11 @@ def resolve_calls(c):
 
 
 
-def manage_open_calls(c, asset, tech):
-    rows=c.execute("SELECT * FROM calls WHERE status='OPEN' AND asset=?",(asset,)).fetchall()
+def manage_open_calls(c, asset, tech, timeframe=None):
+    if timeframe in (5,15):
+        rows=c.execute("SELECT * FROM calls WHERE status='OPEN' AND asset=? AND timeframe=?",(asset,int(timeframe))).fetchall()
+    else:
+        rows=c.execute("SELECT * FROM calls WHERE status='OPEN' AND asset=?",(asset,)).fetchall()
     for r in rows:
         try:
             stats=book_stats(r["token_id"])
@@ -2755,11 +2771,14 @@ def cycle(c):
     candidate_pool=[]
     for asset in selected:
         tfs=TIMEFRAMES[asset]
-        try: tech=indicators(reference_candles(asset))
+        try:
+            candles=reference_candles(asset)
+            tech_by_timeframe={tf:indicators(candles,tf) for tf in tfs}
         except Exception as e:
             msg=f"**{asset}** · FEED ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg); continue
-        manage_open_calls(c,asset,tech)
         for tf in tfs:
+            tech=tech_by_timeframe[tf]
+            manage_open_calls(c,asset,tech,timeframe=tf)
             try:
                 m=discover(asset,tf)
                 if not m:
