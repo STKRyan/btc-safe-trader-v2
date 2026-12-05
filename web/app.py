@@ -6,6 +6,7 @@ import re
 import html as html_lib
 import hmac
 import time
+import threading
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, date
 from pathlib import Path
@@ -194,6 +195,8 @@ last_event_at: str | None = None
 _live_tape_loop: asyncio.AbstractEventLoop | None = None
 _LIVE_CRYPTO_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 _live_tape_last_sent: dict[str, float] = {}
+_live_tape_enqueue_lock = threading.Lock()
+_live_tape_last_enqueued: dict[str, float] = {}
 
 
 async def _publish_live_tape_event(event: dict):
@@ -206,48 +209,10 @@ async def _publish_live_tape_event(event: dict):
     if not symbol:
         return
     event["exchange"] = "Binance"
-    if kind == "spot_trade":
-        try:
-            price = float(event.get("price") or 0)
-            quantity = float(event.get("quantity") or 0)
-            notional = price * quantity
-        except (TypeError, ValueError):
-            notional = 0.0
-        asset = symbol.removesuffix("USDT")
-        try:
-            import live_market_tape
-            threshold = live_market_tape.exchange_large_trade_threshold(asset)
-        except Exception:
-            threshold = 5000.0
-        if notional > 0 and notional >= threshold:
-            side = str(event.get("side") or "").upper()
-            alert_type = "LARGE_BUY" if side == "BUY" else "LARGE_SELL" if side == "SELL" else ""
-            if alert_type:
-                event["event_type"] = alert_type
-                event["notional_usd"] = round(notional, 2)
-                event["large_trade_threshold_usd"] = round(threshold, 2)
-                event["evidence_fingerprint"] = "{}:{}:{}:{}:{}".format(
-                    symbol, side, event.get("received_ts"), price, quantity
-                )
-                event["title"] = "{} · LARGE EXECUTED {}".format(asset, side)
-                event["reason"] = (
-                    "An executed {} print of USD {:,.0f} crossed the adaptive "
-                    "large-trade threshold of USD {:,.0f}. This confirms aggressive "
-                    "flow, not a guaranteed price move."
-                ).format(side.lower(), notional, threshold)
     last_event_at = datetime.now(timezone.utc).isoformat()
     latest_spot["{}:{}".format(symbol, kind)] = event
     if len(latest_spot) > 64:
         latest_spot.pop(next(iter(latest_spot)))
-    # Keep the UI calm: coalesce ordinary tape/depth refreshes while never
-    # delaying an adaptive large-print alert.
-    now_mono = time.monotonic()
-    throttle_key = "{}:{}".format(symbol, kind)
-    interval = 0.25 if kind == "spot_trade" else 0.45 if kind == "spot_book" else 1.0
-    is_large_print = event.get("event_type") in {"LARGE_BUY", "LARGE_SELL"}
-    if not is_large_print and now_mono - _live_tape_last_sent.get(throttle_key, 0.0) < interval:
-        return
-    _live_tape_last_sent[throttle_key] = now_mono
     if kind == "spot_trade":
         try:
             import live_market_tape
@@ -266,12 +231,53 @@ async def _publish_live_tape_event(event: dict):
 
 
 def _live_tape_event_sink(event: dict):
-    """Schedule thread-originated market events safely onto the FastAPI event loop."""
+    """Filter noisy feed ticks and schedule important updates onto the FastAPI loop."""
     loop = _live_tape_loop
-    if loop is None or not loop.is_running():
+    if loop is None or not loop.is_running() or not isinstance(event, dict):
         return
+    kind = str(event.get("type") or "")
+    symbol = str(event.get("symbol") or "").upper()
+    if kind not in {"spot_trade", "spot_book", "spot_candle"} or not symbol:
+        return
+    payload = dict(event)
+    is_large_print = False
+    if kind == "spot_trade":
+        try:
+            price = float(payload.get("price") or 0)
+            quantity = float(payload.get("quantity") or 0)
+            notional = price * quantity
+        except (TypeError, ValueError):
+            notional = 0.0
+        if notional >= 5000.0:
+            try:
+                import live_market_tape
+                threshold = live_market_tape.exchange_large_trade_threshold(symbol.removesuffix("USDT"))
+            except Exception:
+                threshold = 5000.0
+            side = str(payload.get("side") or "").upper()
+            if notional >= threshold and side in {"BUY", "SELL"}:
+                is_large_print = True
+                payload["event_type"] = "LARGE_BUY" if side == "BUY" else "LARGE_SELL"
+                payload["notional_usd"] = round(notional, 2)
+                payload["large_trade_threshold_usd"] = round(threshold, 2)
+                payload["evidence_fingerprint"] = "{}:{}:{}:{}:{}".format(
+                    symbol, side, payload.get("received_ts"), price, quantity
+                )
+                payload["title"] = "{} · LARGE EXECUTED {}".format(symbol.removesuffix("USDT"), side)
+                payload["reason"] = (
+                    "An executed {} print of USD {:,.0f} crossed the adaptive "
+                    "large-trade threshold of USD {:,.0f}. This confirms aggressive "
+                    "flow, not a guaranteed price move."
+                ).format(side.lower(), notional, threshold)
+    interval = 0.25 if kind == "spot_trade" else 0.45 if kind == "spot_book" else 1.0
+    throttle_key = "{}:{}".format(symbol, kind)
+    now_mono = time.monotonic()
+    with _live_tape_enqueue_lock:
+        if not is_large_print and now_mono - _live_tape_last_enqueued.get(throttle_key, 0.0) < interval:
+            return
+        _live_tape_last_enqueued[throttle_key] = now_mono
     try:
-        asyncio.run_coroutine_threadsafe(_publish_live_tape_event(dict(event)), loop)
+        asyncio.run_coroutine_threadsafe(_publish_live_tape_event(payload), loop)
     except RuntimeError:
         return
 
