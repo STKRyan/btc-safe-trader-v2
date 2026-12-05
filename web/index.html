@@ -1250,8 +1250,8 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
 .premium-intel-grid small,.premium-intel-grid em{display:block;font-size:8px;line-height:1.4;color:#91a0b5;font-style:normal}.premium-intel-grid strong{display:block;margin:4px 0;font-size:10px;line-height:1.35;color:#e9efff;overflow-wrap:anywhere}.premium-intel-grid em{color:#9eacc0}
 .premium-intel .intel-good{color:#49e0a1}.premium-intel .intel-danger{color:#ff7189}.premium-intel .intel-warn{color:#ffc56a}.premium-intel .intel-muted{color:#9eacc0}.premium-intel-foot{margin:0;padding:0 10px 10px;font-size:8px;line-height:1.45;color:#8292a8}
 .free-market-card{padding:12px!important}.free-call-line{display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px}.free-call-line b{font-size:21px}.free-call-line span,.free-flip-note{font-size:9px;letter-spacing:.08em;color:#91a0b5}.free-flip-note{padding-top:7px}
-</style></head><body class="member-free"><main class="shell">
-<header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
+.jarvis-alert-toast{position:fixed;z-index:2500;right:16px;top:16px;width:min(360px,calc(100vw - 32px));padding:14px 16px;border:1px solid #9b7bff;border-radius:14px;background:#111020;color:#f4edff;box-shadow:0 12px 40px #000b;display:none}.jarvis-alert-toast.show{display:block;animation:jarvisAlertIn .2s ease-out}.jarvis-alert-toast[data-level="critical"]{border-color:#ff526f;box-shadow:0 0 24px #ff526f55}.jarvis-alert-toast[data-level="high"]{border-color:#eac36e}.jarvis-alert-toast b{display:block;font-size:12px;letter-spacing:.08em}.jarvis-alert-toast span{display:block;margin-top:5px;color:#c4bdd7;font-size:11px;line-height:1.5}.alert-toggle{border:1px solid #67558d;background:#17132a;color:#d9caff;border-radius:999px;padding:8px 10px;font-size:9px;font-weight:900;cursor:pointer}@keyframes jarvisAlertIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}\n </style></head><body class="member-free"><main class="shell">
+<div class="jarvis-alert-toast" id="jarvisAlertToast" role="status" aria-live="polite"><b id="jarvisAlertTitle">JARVIS ALERT</b><span id="jarvisAlertBody"></span></div><header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="alert-toggle" id="jarvisAlertsToggle" type="button">ALERTS OFF</button><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
  <button type="button" class="quick-nav-btn active" data-view="radar">◉ RADAR</button>
  <button type="button" class="quick-nav-btn" data-view="five">5M MARKETS</button>
@@ -1970,7 +1970,42 @@ window.addEventListener('obsidian-membership-ready',()=>{practicePerformanceAcce
 if(['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance();
 setInterval(()=>{if(!practicePerformanceAccessDenied&&['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance()},15000);
 
+let jarvisAlertsEnabled=false;
+let jarvisAudioContext=null;
+function playJarvisAlert(level){
+ if(!jarvisAlertsEnabled)return;
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  jarvisAudioContext=jarvisAudioContext||new AudioCtx();
+  if(jarvisAudioContext.state==='suspended')jarvisAudioContext.resume();
+  const now=jarvisAudioContext.currentTime;
+  const tones=level==='critical'?[880,660,880]:level==='high'?[740,880]:[520];
+  tones.forEach((hz,i)=>{const osc=jarvisAudioContext.createOscillator(),gain=jarvisAudioContext.createGain();osc.type='sine';osc.frequency.value=hz;gain.gain.setValueAtTime(.0001,now+i*.13);gain.gain.exponentialRampToValueAtTime(.12,now+i*.13+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.13+.11);osc.connect(gain);gain.connect(jarvisAudioContext.destination);osc.start(now+i*.13);osc.stop(now+i*.13+.12);});
+ }catch(e){}
+}
+function showJarvisNotification(note){
+ if(!note||!jarvisAlertsEnabled)return;
+ const toast=el('jarvisAlertToast');if(!toast)return;
+ toast.dataset.level=note.importance||'standard';
+ el('jarvisAlertTitle').textContent=String(note.title||'JARVIS ALERT').slice(0,140);
+ const detail=[note.body,note.action?'ACTION: '+note.action:'',note.entry!==null&&note.entry!==undefined?'ENTRY: '+note.entry:'',note.target!==null&&note.target!==undefined?'TARGET: '+note.target:'',note.stop!==null&&note.stop!==undefined?'STOP: '+note.stop:''].filter(Boolean).join(' · ');
+ el('jarvisAlertBody').textContent=detail.slice(0,420);
+ toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
+ playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':'standard');
+ if('Notification' in window&&Notification.permission==='granted'&&document.hidden){try{new Notification(String(note.title||'Jarvis alert'),{body:detail.slice(0,220),tag:String(note.id||'jarvis')})}catch(e){}}
+}
+el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
+ jarvisAlertsEnabled=!jarvisAlertsEnabled;
+ const button=el('jarvisAlertsToggle');
+ if(jarvisAlertsEnabled){
+  try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(AudioCtx){jarvisAudioContext=jarvisAudioContext||new AudioCtx();await jarvisAudioContext.resume()}}catch(e){}
+  if('Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
+  button.textContent='ALERTS ON';button.style.borderColor='#35efaa';button.style.color='#35efaa';
+ }else{button.textContent='ALERTS OFF';button.style.borderColor='';button.style.color=''}
+});
 function onEvent(event){
+ if(event.type==='jarvis_notification'){showJarvisNotification(event.notification);return;}
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
  if(event.type==='connected'){setFeed(true,'LIVE STREAM CONNECTED');return;}
  if(event.type==='signal_update'){
@@ -5745,4 +5780,78 @@ body.member-insane #markets{grid-template-columns:repeat(4,minmax(0,1fr))!import
 @media(max-width:650px){.obsidian-discord-link{left:10px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:44px;padding:7px 11px 7px 8px;gap:8px}.obsidian-discord-title{font-size:10px}.obsidian-discord-kicker{font-size:7px}.obsidian-discord-icon{width:27px;height:27px;flex-basis:27px}.shell{padding-bottom:100px!important}}
 @media(prefers-reduced-motion:reduce){.obsidian-discord-link,.obsidian-discord-link:before,.obsidian-discord-arrow{animation:none!important;transition:none!important}}
 </style>
+
+<style>
+/* GOATS BTC RULES member welcome promotion */
+.goats-welcome{position:fixed;inset:0;z-index:5000;display:none;align-items:center;justify-content:center;padding:16px;background:#02040bdc;backdrop-filter:blur(10px)}
+.goats-welcome.open{display:flex}
+.goats-card{position:relative;width:min(1060px,100%);max-height:min(90vh,900px);overflow:auto;border:1px solid #38fca1;border-radius:22px;background:radial-gradient(ellipse at 15% 0,#1c5c2e55,transparent 42%),radial-gradient(ellipse at 100% 100%,#4b22a955,transparent 45%),#070b12;box-shadow:0 0 45px #20ef8b33,0 25px 90px #000c;padding:clamp(18px,3vw,34px)}
+.goats-close{position:absolute;right:14px;top:12px;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff55;background:#111927;color:#fff;font-size:22px;cursor:pointer}
+.goats-heading{text-align:center;padding:4px 44px 20px}
+.goats-kicker{color:#6affad;font-size:10px;font-weight:950;letter-spacing:.3em}
+.goats-heading h2{margin:6px 0 0;font-size:clamp(34px,7vw,72px);line-height:.95;font-weight:1000;letter-spacing:-.06em;color:#fff;text-shadow:0 0 24px #35ff9a66}
+.goats-heading h2 span{color:#43ff82}
+.goats-subtitle{margin:10px 0 0;color:#d8e5f2;font-size:11px;font-weight:850;letter-spacing:.16em}
+.goats-columns{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.85fr);gap:14px}
+.goats-rules{display:grid;gap:8px}
+.goats-rule{display:grid;grid-template-columns:42px 1fr;gap:10px;align-items:center;padding:11px;border:1px solid #35ff9a66;border-radius:12px;background:linear-gradient(100deg,#0c291b,#10151d)}
+.goats-rule:nth-child(2),.goats-rule:nth-child(4){border-color:#ff405d88;background:linear-gradient(100deg,#32111b,#10151d)}
+.goats-number{font-size:29px;font-weight:1000;color:#40ff8c;text-align:center}
+.goats-rule:nth-child(2) .goats-number,.goats-rule:nth-child(4) .goats-number{color:#ff405d}
+.goats-rule b{display:block;color:#fff;font-size:clamp(13px,2vw,16px);line-height:1.2}
+.goats-rule p{margin:4px 0 0;color:#b9c6d5;font-size:11px;line-height:1.35}
+.goats-quote{display:flex;flex-direction:column;justify-content:center;min-height:100%;padding:22px;border:1px solid #ae7cff;border-radius:16px;background:radial-gradient(circle at 85% 10%,#853cff38,transparent 50%),#100c1d;box-shadow:inset 0 0 35px #a86aff12,0 0 24px #9d63ff18}
+.goats-quote-label{color:#c9a9ff;font-size:10px;font-weight:950;letter-spacing:.22em}
+.goats-quote h3{margin:10px 0;color:#fff;font-size:clamp(22px,3vw,34px);line-height:1.05;letter-spacing:-.04em}
+.goats-quote blockquote{margin:8px 0 0;padding:0;color:#e8dcff;font-size:clamp(16px,2.2vw,22px);font-weight:850;line-height:1.45}
+.goats-quote .goats-motto{color:#c9a9ff;font-size:10px;line-height:1.5;margin-top:15px}
+.goats-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #ffffff20}
+.goats-reminder{color:#ffe36b;font-weight:950;font-size:clamp(15px,2.3vw,22px)}
+.goats-controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.goats-dont{display:flex;align-items:center;gap:7px;color:#d5deeb;font-size:11px;cursor:pointer}
+.goats-dont input{accent-color:#35ff9a;width:16px;height:16px}
+.goats-dismiss{border:0;border-radius:10px;padding:11px 18px;background:linear-gradient(90deg,#21df69,#73ff36);color:#04110a;font-weight:950;cursor:pointer}
+@media(max-width:720px){.goats-welcome{padding:8px}.goats-card{padding:16px 12px;border-radius:15px}.goats-columns{grid-template-columns:1fr}.goats-quote{min-height:0;padding:17px}.goats-rule{padding:9px}.goats-heading{padding-bottom:14px}.goats-footer{align-items:flex-start}.goats-controls{width:100%;justify-content:space-between}}
+@media(prefers-reduced-motion:no-preference){.goats-card{animation:goatsPop .22s ease-out}@keyframes goatsPop{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}}
+</style>
+<div class="goats-welcome" id="goatsWelcome" role="dialog" aria-modal="true" aria-labelledby="goatsTitle">
+ <section class="goats-card">
+  <button class="goats-close" id="goatsClose" type="button" aria-label="Close welcome promotion">×</button>
+  <header class="goats-heading"><div class="goats-kicker">JARVIS OBSIDIAN PRESENTS</div><h2 id="goatsTitle">GOATS <span>BTC RULES</span></h2><p class="goats-subtitle">FOLLOW THE RULES · TRADE SMART · PROTECT YOUR CAPITAL</p></header>
+  <div class="goats-columns">
+   <div class="goats-rules">
+    <article class="goats-rule"><div class="goats-number">1</div><div><b>Wait for Confirmation</b><p>Listen for Jarvis’s confirmed call before taking action.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">2</div><div><b>Do NOT Full Port</b><p>Never put your entire portfolio into a single entry.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">3</div><div><b>Controlled Position Sizing</b><p>Keep position size disciplined; the 7–15% range is a rule-of-thumb example, not a guaranteed safe allocation.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">4</div><div><b>Sit Out Choppy Markets</b><p>If evidence is unclear or the market lacks direction, sitting out is a valid call.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">5</div><div><b>Take Profits with a Plan</b><p>Set exit targets before entry. An 80–85% gain target is not guaranteed and can reverse quickly.</p></div></article>
+   </div>
+   <aside class="goats-quote"><div class="goats-quote-label">THE JARVIS OBSIDIAN STANDARD</div><h3>Trade with evidence.<br>Protect your edge.</h3><blockquote>“Accuracy before activity.<br>Protection before profit.<br>Evidence before confidence.”</blockquote><p class="goats-motto">A disciplined decision is better than a forced trade. Jarvis should call WAIT when the evidence is not there.</p></aside>
+  </div>
+  <footer class="goats-footer"><div class="goats-reminder">REMEMBER · PATIENCE FIRST. WAIT FOR THE SIGNAL.</div><div class="goats-controls"><label class="goats-dont"><input id="goatsDontShow" type="checkbox"> Don’t show again</label><button class="goats-dismiss" id="goatsDismiss" type="button">Got it · Continue</button></div></footer>
+ </section>
+</div>
+<script>
+(()=>{
+ const modal=document.getElementById('goatsWelcome');
+ if(!modal||modal.dataset.bound)return;modal.dataset.bound='1';
+ const dont=document.getElementById('goatsDontShow');
+ const close=()=>{
+  if(dont.checked){try{localStorage.setItem('obsidian_goats_promo_optout_v1','1')}catch(_){}}
+  modal.classList.remove('open');document.body.style.overflow='';
+ };
+ const show=()=>{
+  if(!document.body.classList.contains('member-authenticated'))return;
+  let optedOut=false;try{optedOut=localStorage.getItem('obsidian_goats_promo_optout_v1')==='1'}catch(_){}
+  if(optedOut)return;
+  modal.classList.add('open');document.body.style.overflow='hidden';
+ };
+ document.getElementById('goatsClose').addEventListener('click',close);
+ document.getElementById('goatsDismiss').addEventListener('click',close);
+ modal.addEventListener('click',e=>{if(e.target===modal)close()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('open'))close()});
+ window.addEventListener('obsidian-session-ready',show);
+ if(document.body.classList.contains('member-authenticated'))show();
+})();
+</script>
 </body></html>
