@@ -1782,7 +1782,7 @@ function renderMarket(m){
  if(String(m.asset||'').toUpperCase()==='BTC'&&Number(m.timeframe)===15)renderBrainIntelligence(m);
  const body=document.body;
  const isOwner=body.classList.contains('member-owner');
- const isPremium=body.classList.contains('member-premium')||body.classList.contains('member-insane')||isOwner;
+ const isPremium=body.classList.contains('member-premium')||isOwner;
  const isStandard=body.classList.contains('member-standard');
  const isFree=body.classList.contains('member-free')||(!isOwner&&!isPremium&&!isStandard);
  const side=String(m.side||'WAIT').toUpperCase();
