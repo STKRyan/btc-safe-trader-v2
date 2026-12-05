@@ -168,6 +168,22 @@ const { chromium } = require('playwright');
     if (await page.locator('#goatsWelcome.open').count()) await page.locator('#goatsClose').click();
     const mobileWidth = await page.evaluate(() => ({ viewport: window.innerWidth, page: document.documentElement.scrollWidth }));
     if (mobileWidth.page > mobileWidth.viewport + 2) throw new Error('Mobile page has horizontal overflow: ' + JSON.stringify(mobileWidth));
+    // Both market horizons must show live interval timers without overflowing on phone or desktop.
+    const mobileTimers = await page.locator('#markets5 [data-market-countdown], #markets [data-market-countdown]').count();
+    if (mobileTimers < 2) throw new Error('5m/15m market countdowns are missing on mobile.');
+    const mobileTimerLabels = await page.locator('#markets5 [data-market-countdown], #markets [data-market-countdown]').allTextContents();
+    if (!mobileTimerLabels.some(x => x.includes('NEW 5M IN')) || !mobileTimerLabels.some(x => x.includes('NEW 15M IN'))) throw new Error('Both 5m and 15m countdown labels must be visible.');
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.waitForTimeout(150);
+    const desktopWidth = await page.evaluate(() => ({ viewport: window.innerWidth, page: document.documentElement.scrollWidth }));
+    if (desktopWidth.page > desktopWidth.viewport + 2) throw new Error('Desktop page has horizontal overflow: ' + JSON.stringify(desktopWidth));
+    const desktopLayout = await page.evaluate(() => {
+      const five = document.querySelector('#markets5')?.getBoundingClientRect();
+      const fifteen = document.querySelector('#markets')?.getBoundingClientRect();
+      return { fiveWidth: five?.width || 0, fifteenWidth: fifteen?.width || 0, timers: document.querySelectorAll('#markets5 [data-market-countdown], #markets [data-market-countdown]').length };
+    });
+    if (!(desktopLayout.fiveWidth > 0 && desktopLayout.fifteenWidth > 0 && desktopLayout.timers >= 2)) throw new Error('Desktop 5m/15m timer layout did not render correctly: ' + JSON.stringify(desktopLayout));
+    await page.setViewportSize({ width: 390, height: 844 });
 
     // The worded market display must show the original call and snipe in the same market card.
     await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('QUICK READ'), null, { timeout: 8000 });
@@ -180,6 +196,19 @@ const { chromium } = require('playwright');
     if (await marketCard.locator('.snipe-chip').count()) throw new Error('Duplicate snipe chip should not replace the single active snipe display.');
     if (!marketText.includes('68%')) throw new Error('Active DOWN snipe percentage was not displayed independently of the UP market call.');
     // Confirm tier-specific market content: Free gets no scalp/snipe; whale intelligence is Premium-only.
+    const retestRendering = await page.evaluate(() => {
+      const node = document.createElement('div');
+      node.innerHTML = renderMarket({
+        asset: 'BTC', timeframe: 5, side: 'UP', action: 'BUY',
+        strength: 70, flip_risk: 20,
+        retest: { status: 'IN_PROGRESS', direction: 'UP', reason: 'Price is testing the breakout level.' }
+      });
+      return { visible: !!node.querySelector('.retest-explain'), text: node.querySelector('.retest-explain')?.textContent || '' };
+    });
+    if (!retestRendering.visible || !retestRendering.text.includes('WAIT FOR CONFIRMATION') || !retestRendering.text.includes('testing the breakout level')) {
+      throw new Error('Completed-candle retest evidence did not render with its explanation.');
+    }
+
     const tierMarketAccess = await page.evaluate(() => {
       const body = document.body, original = body.className;
       const market = { asset: 'BTC', timeframe: 5, side: 'UP', action: 'BUY', strength: 70, signal_confidence: 70, flip_risk: 20 };

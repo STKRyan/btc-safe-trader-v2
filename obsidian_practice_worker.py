@@ -20,7 +20,7 @@ from urllib.request import Request, urlopen
 import psycopg
 from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
-from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
+from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals, detect_level_retest
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
 from obsidian_risk_policy import (
@@ -42,7 +42,7 @@ MEMBER_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 MEMBER_COINBASE_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "HYPE")
 STOP = False
 RESEARCH_URL = os.getenv("OBSIDIAN_MARKET_RESEARCH_URL", "https://obsidian-live-market-intelligence.onrender.com/api/v1/market/research")
-RESEARCH_REFRESH_SECONDS = max(60, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECONDS", "90")))
+RESEARCH_REFRESH_SECONDS = max(600, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECONDS", "600")))
 _RESEARCH_CACHE = {}
 _RESEARCH_LOCK = threading.Lock()
 
@@ -160,6 +160,7 @@ def market_brain(asset, timeframe_minutes=15):
         return None
     # Do not use a still-forming candle for directional evidence.
     candles = candles[:-1]
+    retest = detect_level_retest(candles)
     closes = [float(row[4]) for row in candles]
     highs = [float(row[2]) for row in candles]
     lows = [float(row[3]) for row in candles]
@@ -217,6 +218,7 @@ def market_brain(asset, timeframe_minutes=15):
         "suggested_stop_distance_pct": round(max(atr_pct * 1.5, 0.15), 5),
         "flow_imbalance": round(flow_imbalance, 4),
         "book_imbalance": round(book_imbalance, 4),
+        "retest": retest,
         "observed_at": utcnow().isoformat(),
     }
 
@@ -313,6 +315,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
             "flow_imbalance": brain1.get("flow_imbalance"),
             "book_imbalance": brain1.get("book_imbalance"),
             "volume_ratio": brain1.get("volume_ratio"),
+            "retest": brain1.get("retest"),
         },
         "chart": {
             "decision": brain2.get("decision"),
@@ -397,6 +400,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "okx": okx,
         "bot_brain": bot_brain,
         "venue_confirmations": venue_confirmations,
+        "retest": brain1.get("retest"),
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
         "observed_at": utcnow().isoformat(),
         "evidence_is_probability": False,
@@ -606,6 +610,27 @@ def learned_pattern_gate(conn, asset, timeframe, direction):
     # have demonstrably underperformed after conservative paper costs.
     return rate >= 0.65, sample, round(rate * 100.0, 1)
 
+
+def scalp_calibration_rates(conn, user_id, asset, timeframe=5, lookback=30, min_sample=10):
+    """Use only settled five-minute scalp outcomes for side-specific rates."""
+    result = {"buy_rate": None, "sell_rate": None, "buy_sample": 0,
+              "sell_sample": 0, "calibrated": False, "minimum_sample": min_sample}
+    for direction, rate_key, sample_key in (("UP", "buy_rate", "buy_sample"),
+                                             ("DOWN", "sell_rate", "sell_sample")):
+        rows = conn.execute("""
+          SELECT outcome FROM obsidian_member_paper_positions
+          WHERE user_id=%s AND asset=%s AND timeframe_minutes=%s AND strategy='scalp'
+            AND direction=%s AND outcome IN ('WIN','LOSS')
+          ORDER BY closed_at DESC LIMIT %s
+        """, (user_id, asset, timeframe, direction, lookback)).fetchall()
+        sample = len(rows)
+        result[sample_key] = sample
+        if sample >= min_sample:
+            wins = sum(row[0] == "WIN" for row in rows)
+            result[rate_key] = round(100.0 * wins / sample, 1)
+    result["calibrated"] = result["buy_rate"] is not None or result["sell_rate"] is not None
+    result["source"] = "member_settled_5m_scalp_paper_outcomes"
+    return result
 
 def counts(conn, run_id):
     row = conn.execute("""
@@ -960,6 +985,14 @@ def scan_member_auto_paper_trades(conn):
                 opened = utcnow()
                 expires = opened.timestamp() + int(timeframe) * 60
                 reason = dict(evidence)
+                if strategy == "scalp" and timeframe == 5:
+                    reason["scalp_intelligence"] = {
+                        "calibration": scalp_calibration_rates(conn, user_id, asset, 5),
+                        "first_profit_review_pct": 1.0,
+                        "stretch_targets_pct": [2.0, 5.0, 10.0],
+                        "target_policy": "Review profit at 1%; extend only while fresh momentum and trailing protection remain valid.",
+                        "rates_are_probabilities": True,
+                    }
                 reason["member_auto_entry"] = {
                     "strategy": strategy, "brain_votes": votes,
                     "evidence_score": score, "required_score": 65,

@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, standalone-supreme-dashboard]
   push:
-    branches: [multi-scanner-independent-brain-feeds, standalone-supreme-dashboard]
+    branches: [multi-scanner-independent-brain-feeds, standalone-supreme-dashboard, feature/jarvis-parlay-intelligence]
 
 jobs:
   tests:

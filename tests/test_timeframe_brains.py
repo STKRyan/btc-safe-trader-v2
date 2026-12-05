@@ -18,6 +18,31 @@ def candles(direction, base):
 
 
 class TimeframeBrainTests(unittest.TestCase):
+    def test_upside_retest_is_in_progress_until_a_closed_candle_confirms(self):
+        rows = []
+        # Build a stable range with a resistance near 101.
+        for i in range(15):
+            rows.append([i, "100", "101", "99", "100", "10"])
+        # Completed breakout close above resistance.
+        rows.append([15, "100.8", "102", "100.7", "101.5", "20"])
+        # Latest completed candle retests the level but closes on it.
+        rows.append([16, "101.4", "101.6", "100.95", "101.02", "15"])
+        result = brains.detect_level_retest(rows)
+        self.assertEqual(result["status"], "IN_PROGRESS")
+        self.assertEqual(result["direction"], "UP")
+
+    def test_upside_retest_confirmation_and_failure_are_distinguished(self):
+        base = [[i, "100", "101", "99", "100", "10"] for i in range(15)]
+        base.append([15, "100.8", "102", "100.7", "101.5", "20"])
+        confirmed = brains.detect_level_retest(base + [[16, "101.2", "102", "100.95", "101.5", "15"]])
+        failed = brains.detect_level_retest(base + [[16, "101.2", "101.3", "99.8", "99.9", "15"]])
+        self.assertEqual(confirmed["status"], "CONFIRMED")
+        self.assertEqual(failed["status"], "FAILED")
+
+    def test_malformed_or_insufficient_candles_do_not_create_a_retest(self):
+        self.assertIsNone(brains.detect_level_retest([]))
+        self.assertIsNone(brains.detect_level_retest([[0, "bad", "1", "0.5", "0.8"] for _ in range(20)]))
+
     def test_five_minute_call_abstains_when_fifteen_minute_context_opposes(self):
         five = candles("DOWN", 200)
         fifteen = candles("UP", 100)

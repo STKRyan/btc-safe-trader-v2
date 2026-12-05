@@ -294,7 +294,10 @@ body.menu-open .drawer{transform:translateX(0)}body.menu-open .drawer-shade{opac
 .five-minute-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 .five-minute-grid .empty{grid-column:1/-1}
 @media(max-width:760px){.five-minute-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.timeframe-grid .asset{padding:11px!important}
+.direction.retest{background:#493719;color:#ffd17a;border:1px solid #a77935}.retest-explain{display:flex;flex-direction:column;gap:4px;margin:8px 0;padding:9px 10px;border:1px solid #a77935;border-left:3px solid #e7aa42;border-radius:8px;background:#211a0d;color:#f7e3bd;font-size:11px;line-height:1.4}.retest-explain b{font-size:10px;letter-spacing:.07em;color:#ffd17a}.retest-explain span{color:#e8d8b9}@media(max-width:760px){.retest-explain{font-size:10px;padding:8px}}.market-countdown{display:inline-flex;align-items:center;justify-content:center;gap:6px;max-width:100%;margin-top:6px;padding:5px 8px;border:1px solid #284c5b;border-radius:8px;background:linear-gradient(110deg,#081923,#0c2026);color:#8cebc8;font-size:clamp(8px,.65vw,10px);font-weight:900;letter-spacing:.055em;font-variant-numeric:tabular-nums;white-space:nowrap}.market-countdown b{color:#f4fbff;font-size:clamp(11px,.9vw,13px);font-variant-numeric:tabular-nums}.market-countdown[data-urgent="true"]{border-color:#a77935;color:#ffd17a;background:#281b0b}.timeframe-grid .asset{padding:11px!important}
+@media(min-width:1100px){.market-countdown{padding:6px 9px;gap:8px}.timeframe-column{min-width:0}.timeframe-grid .asset{min-width:0}}
+@media(max-width:760px){.market-countdown{font-size:8px;padding:4px 6px;gap:4px;letter-spacing:.025em}.market-countdown b{font-size:11px}.timeframe-column{overflow:hidden}.timeframe-grid .asset{min-width:0}}
+@media(max-width:380px){.market-countdown{font-size:7px;padding:4px 5px;gap:3px}.market-countdown b{font-size:10px}.timeframe-grid .asset-top{gap:5px}.timeframe-grid .direction{font-size:8px;padding:5px 6px}}
 .timeframe-grid .asset-name{font-size:16px}
 .timeframe-grid .radar-row{grid-template-columns:76px minmax(0,1fr)!important;gap:9px!important}
 .timeframe-grid .radar{width:76px!important;height:76px!important;flex-basis:76px!important}
@@ -1789,11 +1792,17 @@ function renderMarket(m){
  const initialSide=String(m.initial_side||m.initial_call||side).toUpperCase();
 
  const rawAction=String(m.action||'WAIT').toUpperCase();
- const action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('QUALIFIED CANDIDATE')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
+ const action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('QUALIFIED CANDIDATE')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('RETEST')?'RETEST':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
  const score=Math.max(0,Math.min(100,Number(m.strength??(Math.abs(Number(m.score||0))*20))));
  const risk=Math.max(0,Math.min(100,Number(m.flip_risk??m.flipRisk??50)));
- const actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')||action.includes('NO MARKET')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
+ const actionClass=action==='RETEST'?'retest':action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')||action.includes('NO MARKET')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
  const directionClass=side==='UP'?'up':side==='DOWN'?'down':'hold';
+ const retestInfo=m.retest&&typeof m.retest==='object'?m.retest:null;
+ const retestState=String(m.retest_status||m.retest_state||retestInfo?.status||'').toUpperCase();
+ const retestMessage=String(m.retest_reason||m.retest_explanation||m.next_step||retestInfo?.reason||'').trim();
+ const retestHeading=retestState==='CONFIRMED'?'RETEST CONFIRMED':retestState==='FAILED'?'RETEST FAILED':'RETEST · WAIT FOR CONFIRMATION';
+ const retestPanel=(action==='RETEST'||retestInfo)?'<div class="retest-explain"><b>'+retestHeading+'</b><span>'+escapeHtml(retestMessage||'Price is checking an important level. Wait for the level to hold or fail before acting.')+'</span></div>':'';
+
  const spot=liveSpot[String(m.asset||'').toUpperCase()+'USDT'],contract=liveContracts[String(m.contract_id||'')];
  const spotText=m.spot_price!==undefined&&m.spot_price!==null?Number(m.spot_price).toLocaleString(undefined,{maximumFractionDigits:2}):(spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—');
  const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid),ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
@@ -1870,10 +1879,10 @@ function renderMarket(m){
  const buyNotional=buyTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0);
  const sellNotional=sellTrades.reduce((sum,t)=>sum+Math.max(0,Number(t.notional)||0),0);
  const executedFlowHtml='<div class="executed-flow"><div class="executed-flow-head"><b>EXECUTED BUY / SELL · LAST 60S</b><span>'+totalTrades+' prints</span></div>'+(totalTrades?'<div class="executed-flow-bar"><i style="width:'+buyShare.toFixed(1)+'%"></i></div><div class="executed-flow-values"><span class="up">BUY '+buyShare.toFixed(0)+'% · '+buyCount+' trades · '+fmtPrice(buyNotional)+'</span><span class="down">SELL '+sellShare.toFixed(0)+'% · '+sellCount+' trades · '+fmtPrice(sellNotional)+'</span></div>':'<small>Waiting for actual exchange trade prints. No estimated buy/sell counts are shown.</small>')+'</div>';
- const freeCard='<article class="asset free-market-card '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+(side==='UP'?'UP CALL':side==='DOWN'?'DOWN CALL':'HOLD')+'</span></div><div class="free-call-line"><div><span>INITIAL CALL</span><b class="'+(initialSide==='UP'?'up':initialSide==='DOWN'?'down':'hold')+'">'+(initialSide==='UP'?'▲ UP':initialSide==='DOWN'?'▼ DOWN':'HOLD')+'</b></div><div><span>CURRENT CALL</span><b class="'+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':'HOLD')+'</b></div></div><div class="free-flip-note">FLIPS RECORDED · '+Number(m.flip_count||0)+'</div><div class="metric"><div class="metric-head"><span>FLIP RISK</span><b>'+risk.toFixed(0)+'%</b></div><div class="metric-track"><i class="risk-fill" style="width:'+risk+'%"></i></div></div><div class="free-flip-note">'+(risk>=65?'HIGH CHANGE RISK · CALL MAY FLIP':risk>=35?'WATCH · DIRECTION CAN CHANGE':'LOWER FLIP RISK · KEEP MONITORING')+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span></div></article>';
+ const freeCard='<article class="asset free-market-card '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div><div class="market-countdown" data-market-countdown="'+Number(m.timeframe)+'" aria-label="Time until next market interval"><span>NEW '+Number(m.timeframe)+'M IN</span><b>--:--</b></div></div><span class="direction '+actionClass+'">'+(side==='UP'?'UP CALL':side==='DOWN'?'DOWN CALL':'HOLD')+'</span></div><div class="free-call-line"><div><span>INITIAL CALL</span><b class="'+(initialSide==='UP'?'up':initialSide==='DOWN'?'down':'hold')+'">'+(initialSide==='UP'?'▲ UP':initialSide==='DOWN'?'▼ DOWN':'HOLD')+'</b></div><div><span>CURRENT CALL</span><b class="'+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':'HOLD')+'</b></div></div><div class="free-flip-note">FLIPS RECORDED · '+Number(m.flip_count||0)+'</div><div class="metric"><div class="metric-head"><span>FLIP RISK</span><b>'+risk.toFixed(0)+'%</b></div><div class="metric-track"><i class="risk-fill" style="width:'+risk+'%"></i></div></div><div class="free-flip-note">'+(risk>=65?'HIGH CHANGE RISK · CALL MAY FLIP':risk>=35?'WATCH · DIRECTION CAN CHANGE':'LOWER FLIP RISK · KEEP MONITORING')+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span></div></article>';
  if(isFree)return freeCard;
  const premiumIntelHtml=isPremium?renderPremiumMarketIntel(m):'';
- return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+executedFlowHtml+quickRead+outlookPanel+'<div class="asset-meters">'+meter('SIGNAL EVIDENCE',strength,'signal-fill')+meter('FLIP RISK',risk,'risk-fill')+scalpMetric+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+marketProbabilityHTML(m)+goldContext+goldQuotes+tradePlan+positionManagementPanel+snipePanel+snipeEvidencePanel+goldMomentum+brainHtml+recordHtml+premiumIntelHtml+'</article>';
+ return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div><div class="market-countdown" data-market-countdown="'+Number(m.timeframe)+'" aria-label="Time until next market interval"><span>NEW '+Number(m.timeframe)+'M IN</span><b>--:--</b></div></div><span class="direction '+actionClass+'"'+action+'</span></div>'+retestPanel+'<div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+executedFlowHtml+quickRead+outlookPanel+'<div class="asset-meters">'+meter('SIGNAL EVIDENCE',strength,'signal-fill')+meter('FLIP RISK',risk,'risk-fill')+scalpMetric+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+marketProbabilityHTML(m)+goldContext+goldQuotes+tradePlan+positionManagementPanel+snipePanel+snipeEvidencePanel+goldMomentum+brainHtml+recordHtml+premiumIntelHtml+'</article>';
 }
 function renderMarkets(){
  const plan=document.body.classList.contains('member-free')?'free':
@@ -1894,6 +1903,22 @@ function renderMarkets(){
  const count=plan==='free'?'3 CRYPTO':plan==='standard'?'4 CRYPTO + GOLD':'7 CRYPTO + GOLD';
  const label=el('marketCount');if(label)label.textContent='15M · '+count+' · LIVE';
 }
+function updateMarketCountdowns(){
+ const now=Math.floor(Date.now()/1000);
+ document.querySelectorAll('[data-market-countdown]').forEach(node=>{
+   const minutes=Number(node.getAttribute('data-market-countdown'));
+   if(!Number.isFinite(minutes)||minutes<=0)return;
+   const interval=minutes*60;
+   const remaining=interval-(now%interval);
+   const mm=String(Math.floor(remaining/60)).padStart(2,'0');
+   const ss=String(remaining%60).padStart(2,'0');
+   const value=node.querySelector('b');
+   if(value)value.textContent=mm+':'+ss;
+   node.dataset.urgent=remaining<=30?'true':'false';
+ });
+}
+updateMarketCountdowns();
+setInterval(updateMarketCountdowns,1000);
 renderMarkets();
 window.addEventListener('obsidian-session-ready',renderMarkets);
 window.addEventListener('obsidian-membership-ready',renderMarkets);
