@@ -28,3 +28,5 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_jarvis_market_microstructure.py' -v
       - name: Run Insane engine tests
         run: python -m unittest discover -s tests -p 'test_jarvis_insane_engine.py' -v
+      - name: Run three-brain safety tests
+        run: python -m unittest discover -s tests -p 'test_three_brain_adjudication.py' -v
