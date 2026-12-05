@@ -1573,7 +1573,7 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
 </div>
 
 <div class="research-desk panel"><div class="research-desk-head"><div><span class="eyebrow">MULTI-SOURCE RESEARCH</span><h3>RESEARCH DESK</h3><p>Search players, teams, injuries, matchups and breaking updates</p></div><span class="research-badge">ESPN + NEWS BACKUP</span></div><div class="research-search"><input id="researchQuery" type="search" maxlength="180" placeholder="Search a player, team, matchup or injury report"><button type="button" id="researchRun">SEARCH SOURCES</button></div><div id="researchStatus" class="research-status">Research runs on demand and shows source links and update times.</div><div id="researchResults" class="research-results"><div class="empty">Choose RESEARCH on a matchup or search for a player or team.</div></div></div>
-<div class="panel practice-history"><div class="sports-section-head"><div><h3>PRACTICE SPIN HISTORY</h3><p>MARK EACH COMPLETED SLIP WIN OR LOSS TO TRACK THE RECORD</p></div></div><div id="practiceHistory"><div class="empty">Your practice spins will appear here.</div></div></div>
+<div class="panel practice-history"><div class="sports-section-head"><div><h3>PRACTICE SPIN HISTORY</h3><p>MARK EACH COMPLETED SLIP WIN OR LOSS TO TRACK THE RECORD</p></div></div><small id="practiceSyncStatus">SIGN IN WITH PREMIUM TO SYNC PRACTICE HISTORY ACROSS DEVICES</small><div id="practiceHistory"><div class="empty">Your practice spins will appear here.</div></div></div>
 <div class="panel sports-method"><h3>THREE-BRAIN REVIEW · NO FORCED PICKS</h3><div class="three-brain-grid"><div><b>01 · MARKET BRAIN</b><span>De-vig consensus, best price, spread and cross-book disagreement.</span></div><div><b>02 · RESEARCH BRAIN</b><span>ESPN event context, injury/status notes and recent source-linked reporting.</span></div><div><b>03 · RISK BRAIN</b><span>Game phase, stale data, correlated legs, edge quality and stop/go discipline.</span></div></div><div class="sports-disclaimer">80%+ is an aspiration, not a verified result or guarantee. No calibrated player-projection model is currently connected, so the engine will not invent player probabilities or force a parlay.</div></div>
 </section>
 
@@ -2168,15 +2168,81 @@ let activeSport='nba',sportsPayload=null,qualifiedPicks=[],practiceCandidates=[]
 
 const PRACTICE_KEY='obsidian_sports_practice_v1';
 let practiceHistory=[],practiceStorageAvailable=true;
+let practiceSyncReady=false,practiceSyncBusy=false,practiceSyncQueued=false,practiceSyncTimer=null;
 try{
  const saved=JSON.parse(localStorage.getItem(PRACTICE_KEY)||'[]');
  if(Array.isArray(saved))practiceHistory=saved.filter(x=>x&&typeof x==='object').slice(0,100);
 }catch(_){practiceStorageAvailable=false;}
+function hasSportsPaperAccess(){
+ return document.body.classList.contains('member-premium')||
+        document.body.classList.contains('member-insane')||
+        document.body.classList.contains('member-owner');
+}
+function sportsPaperCsrf(){
+ const part=document.cookie.split(';').map(x=>x.trim()).find(x=>x.startsWith('obsidian_csrf='));
+ if(!part)return '';
+ try{return decodeURIComponent(part.slice(13))}catch(_){return part.slice(13)}
+}
+function setPracticeSyncStatus(message){
+ const node=el('practiceSyncStatus');if(node)node.textContent=message;
+}
+async function syncPracticeHistory(){
+ if(!practiceSyncReady||!document.body.classList.contains('member-authenticated')||!hasSportsPaperAccess())return;
+ if(practiceSyncBusy){practiceSyncQueued=true;return;}
+ practiceSyncBusy=true;
+ try{
+  const response=await fetch('/api/v1/sports-paper/history',{
+   method:'PUT',credentials:'same-origin',cache:'no-store',
+   headers:{'Content-Type':'application/json','X-CSRF-Token':sportsPaperCsrf()},
+   body:JSON.stringify({history:practiceHistory.slice(0,100)})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||'Account sync unavailable');
+  setPracticeSyncStatus('SYNCED TO YOUR ACCOUNT · AVAILABLE ON PC AND MOBILE');
+ }catch(_){setPracticeSyncStatus('ACCOUNT SYNC UNAVAILABLE · THIS DEVICE COPY IS PRESERVED');}
+ finally{
+  practiceSyncBusy=false;
+  if(practiceSyncQueued){practiceSyncQueued=false;queuePracticeHistorySync();}
+ }
+}
+function queuePracticeHistorySync(){
+ if(!practiceSyncReady)return;
+ if(practiceSyncTimer)clearTimeout(practiceSyncTimer);
+ practiceSyncTimer=setTimeout(()=>{practiceSyncTimer=null;syncPracticeHistory();},450);
+}
 function savePracticeHistory(){
  try{localStorage.setItem(PRACTICE_KEY,JSON.stringify(practiceHistory.slice(0,100)));practiceStorageAvailable=true;}
  catch(_){practiceStorageAvailable=false;}
  renderPracticeHistory();
+ queuePracticeHistorySync();
 }
+function practiceSlipStamp(slip){
+ return Date.parse(slip?.settledAt||slip?.createdAt||'')||0;
+}
+async function loadSportsPracticeHistory(){
+ if(!document.body.classList.contains('member-authenticated')||!hasSportsPaperAccess())return;
+ try{
+  const response=await fetch('/api/v1/sports-paper/history',{credentials:'same-origin',cache:'no-store'});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.detail||'Account sync unavailable');
+  const merged=new Map();
+  [...(Array.isArray(data.history)?data.history:[]),...practiceHistory].forEach(slip=>{
+   if(!slip||!slip.id)return;
+   const key=String(slip.id),prior=merged.get(key);
+   if(!prior||practiceSlipStamp(slip)>=practiceSlipStamp(prior))merged.set(key,slip);
+  });
+  practiceHistory=[...merged.values()].sort((a,b)=>practiceSlipStamp(b)-practiceSlipStamp(a)).slice(0,100);
+  practiceSyncReady=true;
+  savePracticeHistory();
+  setPracticeSyncStatus('SYNCED TO YOUR ACCOUNT · AVAILABLE ON PC AND MOBILE');
+ }catch(_){
+  practiceSyncReady=false;
+  setPracticeSyncStatus('ACCOUNT SYNC UNAVAILABLE · THIS DEVICE COPY IS PRESERVED');
+ }
+}
+window.addEventListener('obsidian-session-ready',loadSportsPracticeHistory);
+window.addEventListener('obsidian-membership-ready',loadSportsPracticeHistory);
+if(document.body.classList.contains('member-authenticated'))loadSportsPracticeHistory();
 function renderPracticeHistory(){
  const node=el('practiceHistory');if(!node)return;
  const settled=practiceHistory.filter(x=>x.result!=='PENDING'),wins=practiceHistory.filter(x=>x.result==='WIN').length,losses=practiceHistory.filter(x=>x.result==='LOSS').length;
