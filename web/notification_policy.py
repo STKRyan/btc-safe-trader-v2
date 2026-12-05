@@ -1,0 +1,68 @@
+"""Importance-ranked notification policy for Obsidian market and pick events.
+
+Pure policy only: delivery, browser permissions, push subscriptions and audio
+playback are handled by clients/services after the event pipeline is connected.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+ACTIONS = {"BUY", "SELL", "HOLD", "EXIT", "WAIT", "NO_TRADE", "ENTER", "TAKE_PROFIT"}
+CRITICAL_TYPES = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK"}
+HIGH_TYPES = {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "TARGET_HIT",
+              "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL"}
+
+
+def classify_notification(event: Any, previous: Any = None) -> dict | None:
+    """Return a deduplicable notification only for meaningful, evidenced changes."""
+    if not isinstance(event, dict):
+        return None
+    kind = str(event.get("event_type") or event.get("type") or "").strip().upper()
+    action = str(event.get("action") or "").strip().upper()
+    if action not in ACTIONS:
+        action = ""
+    explicit = kind in CRITICAL_TYPES | HIGH_TYPES
+    prev_action = str(previous.get("action") or "").strip().upper() if isinstance(previous, dict) else ""
+    action_changed = bool(action and action != prev_action and action in {"BUY", "SELL", "EXIT", "TAKE_PROFIT", "ENTER"})
+    confirmed = event.get("confirmed") is True or event.get("entry_confirmed") is True
+    if not explicit and not (action_changed and confirmed):
+        return None
+
+    if kind in CRITICAL_TYPES or action == "EXIT":
+        importance, sound = "critical", "urgent"
+    elif kind in HIGH_TYPES or (action_changed and confirmed):
+        importance, sound = "high", "strong"
+    else:
+        importance, sound = "standard", "soft"
+
+    market = str(event.get("market_id") or event.get("contract_id") or event.get("asset") or event.get("symbol") or "market")[:160]
+    strategy = str(event.get("strategy") or event.get("timeframe") or "signal")[:80]
+    evidence_key = str(event.get("evidence_fingerprint") or event.get("source_event_id") or "")
+    if not evidence_key:
+        # Without a source identity, do not emit a repeatable notification.
+        return None
+    identity = "|".join((kind, market, strategy, action, evidence_key))
+    notification_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:24]
+    title = str(event.get("title") or f"{action or kind.replace('_', ' ')} · {market}")[:140]
+    reason = str(event.get("reason") or event.get("summary") or "A meaningful market update was confirmed.")[:240]
+    return {
+        "id": notification_id,
+        "importance": importance,
+        "sound_profile": sound,
+        "event_type": kind,
+        "market_id": market,
+        "strategy": strategy,
+        "action": action or None,
+        "title": title,
+        "body": reason,
+        "entry": event.get("entry"),
+        "target": event.get("target"),
+        "stop": event.get("stop"),
+        "price": event.get("price"),
+        "odds": event.get("odds"),
+        "evidence_fingerprint": evidence_key,
+        "market_type": str(event.get("market_type") or "unknown")[:40],
+        "requires_user_action": action in {"BUY", "SELL", "ENTER", "EXIT", "TAKE_PROFIT"},
+    }
