@@ -3140,6 +3140,8 @@ async function startObsidianCheckout(plan,button){
 document.querySelectorAll('[data-billing-plan]').forEach(button=>button.addEventListener('click',()=>startObsidianCheckout(button.dataset.billingPlan,button)));
 window.addEventListener('obsidian-session-ready',()=>{if(pendingBillingPlan){const plan=pendingBillingPlan;pendingBillingPlan=null;startObsidianCheckout(plan,null);}});
 let lastObsidianEntitlementTier=null;
+let lastObsidianEntitlementSignature=null;
+let forceObsidianAccessRefresh=false;
 async function refreshObsidianMembership(){
  try{
   const response=await fetch('/api/v1/billing/status',{credentials:'same-origin',cache:'no-store'});
@@ -3148,6 +3150,10 @@ async function refreshObsidianMembership(){
   document.body.classList.remove('member-free','member-standard','member-premium','member-insane','member-owner');
   const isOwner=data.is_owner===true;
   const tier=(data.active&&['standard','premium','insane'].includes(data.plan))?data.plan:'free';
+  const entitlementSignature=tier+'|'+(isOwner?'owner':'member');
+  const membershipChanged=lastObsidianEntitlementSignature===null||
+    lastObsidianEntitlementSignature!==entitlementSignature||forceObsidianAccessRefresh;
+  forceObsidianAccessRefresh=false;
   if(lastObsidianEntitlementTier&&lastObsidianEntitlementTier!==tier){
    if(typeof liveSocket!=='undefined'&&liveSocket){liveSocket.onclose=null;liveSocket.close(1000,'membership changed');liveSocket=null;}
    if(!['premium','insane'].includes(tier)){
@@ -3157,11 +3163,12 @@ async function refreshObsidianMembership(){
   }
   if(lastObsidianEntitlementTier&&['premium','insane'].includes(lastObsidianEntitlementTier)&&tier==='free')showBillingReturnNotice('Your 24-hour Premium access has ended. Your dashboard is now restricted to Free access: BTC, ETH and SOL.','info');
   lastObsidianEntitlementTier=tier;
+  lastObsidianEntitlementSignature=entitlementSignature;
   document.body.classList.add('member-'+tier);
   // Insane has its own interface and must not inherit Premium-only UI.
   if(isOwner)document.body.classList.add('member-owner');
   document.body.dataset.membership=isOwner?'owner':tier;
-  window.dispatchEvent(new Event('obsidian-membership-ready'));
+  if(membershipChanged)window.dispatchEvent(new CustomEvent('obsidian-membership-ready',{detail:{tier,changed:true}}));
   const isManual=data.manual_grant===true;
   const isPaid=!isOwner&&!isManual&&data.active===true&&data.status==='active'&&['standard','premium','insane'].includes(data.plan);
   const isStripeTrial=!isOwner&&!isManual&&data.active===true&&data.status==='trialing'&&['standard','premium','insane'].includes(data.plan);
@@ -3187,7 +3194,7 @@ async function refreshObsidianMembership(){
   return data;
  }catch(_){return null;}
 }
-window.addEventListener('obsidian-session-ready',refreshObsidianMembership);refreshObsidianMembership();
+window.addEventListener('obsidian-session-ready',()=>{forceObsidianAccessRefresh=true;refreshObsidianMembership();});refreshObsidianMembership();
 setInterval(refreshObsidianMembership,60000);window.addEventListener('focus',refreshObsidianMembership);
 async function handleBillingReturn(){
  const params=new URLSearchParams(window.location.search),result=params.get('billing');if(result!=='success'&&result!=='cancelled')return;
