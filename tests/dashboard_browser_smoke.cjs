@@ -274,6 +274,10 @@ const { chromium } = require('playwright');
     }
     await page.locator('#buildManualSlip').click();
     await page.waitForFunction(() => /4-LEG PRACTICE SLIP SAVED/i.test(document.querySelector('#manualSlipPreview')?.textContent || ''));
+    await page.waitForFunction(() => {
+      const saved = JSON.parse(localStorage.getItem('obsidian_sports_practice_v1_browser-smoke-user') || '[]');
+      return saved.length && saved[0].legs?.length === 4;
+    });
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('obsidian_sports_practice_v1_browser-smoke-user') || '[]'));
     if (!saved.length || saved[0].legs?.length !== 4) throw new Error('Four-leg player-prop practice slip was not saved.');
 
