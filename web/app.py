@@ -218,8 +218,8 @@ async def broadcast(event: dict):
         timeframe = 0
     if kind == "signal_update" and timeframe:
         event["timeframe"] = timeframe
-    standard_assets = {"BTC", "ETH", "SOL", "GOLD"}
-    standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
+    standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD"}
+    standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
     for client in tuple(viewers):
         plan = viewer_plans.get(client, "premium")
         if plan == "free":
@@ -1400,7 +1400,7 @@ def health():
 
 # Public spot-market overview. This contains exchange spot quotes only, not prediction-contract execution data.
 _market_overview_cache: tuple[float, dict] | None = None
-_FREE_MARKET_OVERVIEW_SYMBOLS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT", "XRP": "XRPUSDT"}
+_FREE_MARKET_OVERVIEW_SYMBOLS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT"}
 _PREMIUM_MARKET_OVERVIEW_SYMBOLS = {
     **_FREE_MARKET_OVERVIEW_SYMBOLS, "XRP": "XRPUSDT", "DOGE": "DOGEUSDT",
     "BNB": "BNBUSDT", "HYPE": "HYPEUSDT",
@@ -1415,7 +1415,7 @@ async def market_overview(request: FastAPIRequest):
                        else _FREE_MARKET_OVERVIEW_SYMBOLS)
     now = time.time()
     cache_key = "premium" if plan in ("premium", "insane") else "free"
-    if _market_overview_cache and now - _market_overview_cache[0] < 8 and _market_overview_cache[1].get("membership_scope") == cache_key:
+    if _market_overview_cache and now - _market_overview_cache[0] < 3 and _market_overview_cache[1].get("membership_scope") == cache_key:
         return _market_overview_cache[1]
     symbols = list(visible_symbols.values())
     params = urlencode({"symbols": json.dumps(symbols, separators=(",", ":"))})
@@ -1574,7 +1574,7 @@ async def market_history(request: FastAPIRequest, symbol: str = "BTCUSDT", inter
     limit = max(50, min(500, int(limit)))
     cache_key = symbol + ":" + interval
     cached = _market_history_cache.get(cache_key)
-    if cached and time.time() - cached[0] < 15:
+    if cached and time.time() - cached[0] < 5:
         return {"ok": True, "symbol": symbol, "interval": interval, "candles": cached[1], "cached": True}
     query = urlencode({"symbol": symbol, "interval": interval, "limit": limit})
     url = "https://data-api.binance.vision/api/v3/klines?" + query
@@ -1661,7 +1661,7 @@ async def stream(websocket: WebSocket):
     await websocket.accept()
     viewers.add(websocket)
     viewer_plans[websocket] = plan
-    free_assets = {"BTC", "ETH", "SOL", "XRP"}
+    free_assets = {"BTC", "ETH", "SOL"}
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
     def visible_signal(event):
