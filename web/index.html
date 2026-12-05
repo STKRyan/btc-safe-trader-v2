@@ -1797,9 +1797,11 @@ function renderMarket(m){
  const risk=Math.max(0,Math.min(100,Number(m.flip_risk??m.flipRisk??50)));
  const actionClass=action==='RETEST'?'retest':action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')||action.includes('NO MARKET')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
  const directionClass=side==='UP'?'up':side==='DOWN'?'down':'hold';
- const retestState=String(m.retest_status||m.retest_state||'').toUpperCase();
- const retestMessage=String(m.retest_reason||m.retest_explanation||m.next_step||'').trim();
- const retestPanel=action==='RETEST'?'<div class="retest-explain"><b>'+ (retestState==='CONFIRMED'?'RETEST CONFIRMED':retestState==='FAILED'?'RETEST FAILED':'RETEST · WAIT FOR CONFIRMATION') +'</b><span>'+ (retestMessage||'Price is checking an important level. Wait for the level to hold or fail before acting.') +'</span></div>':'';
+ const retestInfo=m.retest&&typeof m.retest==='object'?m.retest:null;
+ const retestState=String(m.retest_status||m.retest_state||retestInfo?.status||'').toUpperCase();
+ const retestMessage=String(m.retest_reason||m.retest_explanation||m.next_step||retestInfo?.reason||'').trim();
+ const retestHeading=retestState==='CONFIRMED'?'RETEST CONFIRMED':retestState==='FAILED'?'RETEST FAILED':'RETEST · WAIT FOR CONFIRMATION';
+ const retestPanel=(action==='RETEST'||retestInfo)?'<div class="retest-explain"><b>'+retestHeading+'</b><span>'+escapeHtml(retestMessage||'Price is checking an important level. Wait for the level to hold or fail before acting.')+'</span></div>':'';
 
  const spot=liveSpot[String(m.asset||'').toUpperCase()+'USDT'],contract=liveContracts[String(m.contract_id||'')];
  const spotText=m.spot_price!==undefined&&m.spot_price!==null?Number(m.spot_price).toLocaleString(undefined,{maximumFractionDigits:2}):(spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—');
