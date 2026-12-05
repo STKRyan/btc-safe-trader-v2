@@ -30,6 +30,61 @@ PAPER_GOAL_USD = max(PAPER_STARTING_BANKROLL, float(os.getenv("PAPER_GOAL_USD", 
 PAPER_POSITION_FRACTION = min(0.05, max(0.001, float(os.getenv("PAPER_POSITION_FRACTION", "0.01"))))
 # Hard account-wide exposure ceiling: 5% of the original bankroll, not 5% per trade.
 PAPER_TOTAL_EXPOSURE_FRACTION = 0.05
+JARVIS_KNOWLEDGE_URL=os.getenv("JARVIS_KNOWLEDGE_URL","").strip()
+JARVIS_KNOWLEDGE_TOKEN=os.getenv("JARVIS_KNOWLEDGE_TOKEN","").strip()
+_JARVIS_CACHE={}
+_JARVIS_LAST_PUBLISH={}
+_JARVIS_LAST_ERROR=0.0
+
+
+def jarvis_peer_context(asset, timeframe):
+    """Read fresh market verdicts from the other Jarvis bot(s)."""
+    key=(str(asset).upper(),int(timeframe)); stamp=time.time()
+    cached=_JARVIS_CACHE.get(key)
+    if cached and stamp-cached[0]<8:return cached[1]
+    result={"events":[],"score":0,"side":"WAIT","sources":[]}
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
+        _JARVIS_CACHE[key]=(stamp,result);return result
+    try:
+        response=requests.get(JARVIS_KNOWLEDGE_URL,
+            params={"asset":key[0],"timeframe":key[1],"limit":24},
+            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
+        response.raise_for_status();events=response.json().get("events",[])
+        latest={}
+        for event in events:
+            bot=str(event.get("bot","")).lower()
+            if bot in {"","multi"} or event.get("event_type")!="market_snapshot":continue
+            try:
+                event_at=datetime.fromisoformat(str(event.get("received_at","")).replace("Z","+00:00"))
+                age=(datetime.now(timezone.utc)-event_at).total_seconds()
+            except Exception:continue
+            if age>120 or age< -15 or event.get("side") not in ("UP","DOWN"):continue
+            if bot not in latest:latest[bot]={**event,"age_seconds":age}
+        votes=[1 if e["side"]=="UP" else -1 for e in latest.values()]
+        score=sum(votes)
+        result={"events":list(latest.values()),"score":score,
+                "side":"UP" if score>0 else "DOWN" if score<0 else "WAIT",
+                "sources":list(latest.keys())}
+    except Exception:pass
+    _JARVIS_CACHE[key]=(stamp,result);return result
+
+
+def jarvis_publish(event, force=False):
+    """Share compact, sanitized market snapshots and resolved outcomes across bots."""
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:return
+    key=(str(event.get("asset","")).upper(),int(event.get("timeframe",5)),str(event.get("event_type","market_snapshot")))
+    stamp=time.time()
+    if not force and stamp-_JARVIS_LAST_PUBLISH.get(key,0)<10:return
+    try:
+        response=requests.post(JARVIS_KNOWLEDGE_URL,json=event,
+            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
+        response.raise_for_status();_JARVIS_LAST_PUBLISH[key]=stamp
+    except Exception:
+        global _JARVIS_LAST_ERROR
+        if stamp-_JARVIS_LAST_ERROR>60:
+            print("Jarvis shared knowledge is temporarily unavailable; local learning remains active.",flush=True)
+            _JARVIS_LAST_ERROR=stamp
+
 DAILY_LOSS_LIMIT = max(1.0, float(os.getenv("DAILY_LOSS_LIMIT_USD", str(PAPER_STARTING_BANKROLL * 0.01))))
 MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
 # Empirical entry gate: observed settled outcomes, not a fabricated probability.
@@ -457,7 +512,7 @@ def reference_candles(asset):
     return [(float(p),float(v or 0)) for p,v in zip(closes,volumes) if p is not None]
 
 
-def indicators(candles, timeframe=5):
+def indicators(candles, timeframe=5, peer_context=None):
     """Independent horizon model: fast 5m structure vs broader 15m structure."""
     timeframe=15 if int(timeframe)==15 else 5
     closes=[x[0] for x in candles]; vols=[x[1] for x in candles]
@@ -494,8 +549,14 @@ def indicators(candles, timeframe=5):
            1 if mid_move>=floor and horizon_move>0 else -1 if mid_move<=-floor and horizon_move<0 else 0,
            1 if vr>=1.1 and mid_move>0 else -1 if vr>=1.1 and mid_move<0 else 0]
     up_votes=votes.count(1); down_votes=votes.count(-1)
-    majority_side="UP" if up_votes>=3 else "DOWN" if down_votes>=3 else ("UP" if sum(votes)>0 else "DOWN" if sum(votes)<0 else ("UP" if move1>=0 else "DOWN"))
-    return {"timeframe":timeframe,"score":sum(votes),"side":majority_side,"up_votes":up_votes,"down_votes":down_votes,
+    chart_score=sum(votes)
+    peer_context=peer_context or {}
+    peer_score=int(peer_context.get("score",0) or 0)
+    peer_side=str(peer_context.get("side","WAIT")).upper()
+    majority_side="UP" if up_votes>=3 else "DOWN" if down_votes>=3 else ("UP" if chart_score>0 else "DOWN" if chart_score<0 else ("UP" if move1>=0 else "DOWN"))
+    peer_conflict=peer_side in ("UP","DOWN") and peer_side!=majority_side
+    return {"timeframe":timeframe,"score":chart_score,"side":majority_side,"up_votes":up_votes,"down_votes":down_votes,
+            "peer_score":peer_score,"peer_side":peer_side,"peer_conflict":peer_conflict,
             "rsi":rsi,"move1":move1,"move3":move3,"move10":move10,"fast_move_pct":fast_move,
             "mid_move_pct":mid_move,"horizon_move_pct":horizon_move,"volume_ratio":vr,"price":closes[-1],
             "range_high":recent_high,"range_low":recent_low,"range_position":range_position,"range_pct":range_pct,"votes":votes}
@@ -781,6 +842,12 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     sign=1 if side=="UP" else -1
     m1=float(tech.get("move1",0)); m3=float(tech.get("mid_move_pct",tech.get("move3",0))); m10=float(tech.get("horizon_move_pct",tech.get("move10",0)))
     rsi=float(tech.get("rsi",50)); vr=float(tech.get("volume_ratio",0))
+    peer_context=jarvis_peer_context(asset,tf)
+    peer_side=str(peer_context.get("side","WAIT")).upper()
+    peer_sources=list(peer_context.get("sources",[]))
+    if peer_side in ("UP","DOWN"):
+        if peer_side==side:support.append("peer Jarvis brain confirms "+peer_side+" from "+", ".join(peer_sources))
+        else:objections.append("peer Jarvis brain disagrees: "+peer_side+" from "+", ".join(peer_sources))
     # Book stats belong to the selected outcome token; do not invert DOWN.
     imbalance=float(stats.get("top3_imbalance",stats.get("imbalance",0)))
     pos=tech.get("range_position"); support=[]; objections=[]
@@ -2773,7 +2840,8 @@ def cycle(c):
         tfs=TIMEFRAMES[asset]
         try:
             candles=reference_candles(asset)
-            tech_by_timeframe={tf:indicators(candles,tf) for tf in tfs}
+            peer_by_timeframe={tf:jarvis_peer_context(asset,tf) for tf in tfs}
+            tech_by_timeframe={tf:indicators(candles,tf,peer_by_timeframe[tf]) for tf in tfs}
         except Exception as e:
             msg=f"**{asset}** · FEED ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg); continue
         for tf in tfs:
@@ -2827,6 +2895,23 @@ def cycle(c):
                 forecast_side,forecast_note=record_forecast(
                     c,m,asset,tf,candidate_side,forecast_features,
                     flip_reason=flip_reason,immediate=flip_immediate)
+                jarvis_publish({
+                    "bot":"multi","asset":asset,"timeframe":tf,"event_type":"market_snapshot",
+                    "side":forecast_side if forecast_side in ("UP","DOWN") else candidate_side,
+                    "initial_side":candidate_side if candidate_side in ("UP","DOWN") else "WAIT",
+                    "score":tech.get("score",0),"market_score":tech.get("peer_score",0),
+                    "flip_risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
+                    "features":{"rsi":tech.get("rsi"),"move1":tech.get("move1"),
+                        "move3":tech.get("mid_move_pct",tech.get("move3")),
+                        "horizon_move_pct":tech.get("horizon_move_pct"),
+                        "market_score":tech.get("peer_score",0),"combined_score":tech.get("score",0),
+                        "binance_net_flow_pct":exchange.get("net_flow_pct"),
+                        "binance_imbalance":exchange.get("imbalance"),
+                        "coinbase_net_flow_pct":coinbase.get("net_flow_pct"),
+                        "coinbase_imbalance":coinbase.get("imbalance"),
+                        "volatility_regime":exchange.get("volatility_regime"),
+                        "source_freshness":"checked"}
+                })
                 decision_tech=dict(tech)
                 if forecast_side not in ("UP","DOWN"):
                     decision_tech["side"]="WAIT"
