@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "web"))
-from parlay_markets import normalize_market
+from parlay_markets import annotate_odds_events, normalize_market, odds_validation_summary
 
 
 NOW = datetime(2026, 12, 5, 18, 0, tzinfo=timezone.utc)
@@ -82,6 +82,62 @@ class NormalizeMarketTests(unittest.TestCase):
         ], (NOW + timedelta(minutes=5)).isoformat(), now=NOW)
         self.assertEqual(malformed["reason"], "malformed_outcome")
         self.assertEqual(future["reason"], "quote_timestamp_in_future")
+
+
+class OddsFeedAnnotationTests(unittest.TestCase):
+    def test_annotation_preserves_feed_shape_and_adds_classification(self):
+        events = [{
+            "id": "game-1",
+            "bookmakers": [{
+                "key": "book-a", "last_update": FRESH,
+                "markets": [{
+                    "key": "h2h",
+                    "outcomes": [
+                        {"name": "Yes", "price": -110, "point": None},
+                        {"name": "No", "price": -110, "point": None},
+                    ],
+                }],
+            }],
+        }]
+        result = annotate_odds_events(events, now=NOW)
+        market = result[0]["bookmakers"][0]["markets"][0]
+        self.assertEqual(result[0]["id"], "game-1")
+        self.assertEqual(market["outcomes"][0]["name"], "Yes")
+        self.assertTrue(market["selection_validation"]["ok"])
+        self.assertEqual(market["selection_validation"]["outcome_type"], "binary_yes_no")
+
+    def test_stale_market_is_preserved_but_not_selection_ready(self):
+        events = [{
+            "bookmakers": [{
+                "last_update": (NOW - timedelta(minutes=10)).isoformat(),
+                "markets": [{
+                    "key": "h2h",
+                    "outcomes": [{"name": "Home", "price": -110},
+                                 {"name": "Away", "price": 105}],
+                }],
+            }],
+        }]
+        result = annotate_odds_events(events, now=NOW)
+        market = result[0]["bookmakers"][0]["markets"][0]
+        self.assertEqual(market["selection_validation"]["reason"], "stale_quote")
+        summary = odds_validation_summary(result)
+        self.assertEqual(summary["validated_markets"], 0)
+        self.assertEqual(summary["rejected_markets"], 1)
+        self.assertFalse(summary["selection_ready"])
+
+    def test_missing_book_timestamp_is_rejected(self):
+        events = [{
+            "bookmakers": [{
+                "markets": [{
+                    "key": "h2h",
+                    "outcomes": [{"name": "Home", "price": -110},
+                                 {"name": "Away", "price": 105}],
+                }],
+            }],
+        }]
+        result = annotate_odds_events(events, now=NOW)
+        validation = result[0]["bookmakers"][0]["markets"][0]["selection_validation"]
+        self.assertEqual(validation["reason"], "missing_or_invalid_quote_timestamp")
 
 
 if __name__ == "__main__":
