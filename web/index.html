@@ -2228,16 +2228,20 @@ function practiceSlipStamp(slip){
  return Date.parse(slip?.settledAt||slip?.createdAt||'')||0;
 }
 async function loadSportsPracticeHistory(){
+ if(!document.body.classList.contains('member-authenticated')||!hasSportsPaperAccess()){
+  practiceSyncReady=false;
+  PRACTICE_KEY=null;
+  practiceHistory=[];
+  practicePendingLocal=[];
+  renderPracticeHistory();
+  return;
+ }
  if(practiceSyncLoading)return;
  practiceSyncLoading=true;
  practiceSyncReady=false;
  PRACTICE_KEY=null;
  practiceHistory=[];
  practicePendingLocal=[];
- if(!document.body.classList.contains('member-authenticated')||!hasSportsPaperAccess()){
-  renderPracticeHistory();
-  return;
- }
  try{
   const meResponse=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
   const meData=await meResponse.json().catch(()=>({}));
