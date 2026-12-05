@@ -2283,7 +2283,7 @@ async function loadSportsPracticeHistory(){
 }
 window.addEventListener('obsidian-session-ready',loadSportsPracticeHistory);
 window.addEventListener('obsidian-membership-ready',loadSportsPracticeHistory);
-if(document.body.classList.contains('member-authenticated'))loadSportsPracticeHistory();
+loadSportsPracticeHistory();
 function renderPracticeHistory(){
  const node=el('practiceHistory');if(!node)return;
  const settled=practiceHistory.filter(x=>x.result!=='PENDING'),wins=practiceHistory.filter(x=>x.result==='WIN').length,losses=practiceHistory.filter(x=>x.result==='LOSS').length;
