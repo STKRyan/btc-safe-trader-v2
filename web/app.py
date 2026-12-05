@@ -236,7 +236,7 @@ async def broadcast(event: dict):
         if plan == "free":
             if kind == "signal_update" and (asset not in {"BTC", "ETH", "SOL"} or timeframe not in (5, 15)):
                 continue
-            if kind in ("spot_trade", "spot_book", "spot_candle") and symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT"}:
+            if kind != "spot_trade" or symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT"}:
                 continue
             if kind.startswith("contract_"):
                 continue
@@ -1728,7 +1728,7 @@ async def stream(websocket: WebSocket):
                 await websocket.send_json(event)
         for event in latest_spot.values():
             if plan == "free":
-                if str(event.get("symbol") or "").upper() in free_symbols:
+                if event.get("type") == "spot_trade" and str(event.get("symbol") or "").upper() in free_symbols:
                     await websocket.send_json(event)
             elif plan != "standard" or str(event.get("symbol") or "").upper() in standard_symbols:
                 await websocket.send_json(event)
