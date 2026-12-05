@@ -161,6 +161,8 @@ const { chromium } = require('playwright');
     const siteHostForOwner = new URL(dashboardUrl).hostname;
     await page.context().addCookies([{ name: 'obsidian_csrf', value: 'a'.repeat(64), domain: siteHostForOwner, path: '/', secure: true, sameSite: 'Lax' }]);
     await page.waitForFunction(() => document.body.classList.contains('member-authenticated'), null, { timeout: 10000 });
+    // The welcome promotion is expected after login; close it before testing dashboard navigation.
+    if (await page.locator('#goatsWelcome.open').count()) await page.locator('#goatsClose').click();
     // Dismiss the first-login GOATS promotion so the navigation smoke test can exercise the dashboard.
     if (await page.locator('#goatsWelcome.open').count()) await page.locator('#goatsClose').click();
     const mobileWidth = await page.evaluate(() => ({ viewport: window.innerWidth, page: document.documentElement.scrollWidth }));
