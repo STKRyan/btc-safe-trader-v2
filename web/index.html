@@ -1783,10 +1783,12 @@ function renderMarket(m){
  const evidence=Math.max(0,Math.min(100,Number(m.signal_confidence??score)||0));
  const strength=Number.isFinite(evidence)?evidence:score;
  const meter=(label,value,kind)=>'<div class="metric"><div class="metric-head"><span>'+label+'</span><b>'+Math.round(value)+'%</b></div><div class="metric-track"><i class="'+kind+'" style="width:'+value+'%"></i></div></div>';
- const scalpValue=m.scalp_confidence??m.scalp_pct;
+ const scalpValue=m.scalp_direction_confidence??m.scalp_confidence??m.scalp_pct;
+ const scalpDirection=String(m.scalp_direction||m.side||'—').toUpperCase();
  const scalpMove=Number(m.scalp_market_move_pct),scalpMinMove=Number(m.scalp_min_market_move_pct);
- const scalpMoveNote=Number.isFinite(scalpMove)&&Number.isFinite(scalpMinMove)?'<small class="metric-note">'+(m.scalp_call_qualified?'SCALP CALL QUALIFIED':'WAITING FOR FULL CONFIRMATION')+' · 3M MOVE '+(scalpMove>=0?'+':'')+scalpMove.toFixed(3)+'% · TRIGGER '+scalpMinMove.toFixed(3)+'%</small>':'';
- const scalpMetric=scalpValue!==null&&scalpValue!==undefined&&Number.isFinite(Number(scalpValue))?meter('SCALP METER · '+Number(m.timeframe||5)+'M',Math.max(0,Math.min(100,Number(scalpValue))),'scalp-fill')+scalpMoveNote:'<div class="metric"><div class="metric-head"><span>SCALP METER · '+Number(m.timeframe||5)+'M</span><b>WAIT</b></div><div class="metric-track"><i class="scalp-fill" style="width:0%"></i></div></div>';
+ const scalpGate=m.scalp_call_qualified?'ENTRY CHECK PASSED':'ENTRY CHECK BLOCKED · DIRECTION STILL SHOWN';
+ const scalpMoveNote=Number.isFinite(scalpMove)&&Number.isFinite(scalpMinMove)?'<small class="metric-note">'+scalpGate+' · 3M MOVE '+(scalpMove>=0?'+':'')+scalpMove.toFixed(3)+'% · TRIGGER '+scalpMinMove.toFixed(3)+'% · DIRECTIONAL EVIDENCE, NOT WIN ODDS</small>':'<small class="metric-note">'+scalpGate+' · DIRECTIONAL EVIDENCE, NOT WIN ODDS</small>';
+ const scalpMetric=scalpValue!==null&&scalpValue!==undefined&&Number.isFinite(Number(scalpValue))?meter('SCALP '+scalpDirection+' · DIRECTIONAL EVIDENCE · '+Number(m.timeframe||5)+'M',Math.max(0,Math.min(100,Number(scalpValue))),'scalp-fill')+scalpMoveNote:'<div class="metric"><div class="metric-head"><span>SCALP '+scalpDirection+' · DIRECTIONAL EVIDENCE</span><b>—</b></div><div class="metric-track"><i class="scalp-fill" style="width:0%"></i></div>'+scalpMoveNote+'</div>';
  const advancedMetrics=[['SELL TIMING',m.sell_time_confidence??m.sell_time_pct,'risk-fill']].filter(x=>x[1]!==null&&x[1]!==undefined&&Number.isFinite(Number(x[1]))).map(x=>meter(x[0],Math.max(0,Math.min(100,Number(x[1]))),x[2])).join('');
  const sparkValues=(priceHistory[String(m.asset||'').toUpperCase()+'USDT']||[]).slice(-32).map(x=>Number(x.p)).filter(Number.isFinite);
  const sparkMin=Math.min(...sparkValues),sparkMax=Math.max(...sparkValues),sparkRange=sparkMax-sparkMin||1;
