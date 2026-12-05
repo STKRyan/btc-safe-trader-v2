@@ -951,8 +951,9 @@ def _scalp_call_uncached(c, asset, tf, market, tech):
     if side not in ("UP","DOWN") or abs(int(tech.get("score",0)))<4:
         return "SCALP: SIT OUT · direction is not strong enough"
     m1=float(tech.get("move1",0)); m3=float(tech.get("move3",0)); sign=1 if side=="UP" else -1
-    if m1*sign<=0 or m3*sign<=0:
-        return "SCALP: SIT OUT · 1m and 3m momentum disagree"
+    min_market_move=0.035 if tf==5 else 0.08
+    if m1*sign<=0 or m3*sign<min_market_move:
+        return f"SCALP: SIT OUT · need aligned 1m momentum and at least {min_market_move:.3f}% 3m market movement"
     mapping=tokens(market); tid=mapping.get(side)
     if not tid: return "SCALP: SIT OUT · outcome token not verified"
     register_live_tokens(list(tokens(market).values()))
