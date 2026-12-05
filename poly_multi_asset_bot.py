@@ -2038,7 +2038,7 @@ def write_site_data(c, lines):
         status='MARKET NOT FOUND' if 'MARKET NOT FOUND' in clean else 'SCANNED'
         action='NO TRADE' if status!='SCANNED' else ('PAPER ENTRY' if 'PAPER ENTRY' in clean else ('WAIT' if 'WAIT' in clean else 'CHECK SIGNAL'))
         if status!='SCANNED': risk=None
-        outlook_m=re.search(r"MARKET OUTLOOK:\\s*(.*)",clean)
+        outlook_m=re.search(r"MARKET OUTLOOK:\s*(.*)",clean)
         markets.append({'asset':asset,'timeframe':tf,'side':side,'score':score,'score_bar':score_bar(score),'rsi':rsi,'range_position':range_position,'move1_pct':move1,'move3_pct':move3,'move10_pct':move10,'risk':risk,'risk_bar':pct_bar(risk) if risk is not None else '', 'risk_label':'HIGH' if risk is not None and risk>=70 else ('MODERATE' if risk is not None and risk>=45 else 'LOW'), 'status':status,'action':action,'scalp':scalp,'market_outlook':outlook_m.group(1) if outlook_m else 'Awaiting fresh market evidence','details':clean[:700]})
     rr=c.execute("SELECT pnl FROM calls WHERE status='RESOLVED' ORDER BY id DESC LIMIT 50").fetchall()
     wins=sum(float(x['pnl'] or 0)>0 for x in rr); n=len(rr); pnl=sum(float(x['pnl'] or 0) for x in rr)
@@ -2163,7 +2163,7 @@ def market_embeds(lines):
         snipe_display=(f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\n'
                        f'**CONTRACT MOVE {snipe_move:+.2f}%**\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}' if snipe_move is not None else
                        f'**SNIPE DIRECTION: {snipe_direction}** · **{snipe_status}** · **SNIPE EVIDENCE {snipe_strength}%** {snipe_bar}\n{snipe_meter_lines}\n**LIVE EXCHANGE:** {exchange_display}{chart_display}\nBuilding live price baseline')
-        outlook_match=re.search(r"MARKET OUTLOOK:\\s*([^\\n]+)",body)
+        outlook_match=re.search(r"MARKET OUTLOOK:\s*([^\n]+)",body)
         outlook_display=outlook_match.group(1).strip() if outlook_match else "No directional edge yet; monitor upside break, downside break, or continued range."
         scalp_line=next((line.replace('⚡ SCALP:','').strip() for line in raw.splitlines() if '⚡ SCALP:' in line),'SCALP: no scalp details')
         up_count=int(re.search(r'SECONDARY 3-OF-4 CONFIRMATION: UP (\d)/4',raw).group(1)) if re.search(r'SECONDARY 3-OF-4 CONFIRMATION: UP (\d)/4',raw) else 0
@@ -3029,7 +3029,7 @@ def cycle(c):
     from concurrent.futures import ThreadPoolExecutor, as_completed
     prefetched={"candles":{},"peers":{},"markets":{}}
     jobs={}
-    with ThreadPoolExecutor(max_workers=14,thread_name_prefix="market-prefetch") as pool:
+    with ThreadPoolExecutor(max_workers=8,thread_name_prefix="market-prefetch") as pool:
         for asset in selected:
             jobs[pool.submit(reference_candles,asset)]=("candles",asset)
             for tf in TIMEFRAMES[asset]:
