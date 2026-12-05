@@ -21,6 +21,21 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
         self.assertIn("WebSocketTimeoutException", source)
         self.assertIn("failures.put_nowait(exc)", source)
 
+    def test_peer_disagreement_still_publishes_a_provisional_direction(self):
+        import inspect
+        source = inspect.getsource(scanner.cycle)
+        self.assertIn("PROVISIONAL DIRECTIONAL CALL", source)
+        self.assertIn("peer disagreement; reduced evidence", source)
+        self.assertIn('if candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN"):', source)
+
+    def test_shared_exchange_feeds_are_sampled_once_per_asset_cycle(self):
+        import inspect
+        source = inspect.getsource(scanner.cycle)
+        self.assertIn("exchange_cycle=exchange_snapshot(asset,seconds=5)", source)
+        self.assertIn("coinbase_cycle=coinbase_snapshot(asset,seconds=10)", source)
+        self.assertIn("exchange=exchange_cycle", source)
+        self.assertIn("coinbase=coinbase_cycle", source)
+
 
 if __name__ == "__main__":
     unittest.main()
