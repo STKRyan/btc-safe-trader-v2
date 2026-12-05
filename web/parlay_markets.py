@@ -90,7 +90,9 @@ def normalize_market(
         cleaned.append(item)
 
     names = [item["name"].casefold() for item in cleaned]
-    if len(cleaned) == 2 and set(names) == {"yes", "no"}:
+    if len(cleaned) > 2:
+        outcome_type = "multi_outcome"
+    elif len(cleaned) == 2 and set(names) == {"yes", "no"}:
         outcome_type = "binary_yes_no"
     elif len(cleaned) == 2 and set(names) == {"over", "under"}:
         outcome_type = "over_under"
@@ -98,8 +100,6 @@ def normalize_market(
         outcome_type = "team_spread"
     elif key in {"h2h", "moneyline", "money_line"}:
         outcome_type = "team_moneyline"
-    elif len(cleaned) > 2:
-        outcome_type = "multi_outcome"
     else:
         outcome_type = "named_outcomes"
 
