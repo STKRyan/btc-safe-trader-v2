@@ -22,6 +22,8 @@ from typing import Any, Optional
 
 import requests
 import urllib.parse
+from live_market_tape import register_live_tokens, live_flow_snapshot, register_exchange_assets, exchange_snapshot
+from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 
 GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
@@ -1057,7 +1059,12 @@ def scan_scalp(conn: sqlite3.Connection, tech: dict) -> None:
     if not stats:
         return
     ask, bid = stats["ask"], stats["bid"]
-    scalp_opinion = second_opinion(tech, stats, conn=conn, minutes=5, slug=slug, trade_type="SCALP")
+    register_live_tokens(list(tokens.values()))
+    scalp_flow = live_flow_snapshot(token_id, seconds=5)
+    scalp_exchange = exchange_snapshot("BTC", seconds=5)
+    scalp_coinbase = coinbase_snapshot("BTC", seconds=10)
+    scalp_opinion = second_opinion(tech, stats, conn=conn, minutes=5, slug=slug, trade_type="SCALP",
+                                   flow=scalp_flow, exchange=scalp_exchange, coinbase=scalp_coinbase)
     if not scalp_opinion["agrees"]:
         return
     scalp_streak = btc_streak_guard(conn, 5, "SCALP")
@@ -1368,7 +1375,9 @@ def btc_loss_pattern_guard(conn: Optional[sqlite3.Connection], minutes: int,
 
 def second_opinion(tech: dict, stats: Optional[dict] = None,
                    conn: Optional[sqlite3.Connection] = None, minutes: int = 5,
-                   slug: Optional[str] = None, trade_type: str = "STANDARD") -> dict:
+                   slug: Optional[str] = None, trade_type: str = "STANDARD",
+                   flow: Optional[dict] = None, exchange: Optional[dict] = None,
+                   coinbase: Optional[dict] = None) -> dict:
     """Second-brain challenge: momentum, book pressure, exhaustion and resolved memory."""
     move1 = float(tech.get("move1", 0.0))
     move3 = float(tech.get("mid_move_pct", tech.get("move3", 0.0)))
@@ -1378,8 +1387,50 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
     score += 1 if move3 > 0.025 else -1 if move3 < -0.025 else 0
     score += 1 if move10 > 0.04 else -1 if move10 < -0.04 else 0
     imbalance = float(stats.get("imbalance", 0.0)) if stats else 0.0
+    primary_sign = 1 if str(tech.get("side","")).upper()=="UP" else -1
     if stats:
-        score += 1 if imbalance > 0.12 else -1 if imbalance < -0.12 else 0
+        # Polymarket book depth is for the selected UP or DOWN outcome token.
+        # Align its pressure with the selected contract before scoring direction.
+        selected_book_pressure = imbalance * primary_sign
+        score += 1 if selected_book_pressure > 0.12 else -1 if selected_book_pressure < -0.12 else 0
+    live_sources = {"polymarket": "STALE / ABSTAIN", "binance": "STALE / ABSTAIN", "coinbase": "STALE / ABSTAIN"}
+    flow = flow or {}; exchange = exchange or {}; coinbase = coinbase or {}
+    # Polymarket live contract tape: only fresh prints on the selected outcome count.
+    flow_age, quote_age = flow.get("trade_age"), flow.get("quote_age")
+    try:
+        flow_fresh = bool(flow.get("stream_connected")) and int(flow.get("trade_count",0) or 0)>=3 and flow_age is not None and float(flow_age)<=3 and quote_age is not None and float(quote_age)<=5
+    except (TypeError,ValueError):
+        flow_fresh = False
+    if flow_fresh:
+        flow_net = float(flow.get("net_flow_pct",0) or 0)
+        flow_move = flow.get("trade_move_pct")
+        if flow_net >= 15 and (flow_move is None or float(flow_move)*primary_sign >= 0):
+            score += primary_sign; live_sources["polymarket"] = f"FRESH SUPPORT {flow_net:+.0f}%"
+        elif flow_net <= -15:
+            score -= primary_sign; live_sources["polymarket"] = f"FRESH OPPOSES {flow_net:+.0f}%"
+        else:
+            live_sources["polymarket"] = f"FRESH NEUTRAL {flow_net:+.0f}%"
+    # Binance spot aggressor flow and validated order-book pressure.
+    try:
+        ex_fresh = bool(exchange.get("stream_connected")) and int(exchange.get("trade_count",0) or 0)>=4 and all(x is not None and float(x)<=3 for x in (exchange.get("trade_age"),exchange.get("book_age"),exchange.get("quote_age")))
+    except (TypeError,ValueError):
+        ex_fresh = False
+    if ex_fresh:
+        ex_net = float(exchange.get("net_flow_pct",0) or 0)
+        ex_book = float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)
+        if ex_net >= 12 and ex_book >= 0.04: score += 1; live_sources["binance"] = f"FRESH UP {ex_net:+.0f}% / {ex_book:+.2f}"
+        elif ex_net <= -12 and ex_book <= -0.04: score -= 1; live_sources["binance"] = f"FRESH DOWN {ex_net:+.0f}% / {ex_book:+.2f}"
+        else: live_sources["binance"] = f"FRESH MIXED {ex_net:+.0f}% / {ex_book:+.2f}"
+    # Independent Coinbase flow is a separate exchange check, not a duplicate vote
+    # from the Polymarket outcome book.
+    cb_fresh = bool(coinbase.get("available")) and bool(coinbase.get("fresh")) and int(coinbase.get("trade_count",0) or 0)>=3
+    if cb_fresh:
+        cb_net = coinbase.get("net_flow_pct"); cb_book = coinbase.get("imbalance")
+        if cb_net is not None and cb_book is not None:
+            cb_net, cb_book = float(cb_net), float(cb_book)
+            if cb_net >= 12 and cb_book >= 0.03: score += 1; live_sources["coinbase"] = f"FRESH UP {cb_net:+.0f}% / {cb_book:+.2f}"
+            elif cb_net <= -12 and cb_book <= -0.03: score -= 1; live_sources["coinbase"] = f"FRESH DOWN {cb_net:+.0f}% / {cb_book:+.2f}"
+            else: live_sources["coinbase"] = f"FRESH MIXED {cb_net:+.0f}% / {cb_book:+.2f}"
     range_position = tech.get("range_position")
     if range_position is not None:
         if range_position >= 90:
@@ -1430,9 +1481,11 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
         f"window flips {market_flips} · resolved {memory['sample']} "
         f"with {memory['flip_rate']*100:.0f}% flip history{loss_text}"
     )
+    live_summary = " · ".join(f"{name.upper()} {state}" for name,state in live_sources.items())
+    debate += " · LIVE: " + live_summary
     return {"side": side, "score": score, "agrees": agrees, "label": label,
             "flip_risk": risk, "market_flips": market_flips, "memory": memory,
-            "loss_guard":loss_guard,"debate": debate}
+            "loss_guard":loss_guard,"live_sources":live_sources,"debate": debate}
 
 def _live_market_odds(minutes: int) -> dict:
     """Cached current Polymarket UP/DOWN best-ask prices for dashboard meters."""
@@ -2121,7 +2174,12 @@ def scan_one(conn: sqlite3.Connection, minutes: int, tech: dict) -> None:
             "<i>Signal only · no trade opened.</i>"
         )
         return
-    opinions = second_opinion(tech, stats, conn=conn, minutes=minutes, slug=slug)
+    register_live_tokens(list(tokens.values()))
+    flow = live_flow_snapshot(token_id, seconds=5)
+    exchange = exchange_snapshot("BTC", seconds=5)
+    coinbase = coinbase_snapshot("BTC", seconds=10)
+    opinions = second_opinion(tech, stats, conn=conn, minutes=minutes, slug=slug,
+                              flow=flow, exchange=exchange, coinbase=coinbase)
     ask = stats["ask"]
     market_p = ask
     model_p = model_probability(int(tech["score"]), side)
@@ -2274,7 +2332,9 @@ def main() -> int:
     if args.duration < 0:
         parser.error("--duration must be zero or a positive number")
     conn = db_connect()
-    print("BTC signal desk starting in paper-only dashboard mode.", flush=True)
+    register_exchange_assets(["BTC"])
+    register_coinbase_assets(["BTC"])
+    print("BTC signal desk starting in paper-only dashboard mode with Binance, Coinbase and Polymarket live evidence.", flush=True)
     started = time.time()
     try:
         while True:
