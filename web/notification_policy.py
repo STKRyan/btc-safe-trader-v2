@@ -10,9 +10,9 @@ import json
 from typing import Any
 
 ACTIONS = {"BUY", "SELL", "HOLD", "EXIT", "WAIT", "NO_TRADE", "ENTER", "TAKE_PROFIT"}
-CRITICAL_TYPES = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK"}
+CRITICAL_TYPES = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK", "PARLAY_CRITICAL_NEWS"}
 HIGH_TYPES = {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "TARGET_HIT",
-              "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL"}
+              "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL", "PARLAY_LEG_INVALID"}
 
 
 def classify_notification(event: Any, previous: Any = None) -> dict | None:
@@ -24,6 +24,9 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
     if action not in ACTIONS:
         action = ""
     explicit = kind in CRITICAL_TYPES | HIGH_TYPES
+    strategy_hint = str(event.get("strategy") or "").strip().lower()
+    if "parlay" in strategy_hint and kind not in {"PARLAY_LEG_INVALID", "PARLAY_CRITICAL_NEWS"}:
+        return None
     prev_action = str(previous.get("action") or "").strip().upper() if isinstance(previous, dict) else ""
     action_changed = bool(action and action != prev_action and action in {"BUY", "SELL", "EXIT", "TAKE_PROFIT", "ENTER"})
     confirmed = event.get("confirmed") is True or event.get("entry_confirmed") is True
