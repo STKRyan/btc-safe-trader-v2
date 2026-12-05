@@ -151,26 +151,70 @@ def _queue_website_event(event):
         try: _WEBSITE_EVENTS.put_nowait(event)
         except queue.Full: pass
 
+def _website_stream_reader(ws, stop_event, failures):
+    """Read server control frames so Uvicorn ping frames receive prompt pong replies."""
+    import websocket
+    while not stop_event.is_set():
+        try:
+            # websocket-client sends the matching pong automatically when this
+            # reader consumes a ping frame. Without a reader, Uvicorn's
+            # keepalive ping can time out and close an otherwise healthy stream.
+            ws.recv_data_frame(control_frame=True)
+        except websocket.WebSocketTimeoutException:
+            continue
+        except Exception as exc:
+            if not stop_event.is_set():
+                try: failures.put_nowait(exc)
+                except queue.Full: pass
+            return
+
+
 def _website_stream_worker():
     import websocket
-    ws = None
     while True:
+        ws = None
+        reader_stop = threading.Event()
+        reader_failures = queue.Queue(maxsize=1)
         try:
-            if ws is None:
-                ws = websocket.create_connection(
-                    _WEBSITE_WS_URL,
-                    header=[f"X-Feed-Token: {_WEBSITE_TOKEN}"],
-                    timeout=5, enable_multithread=True
-                )
-                ws.settimeout(2)
-                print("Standalone website live event stream connected.", flush=True)
-            event = _WEBSITE_EVENTS.get()
-            ws.send(json.dumps(event, separators=(",", ":"), default=str))
+            ws = websocket.create_connection(
+                _WEBSITE_WS_URL,
+                header=[f"X-Feed-Token: {_WEBSITE_TOKEN}"],
+                timeout=5, enable_multithread=True
+            )
+            ws.settimeout(2)
+            reader = threading.Thread(
+                target=_website_stream_reader,
+                args=(ws, reader_stop, reader_failures),
+                daemon=True,
+                name="website-live-event-reader",
+            )
+            reader.start()
+            print("Standalone website live event stream connected.", flush=True)
+            while True:
+                try:
+                    failure = reader_failures.get_nowait()
+                except queue.Empty:
+                    failure = None
+                if failure is not None:
+                    raise failure
+                try:
+                    event = _WEBSITE_EVENTS.get(timeout=1)
+                except queue.Empty:
+                    if not reader.is_alive():
+                        raise RuntimeError("Website event stream reader stopped")
+                    continue
+                try:
+                    ws.send(json.dumps(event, separators=(",", ":"), default=str))
+                except Exception:
+                    # Preserve the event across a short reconnect when capacity allows.
+                    try: _WEBSITE_EVENTS.put_nowait(event)
+                    except queue.Full: pass
+                    raise
         except Exception as exc:
+            reader_stop.set()
             if ws:
                 try: ws.close()
                 except Exception: pass
-            ws = None
             print(f"Website event stream reconnecting: {type(exc).__name__}", flush=True)
             time.sleep(1)
 

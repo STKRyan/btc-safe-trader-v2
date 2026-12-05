@@ -145,7 +145,7 @@ class DashboardHtmlTests(unittest.TestCase):
     def test_insane_subscription_is_35_dollars_monthly_in_ui_and_checkout(self):
         billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
         source = HTML.read_text(encoding='utf-8')
-        self.assertIn('"insane": {"amount": 3500, "name": "Obsidian Insane"}', billing)
+        self.assertIn('"insane": {"amount": 3500, "name": "Obsidian Insane", "trial_days": 1}', billing)
         self.assertIn('$35 <small>/ month</small>', source)
         self.assertIn('Activate Insane · $35/month', source)
         self.assertNotIn('$50', source)
