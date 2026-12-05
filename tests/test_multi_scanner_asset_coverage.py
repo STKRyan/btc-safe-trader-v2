@@ -130,5 +130,15 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
 
 
 
+    def test_cycle_reuses_prefetched_peer_context_in_open_and_entry_checks(self):
+        import inspect
+        cycle_source = inspect.getsource(scanner.cycle)
+        brain_source = inspect.getsource(scanner.second_brain)
+        self.assertIn("peer_context=peer_by_timeframe[tf]", cycle_source)
+        self.assertIn("peer_context=best.get(\"peer_context\")", cycle_source)
+        self.assertIn("if peer_context is None: peer_context=jarvis_peer_context(asset,tf)", brain_source)
+
+
+
 if __name__ == "__main__":
     unittest.main()
