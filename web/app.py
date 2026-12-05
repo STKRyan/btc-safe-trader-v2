@@ -193,6 +193,7 @@ last_event_at: str | None = None
 
 _live_tape_loop: asyncio.AbstractEventLoop | None = None
 _LIVE_CRYPTO_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
+_live_tape_last_sent: dict[str, float] = {}
 
 
 async def _publish_live_tape_event(event: dict):
@@ -238,6 +239,15 @@ async def _publish_live_tape_event(event: dict):
     latest_spot["{}:{}".format(symbol, kind)] = event
     if len(latest_spot) > 64:
         latest_spot.pop(next(iter(latest_spot)))
+    # Keep the UI calm: coalesce ordinary tape/depth refreshes while never
+    # delaying an adaptive large-print alert.
+    now_mono = time.monotonic()
+    throttle_key = "{}:{}".format(symbol, kind)
+    interval = 0.25 if kind == "spot_trade" else 0.45 if kind == "spot_book" else 1.0
+    is_large_print = event.get("event_type") in {"LARGE_BUY", "LARGE_SELL"}
+    if not is_large_print and now_mono - _live_tape_last_sent.get(throttle_key, 0.0) < interval:
+        return
+    _live_tape_last_sent[throttle_key] = now_mono
     await broadcast(event)
 
 
