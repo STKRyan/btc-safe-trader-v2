@@ -5419,13 +5419,15 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
    set("spotOverviewUpdated","FEED UNAVAILABLE");set("spotOverviewSource","Binance could not return a fresh quote. No placeholder prices are shown.");
   }
  }
+ let contractStatusAccessDenied=false;
  async function loadContractStatus(){
+  if(contractStatusAccessDenied){set('polyStatus','CONTRACT ACCESS RESTRICTED');set('kalshiStatus','CONTRACT ACCESS RESTRICTED');return;}
   if(!(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')||document.body.classList.contains('member-owner'))){
    set('polyStatus','PREMIUM CONTRACT FEED');set('kalshiStatus','PREMIUM CONTRACT FEED');return;
   }
   try{
    const r=await fetch("/api/v1/snapshot",{credentials:"same-origin",cache:"no-store"});
-   if(!r.ok){const msg=r.status===401?"SIGN IN TO CHECK CONTRACT FEEDS":r.status===402?"MEMBERSHIP REQUIRED":"CONTRACT FEED UNAVAILABLE";set("polyStatus",msg);set("kalshiStatus",msg);return;}
+   if(!r.ok){if(r.status===401||r.status===403)contractStatusAccessDenied=true;const msg=r.status===401?"SIGN IN TO CHECK CONTRACT FEEDS":r.status===403?"PREMIUM CONTRACT ACCESS REQUIRED":r.status===402?"MEMBERSHIP REQUIRED":"CONTRACT FEED UNAVAILABLE";set("polyStatus",msg);set("kalshiStatus",msg);return;}
    const d=await r.json(),contracts=Array.isArray(d.contracts)?d.contracts:[];
    const now=Date.now()/1000;
    for(const [venue,id] of [["POLYMARKET","polyStatus"],["KALSHI","kalshiStatus"]]){
@@ -5451,13 +5453,15 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
   if(!settled){body.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail"><b>NO SETTLED PAPER RESULTS YET</b><br>Wins, losses and win rate will populate from your actual closed paper positions. Open positions are not counted as wins or losses.</div></td></tr>';return;}
   body.innerHTML='<tr><td>YOUR PAPER ACCOUNT</td><td>'+settled+'</td><td>'+wins+'</td><td>'+losses+'</td><td>'+(rate==null?"NO DECISIVE SAMPLE":money(rate,1)+"%")+'</td><td>VERIFIED CLOSED POSITIONS · '+flips+' FLIPS SEPARATE</td></tr>';
  }
+ let paperDashboardAccessDenied=false;
  async function loadPaper(){
-  if(!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
+  if(paperDashboardAccessDenied||!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
   try{
    const r=await fetch("/api/v1/paper/dashboard",{credentials:"same-origin",cache:"no-store"});
    const d=await r.json().catch(()=>({}));
    if(!r.ok){
-    const msg=r.status===401?"SIGN IN TO VIEW YOUR PAPER ACCOUNT":r.status===402?"MEMBERSHIP REQUIRED TO VIEW PAPER ACCOUNT":"PAPER ACCOUNT UNAVAILABLE";
+    if(r.status===401||r.status===403)paperDashboardAccessDenied=true;
+    const msg=r.status===401?"SIGN IN TO VIEW YOUR PAPER ACCOUNT":r.status===403?"PAPER ACCOUNT NOT INCLUDED IN YOUR MEMBERSHIP":r.status===402?"MEMBERSHIP REQUIRED TO VIEW PAPER ACCOUNT":"PAPER ACCOUNT UNAVAILABLE";
     const body=$("positions");if(body)body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail">'+msg+'</div></td></tr>';
     const perf=$("performance");if(perf)perf.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail">'+msg+'</div></td></tr>';
     set("positionCount","ACCESS REQUIRED");return;
@@ -5470,7 +5474,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
  }
  loadSpot();
  setInterval(loadSpot,3000);
- window.addEventListener('obsidian-membership-ready',()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}});
+ window.addEventListener('obsidian-membership-ready',()=>{paperDashboardAccessDenied=false;contractStatusAccessDenied=false;if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}});
  if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}},20000)}
  document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadSpot();if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}}});
 })();
