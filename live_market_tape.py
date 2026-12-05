@@ -169,7 +169,7 @@ def exchange_large_trade_threshold(asset, minimum_notional=5000.0, multiplier=4.
 
 def flow_snapshot(token, seconds=10):
     now=time.time()
-    empty={"trade_count":0,"buy_notional":0.0,"sell_notional":0.0,"net_flow_pct":0.0,
+    empty={"trade_count":0,"buy_trade_count":0,"sell_trade_count":0,"buy_notional":0.0,"sell_notional":0.0,"net_flow_pct":0.0,
            "trade_move_pct":None,"last_trade_price":None,"trade_age":None,"bid":None,
            "ask":None,"imbalance":0.0,"book_age":None,"quote_age":None,"stream_connected":_CONNECTED}
     if not token: return empty
@@ -552,6 +552,8 @@ def exchange_snapshot(asset, seconds=10):
             bias="UP" if c5>0.03 and c1 is not None and c1>0 else "DOWN" if c5< -0.03 and c1 is not None and c1<0 else "MIXED"
         elif c1 is not None: bias="UP" if c1>0 else "DOWN" if c1<0 else "MIXED"
     return {"asset":str(asset).upper(),"symbol":symbol.upper(),"trade_count":len(trades),
+            "buy_trade_count":sum(1 for _,side,_,_ in trades if side=="BUY"),
+            "sell_trade_count":sum(1 for _,side,_,_ in trades if side=="SELL"),
             "buy_notional":buy,"sell_notional":sell,
             "net_flow_pct":100*(buy-sell)/total if total else 0.0,
             "trade_move_pct":move,"trade_age":trade_age,"bid":bid,"ask":ask,
