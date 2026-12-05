@@ -4980,7 +4980,7 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
    if(isStandard&&!isPremium&&standard&&account){
     const assets=(account.preferences?.assets||[]).slice(0,5);
     const rows=assets.map(asset=>{
-     const timeframes=(account.preferences?.timeframes||[5,15,60]).map(Number);
+     const timeframes=(account.preferences?.timeframes||[5,15]).map(Number);
      const candidates=timeframes.map(tf=>typeof liveMarkets!=='undefined'?liveMarkets[asset+':'+tf]:null).filter(Boolean);
      const market=candidates.sort((a,b)=>Number(b.received_ts||0)-Number(a.received_ts||0))[0]||null;
      const stamp=Number(market?.received_ts||0),age=stamp?now-stamp:Infinity;
