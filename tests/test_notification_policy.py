@@ -1,6 +1,6 @@
 import unittest
 
-from web.notification_policy import classify_notification
+from web.notification_policy import classify_notification, signal_notification_event
 
 
 class NotificationPolicyTests(unittest.TestCase):
@@ -113,6 +113,45 @@ class NotificationPolicyTests(unittest.TestCase):
                  "action": "SELL", "confirmed": True,
                  "evidence_fingerprint": "snapshot-88"}
         self.assertEqual(classify_notification(event)["id"], classify_notification(event)["id"])
+
+
+    def test_snipe_confirmation_alert_fires_only_on_transition(self):
+        event = {
+            "type": "signal_update", "asset": "BTC", "timeframe": 5,
+            "contract_id": "btc-5m", "side": "UP", "snipe_confirmed": True,
+        }
+        alert_event = signal_notification_event(event, {"snipe_confirmed": False})
+        self.assertEqual(alert_event["event_type"], "SNIPE_CONFIRMED")
+        self.assertEqual(classify_notification(alert_event)["importance"], "high")
+        self.assertIsNone(signal_notification_event(event, {"snipe_confirmed": True}))
+
+    def test_scalp_candidate_alert_fires_once_and_uses_soft_sound(self):
+        event = {
+            "type": "signal_update", "asset": "ETH", "timeframe": 15,
+            "contract_id": "eth-15m", "side": "DOWN", "scalp_call_qualified": True,
+        }
+        alert_event = signal_notification_event(event, {"scalp_call_qualified": False})
+        self.assertEqual(alert_event["event_type"], "SCALP_CANDIDATE")
+        notification = classify_notification(alert_event)
+        self.assertEqual(notification["importance"], "standard")
+        self.assertEqual(notification["sound_profile"], "soft")
+        self.assertIsNone(signal_notification_event(event, {"scalp_call_qualified": True}))
+
+    def test_position_protection_and_exit_changes_create_risk_alerts(self):
+        cases = (
+            ("FAST PROTECTIVE EXIT · HARD STOP", "STOP_HIT"),
+            ("PROTECT OPEN PROFIT · MARKET TURNING", "PROTECT_PROFIT"),
+            ("TARGET EXIT · PROFIT CAP", "TARGET_HIT"),
+            ("FAST SIGNAL INVALIDATION EXIT", "RISK_EXIT"),
+        )
+        for position_action, expected in cases:
+            with self.subTest(position_action=position_action):
+                event = {"type": "signal_update", "asset": "SOL", "timeframe": 5,
+                         "contract_id": "sol-5m", "position_action": position_action}
+                prior = {"position_action": "HOLD"}
+                alert_event = signal_notification_event(event, prior)
+                self.assertEqual(alert_event["event_type"], expected)
+                self.assertIsNotNone(classify_notification(alert_event))
 
 
 if __name__ == "__main__":
