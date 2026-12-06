@@ -1394,7 +1394,7 @@ def scan_member_auto_paper_trades(conn):
             # arrays cannot silently omit a requested specialist brain.
             strategies = list(JARVIS_STRATEGIES)
             open_count = int(open_count or 0)
-            max_open = 5
+            max_open = 18  # Up to three concurrent paper positions per each of six strategy accounts.
             # Keep evaluating every configured asset even at the open-position
             # cap; the cap is enforced only when considering a new entry below.
             equity = max(0.0, 10000.0 + float(realized_pnl or 0))
@@ -1538,12 +1538,26 @@ def scan_member_auto_paper_trades(conn):
                     if not chosen:
                         continue
 
-                    if open_count >= max_open:
-                        print(f"MEMBER_PAPER_CAPACITY asset={asset} strategy={chosen[0]} risk_cap={max_open}; market scan continues", flush=True)
-                        continue
                     strategy, timeframe, evidence, votes, score = chosen
+                    strategy_open_count = conn.execute(
+                        "SELECT count(*) FROM obsidian_member_paper_positions "
+                        "WHERE user_id=%s AND strategy=%s AND status='OPEN'",
+                        (user_id, strategy),
+                    ).fetchone()[0]
+                    if open_count >= max_open or int(strategy_open_count or 0) >= 3:
+                        print(f"MEMBER_PAPER_CAPACITY asset={asset} strategy={strategy} total_cap={max_open} strategy_cap=3", flush=True)
+                        continue
                     price = float(evidence.get("price") or 0)
                     strategy_snapshot = strategy_account_snapshot(conn, user_id, strategy)
+                    today_strategy_pnl = conn.execute(
+                        "SELECT COALESCE(sum(realized_pnl),0) FROM obsidian_member_paper_positions "
+                        "WHERE user_id=%s AND strategy=%s AND status='CLOSED' "
+                        "AND closed_at >= date_trunc('day',now())",
+                        (user_id, strategy),
+                    ).fetchone()[0]
+                    if float(today_strategy_pnl or 0) <= -(strategy_snapshot["starting_balance"] * 0.03):
+                        print(f"JARVIS_STRATEGY_DAILY_LOCK strategy={strategy} pnl={float(today_strategy_pnl or 0):.2f}", flush=True)
+                        continue
                     reserved = conn.execute(
                         "SELECT COALESCE(sum(notional),0) FROM obsidian_member_paper_positions "
                         "WHERE user_id=%s AND strategy=%s AND status='OPEN'",
