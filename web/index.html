@@ -2192,7 +2192,7 @@ function registerJarvisServiceWorker(){
  if(!('serviceWorker' in navigator))return Promise.resolve(null);
  if(!jarvisServiceWorkerReady){
   jarvisServiceWorkerReady=navigator.serviceWorker.register('/sw.js',{scope:'/'})
-   .then(registration=>registration)
+   .then(()=>navigator.serviceWorker.ready)
    .catch(()=>null);
  }
  return jarvisServiceWorkerReady;
