@@ -845,6 +845,9 @@ async def broadcast(event: dict, previous: dict | None = None):
     notification = classify_notification(notification_event, previous)
     if notification:
         notification.setdefault("asset", asset or symbol.replace("USDT", "").replace("USD", ""))
+        notification.setdefault("side", event.get("side") or event.get("action") or "")
+        if event.get("notional_usd") is not None:
+            notification.setdefault("notional_usd", event.get("notional_usd"))
         notification_id = notification["id"]
         if notification_id in notification_seen_ids:
             notification = None
