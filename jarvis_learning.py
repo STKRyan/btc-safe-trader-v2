@@ -77,7 +77,7 @@ def ensure_schema(conn):
     conn.execute("ALTER TABLE obsidian_member_paper_positions DROP CONSTRAINT IF EXISTS obsidian_member_paper_positions_strategy_check")
     conn.execute("""ALTER TABLE obsidian_member_paper_positions
       ADD CONSTRAINT obsidian_member_paper_positions_strategy_check
-      CHECK (strategy IN ('scalp','snipe','hold','mixed','flip'))""")
+      CHECK (strategy IN ('initial','scalp','snipe','hold','mixed','flip'))""")
 
 
 def record_entry(conn, *, user_id, position_id, asset, timeframe, strategy,
