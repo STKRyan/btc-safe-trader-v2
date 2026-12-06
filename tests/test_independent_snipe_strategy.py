@@ -34,6 +34,67 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         self.assertIn("ARRAY[5,15,60]::integer[]", source)
 
 
+
+class InitialMajorityCallTests(unittest.TestCase):
+    @patch.object(worker, "market_research_snapshot", return_value={"available": False})
+    @patch.object(worker, "build_context_brain", return_value={
+        "name": "SECONDARY VETO REVIEW", "available": True, "fresh": True,
+        "side": "DOWN", "confidence": 84.0, "high_impact_news_risk": False,
+        "reason": "Cross-venue sources oppose the primary direction",
+    })
+    @patch.object(worker, "bot_brain_snapshot", return_value={
+        "available": True, "side": "DOWN", "conflict": True, "source_count": 2,
+    })
+    @patch.object(worker, "okx_flow_snapshot", return_value={"available": True, "direction": "DOWN"})
+    @patch.object(worker, "challenge_brain", return_value={"available": True, "fresh": True, "decision": "DOWN"})
+    @patch.object(worker, "chart_brain", return_value={
+        "decision": "UP", "evidence_quality": 86.0, "checks": {"macd": "UP"},
+        "observed_at": 1234567890,
+    })
+    @patch.object(worker, "market_brain", return_value={
+        "symbol": "BTCUSDT", "price": 90000.0, "direction": "UP",
+        "evidence_quality": 88.0, "suggested_stop_distance_pct": 0.3,
+        "atr_pct": 0.2, "observed_at": "fresh",
+    })
+    def test_initial_keeps_two_of_three_majority_and_marks_secondary_veto_as_risk(
+        self, *_mocks
+    ):
+        result = worker.three_brain_decision("BTC", 5, object(), primary_initial=True)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["direction"], "UP")
+        self.assertEqual(result["brain_consensus"]["votes"], 2)
+        self.assertEqual(result["brain_consensus"]["down_votes"], 1)
+        self.assertEqual(result["risk_tier"], "HIGH_FLIP_RISK")
+        self.assertGreaterEqual(result["flip_risk_meter_pct"], 60)
+        self.assertTrue(result["secondary_veto"]["bot_conflict"])
+        self.assertIn("not a probability", result["risk_reason"].lower())
+
+    @patch.object(worker, "market_research_snapshot", return_value={"available": False})
+    @patch.object(worker, "build_context_brain", return_value={
+        "name": "SECONDARY VETO REVIEW", "available": False, "fresh": True,
+        "side": None, "confidence": 0.0, "high_impact_news_risk": False,
+        "reason": "No independent secondary direction",
+    })
+    @patch.object(worker, "bot_brain_snapshot", return_value={"available": False, "conflict": False})
+    @patch.object(worker, "okx_flow_snapshot", return_value={"available": False})
+    @patch.object(worker, "challenge_brain", return_value={"available": False, "fresh": False, "decision": "VETO"})
+    @patch.object(worker, "chart_brain", return_value={
+        "decision": "UP", "evidence_quality": 86.0, "checks": {"macd": "UP"},
+        "observed_at": 1234567890,
+    })
+    @patch.object(worker, "market_brain", return_value={
+        "symbol": "BTCUSDT", "price": 90000.0, "direction": "UP",
+        "evidence_quality": 88.0, "suggested_stop_distance_pct": 0.3,
+        "atr_pct": 0.2, "observed_at": "fresh",
+    })
+    def test_initial_calls_on_two_fresh_brains_when_secondary_abstains(self, *_mocks):
+        result = worker.three_brain_decision("BTC", 5, object(), primary_initial=True)
+        self.assertIsNotNone(result)
+        self.assertEqual(result["direction"], "UP")
+        self.assertEqual(result["brain_consensus"]["votes"], 2)
+        self.assertEqual(result["risk_tier"], "STANDARD")
+
+
 class IndependentSnipeStrategyTests(unittest.TestCase):
     def setUp(self):
         self.market = {
