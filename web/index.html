@@ -6262,7 +6262,7 @@ body.member-insane #markets{grid-template-columns:repeat(4,minmax(0,1fr))!import
 (()=>{
  const notice=document.getElementById('jarvisReleaseNotice');
  const refresh=document.getElementById('jarvisReleaseRefresh');
- const pageBuild=document.querySelector('meta[name="obsidian-build"]')?.content||'';
+ const pageBuild=document.querySelector('meta[name="jarvis-runtime-build"]')?.content||'';
  let checking=false;
  refresh?.addEventListener('click',()=>window.location.reload());
  async function checkRelease(){
