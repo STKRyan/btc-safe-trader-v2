@@ -158,9 +158,6 @@ class NotificationPolicyTests(unittest.TestCase):
                 self.assertIsNotNone(classify_notification(alert_event))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_low_priority_updates_are_silent(self):
         result = classify_notification({
             "event_type": "HOLD_CONFIRMATION", "asset": "BTC",
@@ -188,3 +185,7 @@ if __name__ == "__main__":
                     "evidence_fingerprint": "test-" + event_type,
                 })
                 self.assertEqual(result["importance"], importance)
+
+
+if __name__ == "__main__":
+    unittest.main()
