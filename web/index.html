@@ -1706,7 +1706,15 @@ body.member-premium #jarvisPremiumAlertsUpgrade,body.member-insane #jarvisPremiu
  <article class="master-panel admin-members-panel">
   <div class="master-panel-head"><div><small>MEMBER LOOKUP</small><h3>Manage a member's tier</h3></div><span class="master-chip">NO STRIPE CHARGE</span></div>
   <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="email" maxlength="320" autocomplete="off" placeholder="Enter the email used to register"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
-<div class="admin-member-note">24-hour Premium promotion ended. Member access now follows the active paid plan or an owner-granted membership.</div>
+<div class="admin-member-note">Temporary Premium access · grants expire automatically and never change a member’s Stripe subscription or permanent owner grant.</div>
+<div class="admin-grant-settings" id="adminPremiumWindowTools">
+ <label for="adminPremiumWindowHours">TEMPORARY PREMIUM ACCESS</label>
+ <select id="adminPremiumWindowHours"><option value="6">6 hours</option><option value="12">12 hours</option><option value="24" selected>24 hours</option></select>
+ <div class="admin-member-actions" style="justify-content:flex-start;margin-top:9px">
+  <button type="button" class="account-submit" id="adminGrantPremiumTrialAll">Grant Premium to EVERY active member</button>
+ </div>
+ <small>Everyone means all currently registered, active, verified accounts. You can also give the same temporary access to one member from their search result below.</small>
+</div>
 <div class="admin-grant-settings"><label for="adminGrantDuration">ACCESS DURATION FOR THE NEXT GRANT</label><select id="adminGrantDuration"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="180">180 days</option><option value="365">1 year</option><option value="custom">Custom days…</option><option value="lifetime">No expiry · lifetime grant</option></select><input id="adminGrantCustomDays" type="number" min="1" max="3650" step="1" placeholder="Enter 1–3650 days" hidden><small>Every manual Standard, Premium, or Insane grant uses this duration. Change it before each member.</small></div>
   <p class="admin-member-note" id="adminMemberStatus">Search for a registered member. You can grant a tier, restrict access, or restore an account.</p>
   <div id="adminMemberResults" class="admin-member-results"><div class="empty">Search for a member to manage their access.</div></div>
@@ -5100,7 +5108,7 @@ body,.shell{color:var(--obsidian-readable)}
     const billing=m.billing_status?String(m.billing_status).replaceAll('_',' ').toUpperCase():'NO BILLING RECORD';
     const badgeKind=m.source==='manual'?'granted':m.source==='stripe'?(billing==='TRIALING'?'trial':'paid'):(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'expired':'free');
     const badgeText=m.source==='manual'?'FREE ACCESS · OWNER GRANTED':m.source==='stripe'?(billing==='TRIALING'?'STRIPE TRIAL · NOT YET PAID':'PAID SUBSCRIPTION'):(billing==='CANCELED'||billing==='INCOMPLETE_EXPIRED'?'CANCELED / EXPIRED':'FREE ACCESS');
-    return '<div class="admin-member-row"><div><b>'+escapeHtml(email)+'</b><span class="admin-access-badge '+badgeKind+'">'+escapeHtml(badgeText)+'</span><small>'+escapeHtml(accountStatus.toUpperCase())+' · '+escapeHtml(String(m.plan||'free').toUpperCase())+' · '+escapeHtml(source)+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(email)+'">Give Premium</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(email)+'">Revoke grant</button><button type="button" data-admin-action="'+(accountStatus==='locked'?'restore':'restrict')+'" data-email="'+escapeHtml(email)+'">'+(accountStatus==='locked'?'Restore account':'Restrict account')+'</button></div></div>';
+    return '<div class="admin-member-row"><div><b>'+escapeHtml(email)+'</b><span class="admin-access-badge '+badgeKind+'">'+escapeHtml(badgeText)+'</span><small>'+escapeHtml(accountStatus.toUpperCase())+' · '+escapeHtml(String(m.plan||'free').toUpperCase())+' · '+escapeHtml(source)+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(email)+'">Give Premium</button><button type="button" data-admin-action="grant-premium-window-6" data-email="'+escapeHtml(email)+'">Premium 6h</button><button type="button" data-admin-action="grant-premium-window-12" data-email="'+escapeHtml(email)+'">Premium 12h</button><button type="button" data-admin-action="grant-premium-window-24" data-email="'+escapeHtml(email)+'">Premium 24h</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(email)+'">Revoke grant</button><button type="button" data-admin-action="'+(accountStatus==='locked'?'restore':'restrict')+'" data-email="'+escapeHtml(email)+'">'+(accountStatus==='locked'?'Restore account':'Restrict account')+'</button></div></div>';
    }).join('');
   }catch(error){
    const timedOut=error&&error.name==='AbortError';
@@ -5114,21 +5122,23 @@ body,.shell{color:var(--obsidian-readable)}
   const token=csrfToken();
   if(!token){status.textContent='Your owner session expired. Sign in again.';return;}
   const isRevoke=action==='revoke',isRestrict=action==='restrict',isRestore=action==='restore';
+  const temporaryHours=action.startsWith('grant-premium-window-')?Number(action.split('-').pop()):0;
   if((isRevoke||isRestrict)&&!window.confirm(isRevoke?'Remove the manual membership grant for '+email+'? Any paid Stripe subscription will remain unchanged.':'Restrict '+email+' and revoke all active sign-in sessions?'))return;
-  const endpoint=isRevoke?'revoke':isRestrict?'restrict':isRestore?'restore':'grant';
+  if(temporaryHours&&!window.confirm('Grant Premium to '+email+' for '+temporaryHours+' hours? Existing paid billing and permanent grants will be preserved.'))return;
+  const endpoint=temporaryHours?'grant-premium-window':isRevoke?'revoke':isRestrict?'restrict':isRestore?'restore':'grant';
   const durationValue=durationSelect.value||'30';
    let durationDays=durationValue==='lifetime'?null:Number(durationValue);
    if(durationValue==='custom'){
     durationDays=Number(customDays.value);
     if(!Number.isInteger(durationDays)||durationDays<1||durationDays>3650){status.textContent='Enter a custom grant duration from 1 to 3650 days.';return;}
    }
-   const payload=(isRevoke||isRestrict||isRestore)?{email}:{email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard',duration_days:durationDays};
+   const payload=temporaryHours?{email,everyone:false,hours:temporaryHours}:(isRevoke||isRestrict||isRestore)?{email}:{email,plan:action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard',duration_days:durationDays};
   try{
    const response=await fetch('/api/v1/billing/admin/'+endpoint,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify(payload)});
    const data=await response.json();
    if(!response.ok)throw new Error(data.detail||'Membership update failed.');
    await loadMembers();
-   status.textContent=isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+(data.duration_days?' for '+data.duration_days+' days':'')+(data.expires_at?' · expires '+new Date(data.expires_at).toLocaleDateString():' · no expiry')+'.';
+   status.textContent=temporaryHours?'Temporary Premium granted to '+email+' for '+data.hours+' hours · expires '+new Date(data.expires_at).toLocaleString()+'.':isRevoke?(data.revoked?'Manual grant removed.':'No manual grant existed; paid billing is unchanged.'):isRestrict?'Account restricted and active sessions revoked.':isRestore?'Account restored. The member must sign in again.':'Access granted: '+data.plan.toUpperCase()+' for '+email+(data.duration_days?' for '+data.duration_days+' days':'')+(data.expires_at?' · expires '+new Date(data.expires_at).toLocaleDateString():' · no expiry')+'.';
   }catch(error){status.textContent=safeUiError(error); }
  }
  async function loadPayments(){
@@ -5151,6 +5161,20 @@ body,.shell{color:var(--obsidian-readable)}
   finally{if(refresh){refresh.disabled=false;refresh.textContent='Refresh purchases';}}
  }
  searchButton.addEventListener('click',loadMembers);
+ bulkPremiumButton?.addEventListener('click',async()=>{
+  const hours=Number(document.getElementById('adminPremiumWindowHours')?.value||24);
+  if(![6,12,24].includes(hours))return;
+  if(!window.confirm('Grant '+hours+' hours of Premium to EVERY active, verified member? Paid subscriptions and permanent owner grants will be preserved.'))return;
+  const token=csrfToken();if(!token){status.textContent='Your owner session expired. Sign in again.';return;}
+  bulkPremiumButton.disabled=true;bulkPremiumButton.textContent='Granting access…';
+  try{
+   const response=await fetch('/api/v1/billing/admin/grant-premium-window',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':token},body:JSON.stringify({hours,everyone:true})});
+   const data=await response.json();if(!response.ok)throw new Error(data.detail||'Temporary Premium grant failed.');
+   status.textContent='Temporary Premium granted to '+data.granted_count+' active members for '+hours+' hours. Expires '+new Date(data.expires_at).toLocaleString()+'.';
+   results.innerHTML='<div class="empty">Bulk Premium access applied. Search for an individual member to review their access or give them a separate temporary grant.</div>';
+  }catch(error){status.textContent=safeUiError(error,'Could not grant temporary Premium access.');}
+  finally{bulkPremiumButton.disabled=false;bulkPremiumButton.textContent='Grant Premium to EVERY active member';}
+ });
  document.getElementById('ownerPaymentsRefresh')?.addEventListener('click',loadPayments);
  window.addEventListener('obsidian-session-ready',()=>{if(document.body.classList.contains('member-owner'))loadPayments();});
  search.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();loadMembers();}});
