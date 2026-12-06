@@ -406,6 +406,66 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
     }
 
 
+def snipe_strategy_decision(asset, timeframe_minutes=5, conn=None):
+    """Independent snipe path: market microstructure + sweep/chart trigger."""
+    timeframe = int(timeframe_minutes)
+    if timeframe not in (5, 15):
+        return None
+    brain1 = market_brain(asset, timeframe)
+    if not brain1:
+        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=market_flow_book_not_confirmed", flush=True)
+        return None
+    brain2 = chart_brain(asset, timeframe)
+    if not brain2 or not brain2.get("snipe_candidate"):
+        reason = (brain2 or {}).get("snipe_reason") or (brain2 or {}).get("reason") or "sweep_RSI_MACD_setup_not_confirmed"
+        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason={str(reason)[:180]}", flush=True)
+        return None
+    direction = str(brain2.get("snipe_direction") or "").upper()
+    if direction not in ("UP", "DOWN") or brain1.get("direction") != direction:
+        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=independent_sources_disagree market={brain1.get('direction')} chart={direction}", flush=True)
+        return None
+
+    coinbase = challenge_brain(asset, brain1)
+    okx = okx_flow_snapshot(asset, brain1["price"])
+    bot_brain = bot_brain_snapshot(conn, asset, timeframe) if conn is not None else {
+        "available": False, "side": None, "source_count": 0
+    }
+    research = market_research_snapshot(asset)
+    brain3_report = build_context_brain(coinbase, okx, bot_brain, research)
+    if brain3_report.get("high_impact_news_risk") or bot_brain.get("conflict"):
+        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=news_or_existing_bot_conflict", flush=True)
+        return None
+    for venue_name, venue in (("COINBASE", coinbase), ("OKX", okx)):
+        venue_side = str((venue or {}).get("decision") or (venue or {}).get("direction") or "").upper()
+        if venue_side in ("UP", "DOWN") and venue_side != direction:
+            print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason={venue_name}_opposes_setup side={venue_side}", flush=True)
+            return None
+
+    chart_quality = float(brain2.get("evidence_quality") or 0)
+    market_quality = float(brain1.get("evidence_quality") or 0)
+    quality = round((chart_quality + market_quality) / 2.0, 1)
+    if quality < 75.0:
+        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=two_source_quality_below_75 score={quality}", flush=True)
+        return None
+    return {
+        "symbol": brain1["symbol"], "price": brain1["price"],
+        "suggested_stop_distance_pct": brain1.get("suggested_stop_distance_pct"),
+        "atr_pct": brain1.get("atr_pct"), "timeframe_minutes": timeframe,
+        "direction": direction, "evidence_score": quality,
+        "brain1": {"name": "BINANCE FLOW / ORDER BOOK", "available": True, "side": direction, "confidence": market_quality},
+        "brain2": {"name": "SWEEP / RSI / MACD", "available": True, "side": direction, "confidence": chart_quality, "snipe_candidate": True},
+        "brain3": brain3_report,
+        "brain_consensus": {"confirmed": True, "direction": direction, "votes": 2,
+            "active_brains": 2, "up_votes": 2 if direction == "UP" else 0,
+            "down_votes": 2 if direction == "DOWN" else 0, "evidence_score": quality,
+            "reason": "Independent snipe evidence agrees", "evidence_is_probability": False},
+        "coinbase": coinbase, "okx": okx, "bot_brain": bot_brain,
+        "venue_confirmations": sum(1 for value in (coinbase.get("decision"), okx.get("direction")) if value == direction),
+        "snipe_candidate": True, "observed_at": utcnow().isoformat(),
+        "evidence_is_probability": False,
+    }
+
+
 # Retain the old callable name for any existing worker-side imports.
 def two_brain_decision(asset, timeframe_minutes=15, conn=None):
     return three_brain_decision(asset, timeframe_minutes, conn)
@@ -933,13 +993,18 @@ def scan_member_auto_paper_trades(conn):
                     for timeframe in candidate_timeframes:
                         if timeframe not in set(timeframes or []) or timeframe not in (5, 15, 60, 240):
                             continue
-                        key = (asset, timeframe)
-                        if key not in evidence_cache:
+                        evidence_key = (asset, timeframe, requested_strategy)
+                        if evidence_key not in evidence_cache:
                             try:
-                                evidence_cache[key] = three_brain_decision(asset, timeframe, conn)
-                            except Exception:
-                                evidence_cache[key] = None
-                        evidence = evidence_cache[key]
+                                evidence_cache[evidence_key] = (
+                                    snipe_strategy_decision(asset, timeframe, conn)
+                                    if requested_strategy == "snipe"
+                                    else three_brain_decision(asset, timeframe, conn)
+                                )
+                            except Exception as exc:
+                                print(f"MEMBER_STRATEGY_EVIDENCE_RETRY asset={asset} strategy={requested_strategy} tf={timeframe}m error={type(exc).__name__}", flush=True)
+                                evidence_cache[evidence_key] = None
+                        evidence = evidence_cache[evidence_key]
                         if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
                             continue
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
@@ -1009,7 +1074,9 @@ def scan_member_auto_paper_trades(conn):
                         "evidence_score": score, "required_score": 65,
                         "explanation": (
                             "Independent opt-in paper strategy: this strategy passed its own "
-                            "fresh three-brain, liquidity, learning, cooldown and risk checks."
+                            + ("two-source flow and sweep/RSI/MACD checks, venue conflict, learning, cooldown and risk checks."
+                               if strategy == "snipe" else
+                               "fresh three-brain, liquidity, learning, cooldown and risk checks.")
                         ),
                         "risk": {
                             "stop_pct": stop_pct, "target_pct": target_pct,
