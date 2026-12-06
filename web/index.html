@@ -1879,7 +1879,8 @@ function renderMarket(m){
 
  const rawAction=String(m.action||'WAIT').toUpperCase();
  const action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('QUALIFIED CANDIDATE')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
- const rawSignalScore=m.signal_confidence??m.strength??m.evidence_score??(Math.abs(Number(m.score||0))*20);\n const score=Number.isFinite(Number(rawSignalScore))?Math.max(0,Math.min(100,Number(rawSignalScore))):0;
+ const rawSignalScore=m.signal_confidence??m.strength??m.evidence_score??(Math.abs(Number(m.score||0))*20);
+ const score=Number.isFinite(Number(rawSignalScore))?Math.max(0,Math.min(100,Number(rawSignalScore))):0;
  const risk=Math.max(0,Math.min(100,Number(m.flip_risk??m.flipRisk??50)));
  const actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')||action.includes('NO MARKET')?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
  const directionClass=side==='UP'?'up':side==='DOWN'?'down':'hold';
