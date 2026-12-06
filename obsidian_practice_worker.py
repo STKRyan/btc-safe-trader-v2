@@ -1274,8 +1274,8 @@ def scan_member_auto_paper_trades(conn):
         try:
             open_count = int(open_count or 0)
             max_open = 5
-            if open_count >= max_open:
-                continue
+            # Keep evaluating every configured asset even at the open-position
+            # cap; the cap is enforced only when considering a new entry below.
             equity = max(0.0, 10000.0 + float(realized_pnl or 0))
             if equity < 50:
                 continue
