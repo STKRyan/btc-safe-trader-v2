@@ -117,7 +117,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
     action = str(event.get("action") or "").strip().upper()
     if action not in ACTIONS:
         action = ""
-    explicit = kind in CRITICAL_TYPES | HIGH_TYPES | STANDARD_TYPES | SOFT_TYPES | SOFT_TYPES
+    explicit = kind in CRITICAL_TYPES | HIGH_TYPES | STANDARD_TYPES | SOFT_TYPES
     strategy_hint = str(event.get("strategy") or "").strip().lower()
     if "parlay" in strategy_hint and kind not in {"PARLAY_LEG_INVALID", "PARLAY_CRITICAL_NEWS"}:
         return None
