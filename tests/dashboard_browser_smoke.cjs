@@ -178,7 +178,7 @@ const { chromium } = require('playwright');
     try {
       await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('▲ UP'), null, { timeout: 8000 });
     } catch (error) {
-      const debug = await page.evaluate(() => ({ classes: document.body.className, membership: document.body.dataset.membership, marketText: document.querySelector('#markets5 .asset')?.textContent?.slice(0, 500) }));
+      const debug = await page.evaluate(() => ({ classes: document.body.className, membership: document.body.dataset.membership, marketText: document.querySelector('#markets5 .asset')?.textContent?.slice(0, 500), liveKeys: Object.keys(liveMarkets || {}), btcFive: liveMarkets?.['BTC:5'] || null }));
       throw new Error('Market snapshot did not render: ' + JSON.stringify({ snapshotApiCalls, membershipStatusCalls, debug, cause: error.message }));
     }
     const marketCard = page.locator('#markets5 .asset').first();
