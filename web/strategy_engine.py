@@ -34,9 +34,17 @@ def _pct(value):
 
 
 class IndependentStrategyEngine:
-    def __init__(self, timeframe=5):
+    def __init__(self, timeframe=5, profile="QUICK"):
         self.timeframe = 15 if int(timeframe) == 15 else 5
-        self.table = f"jarvis_strategy_trades_{self.timeframe}m"
+        self.profile = "RISK_HOLD" if str(profile).upper() in ("RISK_HOLD", "HOLD", "RISK") else "QUICK"
+        self.table = f"jarvis_strategy_trades_{self.timeframe}m_{self.profile.lower()}"
+        self.specs = {name: dict(spec) for name, spec in STRATEGIES.items()}
+        if self.profile == "RISK_HOLD":
+            for spec in self.specs.values():
+                spec["target_pct"] *= 1.9
+                spec["stop_pct"] *= 1.35
+                spec["threshold"] += 3
+                spec["max_hold_seconds"] *= 3
         self.prices = defaultdict(lambda: deque(maxlen=600))
         self.books = {}
         self.active = {}
@@ -243,7 +251,7 @@ class IndependentStrategyEngine:
                     self._close_trade(key, trade["target"], "WIN")
                 elif stop_hit:
                     self._close_trade(key, trade["stop"], "LOSS")
-                elif now - trade.get("opened_at", now) >= STRATEGIES[key[1]]["max_hold_seconds"]:
+                elif now - trade.get("opened_at", now) >= self.specs[key[1]]["max_hold_seconds"]:
                     signed_return = (price / trade["entry"] - 1) * (1 if direction == "UP" else -1)
                     self._close_trade(key, price, "WIN" if signed_return > 0.0002 else ("FLIP" if abs(signed_return) <= 0.0002 else "LOSS"))
             if len(history) < 8 or now - history[0][0] < 15:
@@ -280,7 +288,7 @@ class IndependentStrategyEngine:
             up_evidence = evidence_scale(50 + directional_bias)
             down_evidence = evidence_scale(50 - directional_bias)
             plans = []
-            for strategy, base_spec in STRATEGIES.items():
+            for strategy, base_spec in self.specs.items():
                 spec = dict(base_spec)
                 if self.timeframe == 15:
                     spec["target_pct"] *= 1.5
@@ -378,7 +386,7 @@ class IndependentStrategyEngine:
             if now - self.last_emit.get(emit_key, 0) < 2:
                 return None
             self.last_emit[emit_key] = now
-            return {"type": "strategy_update", "asset": asset, "timeframe": self.timeframe,
+            return {"type": "strategy_update", "asset": asset, "timeframe": self.timeframe, "profile": self.profile,
                     "price": price, "source": "live_spot_plus_top5_orderbook",
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                     "strategies": plans,
