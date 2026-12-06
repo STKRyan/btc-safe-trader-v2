@@ -10,6 +10,7 @@ BASE = "https://api.exchange.coinbase.com"
 PRODUCT = "BTC-USD"
 MIN_LARGE_USD = 10_000.0
 WHALE_USD = 1_000_000.0
+MEGA_WHALE_USD = 10_000_000.0
 
 def _get(path):
     req = Request(BASE + path, headers={"User-Agent":"Jarvis-Obsidian/1.0","Accept":"application/json"})
@@ -95,7 +96,9 @@ class CoinbaseBTCMonitor:
                 fresh.append(row)
                 if usd>=MIN_LARGE_USD and side in ("BUY","SELL"):
                     whale=usd>=WHALE_USD
-                    alerts.append({"kind":"EXECUTED_TRADE","side":side,"notional_usd":round(usd,2),"price":price,"title":"BTC · "+("WHALE " if whale else "LARGE ")+"EXECUTED "+side,"priority":"WHALE" if whale else "LARGE","executed":True,"trade_id":tid,"time":trade.get("time"),"reason":"Confirmed Coinbase trade print. Aggressor side is inferred by inverting the exchange REST maker-side field."})
+                    mega=usd>=MEGA_WHALE_USD
+                    tier="MEGA WHALE" if mega else "WHALE" if whale else "LARGE"
+                    alerts.append({"kind":"EXECUTED_TRADE","side":side,"notional_usd":round(usd,2),"price":price,"title":"BTC · "+tier+" EXECUTED "+side,"priority":tier.replace(" ","_"),"executed":True,"trade_id":tid,"time":trade.get("time"),"reason":"Confirmed Coinbase trade print. Aggressor side is inferred by inverting the exchange REST maker-side field."})
             except (TypeError,ValueError,KeyError):
                 continue
 
