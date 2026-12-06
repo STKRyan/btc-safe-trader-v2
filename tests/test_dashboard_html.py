@@ -43,6 +43,7 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('Grant FREE Premium', source)
         self.assertIn('Grant FREE Insane', source)
         self.assertIn('will not charge Stripe', source)
+        self.assertIn('No Stripe charge will be made', source)
         self.assertIn('data-admin-action="grant-premium"', source)
         self.assertIn('grant-premium-window-24', source)
         self.assertIn('grant-premium-window-48', source)
