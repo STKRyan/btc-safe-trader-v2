@@ -26,10 +26,11 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         self.assertIn("lower(u.email)=lower(%s)", source)
         self.assertIn("ARRAY['initial','scalp','snipe','hold']::text[]", source)
         self.assertIn('strategies = list(dict.fromkeys(["initial"] + list(strategies or [])))', source)
-        self.assertIn('requested_strategy in ("initial", "hold", "mixed")', source)
-        self.assertIn('selected_strategy == "initial" and high_flip', source)
+        self.assertIn('requested_strategy in ("hold", "mixed")', source)
+        self.assertIn('INITIAL is always its own primary three-brain call', source)
+        self.assertNotIn('OBSIDIAN_INITIAL_HIGH_FLIP_CALL', source)
         self.assertIn('flip_risk_meter_pct', source)
-        self.assertIn('min_indicator_votes=1 if requested_strategy == "initial" else 2', source)
+        self.assertNotIn('selected_strategy == "initial" and high_flip', source)
         self.assertIn("ARRAY[5,15,60]::integer[]", source)
 
 
