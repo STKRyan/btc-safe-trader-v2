@@ -1,0 +1,50 @@
+import unittest
+
+from jarvis_strategy_accounts import (
+    STRATEGIES, STARTING_BALANCE_USD, PROFIT_GOAL_USD,
+    stake_for_account, strategy_gate, streak_review,
+)
+
+
+class JarvisIndependentAccountTests(unittest.TestCase):
+    def test_six_independent_strategy_accounts_are_defined(self):
+        self.assertEqual(STRATEGIES, ("initial", "risky", "scalp", "snipe", "flip", "hold"))
+        self.assertEqual(STARTING_BALANCE_USD, 100.0)
+        self.assertEqual(PROFIT_GOAL_USD, 500.0)
+
+    def test_stakes_stay_inside_ten_to_fifty_dollar_range(self):
+        self.assertEqual(stake_for_account({"balance": 100}), 10.0)
+        self.assertEqual(stake_for_account({"balance": 500}), 50.0)
+        self.assertIsNone(stake_for_account({"balance": 9.99}))
+
+    def test_risky_strategy_requires_three_brain_high_quality_agreement(self):
+        good = {"direction": "UP", "evidence_score": 86,
+                "brain_consensus": {"votes": 3}}
+        bad = {"direction": "UP", "evidence_score": 90,
+               "brain_consensus": {"votes": 2}}
+        self.assertTrue(strategy_gate("risky", good)[0])
+        self.assertFalse(strategy_gate("risky", bad)[0])
+
+    def test_flip_requires_an_actual_opposite_call(self):
+        evidence = {"direction": "DOWN", "evidence_score": 85,
+                    "brain_consensus": {"votes": 2}}
+        self.assertTrue(strategy_gate("flip", evidence, previous_direction="UP")[0])
+        self.assertFalse(strategy_gate("flip", evidence, previous_direction="DOWN")[0])
+        self.assertFalse(strategy_gate("flip", evidence)[0])
+
+    def test_hold_requires_higher_timeframe_structure_alignment(self):
+        evidence = {"direction": "UP", "timeframe_minutes": 60, "evidence_score": 85,
+                    "brain_consensus": {"votes": 2},
+                    "brain1": {"shared_evidence": {"binance_flow": {
+                        "market_structure": {"trend": "UP"}}}}}
+        self.assertTrue(strategy_gate("hold", evidence)[0])
+        evidence["brain1"]["shared_evidence"]["binance_flow"]["market_structure"]["trend"] = "DOWN"
+        self.assertFalse(strategy_gate("hold", evidence)[0])
+
+    def test_streak_review_does_not_count_flips_as_wins(self):
+        self.assertEqual(streak_review(["WIN", "FLIP", "WIN", "LOSS"]),
+                         {"current_win_streak": 2, "best_win_streak": 2})
+
+
+if __name__ == "__main__":
+    unittest.main()
