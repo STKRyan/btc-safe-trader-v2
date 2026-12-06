@@ -1281,7 +1281,7 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
 .premium-intel .intel-good{color:#49e0a1}.premium-intel .intel-danger{color:#ff7189}.premium-intel .intel-warn{color:#ffc56a}.premium-intel .intel-muted{color:#9eacc0}.premium-intel-foot{margin:0;padding:0 10px 10px;font-size:8px;line-height:1.45;color:#8292a8}
 .free-market-card{padding:12px!important}.free-call-line{display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px}.free-call-line b{font-size:21px}.free-call-line span,.free-flip-note{font-size:9px;letter-spacing:.08em;color:#91a0b5}.free-flip-note{padding-top:7px}
 .jarvis-alert-toast{position:fixed;z-index:2500;right:16px;top:16px;width:min(360px,calc(100vw - 32px));padding:14px 16px;border:1px solid #9b7bff;border-radius:14px;background:#111020;color:#f4edff;box-shadow:0 12px 40px #000b;display:none}.jarvis-alert-toast.show{display:block;animation:jarvisAlertIn .2s ease-out}.jarvis-alert-toast[data-level="critical"]{border-color:#ff526f;box-shadow:0 0 24px #ff526f55}.jarvis-alert-toast[data-level="high"]{border-color:#eac36e}.jarvis-alert-toast b{display:block;font-size:12px;letter-spacing:.08em}.jarvis-alert-toast span{display:block;margin-top:5px;color:#c4bdd7;font-size:11px;line-height:1.5}.alert-toggle{border:1px solid #67558d;background:#17132a;color:#d9caff;border-radius:999px;padding:8px 10px;font-size:9px;font-weight:900;cursor:pointer}@keyframes jarvisAlertIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}\n </style><style id="premium-alert-access">
-body.member-free #jarvisAlertsToggle,body.member-standard #jarvisAlertsToggle,body.member-free #jarvisAlertToast{display:none!important}
+body.member-free #jarvisAlertsToggle,body.member-free #jarvisAlertToast{display:none!important}
 body.member-free #jarvisPremiumAlertsControls{display:none!important}
 body.member-standard .notification-preference:has(input[data-notify-pref="entries_exits"]),
 body.member-standard .notification-preference:has(input[data-notify-pref="snipes_scalps"]),
@@ -1406,7 +1406,7 @@ body.member-premium #jarvisPremiumAlertsUpgrade,body.member-insane #jarvisPremiu
    <div id="jarvisPremiumAlertsControls">
     <div class="jarvis-alert-actions"><button class="account-submit" type="button" id="jarvisPermissionButton">ENABLE BROWSER NOTIFICATIONS</button><button class="refresh-sports" type="button" id="jarvisTestSound">TEST ALERT SOUND</button></div>
     <div class="notification-preference-list">
-     <label class="notification-preference"><span><b>All Jarvis notifications</b><small>Main switch for every alert below</small></span><input type="checkbox" data-notify-pref="master_enabled" checked></label>
+     <label class="notification-preference"><span><b>All Jarvis notifications</b><small>Main switch for every alert below</small></span><input type="checkbox" data-notify-pref="master_enabled" checked disabled aria-label="Core Jarvis alerts are mandatory"></label>
      <label class="notification-preference"><span><b>5-minute market alerts</b><small>5m entries, exits and directional changes</small></span><input type="checkbox" data-notify-pref="market_5m" checked></label>
      <label class="notification-preference"><span><b>15-minute market alerts</b><small>15m entries, exits and directional changes</small></span><input type="checkbox" data-notify-pref="market_15m" checked></label>
      <label class="notification-preference"><span><b>Buy / sell confirmations</b><small>Confirmed directional calls</small></span><input type="checkbox" data-notify-pref="buy_sell_confirmations" checked></label>
@@ -2119,14 +2119,16 @@ if(['member-standard','member-premium','member-insane','member-owner'].some(c=>d
 setInterval(()=>{if(!practicePerformanceAccessDenied&&['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance()},15000);
 
 const JARVIS_ALERTS_STORAGE_KEY='obsidian_jarvis_alerts_enabled_v1';
-let jarvisAlertsEnabled=(()=>{try{const saved=localStorage.getItem(JARVIS_ALERTS_STORAGE_KEY);return saved===null?true:saved==='1'}catch(_){return true}})();
+let jarvisAlertsEnabled=true;
+let jarvisAudioUnlocked=false;
 let jarvisAudioContext=null;
 function syncJarvisAlertButton(){
  const button=el('jarvisAlertsToggle');if(!button)return;
- button.textContent=jarvisAlertsEnabled?'ALERTS ON':'ALERTS OFF';
+ button.textContent=jarvisAudioUnlocked?'SOUND READY':'ENABLE SOUND';
  button.setAttribute('aria-pressed',String(jarvisAlertsEnabled));
- button.style.borderColor=jarvisAlertsEnabled?'#35efaa':'';
- button.style.color=jarvisAlertsEnabled?'#35efaa':'';
+ button.setAttribute('title','Jarvis alerts are mandatory; tap to unlock sound and browser notifications');
+ button.style.borderColor=jarvisAudioUnlocked?'#35efaa':'#e3ad57';
+ button.style.color=jarvisAudioUnlocked?'#35efaa':'#e3ad57';
 }
 function resumeJarvisAudio(){
  if(!jarvisAlertsEnabled)return;
@@ -2135,6 +2137,8 @@ function resumeJarvisAudio(){
   if(!AudioCtx)return;
   jarvisAudioContext=jarvisAudioContext||new AudioCtx();
   if(jarvisAudioContext.state==='suspended')jarvisAudioContext.resume();
+  jarvisAudioUnlocked=jarvisAudioContext.state==='running';
+  syncJarvisAlertButton();
  }catch(_){}
 }
 document.addEventListener('pointerdown',resumeJarvisAudio,{once:true});
@@ -2188,16 +2192,19 @@ el('jarvisPermissionButton')?.addEventListener('click',async()=>{
 });
 el('jarvisTestSound')?.addEventListener('click',()=>{resumeJarvisAudio();playJarvisAlert('high');});
 el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
- if(jarvisAlertsEnabled&&'Notification' in window&&Notification.permission==='default'){
-  resumeJarvisAudio();
+ // Core Jarvis alerts cannot be switched off. This gesture unlocks audio on mobile browsers.
+ resumeJarvisAudio();
+ if('Notification' in window&&Notification.permission==='default'){
   try{await Notification.requestPermission()}catch(e){}
-  syncJarvisAlertButton();
-  return;
  }
- jarvisAlertsEnabled=!jarvisAlertsEnabled;
- try{localStorage.setItem(JARVIS_ALERTS_STORAGE_KEY,jarvisAlertsEnabled?'1':'0')}catch(_){}
+ const status=el('notificationPreferencesStatus');
+ if(status){
+  const soundReady=jarvisAudioContext&&jarvisAudioContext.state==='running';
+  const browserReady=('Notification' in window&&Notification.permission==='granted');
+  status.textContent=(soundReady?'Alert sound is ready. ':'Tap TEST ALERT SOUND if your device still blocks audio. ')+
+   (browserReady?'Browser notifications are enabled.':'In-page alerts remain active; allow browser notifications for background alerts.');
+ }
  syncJarvisAlertButton();
- if(jarvisAlertsEnabled)resumeJarvisAudio();
 });
 function onEvent(event){
  if(event.type==='strategy_update'){liveStrategies[String(event.asset||'').toUpperCase()]=event;renderMarkets();return;}
