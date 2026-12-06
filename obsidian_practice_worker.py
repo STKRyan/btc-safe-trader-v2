@@ -559,10 +559,16 @@ def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None, min_indic
 
     market = market_brain(asset, timeframe, allow_abstain=True)
     market_checks = (market or {}).get("indicator_checks") or {}
+    aligned_market_checks = [side for side in market_checks.values()
+                             if side == direction]
     opposing_checks = [side for side in market_checks.values()
                        if side in ("UP", "DOWN") and side != direction]
-    if opposing_checks:
-        print(f"OBSIDIAN_HIGH_FLIP_VETO asset={asset} tf={timeframe}m reason=binance_indicator_conflict checks={market_checks}", flush=True)
+    # INITIAL may proceed with a high-risk label when a real 2-of-3
+    # market-indicator majority agrees with the chart + higher timeframe.
+    # A lone opposing indicator raises risk; it does not erase the majority.
+    if opposing_checks and (len(aligned_market_checks) < 2
+                            or len(aligned_market_checks) <= len(opposing_checks)):
+        print(f"OBSIDIAN_HIGH_FLIP_VETO asset={asset} tf={timeframe}m reason=market_indicators_no_directional_majority checks={market_checks}", flush=True)
         return None
     if market and market.get("direction") in ("UP", "DOWN") and market["direction"] != direction:
         print(f"OBSIDIAN_HIGH_FLIP_VETO asset={asset} tf={timeframe}m reason=market_flow_opposes_chart side={market['direction']}", flush=True)
@@ -598,7 +604,8 @@ def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None, min_indic
                                   + (2.0 if market and market.get("direction") == direction else 0.0))), 1)
     # A transparent heuristic risk meter, not a probability or win-rate claim.
     flip_risk_meter_pct = int(min(85, max(60, 90 - 7 * max(up_votes, down_votes)
-                                  - (8 if market and market.get("direction") == direction else 0))))
+                                  - (8 if market and market.get("direction") == direction else 0)
+                                  + (5 if opposing_checks else 0))))
     stop_distance = float((market or {}).get("suggested_stop_distance_pct") or 0.35)
     consensus = {
         "confirmed": True, "direction": direction, "votes": 1,
