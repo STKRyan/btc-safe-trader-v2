@@ -273,9 +273,14 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("NOT REACHABLE", source)
         self.assertIn("will not present this target as achievable", source)
 
-    def test_independent_strategy_panel_appears_once_in_five_minute_asset_columns(self):
+    def test_independent_strategy_panels_are_separate_for_five_and_fifteen_minute_columns(self):
         source = HTML.read_text(encoding='utf-8')
-        self.assertIn("isPremium&&Number(m.timeframe)===5?renderIndependentStrategyPanel(m):''", source)
+        self.assertIn("Number(m.timeframe)===5||Number(m.timeframe)===15", source)
+        self.assertIn("liveStrategies[asset+':'+timeframe]", source)
+        self.assertIn("UP-SIDE EVIDENCE", source)
+        self.assertIn("DOWN-SIDE EVIDENCE", source)
+        self.assertIn("SELL / EXIT PRESSURE", source)
+        self.assertIn("WIN RATE", source)
         self.assertNotIn("premiumIntelHtml+(isPremium?renderIndependentStrategyPanel(m):'')", source)
 
     def test_strategy_alert_events_are_tier_restricted(self):
