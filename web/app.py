@@ -268,7 +268,22 @@ async def _process_strategy_event(event: dict):
             reason = None
             source_id = None
 
-            if is_open and not was_open:
+            if is_open and was_open and str(plan.get("action") or "").upper() != str(prior.get("action") or "").upper():
+                changed_action = str(plan.get("action") or "").upper()
+                if changed_action == "SELL / EXIT":
+                    event_type, action = "RISK_EXIT", "EXIT"
+                elif changed_action == "PROTECT PROFIT":
+                    event_type, action = "PROTECT_PROFIT", "PROTECT"
+                if event_type:
+                    title = f"{asset} {strategy} · {changed_action}"
+                    reason = (
+                        f"Exit pressure {plan.get('sell_pct')} / 100; "
+                        f"live gross return {plan.get('live_profit_pct')}%; "
+                        f"entry {plan.get('entry_price')}; target {plan.get('target_price')}; "
+                        f"stop {plan.get('stop_price')}. Review the exit against current market conditions."
+                    )
+                    source_id = f"{asset}:{strategy}:action:{changed_action}:{result.get('updated_at')}"
+            elif is_open and not was_open:
                 event_type = {
                     "SCALP": "SCALP_CANDIDATE",
                     "SNIPE": "SNIPE_CONFIRMED",
