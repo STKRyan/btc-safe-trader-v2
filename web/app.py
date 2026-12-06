@@ -1989,7 +1989,7 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
     try:
         import psycopg
         from auth import _digest
-        from jarvis_learning import ensure_schema, load_strategy_stats
+        from jarvis_learning import load_strategy_stats
         def read():
             with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
                 user = conn.execute(
@@ -1999,8 +1999,6 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
                 ).fetchone()
                 if not user:
                     raise HTTPException(status_code=401, detail="Session expired")
-                ensure_schema(conn)
-                conn.commit()
                 return load_strategy_stats(conn, user[0], asset=asset)
         stats = await asyncio.to_thread(read)
         return {"ok": True, "scope": "member_private", "asset": asset.upper() if asset else "ALL",
