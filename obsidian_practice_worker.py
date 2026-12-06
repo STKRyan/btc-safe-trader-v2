@@ -1343,13 +1343,13 @@ def scan_member_auto_paper_trades(conn):
                                         evidence_cache[evidence_key] = high_flip_fallback_decision(asset, timeframe, conn)
                                 else:
                                     evidence_cache[evidence_key] = three_brain_decision(asset, timeframe, conn)
-                                    if evidence_cache[evidence_key] is None and requested_strategy in ("initial", "hold", "mixed"):
+                                    # INITIAL is always its own primary three-brain call.
+                                    # Flip risk is assessed independently and never manufactures
+                                    # or replaces an INITIAL direction.
+                                    if evidence_cache[evidence_key] is None and requested_strategy in ("hold", "mixed"):
                                         evidence_cache[evidence_key] = high_flip_fallback_decision(
-                                            asset, timeframe, conn,
-                                            min_indicator_votes=1 if requested_strategy == "initial" else 2,
+                                            asset, timeframe, conn, min_indicator_votes=2,
                                         )
-                                        if evidence_cache[evidence_key] is not None and requested_strategy == "initial":
-                                            print(f"OBSIDIAN_INITIAL_HIGH_FLIP_CALL asset={asset} tf={timeframe}m side={evidence_cache[evidence_key]['direction']}", flush=True)
                             except Exception as exc:
                                 print(f"MEMBER_STRATEGY_EVIDENCE_RETRY asset={asset} strategy={requested_strategy} tf={timeframe}m error={type(exc).__name__}", flush=True)
                                 evidence_cache[evidence_key] = None
@@ -1373,28 +1373,16 @@ def scan_member_auto_paper_trades(conn):
                         ):
                             continue
 
-                        if selected_strategy == "initial" and high_flip:
-                            # Do not let the historical INITIAL journal (which also
-                            # records specialist parent calls) suppress this explicitly
-                            # risk-labeled fallback. Daily loss, conflict, cooldown,
-                            # position-count and reduced-size protections still apply.
-                            learning_ok, strategy_sample, strategy_rate = True, 0, None
+                        learning_ok, strategy_sample, strategy_rate = jarvis_strategy_learning_gate(
+                            conn, user_id, asset, timeframe, selected_strategy
+                        )
+                        if not learning_ok:
                             print(
-                                f"JARVIS_INITIAL_HIGH_FLIP_LEARNING_BYPASS asset={asset} tf={timeframe}m "
-                                "reason=separate_high_risk_tier_with_reduced_paper_size",
-                                flush=True,
+                                f"JARVIS_STRATEGY_LEARNING_VETO asset={asset} strategy={selected_strategy} "
+                                f"tf={timeframe}m sample={strategy_sample} recent_win_rate={strategy_rate}% "
+                                f"threshold=50%", flush=True
                             )
-                        else:
-                            learning_ok, strategy_sample, strategy_rate = jarvis_strategy_learning_gate(
-                                conn, user_id, asset, timeframe, selected_strategy
-                            )
-                            if not learning_ok:
-                                print(
-                                    f"JARVIS_STRATEGY_LEARNING_VETO asset={asset} strategy={selected_strategy} "
-                                    f"tf={timeframe}m sample={strategy_sample} recent_win_rate={strategy_rate}% "
-                                    f"threshold=50%", flush=True
-                                )
-                                continue
+                            continue
 
                         # Cooldown and duplicate protection are strategy-specific.
                         if conn.execute("""
@@ -1411,15 +1399,9 @@ def scan_member_auto_paper_trades(conn):
                         """, (user_id, asset, selected_strategy, timeframe)).fetchone():
                             continue
 
-                        if selected_strategy == "initial" and high_flip:
-                            # The explicit high-flip tier is already separately
-                            # labeled and position-sized; don't let the global
-                            # baseline pattern gate erase every primary fallback.
-                            allowed, sample, prior_rate = True, 0, None
-                        else:
-                            allowed, sample, prior_rate = learned_pattern_gate(
-                                conn, asset, timeframe, evidence["direction"]
-                            )
+                        allowed, sample, prior_rate = learned_pattern_gate(
+                            conn, asset, timeframe, evidence["direction"]
+                        )
                         if not allowed:
                             continue
                         chosen = (selected_strategy, timeframe, evidence, votes, score)
