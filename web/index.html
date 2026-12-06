@@ -2281,7 +2281,7 @@ async function refreshJarvisStrategyJournal(){
   node.innerHTML=names.map(name=>{
    const x=accounts[name]||{},rate=x.win_rate_pct==null?'—':Number(x.win_rate_pct).toFixed(1)+'%';
    const lessons=(x.learning?.loss_reasons||[]).map(r=>escapeHtml(r.reason)+' ×'+Number(r.count||0)).join(' · ')||'Collecting fresh outcomes';
-   return '<article class="master-kpi"><small>'+name+' · OWN PAPER ACCOUNT</small><b>'+money(x.balance)+'</b><span>NET P/L '+money(x.realized_pnl)+' · '+Number(x.wins||0)+'W / '+Number(x.losses||0)+'L · '+rate+'</span><span>'+Number(x.flips||0)+' FLIPS · '+Number(x.settled_trades||0)+' SETTLED</span><span>STREAK '+Number(x.current_win_streak||0)+' · BEST '+Number(x.best_win_streak||0)+'</span><span>+$500 GOAL · '+Number(x.goal_progress_pct||0).toFixed(1)+'% · '+(x.goal_reached?'GOAL REACHED':'IN PROGRESS')+'</span><span>LOSS REVIEW · '+lessons+'</span></article>';
+   return '<article class="master-kpi"><small>'+name+' · OWN PAPER ACCOUNT</small><b>'+money(x.balance)+'</b><span>NET P/L '+money(x.realized_pnl)+' · '+Number(x.wins||0)+'W / '+Number(x.losses||0)+'L · '+rate+'</span><span>'+Number(x.flips||0)+' FLIPS · '+Number(x.settled_trades||0)+' SETTLED</span><span>STREAK '+Number(x.current_win_streak||0)+' · BEST '+Number(x.best_win_streak||0)+'</span><span>+500 USD GOAL · '+Number(x.goal_progress_pct||0).toFixed(1)+'% · '+(x.goal_reached?'GOAL REACHED':'IN PROGRESS')+'</span><span>LOSS REVIEW · '+lessons+'</span></article>';
   }).join('');
   status.textContent='SIX SEPARATE PAPER ACCOUNTS · 10–50 USD STAKES · EACH HAS ITS OWN +500 USD PROFIT GOAL. OLD HISTORY PRESERVED; NEW PERFORMANCE BASELINES RESET.';
  }catch(err){status.textContent=safeUiError(err,'Jarvis strategy records are temporarily unavailable.');}
