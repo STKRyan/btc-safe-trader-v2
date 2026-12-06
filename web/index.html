@@ -1844,7 +1844,7 @@ function renderIndependentStrategyPanel(m){
  }).join('');
  return '<section class="independent-strategies"><header><div><b>JARVIS INDEPENDENT STRATEGIES</b><small>Each strategy reads the market and tracks its own closed outcomes</small></div><span>'+(event?'LIVE MARKET READ':'WAITING FOR LIVE FEED')+'</span></header><div class="strategy-mini-grid">'+(cards||names.map(name=>'<article class="strategy-mini watch"><header><b>'+name+'</b><span>WAITING</span></header>'+bar('BUY-IN EVIDENCE',0,'buy')+bar('SELL / TARGET PROGRESS',0,'sell')+'<div class="strategy-levels"><span>Entry, target and stop appear only after confirmation</span><b>PROFIT TARGET · WAITING</b></div><div class="strategy-record"><span>W <b>0</b></span><span>L <b>0</b></span><span>WIN RATE <b>—</b></span><span>STREAK <b>0 / 0</b></span></div><small>Waiting for fresh spot trades and order-book depth</small></article>').join(''))+'</div><p>Evidence bars are not win probabilities. Profit targets are estimates before fees and slippage. Performance counts only closed, price-confirmed paper plans.</p></section>';
 }
-\n
+
 function renderCoinbaseBTCPanel(){
  const d=liveCoinbaseBTC;
  if(!d)return '<section class="coinbase-btc-intel"><header><b>COINBASE BTC · RSI & WHALE RADAR</b><span class="stale">CONNECTING</span></header><p>Waiting for Coinbase Exchange depth, executed trades and 14-period RSI.</p></section>';
@@ -1856,8 +1856,8 @@ function renderCoinbaseBTCPanel(){
  const price=v=>Number(v||0).toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:2});
  const tier=v=>Number(v)>=10000000?'MEGA WHALE':Number(v)>=1000000?'WHALE':'LARGE';
  const walls=(d.bids||[]).filter(x=>x.large).slice(0,4).map(x=>'<div class="cb-level buy"><b>'+tier(x.usd)+' BID · '+usd(x.usd)+'</b><span>'+price(x.price)+'</span></div>').concat((d.asks||[]).filter(x=>x.large).slice(0,4).map(x=>'<div class="cb-level sell"><b>'+tier(x.usd)+' ASK · '+usd(x.usd)+'</b><span>'+price(x.price)+'</span></div>'));
- const prints=(d.large_trades||[]).slice(-5).reverse().map(x=>'<div class="cb-print '+(x.side==='BUY'?'buy':'sell')+'"><b>'+escapeHtml(x.side||'TRADE')+' · '+tier(x.notional_usd)+' · '+usd(x.notional_usd)+'</b><span>'+price(x.price)+'</span></div>'));
- const alerts=liveCoinbaseAlerts.slice(0,5).map(x=>'<div class="cb-print '+(x.side==='BUY'?'buy':'sell')+'"><b>'+escapeHtml(x.title||'BTC LARGE ORDER')+' · '+usd(x.notional_usd)+'</b><span>'+(x.executed?'EXECUTED':'RESTING · NOT EXECUTED')+'</span></div>'));
+ const prints=(d.large_trades||[]).slice(-5).reverse().map(x=>'<div class="cb-print '+(x.side==='BUY'?'buy':'sell')+'"><b>'+escapeHtml(x.side||'TRADE')+' · '+tier(x.notional_usd)+' · '+usd(x.notional_usd)+'</b><span>'+price(x.price)+'</span></div>');
+ const alerts=liveCoinbaseAlerts.slice(0,5).map(x=>'<div class="cb-print '+(x.side==='BUY'?'buy':'sell')+'"><b>'+escapeHtml(x.title||'BTC LARGE ORDER')+' · '+usd(x.notional_usd)+'</b><span>'+(x.executed?'EXECUTED':'RESTING · NOT EXECUTED')+'</span></div>');
  const bar=hasRsi?Math.max(0,Math.min(100,r)):0;
  return '<section class="coinbase-btc-intel"><header><div><b>COINBASE BTC · RSI & WHALE RADAR</b><small>BTC-USD · 1M WILDER RSI · LEVEL-2 BOOK</small></div><span class="'+(fresh?'':'stale')+'">'+(fresh?'LIVE':'STALE · '+Math.round(age)+'S')+'</span></header>'+
  '<div class="cb-kpis"><div><small>RSI · 14</small><strong class="'+rsiClass+'">'+rsi+'</strong><em>'+rsiState+'</em></div><div><small>TOP-10 BID DEPTH</small><strong class="buy">'+usd(d.bid_depth_10)+'</strong><em>VISIBLE BUY LIQUIDITY</em></div><div><small>TOP-10 ASK DEPTH</small><strong class="sell">'+usd(d.ask_depth_10)+'</strong><em>VISIBLE SELL LIQUIDITY</em></div><div><small>SPREAD</small><strong>'+(d.spread_bps==null?'—':Number(d.spread_bps).toFixed(2)+' BPS')+'</strong><em>DEPTH IMBALANCE '+Number(d.depth_imbalance_pct||0).toFixed(1)+'%</em></div></div>'+
