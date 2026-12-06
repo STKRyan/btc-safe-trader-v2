@@ -1920,7 +1920,7 @@ function renderMarket(m){
  const initialSide=String(m.initial_side||m.initial_call||side).toUpperCase();
 
  const rawAction=String(m.action||'WAIT').toUpperCase();
- const action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('QUALIFIED CANDIDATE')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
+ const action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('QUALIFIED CANDIDATE')||rawAction.includes('CANDIDATE FOR FINAL CHECK')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
  const rawSignalScore=m.signal_confidence??m.strength??m.evidence_score??(Math.abs(Number(m.score||0))*20);
  const score=Number.isFinite(Number(rawSignalScore))?Math.max(0,Math.min(100,Number(rawSignalScore))):0;
  const risk=Math.max(0,Math.min(100,Number(m.flip_risk??m.flipRisk??50)));
@@ -1963,9 +1963,11 @@ function renderMarket(m){
  const activeSnipeStatus=String(m.snipe_selected_status||(activeSnipeSide==='UP'?m.snipe_up:activeSnipeSide==='DOWN'?m.snipe_down:'')||'NONE').toUpperCase();
  const activeSnipeConfirmed=['UP','DOWN'].includes(activeSnipeSide)&&activeSnipeStatus==='CONFIRMED';
  const hasDirectionalCall=['BUY','SELL'].includes(action);
- const opportunityTier=!hasDirectionalCall||strength<50?'NO CONFIRMATION':risk>=65?'VERY HIGH RISK':strength>=70&&risk<=30&&(Boolean(m.scalp_call_qualified)||activeSnipeConfirmed)?'PROMISING':'RISKY';
+ const initialVotes=Number(m.initial_votes||0);
+ const hasInitialConsensus=['UP','DOWN'].includes(initialSide)&&initialVotes>=3;
+ const opportunityTier=!hasDirectionalCall?(hasInitialConsensus?'DIRECTION CONFIRMED · ENTRY WAITING':'NO CONFIRMATION'):strength<50?'NO CONFIRMATION':risk>=65?'VERY HIGH RISK':strength>=70&&risk<=30&&(Boolean(m.scalp_call_qualified)||activeSnipeConfirmed)?'PROMISING':'RISKY';
  const opportunityTierClass=opportunityTier==='PROMISING'?'promising':opportunityTier==='RISKY'?'risky':opportunityTier==='VERY HIGH RISK'?'very-high':'unconfirmed';
- const opportunityWhy=opportunityTier==='PROMISING'?'Directional call, stronger evidence, lower flip risk, and an entry confirmation are present.':opportunityTier==='RISKY'?'A directional setup is forming, but confirmation is incomplete or signal-change risk is elevated.':opportunityTier==='VERY HIGH RISK'?'The signal-change risk is elevated. Review the stop and downside before choosing to participate.':'No confirmed directional entry is available. Jarvis is showing the market read without forcing a trade.';
+ const opportunityWhy=opportunityTier==='PROMISING'?'Directional call, stronger evidence, lower flip risk, and an entry confirmation are present.':opportunityTier==='DIRECTION CONFIRMED · ENTRY WAITING'?'The initial three-of-four brain consensus agrees on direction, but the final entry checks have not passed. Wait for a confirmed buy-in instead of entering early.':opportunityTier==='RISKY'?'A directional setup is forming, but confirmation is incomplete or signal-change risk is elevated.':opportunityTier==='VERY HIGH RISK'?'The signal-change risk is elevated. Review the stop and downside before choosing to participate.':'No confirmed directional entry is available. Jarvis is showing the market read without forcing a trade.';
  const opportunityStatusPanel='<div class="opportunity-status '+opportunityTierClass+'"><div><span>OPPORTUNITY READ</span><b>'+opportunityTier+'</b></div><small>'+opportunityWhy+'</small><small class="member-choice">INFORMATION ONLY · MEMBERS CHOOSE WHETHER TO ENTER</small></div>';
  const profitOpportunityPanel=opportunityStatusPanel+'<section class="profit-opportunities"><header><b>PROFIT TARGETS</b><span>PRICE-BASED · PAPER ESTIMATES</span></header><div class="profit-tier-grid">'+profitTier('SCALP +1%',1,'quick')+profitTier('SCALP +5%',5,'quick')+profitTier('SCALP +10%',10,'quick')+profitTier('BOOST +15%',15,'boost')+profitTier('BOOST +20%',20,'boost')+profitTier('MAJOR +30%',30,'major')+'</div><small class="profit-disclaimer">Targets are possible return levels, not win probabilities or guarantees. Estimates use a $100 paper stake, before fees/slippage. Jarvis should only qualify a target when live evidence and risk checks support it.</small></section>';
  const positionRoi=m.position_roi_pct===null||m.position_roi_pct===undefined?null:Number(m.position_roi_pct);
