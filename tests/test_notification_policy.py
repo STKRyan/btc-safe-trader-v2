@@ -124,6 +124,10 @@ class NotificationPolicyTests(unittest.TestCase):
         self.assertEqual(alert_event["event_type"], "SNIPE_CONFIRMED")
         self.assertEqual(classify_notification(alert_event)["importance"], "high")
         self.assertIsNone(signal_notification_event(event, {"snipe_confirmed": True}))
+        selected = dict(event, snipe_confirmed=False, snipe_selected_side="UP", snipe_selected_status="CONFIRMED")
+        selected_alert = signal_notification_event(selected, {"snipe_selected_side": "UP", "snipe_selected_status": "BUILDING"})
+        self.assertEqual(selected_alert["event_type"], "SNIPE_CONFIRMED")
+        self.assertIsNone(signal_notification_event(selected, {"snipe_selected_side": "UP", "snipe_selected_status": "CONFIRMED"}))
 
     def test_scalp_candidate_alert_fires_once_and_uses_soft_sound(self):
         event = {
