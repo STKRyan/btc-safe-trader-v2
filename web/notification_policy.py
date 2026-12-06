@@ -80,9 +80,11 @@ def signal_notification_event(event: Any, previous: Any = None) -> dict | None:
     previous_initial = str(previous.get("initial_call") or previous.get("initial_side") or "").upper()
     try:
         initial_votes = int(event.get("initial_votes") or 0)
+        previous_initial_votes = int(previous.get("initial_votes") or 0)
     except (TypeError, ValueError):
-        initial_votes = 0
-    if current_initial in {"UP", "DOWN"} and initial_votes >= 3 and current_initial != previous_initial:
+        initial_votes = previous_initial_votes = 0
+    if (current_initial in {"UP", "DOWN"} and initial_votes >= 3
+            and (current_initial != previous_initial or previous_initial_votes < 3)):
         initial_action = "BUY" if current_initial == "UP" else "SELL"
         return {
             **event,
