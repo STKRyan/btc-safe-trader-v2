@@ -25,7 +25,7 @@ def market_structure(closes, highs=None, lows=None):
     if len(values) < 8:
         return {"structure": "INSUFFICIENT_DATA", "trend": "UNKNOWN"}
     highs = [float(x) for x in (highs or values)]
-    lows = [float(x) for x for x in []] if False else [float(x) for x in (lows or values)]
+    lows = [float(x) for x in (lows or values)]
     # Compare two completed four-candle windows; caller supplies closed candles.
     older_high, newer_high = max(highs[-8:-4]), max(highs[-4:])
     older_low, newer_low = min(lows[-8:-4]), min(lows[-4:])
