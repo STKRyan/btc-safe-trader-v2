@@ -197,7 +197,7 @@ viewer_plans: dict[WebSocket, str] = {}
 viewer_notification_preferences: dict[WebSocket, dict] = {}
 latest_signals: dict[str, dict] = {}
 latest_strategy_updates: dict[str, dict] = {}
-strategy_engine = IndependentStrategyEngine()
+strategy_engines = {5: IndependentStrategyEngine(5), 15: IndependentStrategyEngine(15)}
 coinbase_btc_monitor = CoinbaseBTCMonitor()
 latest_coinbase_btc_intel: dict | None = None
 
@@ -239,14 +239,16 @@ async def _coinbase_btc_poll_loop():
         await asyncio.sleep(3)
 
 
-async def _process_strategy_event(event: dict):
+async def _process_strategy_event(event: dict, timeframe: int = 5):
     try:
-        result = await asyncio.to_thread(strategy_engine.update, event)
+        engine = strategy_engines.get(15 if int(timeframe) == 15 else 5)
+        result = await asyncio.to_thread(engine.update, event)
         if not result:
             return
         asset = str(result.get("asset") or "").upper()
-        previous = latest_strategy_updates.get(asset)
-        latest_strategy_updates[asset] = result
+        strategy_key = f"{asset}:{int(result.get('timeframe', timeframe))}"
+        previous = latest_strategy_updates.get(strategy_key)
+        latest_strategy_updates[strategy_key] = result
         await broadcast(result, previous)
 
         # Turn strategy state transitions into one-time actionable Jarvis alerts.
@@ -392,7 +394,8 @@ async def _publish_live_tape_event(event: dict):
             pass
     await broadcast(event)
     if kind in {"spot_trade", "spot_book"}:
-        await _process_strategy_event(event)
+        await _process_strategy_event(event, 5)
+        await _process_strategy_event(event, 15)
 
 
 def _live_tape_event_sink(event: dict):
