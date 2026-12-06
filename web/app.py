@@ -2536,7 +2536,7 @@ def dashboard():
     source = (ROOT / "index.html").read_text(encoding="utf-8")
     source = source.replace(
         "</head>",
-        f'<meta name="jarvis-runtime-build" content="{build_id}"></head>',
+        f'<meta name="jarvis-runtime-build" content="{build_id}"><script src="/assets/jarvis-experience.js" defer></script></head>',
         1,
     )
     return HTMLResponse(source, headers={"Cache-Control": "no-store, no-cache, must-revalidate, private"})
