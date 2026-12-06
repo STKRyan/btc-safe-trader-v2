@@ -41,7 +41,7 @@ class MembershipRevokeBody(BaseModel):
 
 
 class PremiumWindowGrantBody(BaseModel):
-    hours: int = Field(ge=6, le=24)
+    hours: int = Field(ge=24, le=48)
     everyone: bool = True
     email: str | None = None
 
@@ -509,8 +509,8 @@ def grant_premium_window(body: PremiumWindowGrantBody, request: FastAPIRequest,
     _require_csrf(request, x_csrf_token)
     owner = _current_user(request)
     _require_owner(owner)
-    if body.hours not in (6, 12, 24):
-        raise HTTPException(status_code=400, detail="Choose a 6, 12, or 24 hour Premium grant")
+    if body.hours not in (24, 48):
+        raise HTTPException(status_code=400, detail="Choose a 24 or 48 hour Premium grant")
     if not body.everyone and not body.email:
         raise HTTPException(status_code=400, detail="Enter a member email or choose everyone")
     with _db() as conn:
