@@ -114,6 +114,63 @@ def stake_for_account(snapshot):
     return round(stake, 2)
 
 
+def account_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sample=10):
+    """Fresh-baseline learning gate; legacy losses remain archived, not erased."""
+    strategy = str(strategy or "").lower()
+    row = conn.execute("""
+      SELECT baseline_at FROM jarvis_strategy_accounts
+      WHERE user_id=%s AND strategy=%s
+    """, (user_id, strategy)).fetchone()
+    if not row:
+        return True, 0, None
+    baseline_at = row[0]
+    outcomes = conn.execute("""
+      SELECT outcome FROM jarvis_strategy_journal
+      WHERE user_id=%s AND asset=%s AND timeframe_minutes=%s AND strategy=%s
+        AND settled_at IS NOT NULL AND settled_at >= %s
+        AND outcome IN ('WIN','LOSS')
+      ORDER BY settled_at DESC LIMIT 20
+    """, (user_id, str(asset).upper(), int(timeframe), strategy.upper(), baseline_at)).fetchall()
+    sample = len(outcomes)
+    if sample < int(minimum_sample):
+        return True, sample, None
+    wins = sum(str(item[0]).upper() == "WIN" for item in outcomes)
+    rate = round(100.0 * wins / sample, 1)
+    # Below 40% after a meaningful fresh sample, pause this strategy/asset/horizon.
+    # It can recover only after a manual review or a new baseline, not by deleting history.
+    return rate >= 40.0, sample, rate
+
+
+def learning_review(conn, user_id, strategy, limit=40):
+    """Summarize evidence and exit reasons for the strategy's recent settled trades."""
+    strategy = str(strategy or "").lower()
+    account = conn.execute("""
+      SELECT baseline_at FROM jarvis_strategy_accounts
+      WHERE user_id=%s AND strategy=%s
+    """, (user_id, strategy)).fetchone()
+    if not account:
+        return {"strategy": strategy.upper(), "sample": 0, "loss_reasons": [], "win_reasons": []}
+    rows = conn.execute("""
+      SELECT outcome,exit_reason,entry_evidence
+      FROM jarvis_strategy_journal
+      WHERE user_id=%s AND strategy=%s AND settled_at >= %s
+      ORDER BY settled_at DESC LIMIT %s
+    """, (user_id, strategy.upper(), account[0], max(1, min(100, int(limit)) ))).fetchall()
+    def reasons(items):
+        counts = {}
+        for item in items:
+            label = str(item or "UNKNOWN")
+            counts[label] = counts.get(label, 0) + 1
+        return [{"reason": key, "count": value} for key, value in sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:5]]
+    return {
+        "strategy": strategy.upper(), "sample": len(rows),
+        "wins": sum(str(row[0]).upper() == "WIN" for row in rows),
+        "losses": sum(str(row[0]).upper() == "LOSS" for row in rows),
+        "loss_reasons": reasons(row[1] for row in rows if str(row[0]).upper() == "LOSS"),
+        "win_reasons": reasons(row[1] for row in rows if str(row[0]).upper() == "WIN"),
+    }
+
+
 def streak_review(outcomes):
     """Newest-first outcome sequence; flips/ties neither inflate nor erase a streak."""
     current = 0
