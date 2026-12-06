@@ -2397,6 +2397,7 @@ function onEvent(event){
  // strategy/brain updates that are intentionally handled by early returns.
  lastEventAt=Date.now();
  setFeed(true,'LIVE STREAM');
+ if(event.type==='heartbeat'){setFeed(true,'LIVE STREAM CONNECTED');return;}
  if(event.type==='strategy_update'){liveStrategies[String(event.asset||'').toUpperCase()+':'+Number(event.timeframe||5)]=event;renderMarkets();return;}
  if(event.type==='coinbase_btc_intel'){liveCoinbaseBTC=event;renderMarkets();return;}
  if(event.type==='coinbase_whale_alert'){const a=event.alert||{};liveCoinbaseAlerts.unshift(a);if(liveCoinbaseAlerts.length>20)liveCoinbaseAlerts.length=20;renderMarkets();return;}
@@ -2517,7 +2518,7 @@ async function refreshCommodities15m(){
 window.addEventListener('obsidian-membership-ready',()=>{commodityAccessDenied=false;if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshCommodities15m()});
 if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){refreshCommodities15m();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))refreshCommodities15m()},30000)}
 
-setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){try{liveSocket.send('ping')}catch(e){}}},20000);
+setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){try{liveSocket.send('ping')}catch(e){}}},5000);
 setInterval(()=>{
  if(lastEventAt){
    const age=Math.round((Date.now()-lastEventAt)/1000);
