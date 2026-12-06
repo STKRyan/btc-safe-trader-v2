@@ -1129,13 +1129,10 @@ def member_paper_background_loop():
                         settle_member_paper_positions(member_conn)
                         scan_member_auto_paper_trades(member_conn)
                     except psycopg.OperationalError as exc:
-                        print(f"MEMBER_PAPER_ENGINE_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
-                        raise
-                    except psycopg.OperationalError as exc:
-                        print(f"MEMBER_PAPER_ENGINE_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
+                        print(f"MEMBER_PAPER_ENGINE_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)} detail={str(exc)[:240]}", flush=True)
                         raise
                     except Exception as exc:
-                        print(f"MEMBER_PAPER_ENGINE_RETRY error={type(exc).__name__}", flush=True)
+                        print(f"MEMBER_PAPER_ENGINE_RETRY error={type(exc).__name__} detail={str(exc)[:300]}", flush=True)
                     time.sleep(SCAN_SECONDS)
         except Exception as exc:
             print(f"MEMBER_PAPER_ENGINE_CONNECT_RETRY error={type(exc).__name__}", flush=True)
