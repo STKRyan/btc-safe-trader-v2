@@ -1,6 +1,6 @@
 import unittest
 
-from three_brain_intelligence import adjudicate_snipes, contract_quality, settled_brain_score
+from three_brain_intelligence import adjudicate_snipes, contract_quality, settled_brain_score, build_trade_guidance
 
 
 GOOD = {"bid": 0.48, "ask": 0.49, "depth_usd": 5000, "quote_age_seconds": 1}
@@ -63,6 +63,34 @@ class ThreeBrainTests(unittest.TestCase):
     def test_brain_loss_scoring(self):
         self.assertEqual(settled_brain_score("UP", "DOWN")["result"], "LOSS")
         self.assertEqual(settled_brain_score("DOWN", "DOWN")["result"], "WIN")
+
+
+    def test_trade_guidance_fails_closed_on_stale_or_unconfirmed_inputs(self):
+        result = build_trade_guidance(
+            "UP",
+            {"bid": 0.48, "ask": 0.49, "spread": 0.01, "depth": 5000, "fresh": False},
+            {"side": "UP", "score": 5},
+            {"stream_connected": True, "trade_count": 5, "trade_age": 1, "book_age": 1,
+             "quote_age": 1, "net_flow_pct": 20, "validated_imbalance": 0.08},
+            {"status": "RISKY", "votes": 2, "flip_risk": 20},
+        )
+        self.assertFalse(result["entry_ready"])
+        self.assertIsNone(result["buy_limit_price"])
+        self.assertIn("order book stale or unavailable", result["reasons"])
+
+    def test_trade_guidance_requires_every_gate_and_reports_contract_roi_targets(self):
+        result = build_trade_guidance(
+            "UP",
+            {"bid": 0.48, "ask": 0.49, "spread": 0.01, "depth": 5000, "fresh": True},
+            {"side": "UP", "score": 5},
+            {"stream_connected": True, "trade_count": 5, "trade_age": 1, "book_age": 1,
+             "quote_age": 1, "net_flow_pct": 20, "validated_imbalance": 0.08},
+            {"status": "CONFIRMED", "side": "UP", "votes": 2, "flip_risk": 20},
+        )
+        self.assertTrue(result["entry_ready"])
+        self.assertEqual(result["buy_limit_price"], 0.49)
+        self.assertAlmostEqual(result["target_prices"]["10"], 0.539)
+        self.assertFalse(result["percentages_are_probabilities"])
 
 
 if __name__ == "__main__":

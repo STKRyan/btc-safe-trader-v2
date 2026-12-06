@@ -261,3 +261,90 @@ def settled_brain_score(vote: Optional[str], winning_side: str) -> Dict[str, Any
     if not vote or not winner:
         return {"scored": False, "result": "UNSCORED"}
     return {"scored": True, "result": "WIN" if vote == winner else "LOSS"}
+
+def build_trade_guidance(side, book, tech, exchange, brain, *,
+                         min_ask=0.25, max_ask=0.75,
+                         max_spread_pct=2.5, min_depth_usd=1000.0):
+    """Fail-closed contract entry/exit guide; percentages are evidence checks, not odds."""
+    side = _side(side)
+    if not side:
+        return {"side": None, "entry_ready": False, "entry_status": "WAIT",
+                "buy_evidence_pct": 0, "sell_pressure_pct": 0,
+                "hold_support_pct": 0, "reasons": ["direction unavailable"],
+                "target_prices": {}, "percentages_are_probabilities": False}
+    book, tech, exchange, brain = book or {}, tech or {}, exchange or {}, brain or {}
+    def num(value, default=0.0):
+        try:
+            result = float(value)
+            return result if result == result and abs(result) != float("inf") else default
+        except (TypeError, ValueError):
+            return default
+    bid, ask = num(book.get("bid"), -1), num(book.get("ask"), -1)
+    depth, spread = num(book.get("depth"), 0), num(book.get("spread"), float("inf"))
+    valid_quote = 0 < bid <= ask < 1
+    spread_pct = spread / ask * 100 if ask > 0 else float("inf")
+    tech_side, score = _side(tech.get("side")), abs(num(tech.get("score"), 0))
+    sign = 1 if side == "UP" else -1
+    net = num(exchange.get("net_flow_pct"), 0)
+    imbalance = num(exchange.get("validated_imbalance", exchange.get("imbalance")), 0)
+    trade_age, book_age, quote_age = (num(exchange.get(k), 999999) for k in
+                                      ("trade_age", "book_age", "quote_age"))
+    exchange_fresh = (bool(exchange.get("stream_connected"))
+        and int(num(exchange.get("trade_count"), 0)) >= 3
+        and trade_age <= 3 and book_age <= 3 and quote_age <= 3)
+    votes = int(num(brain.get("votes"), 0))
+    brain_ok = str(brain.get("status", "")).upper() == "CONFIRMED" and votes >= 2
+    flip_risk = _number(brain.get("flip_risk", 100), 100)
+    checks = [
+        tech_side == side and score >= 4,
+        bool(book.get("fresh")),
+        valid_quote,
+        valid_quote and min_ask <= ask <= max_ask,
+        valid_quote and spread_pct <= max_spread_pct,
+        depth >= min_depth_usd,
+        exchange_fresh,
+        net * sign >= 12,
+        imbalance * sign >= 0.04,
+        brain_ok,
+        flip_risk < 60,
+    ]
+    labels = [
+        "directional chart evidence not aligned", "order book stale or unavailable",
+        "invalid or missing executable quote", "contract ask outside approved entry band",
+        "spread exceeds limit", "order-book depth below minimum",
+        "exchange tape/book/quote is stale or too thin",
+        "aggressive trade flow does not confirm direction",
+        "validated book imbalance does not confirm direction",
+        "independent snipe confirmation not passed", "flip risk too high",
+    ]
+    reasons = [label for passed, label in zip(checks, labels) if not passed]
+    targets = {}
+    for roi in (1, 5, 10, 15, 20, 30):
+        target = ask * (1 + roi / 100) if valid_quote else None
+        targets[str(roi)] = round(target, 6) if target is not None and target < 0.99 else None
+    opposite = -sign
+    sell_checks = [
+        net * opposite >= 12, imbalance * opposite >= 0.04,
+        tech_side == ("DOWN" if side == "UP" else "UP"),
+        str(brain.get("status", "")).upper() == "CONFIRMED"
+        and _side(brain.get("side")) == ("DOWN" if side == "UP" else "UP"),
+    ]
+    hold_checks = [
+        tech_side == side and score >= 4, exchange_fresh, net * sign >= 12,
+        imbalance * sign >= 0.04, brain_ok, flip_risk < 40,
+        depth >= min_depth_usd, valid_quote and spread_pct <= max_spread_pct,
+    ]
+    ready = all(checks)
+    return {
+        "side": side, "entry_ready": ready,
+        "entry_status": "BUY READY" if ready else "WAIT · SAFETY GATE",
+        "buy_evidence_pct": round(100 * sum(checks) / len(checks)),
+        "sell_pressure_pct": round(100 * sum(sell_checks) / len(sell_checks)),
+        "hold_support_pct": round(100 * sum(hold_checks) / len(hold_checks)),
+        "reference_bid": round(bid, 6) if valid_quote else None,
+        "reference_ask": round(ask, 6) if valid_quote else None,
+        "buy_limit_price": round(ask, 6) if ready else None,
+        "protective_stop_price": round(max(0.01, ask * 0.86), 6) if valid_quote else None,
+        "target_prices": targets, "flip_risk": round(flip_risk, 1),
+        "reasons": reasons[:6], "percentages_are_probabilities": False,
+    }

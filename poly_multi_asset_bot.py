@@ -15,7 +15,7 @@ from urllib.parse import quote
 import requests
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot, set_live_event_sink
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
-from three_brain_intelligence import adjudicate_snipes, adjudicate_initial_call, settled_brain_score
+from three_brain_intelligence import adjudicate_snipes, adjudicate_initial_call, settled_brain_score, build_trade_guidance
 
 GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
@@ -3403,7 +3403,7 @@ def cycle(c):
                     scalp_sign!=0 and float(exchange.get("net_flow_pct",0) or 0)*scalp_sign>=10,
                     scalp_sign!=0 and float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)*scalp_sign>=0.03,
                     float(exchange.get("depth_usd",0) or 0)>=5000,
-                    scalp_sign!=0 and int(two_sided.get(str(forecast_side).lower(),{}).get("votes",0) or 0)>=2,
+                    scalp_sign!=0 and int(two_sided.get(str(scalp_side).lower(),{}).get("votes",0) or 0)>=2,
                     scalp.startswith("SCALP CALL "),
                 ]
                 scalp_confidence=round(100*sum(bool(x) for x in scalp_checks)/len(scalp_checks)) if scalp_sign else 0
@@ -3411,6 +3411,21 @@ def cycle(c):
                 initial_direction=initial_call.get("side")
                 full_reversal=bool(flip_immediate and initial_direction in ("UP","DOWN") and forecast_side in ("UP","DOWN") and forecast_side!=initial_direction)
                 outlook=market_outlook(tech,exchange,coinbase,two_sided)
+                # Separate, fail-closed entry/hold/exit evidence for each outcome token.
+                trade_guidance={}
+                for guide_side in ("UP","DOWN"):
+                    guide_token=tokens(m).get(guide_side)
+                    guide_book=book_stats(guide_token) if guide_token else None
+                    if guide_book:
+                        guide_book=dict(guide_book)
+                        guide_book["fresh"]=book_stats_fresh(guide_book)
+                    trade_guidance[guide_side]=build_trade_guidance(
+                        guide_side,guide_book,decision_tech,exchange,
+                        two_sided.get(guide_side.lower(),{}),
+                        min_ask=MIN_ASK,max_ask=MAX_ASK,
+                        max_spread_pct=2.5,
+                        min_depth_usd=MIN_DEPTH,
+                    )
                 _queue_website_event({
                     "type":"signal_update","asset":asset,"timeframe":tf,"venue":"POLYMARKET",
                     "market_outlook":outlook,
@@ -3426,7 +3441,7 @@ def cycle(c):
                     "snipe_confirmed":full_reversal,"snipe_reason":"CONFIRMED FULL DIRECTIONAL REVERSAL" if full_reversal else "NO CONFIRMED FULL REVERSAL",
                     "risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
-                    "bid":m.get("bestBid"),"ask":m.get("bestAsk"),**position_view,"initial_call":initial_call.get("side"),
+                    "bid":m.get("bestBid"),"ask":m.get("bestAsk"),"trade_guidance":trade_guidance,**position_view,"initial_call":initial_call.get("side"),
                     "initial_votes":initial_call.get("votes"),"snipe_selected_side":active_snipe_side,
                     "snipe_selected_status":active_snipe.get("status","NONE"),
                     "snipe_selected_label":active_snipe.get("label","NO ACTIVE SNIPE"),
