@@ -395,7 +395,9 @@ def billing_status(request: FastAPIRequest):
         return {"ok": True, "plan": "insane", "status": "owner", "active": True,
                 "trial_end": None, "current_period_end": None, "is_owner": True}
     # Temporary Premium is a separate overlay; paid plans and permanent grants remain intact.
-    if temporary_grant:
+    # Never downgrade an existing Insane member during a site-wide promotion.
+    base_plan = grant[0] if grant else (row[0] if row and row[1] in ("active", "trialing") else "free")
+    if temporary_grant and base_plan != "insane":
         return {"ok": True, "plan": "premium", "status": "temporary_grant", "active": True,
                 "trial_end": None, "current_period_end": temporary_grant[1].isoformat(),
                 "is_owner": False, "manual_grant": True, "temporary_grant": True}
@@ -430,11 +432,11 @@ def admin_members(request: FastAPIRequest, search: str = ""):
         _ensure_temporary_grants(conn)
         rows = conn.execute(
             """SELECT u.email,u.status,
-                      CASE WHEN tg.user_id IS NOT NULL THEN 'premium'
+                      CASE WHEN tg.user_id IS NOT NULL AND COALESCE(g.plan,b.plan,'free') <> 'insane' THEN 'premium'
                            WHEN g.user_id IS NOT NULL THEN g.plan
                            WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
                            ELSE 'free' END AS plan,
-                      CASE WHEN tg.user_id IS NOT NULL THEN 'temporary'
+                      CASE WHEN tg.user_id IS NOT NULL AND COALESCE(g.plan,b.plan,'free') <> 'insane' THEN 'temporary'
                            WHEN g.user_id IS NOT NULL THEN 'manual'
                            WHEN b.status IN ('active','trialing') THEN 'stripe'
                            ELSE 'free' END AS source,
