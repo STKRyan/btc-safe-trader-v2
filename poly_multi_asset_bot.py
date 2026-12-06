@@ -3482,6 +3482,12 @@ def cycle(c):
                 ]
                 scalp_confidence=round(100*sum(bool(x) for x in scalp_checks)/len(scalp_checks)) if scalp_sign else 0
                 scalp_direction_confidence=scalp_confidence if scalp_side in ("UP","DOWN") else 0
+                scalp_tier=("HIGH-CONVICTION GOOD SCALP" if "HIGH-CONVICTION GOOD SCALP" in scalp else
+                            "GOOD SCALP" if "GOOD SCALP" in scalp else
+                            "RISKY SCALP" if "RISKY SCALP" in scalp else "NONE")
+                scalp_target_roi_pct=(30 if scalp_tier=="HIGH-CONVICTION GOOD SCALP" else
+                                      20 if scalp_tier=="GOOD SCALP" else
+                                      10 if scalp_tier=="RISKY SCALP" else None)
                 initial_direction=initial_call.get("side")
                 full_reversal=bool(flip_immediate and initial_direction in ("UP","DOWN") and forecast_side in ("UP","DOWN") and forecast_side!=initial_direction)
                 outlook=market_outlook(tech,exchange,coinbase,two_sided)
@@ -3510,7 +3516,8 @@ def cycle(c):
                     "contract":str(m.get("question",m.get("title","")))[:180],
                     "side":forecast_side,"score":decision_tech.get("score",0),"action":action,
                     "scalp_confidence":scalp_confidence,"scalp_direction_confidence":scalp_direction_confidence,
-                    "scalp_status":"SCALP CALL" if scalp.startswith("SCALP CALL ") else ("BUILDING" if scalp_confidence>=50 else "WAIT"),
+                    "scalp_status":scalp_tier if scalp.startswith("SCALP CALL ") else ("BUILDING" if scalp_confidence>=50 else "WAIT"),
+                    "scalp_tier":scalp_tier,"scalp_target_roi_pct":scalp_target_roi_pct,
                     "scalp_direction":scalp_side,"scalp_evidence_checks":sum(bool(x) for x in scalp_checks),"scalp_evidence_total":len(scalp_checks),
                     "scalp_market_move_pct":float(decision_tech.get("move3",0) or 0),"scalp_min_market_move_pct":scalp_min_move,
                     "scalp_call_qualified":scalp.startswith("SCALP CALL "),
@@ -3582,7 +3589,11 @@ def cycle(c):
                         correction="FAST CORRECTION" if flip_immediate else "CORRECTED FORECAST"
                         vote_line += f" · {correction}: {forecast_side}"
                 elif forecast_side in ("UP","DOWN"):
-                    if initial_side=="WAIT" and "HOLDING CURRENT SIDE" in str(forecast_note):
+                    if initial_standpoint in ("UP","DOWN","MIXED"):
+                        vote_line=f"INITIAL OUTLOOK: {initial_standpoint} · {initial_standpoint_reason} · current forecast {forecast_side}"
+                        if forecast_side != initial_standpoint and initial_standpoint in ("UP","DOWN"):
+                            vote_line += f" · FORECAST CORRECTION: {forecast_side}"
+                    elif initial_side=="WAIT" and "HOLDING CURRENT SIDE" in str(forecast_note):
                         vote_line=f"RETAINED FORECAST: {forecast_side} · no confirmed opposing evidence · {brain_detail}"
                     elif flip_immediate:
                         vote_line=f"FAST REVERSAL CONFIRMED: {forecast_side} · {adaptive_reason} · {brain_detail}"
