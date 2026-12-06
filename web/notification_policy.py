@@ -26,7 +26,16 @@ def signal_notification_event(event: Any, previous: Any = None) -> dict | None:
     previous = previous if isinstance(previous, dict) else {}
     if event.get("event_type"):
         return event
-    if bool(event.get("snipe_confirmed")) and not bool(previous.get("snipe_confirmed")):
+    current_snipe_side = str(event.get("snipe_selected_side") or "").upper()
+    previous_snipe_side = str(previous.get("snipe_selected_side") or "").upper()
+    current_snipe_status = str(event.get("snipe_selected_status") or "").upper()
+    previous_snipe_status = str(previous.get("snipe_selected_status") or "").upper()
+    selected_snipe_transition = (
+        current_snipe_status == "CONFIRMED"
+        and (previous_snipe_status != "CONFIRMED" or current_snipe_side != previous_snipe_side)
+    )
+    legacy_snipe_transition = bool(event.get("snipe_confirmed")) and not bool(previous.get("snipe_confirmed"))
+    if selected_snipe_transition or legacy_snipe_transition:
         return {**event, "event_type": "SNIPE_CONFIRMED"}
     if bool(event.get("scalp_call_qualified")) and not bool(previous.get("scalp_call_qualified")):
         return {**event, "event_type": "SCALP_CANDIDATE"}
