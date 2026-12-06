@@ -187,5 +187,28 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertNotIn("localStorage.getItem(PRACTICE_KEY_BASE)||'[]'", source)
 
 
+    def test_jarvis_alert_toggle_persists_across_dashboard_reload(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn("const JARVIS_ALERTS_STORAGE_KEY='obsidian_jarvis_alerts_enabled_v1'", source)
+        self.assertIn("localStorage.getItem(JARVIS_ALERTS_STORAGE_KEY)==='1'", source)
+        self.assertIn("localStorage.setItem(JARVIS_ALERTS_STORAGE_KEY,jarvisAlertsEnabled?'1':'0')", source)
+        self.assertIn("button.setAttribute('aria-pressed',String(jarvisAlertsEnabled))", source)
+        self.assertIn("Notification.requestPermission()", source)
+
+    def test_snapshot_endpoint_matches_member_tier_entitlements(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_books)', app)
+        self.assertIn('def snapshot(request: FastAPIRequest):', app)
+        self.assertIn('"/api/v1/snapshot", "/api/v1/sports/catalog"', app)
+        self.assertNotIn('path in ("/api/v1/snapshot", "/api/v1/market/research"', app)
+        self.assertIn("window.addEventListener('obsidian-session-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()})", source)
+        self.assertIn("window.addEventListener('obsidian-membership-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()})", source)
+        self.assertIn("document.body.classList.contains('member-authenticated'))refreshSnapshot()},5000)", source)
+        self.assertIn('"contracts": [], "contract_books": []', app)
+        self.assertIn('free_assets = {"BTC", "ETH", "SOL"}', app)
+        self.assertIn('standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}', app)
+
+
 if __name__ == '__main__':
     unittest.main()
