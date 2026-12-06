@@ -569,13 +569,19 @@ def revoke_membership(body: MembershipRevokeBody, request: FastAPIRequest,
             "DELETE FROM app_membership_grants WHERE user_id=%s RETURNING plan",
             (member[0],),
         ).fetchone()
+        _ensure_temporary_grants(conn)
+        deleted_temporary = conn.execute(
+            "DELETE FROM app_temporary_membership_grants WHERE user_id=%s RETURNING plan",
+            (member[0],),
+        ).fetchone()
         conn.execute(
             """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
                VALUES(%s,'membership.grant_revoked','success',%s::jsonb)""",
             (member[0], json.dumps({"granted_plan": deleted[0] if deleted else None,
+                                    "temporary_grant_removed": bool(deleted_temporary),
                                     "revoked_by": owner["id"]})),
         )
-    return {"ok": True, "email": email, "revoked": bool(deleted),
+    return {"ok": True, "email": email, "revoked": bool(deleted or deleted_temporary),
             "note": "Any active Stripe subscription remains unchanged."}
 
 
