@@ -10,8 +10,8 @@ class NotificationPolicyTests(unittest.TestCase):
             "confirmed": True, "evidence_fingerprint": "book-42",
             "entry": 90000, "target": 90400, "stop": 89750,
         })
-        self.assertEqual(result["importance"], "standard")
-        self.assertEqual(result["sound_profile"], "soft")
+        self.assertEqual(result["importance"], "high")
+        self.assertEqual(result["sound_profile"], "buy")
         self.assertEqual(result["entry"], 90000)
 
     def test_stop_exit_is_critical(self):
