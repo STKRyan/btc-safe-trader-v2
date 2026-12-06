@@ -512,6 +512,8 @@ async def broadcast(event: dict, previous: dict | None = None):
         plan = viewer_plans.get(client, "premium")
         if kind == "strategy_update" and plan not in ("premium", "insane"):
             continue
+        if kind in ("coinbase_btc_intel", "coinbase_whale_alert") and plan not in ("premium", "insane"):
+            continue
         if plan == "free":
             if kind == "signal_update":
                 if asset not in {"BTC", "ETH", "SOL"} or timeframe not in (5, 15):
