@@ -4,6 +4,8 @@ from datetime import datetime, timedelta, timezone
 from obsidian_risk_policy import (
     DAILY_LOSS_FRACTION,
     MAX_ALLOCATION_FRACTION,
+    MAX_TRADE_NOTIONAL_USD,
+    MIN_TRADE_NOTIONAL_USD,
     PAPER_STARTING_BALANCE,
     SCALP_RISK_FRACTION,
     NORMAL_RISK_FRACTION,
@@ -27,15 +29,27 @@ class PaperRiskPolicyTests(unittest.TestCase):
     def test_normal_position_respects_risk_and_allocation_caps(self):
         plan = position_plan(100, 50000, 8.0, "UP")
         self.assertIsNotNone(plan)
+        self.assertGreaterEqual(plan.notional, MIN_TRADE_NOTIONAL_USD)
+        self.assertLessEqual(plan.notional, MAX_TRADE_NOTIONAL_USD)
         self.assertLessEqual(plan.notional, 100 * MAX_ALLOCATION_FRACTION)
         self.assertLessEqual(plan.estimated_stop_loss, 100 * NORMAL_RISK_FRACTION + 1e-9)
         self.assertLessEqual(plan.estimated_stop_loss, 1.0 + 1e-9)
 
     def test_scalp_has_half_the_normal_risk_budget(self):
-        normal = position_plan(100, 50000, 8.0, "UP")
-        scalp = position_plan(100, 50000, 8.0, "DOWN", strategy="snipe")
-        self.assertAlmostEqual(scalp.risk_budget, 100 * SCALP_RISK_FRACTION)
+        normal = position_plan(1000, 50000, 12.0, "UP")
+        scalp = position_plan(1000, 50000, 12.0, "DOWN", strategy="snipe")
+        self.assertAlmostEqual(scalp.risk_budget, 1000 * SCALP_RISK_FRACTION)
         self.assertLess(scalp.notional, normal.notional)
+        self.assertGreaterEqual(scalp.notional, MIN_TRADE_NOTIONAL_USD)
+        self.assertLessEqual(normal.notional, MAX_TRADE_NOTIONAL_USD)
+
+    def test_paper_trade_size_is_capped_and_skips_if_minimum_breaks_risk(self):
+        small_account = position_plan(100, 50000, 8.0, "UP")
+        larger_account = position_plan(10000, 50000, 0.5, "UP")
+        too_risky = position_plan(100, 50000, 20.0, "UP")
+        self.assertEqual(small_account.notional, MIN_TRADE_NOTIONAL_USD)
+        self.assertEqual(larger_account.notional, MAX_TRADE_NOTIONAL_USD)
+        self.assertIsNone(too_risky)
 
     def test_target_is_net_1_5r_after_costs(self):
         plan = position_plan(100, 100, 1.0, "UP")
