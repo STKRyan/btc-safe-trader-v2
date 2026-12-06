@@ -23,7 +23,7 @@ from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
-from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry as jarvis_record_entry, record_exit as jarvis_record_exit, market_structure as jarvis_market_structure
+from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry as jarvis_record_entry, record_exit as jarvis_record_exit, market_structure as jarvis_market_structure, strategy_learning_gate as jarvis_strategy_learning_gate
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
@@ -1076,6 +1076,17 @@ def scan_member_auto_paper_trades(conn):
                         if selected_strategy == "snipe" and not bool(
                             (evidence.get("brain2") or {}).get("snipe_candidate")
                         ):
+                            continue
+
+                        learning_ok, strategy_sample, strategy_rate = jarvis_strategy_learning_gate(
+                            conn, user_id, asset, timeframe, selected_strategy
+                        )
+                        if not learning_ok:
+                            print(
+                                f"JARVIS_STRATEGY_LEARNING_VETO asset={asset} strategy={selected_strategy} "
+                                f"tf={timeframe}m sample={strategy_sample} recent_win_rate={strategy_rate}% "
+                                f"threshold=50%", flush=True
+                            )
                             continue
 
                         # Cooldown and duplicate protection are strategy-specific.
