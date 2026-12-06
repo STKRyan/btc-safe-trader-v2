@@ -346,6 +346,15 @@ class IndependentStrategyEngine:
                     "sell_pct": sell_score, "exit_pressure_pct": sell_score,
                     "hold_pct": hold_score, "hold_evidence_pct": hold_score,
                     "target_progress_pct": target_progress, "action": action, "status": status,
+                    "persisted": bool(active.get("persisted")) if active else False,
+                    "setup_ready": bool(score >= required_score and not active and not cooldown_active),
+                    "entry_block_reason": None if active else (
+                        "COOLDOWN AFTER EXIT" if cooldown_active else
+                        "EVIDENCE BELOW THRESHOLD" if score < required_score else
+                        "FRESH ORDER BOOK REQUIRED" if not book_fresh else
+                        "SPREAD / LIQUIDITY TOO WIDE" if not spread_ok else
+                        "DIRECTIONAL DEPTH NOT CONFIRMED"
+                    ),
                     "book_confirmed": bool(book_aligned),
                     "spread_bps": round(spread, 2) if spread is not None else None,
                     "book_imbalance_pct": round(imbalance * 100, 1) if book_fresh else None,
@@ -359,4 +368,4 @@ class IndependentStrategyEngine:
                     "price": price, "source": "live_spot_plus_top5_orderbook",
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                     "strategies": plans,
-                    "learning": "OUTCOME TRACKING ACTIVE" if self.db_url else "DATABASE REQUIRED FOR PERSISTENT LEARNING"}
+                    "learning": "PERSISTENT OUTCOME TRACKING ACTIVE" if self.db_url else "SESSION-ONLY PAPER TRACKING · DATABASE NEEDED FOR SAVED HISTORY"}
