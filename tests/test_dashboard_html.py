@@ -34,6 +34,19 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('SELL / EXIT', worker)
         self.assertIn('HOLD:', worker)
 
+    def test_owner_controls_support_free_email_grants_and_24_48_hour_access(self):
+        source = HTML.read_text(encoding='utf-8')
+        billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
+        self.assertIn('id="adminMemberSearch"', source)
+        self.assertIn('data-admin-action="grant-standard"', source)
+        self.assertIn('data-admin-action="grant-premium"', source)
+        self.assertIn('grant-premium-window-24', source)
+        self.assertIn('grant-premium-window-48', source)
+        self.assertIn('<option value="48">48 hours</option>', source)
+        self.assertIn('@router.post("/admin/grant")', billing)
+        self.assertIn('if body.hours not in (24, 48):', billing)
+        self.assertIn('_require_owner(owner)', billing)
+
     def test_html_ids_and_named_script_modules_are_unique(self):
         source = HTML.read_text(encoding='utf-8')
         class IdCollector(HTMLParser):
