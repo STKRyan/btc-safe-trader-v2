@@ -604,6 +604,15 @@ def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
         return False
     if kind in {"SNIPE_CONFIRMED", "SCALP_CANDIDATE"} and not prefs.get("snipes_scalps", True):
         return False
+    if kind == "STRATEGY_SETUP":
+        strategy = str(note.get("strategy") or "").upper()
+        if strategy in {"SCALP", "SNIPE"} and not prefs.get("snipes_scalps", True):
+            return False
+        if strategy == "FLIP" and (
+            not prefs.get("flip_alerts", True) or
+            not prefs.get("reversals_failed_retests", True)
+        ):
+            return False
     if kind in {"MAJOR_REVERSAL", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED", "RETEST_CONFIRMED"}:
         if kind == "FLIP_WARNING" and not prefs.get("flip_alerts", True):
             return False
