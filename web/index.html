@@ -2393,11 +2393,14 @@ el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
  syncJarvisAlertButton();
 });
 function onEvent(event){
+ // Every incoming stream event proves the transport is active, including
+ // strategy/brain updates that are intentionally handled by early returns.
+ lastEventAt=Date.now();
+ setFeed(true,'LIVE STREAM');
  if(event.type==='strategy_update'){liveStrategies[String(event.asset||'').toUpperCase()+':'+Number(event.timeframe||5)]=event;renderMarkets();return;}
  if(event.type==='coinbase_btc_intel'){liveCoinbaseBTC=event;renderMarkets();return;}
  if(event.type==='coinbase_whale_alert'){const a=event.alert||{};liveCoinbaseAlerts.unshift(a);if(liveCoinbaseAlerts.length>20)liveCoinbaseAlerts.length=20;renderMarkets();return;}
  if(event.type==='jarvis_notification'){showJarvisNotification(event.notification);return;}
- lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
  if(event.type==='connected'){setFeed(true,'LIVE STREAM CONNECTED');return;}
  if(event.type==='signal_update'){
    const rawTf=String(event.timeframe??event.timeframe_minutes??'').trim().toLowerCase();
