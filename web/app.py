@@ -40,10 +40,15 @@ def _valid_member_session(raw_session: str) -> bool:
     try:
         import psycopg
         from auth import _digest
+        owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
         with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
             row = conn.execute(
-                "SELECT 1 FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status='active' AND u.email_verified_at IS NOT NULL LIMIT 1",
-                (_digest(raw_session),),
+                """SELECT 1 FROM app_sessions s JOIN app_users u ON u.id=s.user_id
+                   WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
+                     AND u.status='active'
+                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(u.email)=%s))
+                   LIMIT 1""",
+                (_digest(raw_session), owner_email, owner_email),
             ).fetchone()
         return bool(row)
     except Exception:
@@ -69,9 +74,10 @@ def _member_plan(raw_session: str) -> str:
                    LEFT JOIN app_membership_grants g ON g.user_id=u.id
                      AND (g.expires_at IS NULL OR g.expires_at > now())
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
-                     AND u.status='active' AND u.email_verified_at IS NOT NULL
+                     AND u.status='active'
+                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(u.email)=%s))
                    LIMIT 1""",
-                (owner_email, owner_email, _digest(raw_session)),
+                (owner_email, owner_email, _digest(raw_session), owner_email, owner_email),
             ).fetchone()
         return str(row[0]).lower() if row else "free"
     except Exception:
