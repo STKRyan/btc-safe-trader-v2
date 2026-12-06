@@ -5,7 +5,6 @@ reported as their own category; they never rewrite the original direction.
 """
 from __future__ import annotations
 
-import json
 from collections import defaultdict
 
 STRATEGIES = ("INITIAL", "SNIPE", "SCALP", "FLIP", "HOLD")
@@ -80,6 +79,7 @@ def record_entry(conn, *, user_id, position_id, asset, timeframe, strategy,
     strategy = str(strategy or "INITIAL").upper()
     if strategy not in STRATEGIES:
         strategy = "INITIAL"
+    from psycopg.types.json import Jsonb
     conn.execute("""
       INSERT INTO jarvis_strategy_journal
         (user_id,position_id,asset,timeframe_minutes,strategy,original_direction,
@@ -87,7 +87,7 @@ def record_entry(conn, *, user_id, position_id, asset, timeframe, strategy,
       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)
       ON CONFLICT(user_id,position_id) DO NOTHING
     """, (user_id, position_id, str(asset).upper(), int(timeframe), strategy,
-          str(direction).upper(), float(entry_price), json.dumps(evidence or {}), entry_at))
+          str(direction).upper(), float(entry_price), Jsonb(evidence or {}), entry_at))
 
 
 def record_exit(conn, *, user_id, position_id, exit_price, net_return_pct, exit_reason):
