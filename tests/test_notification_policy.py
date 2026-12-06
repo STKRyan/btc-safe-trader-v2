@@ -115,6 +115,30 @@ class NotificationPolicyTests(unittest.TestCase):
         self.assertEqual(classify_notification(event)["id"], classify_notification(event)["id"])
 
 
+    def test_initial_four_brain_call_alerts_on_new_three_of_four_consensus(self):
+        event = {
+            "type": "signal_update", "asset": "BTC", "timeframe": 5,
+            "initial_call": "UP", "initial_votes": 3, "side": "UP",
+            "signal_confidence": 76, "contract_id": "btc-5m",
+        }
+        alert = signal_notification_event(event, {"initial_call": "WAIT"})
+        self.assertEqual(alert["event_type"], "BUY_CONFIRMATION")
+        self.assertEqual(alert["action"], "BUY")
+        self.assertEqual(classify_notification(alert)["importance"], "high")
+        self.assertIsNone(signal_notification_event(event, {"initial_call": "UP"}))
+
+    def test_later_forecast_direction_change_is_a_flip_warning(self):
+        event = {
+            "type": "signal_update", "asset": "ETH", "timeframe": 15,
+            "initial_call": "UP", "initial_votes": 3, "side": "DOWN",
+            "signal_confidence": 74, "contract_id": "eth-15m",
+        }
+        alert = signal_notification_event(event, {
+            "initial_call": "UP", "initial_votes": 3, "side": "UP",
+        })
+        self.assertEqual(alert["event_type"], "FLIP_WARNING")
+        self.assertEqual(alert["action"], "CAUTION")
+
     def test_snipe_confirmation_alert_fires_only_on_transition(self):
         event = {
             "type": "signal_update", "asset": "BTC", "timeframe": 5,
