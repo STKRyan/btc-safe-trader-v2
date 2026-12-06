@@ -266,13 +266,13 @@ async def _coinbase_btc_poll_loop():
                                "title":alert.get("title"),"reason":alert.get("reason")}
                 if side in ("BUY", "SELL"):
                     suffix = "BUY" if side == "BUY" else "SELL"
-                    if alert.get("executed") and notional >= 10_000_000:
+                    if alert.get("executed") and notional >= 100_000_000:
                         alert_event["event_type"] = "MEGA_WHALE_" + suffix
                     elif alert.get("executed") and notional >= 1_000_000:
                         alert_event["event_type"] = "WHALE_" + suffix
-                    elif alert.get("executed") and notional >= 10_000:
+                    elif alert.get("executed") and notional >= 100_000:
                         alert_event["event_type"] = "LARGE_" + suffix
-                    elif not alert.get("executed") and notional >= 10_000:
+                    elif not alert.get("executed") and notional >= 100_000:
                         alert_event["event_type"] = "BOOK_WALL_" + suffix
                     if alert_event.get("event_type"):
                         alert_event["source_event_id"] = str(alert.get("trade_id") or
@@ -552,7 +552,7 @@ def _live_tape_event_sink(event: dict):
             notional = price * quantity
         except (TypeError, ValueError):
             notional = 0.0
-        if notional >= 10_000.0:
+        if notional >= 100_000.0:
             # User-defined alert floor is exact: every executed print >= $10K
             # is eligible; adaptive thresholds must not hide qualifying trades.
             threshold = 10_000.0
@@ -560,19 +560,19 @@ def _live_tape_event_sink(event: dict):
             if notional >= threshold and side in {"BUY", "SELL"}:
                 is_large_print = True
                 suffix = "BUY" if side == "BUY" else "SELL"
-                if notional >= 10_000_000:
+                if notional >= 100_000_000:
                     payload["event_type"] = "MEGA_WHALE_" + suffix
                 elif notional >= 1_000_000:
                     payload["event_type"] = "WHALE_" + suffix
                 else:
                     payload["event_type"] = "LARGE_" + suffix
                 payload["notional_usd"] = round(notional, 2)
-                payload["priority"] = "critical" if notional >= 10_000_000 else "high"
+                payload["priority"] = "critical" if notional >= 100_000_000 else "high"
                 payload["large_trade_threshold_usd"] = round(threshold, 2)
                 payload["evidence_fingerprint"] = "{}:{}:{}:{}:{}".format(
                     symbol, side, payload.get("received_ts"), price, quantity
                 )
-                label = "MEGA-WHALE" if notional >= 10_000_000 else "WHALE" if notional >= 1_000_000 else "LARGE"
+                label = "MEGA-WHALE" if notional >= 100_000_000 else "WHALE" if notional >= 1_000_000 else "LARGE"
                 payload["title"] = "{} · {} EXECUTED {}".format(symbol.removesuffix("USDT"), label, side)
                 payload["reason"] = (
                     "An executed {} print of USD {:,.0f} crossed the USD {:,.0f} alert threshold. "
