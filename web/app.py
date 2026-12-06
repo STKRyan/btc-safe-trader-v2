@@ -119,7 +119,7 @@ async def require_member_for_market_data(request, call_next):
             return JSONResponse({"detail": "Gold and Silver market data are available with Standard and above."}, status_code=403)
         if path.startswith("/api/v1/") and plan == "free" and path not in (
             "/api/v1/market/overview", "/api/v1/market/history", "/api/v1/health",
-            "/api/v1/snapshot", "/api/v1/sports/catalog"
+            "/api/v1/snapshot", "/api/v1/sports/catalog", "/api/v1/jarvis/strategy-stats"
         ) and not path.startswith(("/api/v1/auth/", "/api/v1/billing/")):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "This feature is restricted on the Free dashboard. Upgrade to Standard or Premium for access."}, status_code=403)
@@ -921,7 +921,8 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
         "market_score", "combined_score", "flip_risk", "flip_count",
         "binance_net_flow_pct", "binance_imbalance", "coinbase_net_flow_pct",
         "coinbase_imbalance", "polymarket_net_flow_pct", "volatility_regime",
-        "hold_meter", "scalp_fit", "snipe_evidence", "source_freshness"
+        "hold_meter", "scalp_fit", "snipe_evidence", "source_freshness",
+        "market_structure", "trend", "higher_high", "higher_low", "lower_high", "lower_low"
     }
     for key, value in features.items():
         if key in allowed_feature_keys and isinstance(value, (str, int, float, bool, type(None))):
@@ -1976,6 +1977,40 @@ def practice_performance(request: FastAPIRequest):
     except Exception as exc:
         print("Practice performance read failed: " + type(exc).__name__)
         raise FastAPIHTTPException(status_code=503, detail="Practice performance is temporarily unavailable")
+
+@app.get("/api/v1/jarvis/strategy-stats")
+async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = None):
+    """Return the signed-in member's own persistent Jarvis strategy record."""
+    raw_session = request.cookies.get("obsidian_session", "")
+    if not _valid_member_session(raw_session):
+        raise HTTPException(status_code=401, detail="Sign in to view your Jarvis strategy record")
+    if not DATABASE_URL:
+        raise HTTPException(status_code=503, detail="Jarvis learning database is not configured")
+    try:
+        import psycopg
+        from auth import _digest
+        from jarvis_learning import ensure_schema, load_strategy_stats
+        def read():
+            with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
+                user = conn.execute(
+                    """SELECT u.id FROM app_sessions s JOIN app_users u ON u.id=s.user_id
+                       WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at>now()
+                       AND u.status='active' LIMIT 1""", (_digest(raw_session),)
+                ).fetchone()
+                if not user:
+                    raise HTTPException(status_code=401, detail="Session expired")
+                ensure_schema(conn)
+                conn.commit()
+                return load_strategy_stats(conn, user[0], asset=asset)
+        stats = await asyncio.to_thread(read)
+        return {"ok": True, "scope": "member_private", "asset": asset.upper() if asset else "ALL",
+                "strategies": stats, "learning_mode": "paper_outcomes_only"}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        print("Jarvis strategy stats read failed: " + type(exc).__name__, flush=True)
+        raise HTTPException(status_code=503, detail="Jarvis strategy stats are temporarily unavailable")
+
 
 @app.get("/api/v1/health")
 def health():
