@@ -1889,7 +1889,7 @@ function renderPremiumMarketIntel(m){
  const notional=t=>Math.max(0,Number(t.notional)||Number(t.p||0)*Number(t.q||t.qty||0)||0);
  const spotBook=liveSpot[symbol]||{},flow60=spotBook.flow_60s||{};
  const buyUsd=Number(flow60.buy_notional??buys.reduce((a,t)=>a+notional(t),0)),sellUsd=Number(flow60.sell_notional??sells.reduce((a,t)=>a+notional(t),0));
- const whaleBuys=buys.filter(t=>t.large||notional(t)>=25000),whaleSells=sells.filter(t=>t.large||notional(t)>=25000);
+ const whaleBuys=buys.filter(t=>t.large||notional(t)>=100000),whaleSells=sells.filter(t=>t.large||notional(t)>=100000);
  const tokenMap=m.token_map||{},bookFor=key=>contractBooks[String(tokenMap[key]||'')];
  const depth=book=>{
   if(!book)return null;const age=now-Number(book.received_ts||book.ts||0);if(!Number.isFinite(age)||age< -2||age>12)return null;
@@ -1909,12 +1909,12 @@ function renderPremiumMarketIntel(m){
  if(spotFresh){hist.push({t:now,d:spotTotal});while(hist.length&&now-hist[0].t>15)hist.shift();const old=hist.find(x=>now-x.t>=5);if(old&&old.d>0){const drop=(old.d-spotTotal)/old.d*100;if(drop>=35){pull='LIQUIDITY PULL · '+drop.toFixed(0)+'%';pullClass='intel-danger'}else if(drop>=18){pull='DEPTH WEAKENING · '+drop.toFixed(0)+'%';pullClass='intel-warn'}else{pull='BOOK HOLDING';pullClass='intel-good'}}}
  const lead=buyUsd>sellUsd*1.2?'BUYERS LEADING':sellUsd>buyUsd*1.2?'SELLERS LEADING':'HEAD-TO-HEAD',leadClass=lead==='BUYERS LEADING'?'intel-good':lead==='SELLERS LEADING'?'intel-danger':'intel-warn';
  const usd=v=>v>=1e6?'$'+(v/1e6).toFixed(2)+'m':v>=1000?'$'+(v/1000).toFixed(1)+'k':'$'+v.toFixed(0);
- const depthText=bookTotal===null?'Waiting for fresh UP/DOWN contract books':('UP '+usd(up.total)+' · DOWN '+usd(down.total));
- const whaleText=whaleBuys.length||whaleSells.length?whaleBuys.length+' large BUY · '+whaleSells.length+' large SELL':'No $25k+ executed prints in 60s';
+ const upLiquidityPct=bookTotal?up.total/bookTotal*100:0,downLiquidityPct=bookTotal?down.total/bookTotal*100:0;\n const flowTotal=buyUsd+sellUsd,buyFlowPct=flowTotal?buyUsd/flowTotal*100:0,sellFlowPct=flowTotal?sellUsd/flowTotal*100:0;\n const spotBuyPct=spotTotal?spotBidUsd/spotTotal*100:0,spotSellPct=spotTotal?spotAskUsd/spotTotal*100:0;\n const depthText=bookTotal===null?'Waiting for fresh UP/DOWN contract books':('UP '+upLiquidityPct.toFixed(0)+'% · DOWN '+downLiquidityPct.toFixed(0)+'%');
+ const whaleText=whaleBuys.length||whaleSells.length?whaleBuys.length+' BUY · '+whaleSells.length+' SELL':'No $100K+ executed prints in 60s';
  return '<details class="premium-intel"><summary><span>◈ MORE MARKET INTELLIGENCE</span><b>PREMIUM</b></summary><div class="premium-intel-grid">'+
- '<div><small>WHALE / LARGE PRINTS</small><strong>'+escapeHtml(whaleText)+'</strong><em>BUY '+usd(whaleBuys.reduce((a,t)=>a+notional(t),0))+' · SELL '+usd(whaleSells.reduce((a,t)=>a+notional(t),0))+' · adaptive size by asset</em></div>'+
- '<div><small>BUYERS VS SELLERS · 60S</small><strong class="'+leadClass+'">'+lead+'</strong><em>BUY '+usd(buyUsd)+' · SELL '+usd(sellUsd)+'</em></div>'+
- '<div><small>EXCHANGE TOP-5 ORDER BOOK</small><strong>'+(spotFresh?'BID '+usd(spotBidUsd)+' · ASK '+usd(spotAskUsd):'Waiting for fresh exchange depth')+'</strong><em>'+(spotFresh?'Imbalance '+(spotImbalance*100).toFixed(0)+'% · '+escapeHtml(spotBook.exchange||spotBook.source||'exchange feed'):'Book stale or incomplete · '+(Number.isFinite(spotAge)?spotAge.toFixed(1)+'s':'—'))+'</em></div>'+
+ '<div><small>BIG WHALE PRINTS · $100K+</small><strong>'+escapeHtml(whaleText)+'</strong><em>Only confirmed executed orders of at least $100K are counted</em></div>'+
+ '<div><small>BUYERS VS SELLERS · 60S</small><strong class="'+leadClass+'">'+lead+' · '+Math.max(buyFlowPct,sellFlowPct).toFixed(0)+'%</strong><em>BUY FLOW '+buyFlowPct.toFixed(0)+'% · SELL FLOW '+sellFlowPct.toFixed(0)+'%</em></div>'+
+ '<div><small>EXCHANGE TOP-5 ORDER BOOK</small><strong>'+(spotFresh?'BUY SIDE '+spotBuyPct.toFixed(0)+'% · SELL SIDE '+spotSellPct.toFixed(0)+'%':'Waiting for fresh exchange depth')+'</strong><em>'+(spotFresh?'Buy/sell depth difference '+(spotImbalance*100).toFixed(0)+'% · '+escapeHtml(spotBook.exchange||spotBook.source||'exchange feed'):'Book stale or incomplete · '+(Number.isFinite(spotAge)?spotAge.toFixed(1)+'s':'—'))+'</em></div>'+
  '<div><small>TOP-5 POLYMARKET CONTRACT LIQUIDITY</small><strong>'+escapeHtml(depthText)+'</strong><em>UP/DOWN contract book imbalance '+(up&&down?((up.imbalance+down.imbalance)/2*100).toFixed(0)+'%':'—')+'</em></div>'+
  '<div><small>LIQUIDITY PULL / RUG-PULL WATCH</small><strong class="'+pullClass+'">'+escapeHtml(pull)+'</strong><em>Based on exchange top-five depth change; a warning, not proof of manipulation.</em></div>'+
  '<div><small>MARKET READ</small><strong>'+((lead==='HEAD-TO-HEAD'||pullClass==='intel-danger')?'CONTESTED / CAUTION':lead)+'</strong><em>Confirm large trades, liquidity and price follow-through before calling control.</em></div>'+
@@ -1975,17 +1975,17 @@ function renderCoinbaseBTCPanel(){
  const rsiClass=hasRsi?(r>=70?'hot':r<=30?'cold':'neutral'):'neutral';
  const usd=v=>'$'+Number(v||0).toLocaleString(undefined,{maximumFractionDigits:0});
  const price=v=>Number(v||0).toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:2});
- const tier=v=>Number(v)>=10000000?'MEGA WHALE':Number(v)>=1000000?'WHALE':'LARGE';
- const walls=(d.bids||[]).filter(x=>x.large).slice(0,4).map(x=>'<div class="cb-level buy"><b>'+tier(x.usd)+' BID · '+usd(x.usd)+'</b><span>'+price(x.price)+'</span></div>').concat((d.asks||[]).filter(x=>x.large).slice(0,4).map(x=>'<div class="cb-level sell"><b>'+tier(x.usd)+' ASK · '+usd(x.usd)+'</b><span>'+price(x.price)+'</span></div>'));
- const prints=(d.large_trades||[]).slice(-5).reverse().map(x=>'<div class="cb-print '+(x.side==='BUY'?'buy':'sell')+'"><b>'+escapeHtml(x.side||'TRADE')+' · '+tier(x.notional_usd)+' · '+usd(x.notional_usd)+'</b><span>'+price(x.price)+'</span></div>');
- const alerts=liveCoinbaseAlerts.slice(0,5).map(x=>'<div class="cb-print '+(x.side==='BUY'?'buy':'sell')+'"><b>'+escapeHtml(x.title||'BTC LARGE ORDER')+' · '+usd(x.notional_usd)+'</b><span>'+(x.executed?'EXECUTED':'RESTING · NOT EXECUTED')+'</span></div>');
+ const tier=v=>Number(v)>=10000000?'MEGA WHALE':Number(v)>=1000000?'WHALE':'BIG WHALE';
+ const walls=(d.bids||[]).filter(x=>x.large&&Number(x.usd)>=100000).slice(0,4).map(x=>'<div class="cb-level buy"><b>'+tier(x.usd)+' BID · '+usd(x.usd)+'</b><span>'+price(x.price)+'</span></div>').concat((d.asks||[]).filter(x=>x.large&&Number(x.usd)>=100000).slice(0,4).map(x=>'<div class="cb-level sell"><b>'+tier(x.usd)+' ASK · '+usd(x.usd)+'</b><span>'+price(x.price)+'</span></div>'));
+ const prints=(d.large_trades||[]).filter(x=>Number(x.notional_usd)>=100000).slice(-5).reverse().map(x=>'<div class="cb-print '+(x.side==='BUY'?'buy':'sell')+'"><b>'+escapeHtml(x.side||'TRADE')+' · '+tier(x.notional_usd)+' · '+usd(x.notional_usd)+'</b><span>'+price(x.price)+'</span></div>');
+ const alerts=liveCoinbaseAlerts.filter(x=>Number(x.notional_usd)>=100000).slice(0,5).map(x=>'<div class="cb-print '+(x.side==='BUY'?'buy':'sell')+'"><b>'+escapeHtml(x.title||'BTC LARGE ORDER')+' · '+usd(x.notional_usd)+'</b><span>'+(x.executed?'EXECUTED':'RESTING · NOT EXECUTED')+'</span></div>');
  const bar=hasRsi?Math.max(0,Math.min(100,r)):0;
  return '<section class="coinbase-btc-intel"><header><div><b>COINBASE BTC · RSI & WHALE RADAR</b><small>BTC-USD · 1M WILDER RSI · LEVEL-2 BOOK</small></div><span class="'+(fresh?'':'stale')+'">'+(fresh?'LIVE':'STALE · '+Math.round(age)+'S')+'</span></header>'+
  '<div class="cb-kpis"><div><small>RSI · 14</small><strong class="'+rsiClass+'">'+rsi+'</strong><em>'+rsiState+'</em></div><div><small>TOP-10 BID DEPTH</small><strong class="buy">'+usd(d.bid_depth_10)+'</strong><em>VISIBLE BUY LIQUIDITY</em></div><div><small>TOP-10 ASK DEPTH</small><strong class="sell">'+usd(d.ask_depth_10)+'</strong><em>VISIBLE SELL LIQUIDITY</em></div><div><small>SPREAD</small><strong>'+(d.spread_bps==null?'—':Number(d.spread_bps).toFixed(2)+' BPS')+'</strong><em>DEPTH IMBALANCE '+Number(d.depth_imbalance_pct||0).toFixed(1)+'%</em></div></div>'+
  '<div class="cb-rsi-track"><i style="width:'+bar+'%"></i><span>0</span><span>30</span><span>50</span><span>70</span><span>100</span></div>'+
- '<div class="cb-columns"><div><h4>RESTING BOOK ORDERS · $10K+</h4>'+(walls.join('')||'<p>No visible $10K+ level in the displayed book.</p>')+'</div><div><h4>EXECUTED PRINTS · $10K+</h4>'+(prints.join('')||'<p>Waiting for confirmed Coinbase trade prints.</p>')+'</div></div>'+
+ '<div class="cb-columns"><div><h4>RESTING BOOK ORDERS · $100K+</h4>'+(walls.join('')||'<p>No visible $100K+ level in the displayed book.</p>')+'</div><div><h4>EXECUTED PRINTS · $100K+</h4>'+(prints.join('')||'<p>Waiting for confirmed Coinbase trade prints.</p>')+'</div></div>'+
  '<div class="cb-alert-list"><h4>RECENT LARGE-ORDER EVENTS</h4>'+(alerts.join('')||'<p>No new large-order event yet.</p>')+'</div>'+
- '<p class="cb-foot">Large = $10K+. Whale = $1M–$10M; above $10M is marked mega-whale. Resting orders can be moved or canceled and are not executions. Executed prints are confirmed Coinbase trades; aggressor side is inferred from Coinbase maker-side data. RSI is momentum context, not a standalone trade signal.</p></section>';
+ '<p class="cb-foot">Big whale = $100K+. Whale = $1M–$10M; above $10M is marked mega-whale. Resting orders can be moved or canceled and are not executions. Executed prints are confirmed Coinbase trades; aggressor side is inferred from Coinbase maker-side data. RSI is momentum context, not a standalone trade signal.</p></section>';
 }
 
 function renderMarket(m){
