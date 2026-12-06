@@ -114,6 +114,24 @@ def stake_for_account(snapshot):
     return round(stake, 2)
 
 
+def load_all_accounts(conn, user_id):
+    """Return all six clean-baseline ledgers and their live streak records."""
+    ensure_accounts(conn, [user_id])
+    sync_closed_positions(conn)
+    result = {}
+    for strategy in STRATEGIES:
+        snapshot = account_snapshot(conn, user_id, strategy)
+        rows = conn.execute("""
+          SELECT outcome FROM jarvis_strategy_account_events
+          WHERE user_id=%s AND strategy=%s
+          ORDER BY recorded_at DESC,id DESC LIMIT 500
+        """, (user_id, strategy)).fetchall()
+        snapshot.update(streak_review([row[0] for row in rows]))
+        snapshot["learning"] = learning_review(conn, user_id, strategy)
+        result[strategy.upper()] = snapshot
+    return result
+
+
 def account_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sample=10):
     """Fresh-baseline learning gate; legacy losses remain archived, not erased."""
     strategy = str(strategy or "").lower()
