@@ -437,6 +437,11 @@ def flip_paper_position(position_id: str, request: FastAPIRequest,
         )
         if updated.rowcount != 1:
             raise HTTPException(status_code=409, detail="Position was already closed")
+        ensure_jarvis_schema(conn)
+        jarvis_record_exit(
+            conn, user_id=user["id"], position_id=position_id,
+            exit_price=price, net_return_pct=net, exit_reason="MEMBER_FLIPPED",
+        )
         new_direction = "DOWN" if old_direction == "UP" else "UP"
         stop_pct = 0.35 if strategy == "scalp" else (0.55 if strategy == "snipe" else 1.0)
         target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
