@@ -79,8 +79,15 @@ class NotificationPreferences(BaseModel):
     market_5m: bool = True
     market_15m: bool = True
     buy_sell_confirmations: bool = True
+    entries_exits: bool = True
+    snipes_scalps: bool = True
     reversals_failed_retests: bool = True
+    flip_alerts: bool = True
     major_sweeps: bool = True
+    large_trades: bool = True
+    whale_activity: bool = True
+    book_walls: bool = True
+    targets_stops: bool = True
     risk_warnings: bool = True
 
 
@@ -573,7 +580,7 @@ def update_private_profile(
 def get_notification_preferences(request: FastAPIRequest):
     user = _current_user(request)
     with _db() as conn:
-        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"reversals_failed_retests":true,"major_sweeps":true,"risk_warnings":true}'::jsonb""")
+        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"entries_exits":true,"snipes_scalps":true,"reversals_failed_retests":true,"flip_alerts":true,"major_sweeps":true,"large_trades":true,"whale_activity":true,"book_walls":true,"targets_stops":true,"risk_warnings":true}'::jsonb""")
         conn.execute(
             "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
             (user["id"], user["email"].split("@", 1)[0][:40]),
@@ -598,7 +605,7 @@ def update_notification_preferences(
     user = _current_user(request)
     preferences = body.dict()
     with _db() as conn:
-        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"reversals_failed_retests":true,"major_sweeps":true,"risk_warnings":true}'::jsonb""")
+        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"entries_exits":true,"snipes_scalps":true,"reversals_failed_retests":true,"flip_alerts":true,"major_sweeps":true,"large_trades":true,"whale_activity":true,"book_walls":true,"targets_stops":true,"risk_warnings":true}'::jsonb""")
         conn.execute(
             "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
             (user["id"], user["email"].split("@", 1)[0][:40]),
