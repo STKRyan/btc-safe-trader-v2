@@ -940,24 +940,36 @@ def settle_member_paper_positions(conn):
 
 def scan_member_auto_paper_trades(conn):
     """Open separate, risk-capped paper positions for every qualified member strategy."""
+    owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
     members = conn.execute("""
-      SELECT p.user_id,p.assets,p.strategies,p.timeframes,
+      SELECT u.id,
+             CASE WHEN p.assets IS NULL OR cardinality(p.assets)=0
+                  THEN ARRAY['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE']::text[]
+                  ELSE p.assets END AS assets,
+             CASE WHEN p.strategies IS NULL OR cardinality(p.strategies)=0
+                  THEN ARRAY['scalp','snipe','hold']::text[]
+                  ELSE p.strategies END AS strategies,
+             CASE WHEN p.timeframes IS NULL OR cardinality(p.timeframes)=0
+                  THEN ARRAY[5,15,60]::integer[]
+                  ELSE p.timeframes END AS timeframes,
              COALESCE((SELECT sum(realized_pnl) FROM obsidian_member_paper_positions x
-                       WHERE x.user_id=p.user_id AND x.status='CLOSED'),0) AS pnl,
+                       WHERE x.user_id=u.id AND x.status='CLOSED'),0) AS pnl,
              (SELECT count(*) FROM obsidian_member_paper_positions x
-              WHERE x.user_id=p.user_id AND x.status='OPEN') AS open_count
-      FROM obsidian_member_paper_preferences p
-      JOIN app_users u ON u.id=p.user_id
-      LEFT JOIN app_membership_grants g ON g.user_id=p.user_id
+              WHERE x.user_id=u.id AND x.status='OPEN') AS open_count
+      FROM app_users u
+      LEFT JOIN obsidian_member_paper_preferences p ON p.user_id=u.id
+      LEFT JOIN app_membership_grants g ON g.user_id=u.id
         AND (g.expires_at IS NULL OR g.expires_at>now())
-      LEFT JOIN app_billing_accounts b ON b.user_id=p.user_id
-      WHERE (p.auto_trade=true OR lower(u.email)=lower(%s))
+      LEFT JOIN app_billing_accounts b ON b.user_id=u.id
+      WHERE (p.auto_trade=true OR lower(u.email)=lower(%s)
+             OR (p.user_id IS NULL AND
+                 (g.plan IN ('premium','insane')
+                  OR (b.plan IN ('premium','insane') AND b.status IN ('active','trialing')))))
         AND (g.plan IN ('premium','insane')
              OR (b.plan IN ('premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
-      ORDER BY p.updated_at DESC LIMIT 250
-    """, (os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower(),
-          os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower())).fetchall()
+      ORDER BY COALESCE(p.updated_at,u.created_at) DESC LIMIT 250
+    """, (owner_email, owner_email)).fetchall()
     evidence_cache = {}
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
