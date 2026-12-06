@@ -1264,7 +1264,7 @@ def scan_member_auto_paper_trades(conn):
       ORDER BY COALESCE(p.updated_at,u.created_at) DESC LIMIT 250
     """, (owner_email, owner_email)).fetchall()
     if not getattr(scan_member_auto_paper_trades, "_startup_summary_logged", False):
-        strategy_slots = sum(len(row[2] or []) for row in members)
+        strategy_slots = sum(len(set(["initial"] + list(row[2] or []))) for row in members)
         timeframe_slots = sum(len(row[3] or []) for row in members)
         print(
             f"MEMBER_PAPER_SCAN_READY accounts={len(members)} "
