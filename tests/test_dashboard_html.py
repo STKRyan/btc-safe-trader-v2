@@ -187,5 +187,14 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertNotIn("localStorage.getItem(PRACTICE_KEY_BASE)||'[]'", source)
 
 
+    def test_jarvis_alert_toggle_persists_across_dashboard_reload(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn("const JARVIS_ALERTS_STORAGE_KEY='obsidian_jarvis_alerts_enabled_v1'", source)
+        self.assertIn("localStorage.getItem(JARVIS_ALERTS_STORAGE_KEY)==='1'", source)
+        self.assertIn("localStorage.setItem(JARVIS_ALERTS_STORAGE_KEY,jarvisAlertsEnabled?'1':'0')", source)
+        self.assertIn("button.setAttribute('aria-pressed',String(jarvisAlertsEnabled))", source)
+        self.assertIn("Notification.requestPermission()", source)
+
+
 if __name__ == '__main__':
     unittest.main()
