@@ -19,7 +19,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit, parse_qsl, quote
 from parlay_markets import annotate_odds_events, odds_validation_summary
 from sports_catalog import normalize_sports_catalog
-from notification_policy import classify_notification
+from notification_policy import classify_notification, signal_notification_event
 
 ROOT = Path(__file__).resolve().parent
 import sys
@@ -339,7 +339,7 @@ def _free_signal_payload(event: dict) -> dict:
 
 
 def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_books) -> dict:
-    """Match snapshot contents to the market entitlements used by the live stream."""
+    """Return the same tier-filtered market snapshot as the authenticated live stream."""
     free_assets = {"BTC", "ETH", "SOL"}
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
@@ -355,36 +355,34 @@ def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_boo
             return 0
 
     if plan == "free":
-        return {
-            "signals": [
-                _free_signal_payload(event) for event in signals
-                if str(event.get("asset") or "").upper() in free_assets
-                and timeframe_minutes(event) in (5, 15)
-            ],
-            "spot": [
-                event for event in spot
-                if event.get("type") == "spot_trade"
-                and str(event.get("symbol") or "").upper() in free_symbols
-            ],
-            "contracts": [], "contract_books": [],
-        }
+        visible_signals = [
+            _free_signal_payload(event) for event in signals
+            if str(event.get("asset") or "").upper() in free_assets
+            and timeframe_minutes(event) in (5, 15)
+        ]
+        visible_spot = [
+            event for event in spot
+            if event.get("type") == "spot_trade"
+            and str(event.get("symbol") or "").upper() in free_symbols
+        ]
+        return {"signals": visible_signals, "spot": visible_spot, "contracts": [], "contract_books": []}
+
     if plan == "standard":
-        return {
-            "signals": [
-                event for event in signals
-                if str(event.get("asset") or "").upper() in standard_assets
-                and timeframe_minutes(event) in (5, 15)
-                and (str(event.get("asset") or "").upper() not in {"GOLD", "SILVER"} or timeframe_minutes(event) == 15)
-            ],
-            "spot": [
-                event for event in spot
-                if str(event.get("symbol") or "").upper() in standard_symbols
-            ],
-            "contracts": [], "contract_books": [],
-        }
+        visible_signals = [
+            event for event in signals
+            if str(event.get("asset") or "").upper() in standard_assets
+            and timeframe_minutes(event) in (5, 15)
+            and (str(event.get("asset") or "").upper() not in {"GOLD", "SILVER"} or timeframe_minutes(event) == 15)
+        ]
+        visible_spot = [
+            event for event in spot
+            if str(event.get("symbol") or "").upper() in standard_symbols
+        ]
+        return {"signals": visible_signals, "spot": visible_spot, "contracts": [], "contract_books": []}
+
     return {
         "signals": list(signals), "spot": list(spot),
-        "contracts": list(contracts), "contract_books": list(contract_books),
+        "contracts": list(contracts), "contract_books": list(contract_books)
     }
 
 
@@ -429,7 +427,7 @@ def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
         return False
     kind = str(note.get("event_type") or "").upper()
     action = str(note.get("action") or "").upper()
-    if kind in {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "SNIPE_CONFIRMED"} or action in {"BUY", "SELL", "ENTER"}:
+    if kind in {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "SNIPE_CONFIRMED", "SCALP_CANDIDATE"} or action in {"BUY", "SELL", "ENTER"}:
         if not prefs.get("buy_sell_confirmations", True):
             return False
     if kind in {"MAJOR_REVERSAL", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED", "RETEST_CONFIRMED"}:
@@ -444,7 +442,7 @@ def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
     return True
 
 
-async def broadcast(event: dict):
+async def broadcast(event: dict, previous: dict | None = None):
     stale = []
     asset = str(event.get("asset") or "").upper()
     symbol = str(event.get("symbol") or "").upper()
@@ -460,7 +458,8 @@ async def broadcast(event: dict):
         event["timeframe"] = timeframe
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
-    notification = classify_notification(event)
+    notification_event = signal_notification_event(event, previous) if kind == "signal_update" else event
+    notification = classify_notification(notification_event, previous)
     if notification:
         notification_id = notification["id"]
         if notification_id in notification_seen_ids:
@@ -530,9 +529,10 @@ async def ingest_gold_signal(request: FastAPIRequest):
     event["asset"] = "GOLD"
     event["timeframe"] = 15
     event["server_received_at"] = datetime.now(timezone.utc).isoformat()
+    previous_signal = latest_signals.get("GOLD:15")
     latest_signals["GOLD:15"] = event
     asyncio.create_task(persist_signal(event))
-    await broadcast(event)
+    await broadcast(event, previous_signal)
     return {"ok": True, "received_at": event["server_received_at"]}
 
 async def persist_signal(event: dict):
@@ -1929,8 +1929,10 @@ async def ingest(websocket: WebSocket):
             last_event_at = datetime.now(timezone.utc).isoformat()
             event["server_received_at"] = last_event_at
             kind = event.get("type")
+            previous_signal = None
             if kind == "signal_update":
                 key = f'{event.get("asset","")}:{event.get("timeframe","")}'
+                previous_signal = latest_signals.get(key)
                 latest_signals[key] = event
                 asyncio.create_task(persist_signal(event))
             elif kind in ("spot_trade", "spot_book", "spot_candle"):
@@ -1950,7 +1952,7 @@ async def ingest(websocket: WebSocket):
                             latest_contract_books.pop(next(iter(latest_contract_books)))
                     if len(latest_contracts) > 400:
                         latest_contracts.pop(next(iter(latest_contracts)))
-            await broadcast(event)
+            await broadcast(event, previous_signal)
     except WebSocketDisconnect:
         pass
     except Exception:
