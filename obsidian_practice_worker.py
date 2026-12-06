@@ -160,6 +160,12 @@ def market_brain(asset, timeframe_minutes=15):
     book = fetch_json("depth", {"symbol": symbol, "limit": 20})
     trades = fetch_json("aggTrades", {"symbol": symbol, "limit": 100})
     if len(candles) < 60 or not book.get("bids") or not book.get("asks") or len(trades) < 20:
+        print(
+            f"OBSIDIAN_BRAIN1_VETO asset={asset} tf={timeframe}m reason=market_inputs_incomplete "
+            f"candles={len(candles)} bids={len(book.get('bids') or [])} "
+            f"asks={len(book.get('asks') or [])} trades={len(trades)}",
+            flush=True,
+        )
         return None
     # Do not use a still-forming candle for directional evidence.
     candles = candles[:-1]
@@ -205,11 +211,21 @@ def market_brain(asset, timeframe_minutes=15):
     down = sum(value == "DOWN" for value in checks.values())
     direction = "UP" if up >= 2 else ("DOWN" if down >= 2 else None)
     if direction is None:
+        print(
+            f"OBSIDIAN_BRAIN1_VETO asset={asset} tf={timeframe}m "
+            f"reason=flow_book_price_checks_disagree checks={checks}",
+            flush=True,
+        )
         return None
     aligned = [abs(target_return) / max(threshold * 1.5, 0.01),
                abs(flow_imbalance) / 0.25, abs(book_imbalance) / 0.20]
     quality = min(95.0, 65.0 + min(25.0, sum(aligned) * 2.0))
     if quality < 75.0 or atr_pct <= 0:
+        print(
+            f"OBSIDIAN_BRAIN1_VETO asset={asset} tf={timeframe}m "
+            f"reason=market_quality_or_ATR_below_threshold quality={quality:.1f} atr_pct={atr_pct:.5f}",
+            flush=True,
+        )
         return None
     return {
         "source": "BINANCE", "symbol": symbol, "price": last,
