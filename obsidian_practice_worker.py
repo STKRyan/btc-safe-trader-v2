@@ -20,6 +20,7 @@ from urllib.request import Request, urlopen
 import psycopg
 from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
+from cross_market_intel import cross_market_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
@@ -379,6 +380,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         "available": False, "side": None, "source_count": 0
     }
     research = market_research_snapshot(asset)
+    cross_market = cross_market_snapshot(asset)
 
     # Every brain receives the same timestamped evidence packet. Each applies
     # a different analysis method; source scores are not win probabilities.
@@ -407,6 +409,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         "okx": okx,
         "existing_bot_consensus": bot_brain,
         "web_research": research,
+        "cross_market_intelligence": cross_market,
     }
 
     brain1_report = {
