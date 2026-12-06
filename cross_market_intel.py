@@ -181,14 +181,17 @@ def _coinglass(asset):
     result = {"status": "UNAVAILABLE", "available": False, "symbol": symbol}
     errors = []
     valid = []
+    # Endpoint query contracts differ: funding exchange-list takes no params,
+    # open interest requires symbol, and liquidation requires a range.
     endpoints = {
-        "funding": "/futures/funding-rate/exchange-list",
-        "open_interest": "/futures/open-interest/exchange-list",
-        "liquidation": "/futures/liquidation/exchange-list",
+        "funding": ("/futures/funding-rate/exchange-list", {}),
+        "open_interest": ("/futures/open-interest/exchange-list", {"symbol": symbol}),
+        "liquidation": ("/futures/liquidation/exchange-list", {"symbol": symbol, "range": "1h"}),
     }
-    for key, path in endpoints.items():
+    for key, (path, params) in endpoints.items():
         try:
-            url = base + path + "?" + urllib.parse.urlencode({"symbol": symbol})
+            query = urllib.parse.urlencode(params)
+            url = base + path + (("?" + query) if query else "")
             payload = _get_json(url, headers)
             # CoinGlass can return HTTP 200 for authentication, permission and
             # quota failures. Only business code 0 is a successful response.
@@ -201,7 +204,17 @@ def _coinglass(asset):
                 diagnostic = " ".join(x for x in (message, details) if x)
                 errors.append(key + ":CG_CODE_" + code + (":" + diagnostic if diagnostic else ""))
                 continue
-            result[key] = payload.get("data")
+            data = payload.get("data")
+            # Funding exchange-list returns multiple assets; isolate the requested
+            # symbol so one asset's derivatives context cannot leak into another.
+            if isinstance(data, list):
+                matching = [row for row in data if isinstance(row, dict)
+                            and str(row.get("symbol") or "").upper() == symbol]
+                if matching:
+                    data = matching
+                elif any(isinstance(row, dict) and row.get("symbol") for row in data):
+                    data = []
+            result[key] = data
             valid.append(key)
         except Exception as exc:
             errors.append(key + ":" + type(exc).__name__)
