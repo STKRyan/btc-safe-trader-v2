@@ -14,10 +14,10 @@ from datetime import datetime, timezone
 ASSETS = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}
 SYMBOL_TO_ASSET = {f"{asset}USDT": asset for asset in ASSETS}
 STRATEGIES = {
-    "SCALP": {"horizon": "1–5 min", "target_pct": 0.45, "stop_pct": 0.25, "threshold": 68, "window": 5},
-    "SNIPE": {"horizon": "1–3 min", "target_pct": 0.75, "stop_pct": 0.40, "threshold": 72, "window": 8},
-    "FLIP": {"horizon": "3–15 min", "target_pct": 0.90, "stop_pct": 0.50, "threshold": 72, "window": 12},
-    "HOLD": {"horizon": "15–60 min", "target_pct": 2.00, "stop_pct": 1.00, "threshold": 70, "window": 30},
+    "SCALP": {"horizon": "1–5 min", "target_pct": 0.45, "stop_pct": 0.25, "threshold": 68, "window": 5, "max_hold_seconds": 300},
+    "SNIPE": {"horizon": "1–3 min", "target_pct": 0.75, "stop_pct": 0.40, "threshold": 72, "window": 8, "max_hold_seconds": 180},
+    "FLIP": {"horizon": "3–15 min", "target_pct": 0.90, "stop_pct": 0.50, "threshold": 72, "window": 12, "max_hold_seconds": 900},
+    "HOLD": {"horizon": "15–60 min", "target_pct": 2.00, "stop_pct": 1.00, "threshold": 70, "window": 30, "max_hold_seconds": 3600},
 }
 
 
@@ -86,7 +86,7 @@ class IndependentStrategyEngine:
             self._ensure_db()
             with self._connect() as conn:
                 rows = conn.execute("""
-                    SELECT id,asset,strategy,direction,entry_price,target_price,stop_price,entry_score
+                    SELECT id,asset,strategy,direction,entry_price,target_price,stop_price,entry_score,extract(epoch from opened_at)
                     FROM jarvis_strategy_trades WHERE status='OPEN'
                 """).fetchall()
             for row in rows:
@@ -159,7 +159,7 @@ class IndependentStrategyEngine:
             return False
         self.active[key] = {"id": row_id, "asset": asset, "strategy": strategy,
                             "direction": direction, "entry": entry, "target": target,
-                            "stop": stop, "score": score}
+                            "stop": stop, "score": score, "opened_at": time.time()}
         return True
 
     def _close_trade(self, key, price, outcome):
@@ -229,6 +229,9 @@ class IndependentStrategyEngine:
                     self._close_trade(key, trade["target"], "WIN")
                 elif stop_hit:
                     self._close_trade(key, trade["stop"], "LOSS")
+                elif now - trade.get("opened_at", now) >= STRATEGIES[key[1]]["max_hold_seconds"]:
+                    signed_return = (price / trade["entry"] - 1) * (1 if direction == "UP" else -1)
+                    self._close_trade(key, price, "WIN" if signed_return > 0.0002 else ("FLIP" if abs(signed_return) <= 0.0002 else "LOSS"))
             if len(history) < 8:
                 return None
             vals = [x[1] for x in history]
@@ -247,15 +250,18 @@ class IndependentStrategyEngine:
             def clamp(x):
                 return max(0, min(100, round(x)))
             # Scores are evidence meters, never win-probability estimates.
+            flow_pct = _num((event.get("flow_60s") or {}).get("net_flow_pct"), 0.0)
             scores = {
-                "SCALP": clamp(50 + short * 95 + imbalance * 18),
-                "SNIPE": clamp(48 + abs(short - medium) * 65 + max(0, abs(imbalance) - 0.10) * 35),
+                "SCALP": clamp(50 + short * 95 + imbalance * 18 + flow_pct * 0.12),
+                "SNIPE": clamp(48 + abs(short - medium) * 65 + max(0, abs(imbalance) - 0.10) * 35 + abs(flow_pct) * 0.08),
                 "FLIP": clamp(48 + max(0, -short * medium) * 110 + max(0, abs(imbalance) - 0.12) * 28),
-                "HOLD": clamp(50 + long * 28 + medium * 22 + (8 if short * medium > 0 else -8)),
+                "HOLD": clamp(50 + long * 28 + medium * 22 + (8 if short * medium > 0 else -8) + flow_pct * 0.08),
             }
             plans = []
             for strategy, spec in STRATEGIES.items():
                 score = scores[strategy]
+                performance = self._stats(asset, strategy)
+                required_score = spec["threshold"] + (5 if performance["completed"] >= 20 and performance["win_rate"] is not None and performance["win_rate"] < 45 else 0)
                 direction = "UP" if (short + medium + long + imbalance * 0.15) >= 0 else "DOWN"
                 if strategy == "SNIPE" and short * medium < 0:
                     direction = "UP" if short > 0 else "DOWN"
@@ -264,7 +270,7 @@ class IndependentStrategyEngine:
                 active = self.active.get((asset, strategy))
                 book_aligned = book_fresh and (imbalance >= 0.08 if direction == "UP" else imbalance <= -0.08)
                 spread_ok = spread is not None and spread <= 18.0
-                if not active and score >= spec["threshold"] and book_aligned and spread_ok:
+                if not active and score >= required_score and book_aligned and spread_ok:
                     entry = price
                     sign = 1 if direction == "UP" else -1
                     target = entry * (1 + sign * spec["target_pct"] / 100)
@@ -281,7 +287,7 @@ class IndependentStrategyEngine:
                 else:
                     entry = target = stop = None
                     profit = None
-                    action = "NO ENTRY" if score < spec["threshold"] else ("WAIT FOR DATABASE TRACKING" if not self.db_url else ("WAIT FOR FRESH ORDER BOOK" if not book_fresh else ("WAIT FOR SPREAD / LIQUIDITY" if not spread_ok else "WAIT FOR DIRECTIONAL DEPTH")))
+                    action = "NO ENTRY" if score < required_score else ("WAIT FOR DATABASE TRACKING" if not self.db_url else ("WAIT FOR FRESH ORDER BOOK" if not book_fresh else ("WAIT FOR SPREAD / LIQUIDITY" if not spread_ok else "WAIT FOR DIRECTIONAL DEPTH")))
                     sell_score = 0
                     status = "WATCHING"
                 # No unsupported entry/target/stop values are exposed for a blocked setup.
