@@ -447,8 +447,10 @@ def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_boo
 def _notification_preferences_for_session(raw_session: str) -> dict:
     defaults = {
         "master_enabled": True, "market_5m": True, "market_15m": True,
-        "buy_sell_confirmations": True, "reversals_failed_retests": True,
-        "major_sweeps": True, "risk_warnings": True,
+        "buy_sell_confirmations": True, "entries_exits": True, "snipes_scalps": True,
+        "reversals_failed_retests": True, "flip_alerts": True, "major_sweeps": True,
+        "large_trades": True, "whale_activity": True, "book_walls": True,
+        "targets_stops": True, "risk_warnings": True,
     }
     if not raw_session or not DATABASE_URL:
         return defaults
@@ -485,18 +487,29 @@ def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
         return False
     kind = str(note.get("event_type") or "").upper()
     action = str(note.get("action") or "").upper()
-    if kind in {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "SNIPE_CONFIRMED", "SCALP_CANDIDATE"} or action in {"BUY", "SELL", "ENTER"}:
-        if not prefs.get("buy_sell_confirmations", True):
-            return False
+    if kind in {"BUY_CONFIRMATION", "SELL_CONFIRMATION"} and not prefs.get("buy_sell_confirmations", True):
+        return False
+    if kind in {"ENTRY_CONFIRMATION", "EXIT_CONFIRMATION", "RISK_EXIT"} and not prefs.get("entries_exits", True):
+        return False
+    if kind in {"SNIPE_CONFIRMED", "SCALP_CANDIDATE"} and not prefs.get("snipes_scalps", True):
+        return False
     if kind in {"MAJOR_REVERSAL", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED", "RETEST_CONFIRMED"}:
+        if kind == "FLIP_WARNING" and not prefs.get("flip_alerts", True):
+            return False
         if not prefs.get("reversals_failed_retests", True):
             return False
-    if kind in {"BUY_SWEEP", "SELL_SWEEP", "LARGE_BUY", "LARGE_SELL"}:
-        if not prefs.get("major_sweeps", True):
-            return False
-    if kind in {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK", "PROTECT_PROFIT"}:
-        if not prefs.get("risk_warnings", True):
-            return False
+    if kind in {"BUY_SWEEP", "SELL_SWEEP"} and not prefs.get("major_sweeps", True):
+        return False
+    if kind in {"LARGE_BUY", "LARGE_SELL"} and not prefs.get("large_trades", True):
+        return False
+    if kind in {"WHALE_BUY", "WHALE_SELL", "MEGA_WHALE_BUY", "MEGA_WHALE_SELL"} and not prefs.get("whale_activity", True):
+        return False
+    if kind in {"BOOK_WALL_BUY", "BOOK_WALL_SELL"} and not prefs.get("book_walls", True):
+        return False
+    if kind in {"TARGET_HIT", "STOP_HIT", "PROTECT_PROFIT"} and not prefs.get("targets_stops", True):
+        return False
+    if kind in {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK", "PROTECT_PROFIT"} and not prefs.get("risk_warnings", True):
+        return False
     return True
 
 
@@ -2100,7 +2113,10 @@ async def stream(websocket: WebSocket):
             except (TypeError, ValueError):
                 continue
             if isinstance(control, dict) and control.get("type") == "notification_preferences" and isinstance(control.get("preferences"), dict):
-                allowed_keys = {"master_enabled", "market_5m", "market_15m", "buy_sell_confirmations", "reversals_failed_retests", "major_sweeps", "risk_warnings"}
+                allowed_keys = {"master_enabled", "market_5m", "market_15m", "buy_sell_confirmations",
+                                "entries_exits", "snipes_scalps", "reversals_failed_retests",
+                                "flip_alerts", "major_sweeps", "large_trades", "whale_activity",
+                                "book_walls", "targets_stops", "risk_warnings"}
                 current = viewer_notification_preferences.get(websocket, {})
                 for key in allowed_keys:
                     if isinstance(control["preferences"].get(key), bool):
