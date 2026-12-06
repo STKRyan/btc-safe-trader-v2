@@ -209,7 +209,7 @@ def _account(conn, user_id, plan="free"):
     ).fetchall()
     open_by_strategy = {name: int(count or 0) for name, count in open_strategy_rows}
     strategy_stats = {}
-    for strategy in ("scalp", "snipe", "hold", "mixed"):
+    for strategy in ("scalp", "snipe", "hold", "mixed", "flip"):
         strategy_outcomes = [value for name, value in strategy_rows if name == strategy]
         directional_strategy = [value for value in strategy_outcomes if value in ("WIN", "LOSS")]
         current_type = directional_strategy[0] if directional_strategy else None
