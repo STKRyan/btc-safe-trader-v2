@@ -221,7 +221,9 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('return "insane"', paper)
         self.assertIn('WHERE user_id=%s AND asset=%s AND strategy=%s AND status=\'OPEN\'', worker)
         self.assertIn('reward_multiple = {"snipe": 1.8, "scalp": 1.25, "hold": 2.0}', worker)
-        self.assertIn('max_open = 5', worker)
+        self.assertIn('max_open = 18', worker)
+        self.assertIn('strategy_cap=3', worker)
+        self.assertIn('strategies = list(JARVIS_STRATEGIES)', worker)
 
     def test_separate_15_minute_commodity_markets_are_explicit(self):
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
