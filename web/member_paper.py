@@ -394,6 +394,11 @@ def close_paper_position(position_id: str, request: FastAPIRequest,
         )
         if updated.rowcount != 1:
             raise HTTPException(status_code=409, detail="Position was already closed")
+        ensure_jarvis_schema(conn)
+        jarvis_record_exit(
+            conn, user_id=user["id"], position_id=position_id,
+            exit_price=exit_price, net_return_pct=net, exit_reason="MEMBER_CLOSED",
+        )
     return {"ok": True, "outcome": outcome, "realized_pnl": round(pnl, 4),
             "net_return_pct": round(net, 4), "note": "Simulated position closed at the latest available price."}
 
