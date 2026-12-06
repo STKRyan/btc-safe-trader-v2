@@ -20,6 +20,20 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("setInterval(checkRelease,45000)", source)
         self.assertIn('@app.get("/api/v1/version")', app)
         self.assertIn('or path == "/api/v1/version"', app)
+    def test_background_jarvis_alerts_use_service_worker_notifications(self):
+        source = HTML.read_text(encoding='utf-8')
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        worker = (ROOT / 'web' / 'sw.js').read_text(encoding='utf-8')
+        self.assertIn("navigator.serviceWorker.register('/sw.js'", source)
+        self.assertIn("JARVIS_SHOW_NOTIFICATION", source)
+        self.assertIn("notificationNote", source)
+        self.assertIn('@app.get("/sw.js")', app)
+        self.assertIn('self.registration.showNotification', worker)
+        self.assertIn('notificationclick', worker)
+        self.assertIn('EXPECTED GAIN', worker)
+        self.assertIn('SELL / EXIT', worker)
+        self.assertIn('HOLD:', worker)
+
     def test_html_ids_and_named_script_modules_are_unique(self):
         source = HTML.read_text(encoding='utf-8')
         class IdCollector(HTMLParser):
