@@ -38,7 +38,7 @@ class JarvisLearningTests(unittest.TestCase):
         learning = (root / "jarvis_learning.py").read_text()
         migration = (root / "migrations" / "020_jarvis_flip_positions.sql").read_text()
         self.assertIn('STRATEGIES = ("INITIAL", "SNIPE", "SCALP", "FLIP", "HOLD")', learning)
-        self.assertIn("CHECK (strategy IN (\\'INITIAL\\',\\'SNIPE\\',\\'SCALP\\',\\'FLIP\\',\\'HOLD\\'))", learning)
+        self.assertIn("strategy TEXT NOT NULL CHECK (strategy IN ('INITIAL','SNIPE','SCALP','FLIP','HOLD'))", learning)
         self.assertIn("CHECK (strategy IN ('initial','scalp','snipe','hold','mixed','flip'))", migration)
         self.assertIn("DROP CONSTRAINT IF EXISTS obsidian_member_paper_positions_strategy_check", migration)
 
