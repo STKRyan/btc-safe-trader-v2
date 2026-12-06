@@ -312,12 +312,9 @@ def _live_tape_event_sink(event: dict):
         except (TypeError, ValueError):
             notional = 0.0
         if notional >= 10_000.0:
-            try:
-                import live_market_tape
-                threshold = live_market_tape.exchange_large_trade_threshold(symbol.removesuffix("USDT"))
-            except Exception:
-                threshold = 10_000.0
-            threshold = max(10_000.0, float(threshold or 0))
+            # User-defined alert floor is exact: every executed print >= $10K
+            # is eligible; adaptive thresholds must not hide qualifying trades.
+            threshold = 10_000.0
             side = str(payload.get("side") or "").upper()
             if notional >= threshold and side in {"BUY", "SELL"}:
                 is_large_print = True
