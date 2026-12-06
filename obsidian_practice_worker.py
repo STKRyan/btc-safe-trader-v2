@@ -1354,16 +1354,28 @@ def scan_member_auto_paper_trades(conn):
                         ):
                             continue
 
-                        learning_ok, strategy_sample, strategy_rate = jarvis_strategy_learning_gate(
-                            conn, user_id, asset, timeframe, selected_strategy
-                        )
-                        if not learning_ok:
+                        if selected_strategy == "initial" and high_flip:
+                            # Do not let the historical INITIAL journal (which also
+                            # records specialist parent calls) suppress this explicitly
+                            # risk-labeled fallback. Daily loss, conflict, cooldown,
+                            # position-count and reduced-size protections still apply.
+                            learning_ok, strategy_sample, strategy_rate = True, 0, None
                             print(
-                                f"JARVIS_STRATEGY_LEARNING_VETO asset={asset} strategy={selected_strategy} "
-                                f"tf={timeframe}m sample={strategy_sample} recent_win_rate={strategy_rate}% "
-                                f"threshold=50%", flush=True
+                                f"JARVIS_INITIAL_HIGH_FLIP_LEARNING_BYPASS asset={asset} tf={timeframe}m "
+                                "reason=separate_high_risk_tier_with_reduced_paper_size",
+                                flush=True,
                             )
-                            continue
+                        else:
+                            learning_ok, strategy_sample, strategy_rate = jarvis_strategy_learning_gate(
+                                conn, user_id, asset, timeframe, selected_strategy
+                            )
+                            if not learning_ok:
+                                print(
+                                    f"JARVIS_STRATEGY_LEARNING_VETO asset={asset} strategy={selected_strategy} "
+                                    f"tf={timeframe}m sample={strategy_sample} recent_win_rate={strategy_rate}% "
+                                    f"threshold=50%", flush=True
+                                )
+                                continue
 
                         # Cooldown and duplicate protection are strategy-specific.
                         if conn.execute("""
@@ -1380,9 +1392,15 @@ def scan_member_auto_paper_trades(conn):
                         """, (user_id, asset, selected_strategy, timeframe)).fetchone():
                             continue
 
-                        allowed, sample, prior_rate = learned_pattern_gate(
-                            conn, asset, timeframe, evidence["direction"]
-                        )
+                        if selected_strategy == "initial" and high_flip:
+                            # The explicit high-flip tier is already separately
+                            # labeled and position-sized; don't let the global
+                            # baseline pattern gate erase every primary fallback.
+                            allowed, sample, prior_rate = True, 0, None
+                        else:
+                            allowed, sample, prior_rate = learned_pattern_gate(
+                                conn, asset, timeframe, evidence["direction"]
+                            )
                         if not allowed:
                             continue
                         chosen = (selected_strategy, timeframe, evidence, votes, score)
