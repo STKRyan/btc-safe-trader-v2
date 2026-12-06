@@ -241,14 +241,26 @@ def chart_brain(asset, timeframe_minutes=15):
         elif last_high > prior_high and last < prior_high and vol_ratio >= 1.5:
             sweep = "HIGH_SWEEP_REJECT"
         quality = min(95.0, 70.0 + 5.0 * max(up, down) + min(7.0, max(0.0, vol_ratio - 1.0) * 4.0))
+        snipe_direction = (
+            "UP" if sweep == "LOW_SWEEP_RECLAIM" else
+            "DOWN" if sweep == "HIGH_SWEEP_REJECT" else None
+        )
+        snipe_candidate = bool(
+            timeframe <= 15 and snipe_direction
+            and checks["rsi"] == snipe_direction
+            and checks["macd"] == snipe_direction
+        )
         if direction is None or quality < 85.0:
             return {
-                "decision": "VETO", "reason": f"{timeframe}m technical confluence below threshold",
+                "decision": "VETO", "reason": f"{timeframe}m general technical confluence below threshold",
                 "source": "CHART", "timeframe_minutes": timeframe,
                 "checks": checks, "rsi": round(rsi, 2),
                 "macd": round(macd, 8), "macd_signal": round(macd_signal, 8),
                 "vwap": round(vwap, 8), "volume_ratio": round(vol_ratio, 3),
                 "sweep": sweep, "evidence_quality": round(quality, 1),
+                "snipe_candidate": snipe_candidate,
+                "snipe_direction": snipe_direction,
+                "snipe_reason": "Sweep reclaim/rejection plus RSI and MACD alignment" if snipe_candidate else "No independent sweep setup",
             }
         return {
             "decision": direction, "direction": direction, "source": "CHART",
@@ -257,7 +269,9 @@ def chart_brain(asset, timeframe_minutes=15):
             "checks": checks, "rsi": round(rsi, 2), "macd": round(macd, 8),
             "macd_signal": round(macd_signal, 8), "vwap": round(vwap, 8),
             "volume_ratio": round(vol_ratio, 3), "sweep": sweep,
-            "snipe_candidate": bool(timeframe <= 15 and sweep and checks["rsi"] == direction and checks["macd"] == direction),
+            "snipe_candidate": snipe_candidate,
+            "snipe_direction": snipe_direction,
+            "snipe_reason": "Sweep reclaim/rejection plus RSI and MACD alignment" if snipe_candidate else "No independent sweep setup",
             "observed_at": time.time(),
         }
     except Exception as exc:
