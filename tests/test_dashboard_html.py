@@ -196,5 +196,17 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("Notification.requestPermission()", source)
 
 
+    def test_snapshot_endpoint_matches_free_standard_and_premium_stream_entitlements(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_books)', app)
+        self.assertIn('def snapshot(request: FastAPIRequest):', app)
+        self.assertIn('"/api/v1/snapshot", "/api/v1/sports/catalog"', app)
+        self.assertNotIn('path in ("/api/v1/snapshot", "/api/v1/market/research"', app)
+        self.assertIn("window.addEventListener('obsidian-session-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()})", source)
+        self.assertIn("window.addEventListener('obsidian-membership-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()})", source)
+        self.assertIn("document.body.classList.contains('member-authenticated'))refreshSnapshot()},5000)", source)
+
+
 if __name__ == '__main__':
     unittest.main()
