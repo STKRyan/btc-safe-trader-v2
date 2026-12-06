@@ -10,12 +10,14 @@ import json
 from typing import Any
 
 ACTIONS = {"BUY", "SELL", "HOLD", "EXIT", "WAIT", "NO_TRADE", "ENTER", "TAKE_PROFIT", "PROTECT", "STAY_IN", "CAUTION"}
-CRITICAL_TYPES = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK", "PARLAY_CRITICAL_NEWS"}
+CRITICAL_TYPES = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK",
+                 "PARLAY_CRITICAL_NEWS", "MEGA_WHALE_BUY", "MEGA_WHALE_SELL"}
 HIGH_TYPES = {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "TARGET_HIT",
               "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL",
               "PROTECT_PROFIT", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED",
-              "PARLAY_LEG_INVALID", "LARGE_BUY", "LARGE_SELL"}
-STANDARD_TYPES = {"HOLD_CONFIRMATION", "STAY_IN_CONFIRMATION", "RETEST_CONFIRMED", "MARKET_EXPIRING", "SCALP_CANDIDATE"}
+              "PARLAY_LEG_INVALID", "WHALE_BUY", "WHALE_SELL", "LARGE_BUY", "LARGE_SELL"}
+STANDARD_TYPES = {"HOLD_CONFIRMATION", "STAY_IN_CONFIRMATION", "RETEST_CONFIRMED",
+                  "MARKET_EXPIRING", "SCALP_CANDIDATE", "BOOK_WALL_BUY", "BOOK_WALL_SELL"}
 
 
 
@@ -83,6 +85,8 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
 
     if kind in CRITICAL_TYPES or action == "EXIT":
         importance, sound = "critical", "urgent"
+    elif kind in {"WHALE_BUY", "WHALE_SELL"}:
+        importance, sound = "critical", "whale"
     elif kind == "LARGE_BUY":
         importance, sound = "high", "buy"
     elif kind == "LARGE_SELL":
@@ -102,7 +106,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
             "market_id", "contract_id", "asset", "symbol", "timeframe",
             "strategy", "action", "side", "signal_confidence", "confidence",
             "flip_risk", "entry", "target", "stop", "price", "odds", "reason",
-            "event_type", "type", "time_remaining_seconds", "confidence",
+            "event_type", "type", "time_remaining_seconds", "confidence", "notional_usd", "priority",
         )
         snapshot = {key: event.get(key) for key in snapshot_fields if event.get(key) is not None}
         if len(snapshot) < 3:
@@ -135,5 +139,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
         "time_remaining_seconds": event.get("time_remaining_seconds"),
         "evidence_fingerprint": evidence_key,
         "market_type": str(event.get("market_type") or "unknown")[:40],
+        "notional_usd": event.get("notional_usd"),
+        "priority": event.get("priority") or importance,
         "requires_user_action": action in {"BUY", "SELL", "ENTER", "EXIT", "TAKE_PROFIT", "PROTECT", "CAUTION"},
     }
