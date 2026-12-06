@@ -72,12 +72,12 @@ def ensure_schema(conn):
       WHERE settled_at IS NOT NULL""")
     conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_strategy_journal_market_idx
       ON jarvis_strategy_journal(asset, timeframe_minutes, strategy, created_at DESC)""")
-    # Make the worker safe to start before the web service finishes applying
-    # migration 020; both paths converge on the same idempotent constraint.
-    conn.execute("ALTER TABLE obsidian_member_paper_positions DROP CONSTRAINT IF EXISTS obsidian_member_paper_positions_strategy_check")
-    conn.execute("""ALTER TABLE obsidian_member_paper_positions
-      ADD CONSTRAINT obsidian_member_paper_positions_strategy_check
-      CHECK (strategy IN ('initial','scalp','snipe','hold','mixed','flip'))""")
+    # Do not add a restrictive CHECK constraint to the live positions table here.
+    # Older deployments may contain valid historical strategy labels that are no
+    # longer emitted by the current worker. Re-adding a narrow constraint makes
+    # PostgreSQL reject the migration and prevents the entire paper engine from
+    # starting. New entries are validated by the API/worker strategy allowlists;
+    # preserve historical rows so stats and settlement remain readable.
 
 
 def record_entry(conn, *, user_id, position_id, asset, timeframe, strategy,
