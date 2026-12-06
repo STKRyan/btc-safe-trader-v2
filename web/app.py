@@ -1981,11 +1981,12 @@ def practice_performance(request: FastAPIRequest):
 @app.get("/api/v1/jarvis/strategy-stats")
 async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = None):
     """Return the signed-in member's own persistent Jarvis strategy record."""
+    from fastapi import HTTPException as FastAPIHTTPException
     raw_session = request.cookies.get("obsidian_session", "")
     if not _valid_member_session(raw_session):
-        raise HTTPException(status_code=401, detail="Sign in to view your Jarvis strategy record")
+        raise FastAPIHTTPException(status_code=401, detail="Sign in to view your Jarvis strategy record")
     if not DATABASE_URL:
-        raise HTTPException(status_code=503, detail="Jarvis learning database is not configured")
+        raise FastAPIHTTPException(status_code=503, detail="Jarvis learning database is not configured")
     try:
         import psycopg
         from auth import _digest
@@ -1998,7 +1999,7 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
                        AND u.status='active' LIMIT 1""", (_digest(raw_session),)
                 ).fetchone()
                 if not user:
-                    raise HTTPException(status_code=401, detail="Session expired")
+                    raise FastAPIHTTPException(status_code=401, detail="Session expired")
                 return load_strategy_stats(conn, user[0], asset=asset)
         stats = await asyncio.to_thread(read)
         return {"ok": True, "scope": "member_private", "asset": asset.upper() if asset else "ALL",
@@ -2007,7 +2008,7 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
         raise
     except Exception as exc:
         print("Jarvis strategy stats read failed: " + type(exc).__name__, flush=True)
-        raise HTTPException(status_code=503, detail="Jarvis strategy stats are temporarily unavailable")
+        raise FastAPIHTTPException(status_code=503, detail="Jarvis strategy stats are temporarily unavailable")
 
 
 @app.get("/api/v1/health")
