@@ -793,16 +793,17 @@ def scan_best_opportunity(conn, run_id):
 
 
 def settle_member_paper_positions(conn):
-    """Settle each member's independent virtual positions from live spot prices."""
+    """Settle member paper positions at stops, targets, expiry, or a confirmed reversal."""
     rows = conn.execute("""
-      SELECT id,symbol,direction,entry_price,stop_price,target_price,
-             notional,expires_at
+      SELECT id,asset,symbol,direction,timeframe_minutes,entry_price,stop_price,
+             target_price,notional,expires_at
       FROM obsidian_member_paper_positions
       WHERE status='OPEN'
       ORDER BY opened_at LIMIT 500
     """).fetchall()
     now = utcnow()
-    for position_id, symbol, direction, entry_price, stop_price, target_price, notional, expires_at in rows:
+    reversal_cache = {}
+    for position_id, asset, symbol, direction, timeframe, entry_price, stop_price, target_price, notional, expires_at in rows:
         try:
             ticker = fetch_json("ticker/price", {"symbol": symbol})
             live_price = float(ticker.get("price") or 0)
@@ -825,6 +826,26 @@ def settle_member_paper_positions(conn):
                 elif live_price <= target:
                     exit_reason, exit_price = "TAKE_PROFIT", target
                 gross = ((entry - exit_price) / entry) * 100.0
+
+            # A verified opposite three-brain decision is an independent SELL/EXIT
+            # instruction even before the preset stop, target, or time horizon.
+            if exit_reason is None and now < expires_at:
+                key = (asset, int(timeframe))
+                if key not in reversal_cache:
+                    try:
+                        reversal_cache[key] = three_brain_decision(asset, timeframe, conn)
+                    except Exception:
+                        reversal_cache[key] = None
+                reversal = reversal_cache[key]
+                if (reversal and reversal.get("direction") in ("UP", "DOWN")
+                        and reversal.get("direction") != direction
+                        and float(reversal.get("evidence_score") or 0) >= 80
+                        and int((reversal.get("brain_consensus") or {}).get("votes", 0) or 0) >= 2):
+                    exit_reason = "CONFIRMED_REVERSAL_EXIT"
+                    exit_price = live_price
+                    gross = ((exit_price / entry - 1.0) * 100.0 if direction == "UP"
+                             else (entry - exit_price) / entry * 100.0)
+
             if exit_reason is None and now >= expires_at:
                 exit_reason = "TIME_HORIZON"
             if not exit_reason:
@@ -838,15 +859,18 @@ def settle_member_paper_positions(conn):
                   net_return_pct=%s,outcome=%s,exit_reason=%s,closed_at=now()
               WHERE id=%s AND status='OPEN'
             """, (exit_price, pnl, net, outcome, exit_reason, position_id))
-            print(f"MEMBER_PAPER_SETTLED id={position_id} symbol={symbol} exit={exit_reason} outcome={outcome} net_pct={net:.4f}", flush=True)
-        except psycopg.OperationalError as exc:
-            print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
-            raise
+            print(
+                f"MEMBER_PAPER_SELL_EXIT id={position_id} asset={asset} "
+                f"reason={exit_reason} exit={exit_price:.8f} outcome={outcome} "
+                f"net_pct={net:.4f} pnl={pnl:.4f}",
+                flush=True,
+            )
         except psycopg.OperationalError as exc:
             print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
             raise
         except Exception as exc:
             print(f"MEMBER_PAPER_SETTLE_RETRY id={position_id} error={type(exc).__name__}", flush=True)
+
 
 
 def scan_member_auto_paper_trades(conn):
