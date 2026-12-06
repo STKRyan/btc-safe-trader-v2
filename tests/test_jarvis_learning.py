@@ -18,6 +18,20 @@ class JarvisLearningTests(unittest.TestCase):
         self.assertEqual(stats["best_win_streak"], 2)
         self.assertEqual(stats["win_rate_pct"], 75.0)
 
+    def test_flip_position_has_its_own_normal_win_loss_record(self):
+        stats = strategy_stats([("WIN",), ("LOSS",)])
+        self.assertEqual(stats["wins"], 1)
+        self.assertEqual(stats["losses"], 1)
+        self.assertEqual(stats["win_rate_pct"], 50.0)
+
+    def test_paper_positions_allow_a_distinct_flip_strategy(self):
+        from pathlib import Path
+        migration = (Path(__file__).resolve().parents[1] / "migrations" / "020_jarvis_flip_positions.sql").read_text()
+        self.assertIn("'flip'", migration)
+        worker = (Path(__file__).resolve().parents[1] / "obsidian_practice_worker.py").read_text()
+        self.assertIn('strategy="FLIP"', worker)
+        self.assertIn('JARVIS_FLIP_ENTRY', worker)
+
     def test_market_structure_detects_higher_highs_and_lows(self):
         closes = [1, 2, 3, 4, 3, 4, 5, 6]
         highs = [2, 3, 4, 5, 4, 5, 6, 7]
