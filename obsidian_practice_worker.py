@@ -161,7 +161,7 @@ def market_evidence_quality(up_votes, down_votes, aligned_strengths):
     return round(min(95.0, 70.0 + 7.5 * votes + min(10.0, sum(strengths) * 2.0)), 1)
 
 
-def market_brain(asset, timeframe_minutes=15):
+def market_brain(asset, timeframe_minutes=15, allow_abstain=False):
     """Brain 1: current Binance flow/book plus horizon-matched candle structure."""
     horizon_map = {
         5: ("5m", 3, 0.04), 15: ("15m", 3, 0.08),
@@ -237,6 +237,15 @@ def market_brain(asset, timeframe_minutes=15):
             f"reason=flow_book_price_checks_disagree checks={checks}",
             flush=True,
         )
+        if allow_abstain:
+            return {
+                "source": "BINANCE", "symbol": symbol, "price": last,
+                "timeframe_minutes": timeframe, "direction": None,
+                "indicator_checks": checks, "evidence_quality": 0.0,
+                "atr_pct": round(atr_pct, 5),
+                "suggested_stop_distance_pct": round(max(atr_pct * 1.5, 0.15), 5),
+                "observed_at": utcnow().isoformat(),
+            }
         return None
     aligned = [abs(target_return) / max(threshold * 1.5, 0.01),
                abs(flow_imbalance) / 0.25, abs(book_imbalance) / 0.20]
@@ -539,7 +548,13 @@ def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None):
         print(f"OBSIDIAN_HIGH_FLIP_NO_CALL asset={asset} tf={timeframe}m reason=no_two_indicator_alignment_with_higher_timeframe", flush=True)
         return None
 
-    market = market_brain(asset, timeframe)
+    market = market_brain(asset, timeframe, allow_abstain=True)
+    market_checks = (market or {}).get("indicator_checks") or {}
+    opposing_checks = [side for side in market_checks.values()
+                       if side in ("UP", "DOWN") and side != direction]
+    if opposing_checks:
+        print(f"OBSIDIAN_HIGH_FLIP_VETO asset={asset} tf={timeframe}m reason=binance_indicator_conflict checks={market_checks}", flush=True)
+        return None
     if market and market.get("direction") in ("UP", "DOWN") and market["direction"] != direction:
         print(f"OBSIDIAN_HIGH_FLIP_VETO asset={asset} tf={timeframe}m reason=market_flow_opposes_chart side={market['direction']}", flush=True)
         return None
