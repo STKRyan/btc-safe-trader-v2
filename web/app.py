@@ -46,7 +46,7 @@ def _valid_member_session(raw_session: str) -> bool:
                 """SELECT 1 FROM app_sessions s JOIN app_users u ON u.id=s.user_id
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
                      AND u.status='active'
-                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(u.email)=%s))
+                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(trim(u.email))=%s))
                    LIMIT 1""",
                 (_digest(raw_session), owner_email, owner_email),
             ).fetchone()
@@ -65,7 +65,7 @@ def _member_plan(raw_session: str) -> str:
         with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
             row = conn.execute(
                 """SELECT CASE
-                     WHEN (%s <> '' AND lower(u.email)=%s) THEN 'insane'
+                     WHEN (%s <> '' AND lower(trim(u.email))=%s) THEN 'insane'
                      WHEN g.plan IN ('standard','premium','insane') THEN g.plan
                      WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
                      ELSE 'free' END
@@ -75,7 +75,7 @@ def _member_plan(raw_session: str) -> str:
                      AND (g.expires_at IS NULL OR g.expires_at > now())
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
                      AND u.status='active'
-                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(u.email)=%s))
+                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(trim(u.email))=%s))
                    LIMIT 1""",
                 (owner_email, owner_email, _digest(raw_session), owner_email, owner_email),
             ).fetchone()
