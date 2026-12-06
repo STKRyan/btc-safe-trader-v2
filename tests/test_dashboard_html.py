@@ -208,5 +208,13 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("document.body.classList.contains('member-authenticated'))refreshSnapshot()},5000)", source)
 
 
+    def test_market_card_strength_is_initialized_before_opportunity_tier(self):
+        source = HTML.read_text(encoding='utf-8')
+        start = source.index('function renderMarket(m){')
+        end = source.index('\\nfunction renderMarkets(){', start)
+        render_market = source[start:end]
+        self.assertLess(render_market.index('const strength='), render_market.index('const opportunityTier='))
+
+
 if __name__ == '__main__':
     unittest.main()
