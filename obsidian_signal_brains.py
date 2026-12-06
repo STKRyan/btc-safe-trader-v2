@@ -178,6 +178,16 @@ def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
     }
 
 
+def _chart_majority(checks, context_direction):
+    """Require a 3-of-5 indicator majority plus higher-timeframe agreement."""
+    up = sum(value == "UP" for value in checks.values())
+    down = sum(value == "DOWN" for value in checks.values())
+    direction = "UP" if up >= 3 else ("DOWN" if down >= 3 else None)
+    if direction and context_direction != direction:
+        return None
+    return direction
+
+
 def chart_brain(asset, timeframe_minutes=15):
     """Horizon-specific chart confluence; incomplete/stale horizons abstain."""
     horizon_map = {
@@ -229,10 +239,9 @@ def chart_brain(asset, timeframe_minutes=15):
         }
         up = sum(v == "UP" for v in checks.values())
         down = sum(v == "DOWN" for v in checks.values())
-        direction = "UP" if up >= 4 else ("DOWN" if down >= 4 else None)
-        # Require the next slower timeframe to agree for every horizon.
-        if direction and context_direction != direction:
-            direction = None
+        # A 3-of-5 majority plus higher-timeframe trend confirmation is the
+        # chart brain's entry standard; the overall engine still needs 2-of-3 brains.
+        direction = _chart_majority(checks, context_direction)
         prior_high, prior_low = max(highs[-13:-1]), min(lows[-13:-1])
         last_high, last_low = highs[-1], lows[-1]
         sweep = None
