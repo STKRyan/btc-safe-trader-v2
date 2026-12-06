@@ -1184,7 +1184,9 @@ def apply_configured_one_time_premium_grant(conn):
     email = os.getenv("OBSIDIAN_ONE_TIME_PREMIUM_GRANT_EMAIL", "").strip().lower()
     owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
     if not email:
+        print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT configured=false", flush=True)
         return
+    print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT configured=true", flush=True)
     conn.execute("""
       CREATE TABLE IF NOT EXISTS obsidian_one_time_membership_grants (
         email TEXT PRIMARY KEY,
