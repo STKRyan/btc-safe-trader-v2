@@ -229,10 +229,13 @@ const { chromium } = require('playwright');
       throw new Error('Missing market must remain visible as WAIT at 10%. Card text: ' + missingMarket.text.slice(0, 900) + ' | score=' + missingMarket.score);
     }
 
-    // The hamburger is removed: the sticky quick navigation is the only navigation surface.
-    if (await page.locator('#menuToggle').isVisible()) throw new Error('Hamburger navigation should not be required or shown.');
-    if (!(await page.locator('.quick-nav').isVisible())) throw new Error('Direct navigation bar is not visible.');
-    await page.locator('.quick-nav-btn[data-view="parlays"]').tap();
+    // Priority shortcuts stay visible; the three-line drawer holds the rest of the workspaces.
+    if (!(await page.locator('#menuToggle').isVisible())) throw new Error('Three-line navigation button is missing.');
+    if (!(await page.locator('.quick-nav').isVisible())) throw new Error('Priority quick navigation is not visible.');
+    await page.locator('#menuToggle').click();
+    await page.waitForFunction(() => document.body.classList.contains('menu-open'));
+    if (!(await page.locator('#drawer .nav-item[data-view="parlays"]').isVisible())) throw new Error('Parlay workspace is missing from the navigation drawer.');
+    await page.locator('#drawer .nav-item[data-view="parlays"]').click();
     await page.waitForFunction(() => document.querySelector('#view-parlays')?.classList.contains('active'));
 
     // The parlay workspace must load and keep manual entry usable without a live slate.
