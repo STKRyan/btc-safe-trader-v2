@@ -457,9 +457,14 @@ def flip_paper_position(position_id: str, request: FastAPIRequest,
             """INSERT INTO obsidian_member_paper_positions
                (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,entry_price,
                 notional,stop_price,target_price,opened_at,expires_at,reasoning)
-               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),to_timestamp(%s),%s)""",
-            (new_id, user["id"], asset, symbol, new_direction, strategy, timeframe,
+               VALUES(%s,%s,%s,%s,%s,'flip',%s,%s,%s,%s,%s,now(),to_timestamp(%s),%s)""",
+            (new_id, user["id"], asset, symbol, new_direction, timeframe,
              price, notional, stop, target, expires, Jsonb(reason)),
+        )
+        jarvis_record_entry(
+            conn, user_id=user["id"], position_id=new_id, asset=asset,
+            timeframe=timeframe, strategy="FLIP", direction=new_direction,
+            entry_price=price, evidence=reason, entry_at=datetime.now(timezone.utc),
         )
     return {"ok": True, "outcome": "FLIP", "realized_pnl": round(pnl, 4),
             "new_position_id": new_id, "new_direction": new_direction,
