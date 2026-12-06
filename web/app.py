@@ -733,7 +733,11 @@ def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_boo
 
 def _notification_preferences_for_session(raw_session: str) -> dict:
     defaults = {
-        "master_enabled": True, "market_5m": True, "market_15m": True,
+        "master_enabled": True,
+        "market_btc": True, "market_eth": False, "market_sol": False,
+        "market_xrp": False, "market_doge": False, "market_bnb": False,
+        "market_hype": False, "market_gold": False, "market_silver": False,
+        "market_5m": True, "market_15m": True,
         "buy_sell_confirmations": True, "entries_exits": True, "snipes_scalps": True,
         "reversals_failed_retests": True, "flip_alerts": True, "major_sweeps": True,
         "large_trades": True, "whale_activity": True, "book_walls": True,
@@ -763,6 +767,14 @@ def _notification_preferences_for_session(raw_session: str) -> dict:
 
 def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
     kind = str(note.get("event_type") or "").upper()
+    asset = str(note.get("asset") or note.get("symbol") or "").upper()
+    for suffix in ("-USDT", "USDT", "-USD", "USD"):
+        if asset.endswith(suffix):
+            asset = asset[:-len(suffix)]
+            break
+    if asset and asset in {"BTC","ETH","SOL","XRP","DOGE","BNB","HYPE","GOLD","SILVER"}:
+        if not prefs.get("market_" + asset.lower(), asset == "BTC"):
+            return False
     # Core safety and whale alerts cannot be globally muted by a preference toggle.
     mandatory_types = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK",
                        "WHALE_BUY", "WHALE_SELL", "MEGA_WHALE_BUY", "MEGA_WHALE_SELL"}
@@ -2463,7 +2475,9 @@ async def stream(websocket: WebSocket):
             except (TypeError, ValueError):
                 continue
             if isinstance(control, dict) and control.get("type") == "notification_preferences" and isinstance(control.get("preferences"), dict):
-                allowed_keys = {"market_5m", "market_15m", "buy_sell_confirmations",
+                allowed_keys = {"market_btc", "market_eth", "market_sol", "market_xrp",
+                                "market_doge", "market_bnb", "market_hype", "market_gold", "market_silver",
+                                "market_5m", "market_15m", "buy_sell_confirmations",
                                 "entries_exits", "snipes_scalps", "reversals_failed_retests",
                                 "flip_alerts", "major_sweeps", "large_trades", "whale_activity",
                                 "book_walls", "targets_stops", "risk_warnings"}
