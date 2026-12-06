@@ -1464,9 +1464,11 @@ def scan_member_auto_paper_trades(conn):
                         previous_direction = None
                         if requested_strategy == "flip":
                             prior_call = conn.execute(
-                                "SELECT original_direction FROM jarvis_strategy_journal "
-                                "WHERE user_id=%s AND asset=%s AND strategy='INITIAL' "
-                                "ORDER BY entry_at DESC LIMIT 1", (user_id, asset)
+                                "SELECT j.original_direction FROM jarvis_strategy_journal j "
+                                "JOIN jarvis_strategy_accounts a ON a.user_id=j.user_id AND a.strategy='flip' "
+                                "WHERE j.user_id=%s AND j.asset=%s AND j.strategy='INITIAL' "
+                                "AND j.entry_at >= a.baseline_at "
+                                "ORDER BY j.entry_at DESC LIMIT 1", (user_id, asset)
                             ).fetchone()
                             previous_direction = str(prior_call[0]).upper() if prior_call else None
                         strategy_ok, strategy_reason = jarvis_strategy_gate(
