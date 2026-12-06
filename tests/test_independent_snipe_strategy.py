@@ -129,5 +129,67 @@ class IndependentScalpStrategyTests(unittest.TestCase):
         self.assertEqual(worker.market_evidence_quality(1, 0, [1.0, 1.0, 1.0]), 0.0)
 
 
+class HighFlipFallbackTests(unittest.TestCase):
+    def _patch_fallback(self, market=None, chart=None):
+        from unittest.mock import patch
+        return [
+            patch.object(worker, "market_brain", return_value=market),
+            patch.object(worker, "chart_brain", return_value=chart),
+            patch.object(worker, "fetch_json", return_value={"price": "90000"}),
+            patch.object(worker, "challenge_brain", return_value={"decision": "VETO"}),
+            patch.object(worker, "okx_flow_snapshot", return_value={"available": False}),
+            patch.object(worker, "bot_brain_snapshot", return_value={"available": False, "conflict": False}),
+            patch.object(worker, "market_research_snapshot", return_value={"available": False}),
+            patch.object(worker, "build_context_brain", return_value={"high_impact_news_risk": False}),
+        ]
+
+    def test_one_brain_chart_alignment_creates_explicit_high_flip_call(self):
+        chart = {"decision": "VETO", "evidence_quality": 80,
+                 "checks": {"macd": "UP", "rsi": "UP", "ema_trend": "DOWN",
+                            "vwap": None, "higher_timeframe_trend": "UP"}}
+        patches = self._patch_fallback(chart=chart)
+        for item in patches:
+            item.start()
+        try:
+            result = worker.high_flip_fallback_decision("BTC", 5, object())
+        finally:
+            for item in reversed(patches):
+                item.stop()
+        self.assertIsNotNone(result)
+        self.assertEqual(result["direction"], "UP")
+        self.assertEqual(result["risk_tier"], "HIGH_FLIP_RISK")
+        self.assertEqual(result["brain_consensus"]["votes"], 1)
+        self.assertLessEqual(result["evidence_score"], 64)
+
+    def test_fallback_rejects_opposing_market_evidence(self):
+        chart = {"decision": "VETO", "evidence_quality": 80,
+                 "checks": {"macd": "UP", "rsi": "UP", "ema_trend": "DOWN",
+                            "vwap": None, "higher_timeframe_trend": "UP"}}
+        market = {"direction": "DOWN", "price": 90000}
+        patches = self._patch_fallback(market=market, chart=chart)
+        for item in patches:
+            item.start()
+        try:
+            result = worker.high_flip_fallback_decision("BTC", 5, object())
+        finally:
+            for item in reversed(patches):
+                item.stop()
+        self.assertIsNone(result)
+
+    def test_fallback_does_not_invent_direction_without_two_indicators(self):
+        chart = {"decision": "VETO", "evidence_quality": 70,
+                 "checks": {"macd": "UP", "rsi": "DOWN", "ema_trend": None,
+                            "vwap": None, "higher_timeframe_trend": "UP"}}
+        patches = self._patch_fallback(chart=chart)
+        for item in patches:
+            item.start()
+        try:
+            result = worker.high_flip_fallback_decision("BTC", 5, object())
+        finally:
+            for item in reversed(patches):
+                item.stop()
+        self.assertIsNone(result)
+
+
 if __name__ == "__main__":
     unittest.main()
