@@ -62,9 +62,11 @@ def ensure_schema(conn):
         exit_reason TEXT,
         settled_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        UNIQUE(user_id, position_id)
       )
     """)
+    conn.execute("ALTER TABLE jarvis_strategy_journal DROP CONSTRAINT IF EXISTS jarvis_strategy_journal_user_id_position_id_key")
+    conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS jarvis_strategy_journal_identity_idx
+      ON jarvis_strategy_journal(user_id, position_id, strategy)""")
     conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_strategy_journal_stats_idx
       ON jarvis_strategy_journal(user_id, strategy, settled_at DESC)
       WHERE settled_at IS NOT NULL""")
@@ -83,7 +85,7 @@ def record_entry(conn, *, user_id, position_id, asset, timeframe, strategy,
         (user_id,position_id,asset,timeframe_minutes,strategy,original_direction,
          entry_price,entry_evidence,entry_at)
       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)
-      ON CONFLICT(user_id,position_id) DO NOTHING
+      ON CONFLICT(user_id,position_id,strategy) DO NOTHING
     """, (user_id, position_id, str(asset).upper(), int(timeframe), strategy,
           str(direction).upper(), float(entry_price), Jsonb(evidence or {}), entry_at))
 
