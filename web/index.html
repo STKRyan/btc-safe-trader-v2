@@ -5624,7 +5624,1345 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
     guide={state:'CAUTION',kind:'caution',reason:'The current evidence is not strong enough to recommend holding confidently.'};
    }
    const guideHtml='<div class="pt-jarvis-guidance '+guide.kind+'"><div><b>JARVIS POSITION GUIDE</b><strong>'+guide.state+'</strong></div><small>'+esc(guide.reason)+'</small></div>';
-   return '<article class="pt-position-card pt-position-live"><div class="pt-position-main"><div class="pt-position-title"><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><span class="pt-live-chip">● LIVE SIM</span></div><small>'+p.timeframe+'m horizon · Virtual size $'+Number(p.notional).toFixed(2)+' · Entry '+guideHtml+'<div class="pt-trade-progress '+(favorable?'favorable':'adverse')+'"><div class="pt-trade-progress-head"><span>'+esc(progressLabel)+'</span><b>'+(floating>=0?'+':'')+'$'+floating.toFixed(2)+' · '+(floatingPct>=0?'+':'')+floatingPct.toFixed(3)+'%</b></div><div class="pt-trade-progress-track"><i style="width:'+progress.toFixed(1)+'%"></i></div></div><div class="pt-position-prices"><span>LIVE <b>$'+mark.toLocaleString()+'</b></span><span>STOP <b>$'+stop.toLocaleString()+'</b></span><span>TARGET <b>$'+target.toLocaleString()+'</b></span></div><details class="pt-reason-details"><summary>WHY THIS TRADE?</summary><p>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.brain_consensus?.reason||'Member-selected practice entry')+'</p><p>Evidence score: '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'Member choice')+' · Brain votes: '+esc(p.reasoning?.brain_consensus?.votes??p.reasoning?.member_auto_entry?.brain_votes??'—')+'/3</p><p>Risk: '+esc(p.reasoning?.risk?.stop_pct??p.reasoning?.risk?.stop_distance_pct??'—')+'% stop · '+esc(p.reasoning?.risk?.target_pct??p.reasoning?.risk?.target_distance_pct??'—')+'% target</p></details></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>';
+   return '<article class="pt-position-card pt-position-live"><div class="pt-position-main"><div class="pt-position-title"><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><span class="pt-live-chip">● LIVE SIM</span></div><small>'+p.timeframe+'m horizon · Virtual size $'+Number(p.notional).toFixed(2)+' · Entry '<div class="pt-trade-progress '+(favorable?'favorable':'adverse')+'"><div class="pt-trade-progress-head"><span>'+esc(progressLabel)+'</span><b>'+(floating>=0?'+':'')+'$'+floating.toFixed(2)+' · '+(floatingPct>=0?'+':'')+floatingPct.toFixed(3)+'%</b></div><div class="pt-trade-progress-track"><i style="width:'+progress.toFixed(1)+'%"></i></div></div><div class="pt-position-prices"><span>LIVE <b>$'+mark.toLocaleString()+'</b></span><span>STOP <b>$'+stop.toLocaleString()+'</b></span><span>TARGET <b>$'+target.toLocaleString()+'</b></span></div><details class="pt-reason-details"><summary>WHY THIS TRADE?</summary><p>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.brain_consensus?.reason||'Member-selected practice entry')+'</p><p>Evidence score: '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'Member choice')+' · Brain votes: '+esc(p.reasoning?.brain_consensus?.votes??p.reasoning?.member_auto_entry?.brain_votes??'—')+'/3</p><p>Risk: '+esc(p.reasoning?.risk?.stop_pct??p.reasoning?.risk?.stop_distance_pct??'—')+'% stop · '+esc(p.reasoning?.risk?.target_pct??p.reasoning?.risk?.target_distance_pct??'—')+'% target</p></details></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>';
+  }).join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium/Insane background scanning.</div>';
+  root.querySelectorAll('[data-pt-close]').forEach(btn=>btn.addEventListener('click',()=>closePosition(btn.dataset.ptClose,btn)));
+  root.querySelectorAll('[data-pt-flip]').forEach(btn=>btn.addEventListener('click',()=>flipPosition(btn.dataset.ptFlip,btn)));
+ }
+ function renderHistory(){
+  const root=$('ptHistory'),rows=(account.history||[]).filter(x=>x.status==='CLOSED');
+  root.innerHTML=rows.length?rows.slice(0,25).map(p=>'<article class="pt-history-card"><div><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><small>'+p.timeframe+'m · Entry '+Number(p.entry).toLocaleString()+' · Exit '+(p.exit==null?'—':Number(p.exit).toLocaleString())+' · '+esc(p.exit_reason||'')+'<br>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.source||'Paper trade')+'</small></div><div><b class="'+(p.outcome==='WIN'?'win':p.outcome==='LOSS'?'loss':p.outcome==='FLIP'?'flip':'')+'">'+esc(p.outcome||'CLOSED')+' · '+(Number(p.pnl||0)>=0?'+':'')+'$'+Number(p.pnl||0).toFixed(2)+'</b><small>'+Number(p.net_pct||0).toFixed(3)+'% net</small></div></article>').join(''):'<div class="pt-empty">Your private results will appear here after your first simulated trade settles.</div>';
+ }
+ async function refresh(){
+  if(!document.body.classList.contains('member-authenticated'))return;
+  try{data=await api('/dashboard');limits=data.limits;account=data.account;renderAccount();}catch(error){$('ptSaveStatus').textContent=error.message}
+ }
+ async function savePreferences(){
+  const get=type=>[...document.querySelectorAll('[data-pt-type="'+type+'"]:checked')].map(x=>x.value);
+  const assets=get('asset'),strategies=get('strategy'),timeframes=get('timeframe').map(Number);
+  if(!assets.length||!strategies.length||!timeframes.length){$('ptSaveStatus').textContent='Choose at least one market, style and timeframe.';return}
+  const button=$('ptSavePreferences');button.disabled=true;$('ptSaveStatus').textContent='Saving your private settings…';
+  try{await api('/preferences','PUT',{assets,strategies,timeframes,auto_trade:!!$('ptAutoTrade').checked});$('ptSaveStatus').textContent='Saved to your personal account.';await refresh();}
+  catch(error){$('ptSaveStatus').textContent=error.message}
+  finally{button.disabled=false}
+ }
+ async function openPosition(direction,button){
+  const body={asset:$('ptEntryAsset').value,direction,strategy:$('ptEntryStrategy').value,timeframe_minutes:Number($('ptEntryTimeframe').value),notional:Number($('ptNotional').value)};
+  button.disabled=true;button.dataset.old=button.textContent;button.textContent='OPENING PAPER TRADE…';
+  try{const result=await api('/positions','POST',body);$('ptSaveStatus').textContent=result.asset+' '+result.direction+' simulated at '+Number(result.entry_price).toLocaleString()+'. No real order sent.';await refresh();}
+  catch(error){$('ptSaveStatus').textContent=error.message}
+  finally{button.disabled=false;button.textContent=button.dataset.old||'SIMULATE'}
+ }
+ async function flipPosition(id,button){
+  button.disabled=true;button.textContent='FLIPPING…';
+  try{const result=await api('/positions/'+encodeURIComponent(id)+'/flip','POST',{});$('ptSaveStatus').textContent='Original call recorded as FLIP. New '+result.new_direction+' paper position opened.';await refresh();}
+  catch(error){$('ptSaveStatus').textContent=error.message;button.disabled=false;button.textContent='FLIP CALL'}
+ }
+ async function closePosition(id,button){
+  button.disabled=true;button.textContent='CLOSING…';
+  try{const result=await api('/positions/'+encodeURIComponent(id)+'/close','POST',{});$('ptSaveStatus').textContent='Paper trade settled '+result.outcome+' · '+(result.realized_pnl>=0?'+':'')+'$'+result.realized_pnl.toFixed(2);await refresh();}
+  catch(error){$('ptSaveStatus').textContent=error.message;button.disabled=false;button.textContent='CLOSE POSITION'}
+ }
+ $('ptSavePreferences').addEventListener('click',savePreferences);
+ $('ptOpenUp').addEventListener('click',()=>openPosition('UP',$('ptOpenUp')));
+ $('ptOpenDown').addEventListener('click',()=>openPosition('DOWN',$('ptOpenDown')));
+ $('ptRefresh').addEventListener('click',refresh);
+ window.addEventListener('obsidian-session-ready',refresh);
+ setInterval(updatePremiumLive,2000);window.addEventListener('obsidian-session-ready',updatePremiumLive);
+ document.querySelector('[data-view="paper"]')?.addEventListener('click',refresh);
+ refresh();setInterval(()=>{if(document.getElementById('view-paper')?.classList.contains('active'))refresh()},10000);
+})();
+</script>
+
+<script id="owner-stripe-status">
+(()=> {
+ const panel=document.getElementById('ownerStripePanel'),grid=document.getElementById('ownerStripeStatus');
+ const overall=document.getElementById('ownerStripeOverall'),refresh=document.getElementById('ownerStripeRefresh');
+ if(!panel||!grid||!overall||!refresh)return;
+ const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const card=(label,value,detail)=>'<div class="stripe-status-card"><small>'+esc(label)+'</small><b>'+esc(value)+'</b><span>'+esc(detail)+'</span></div>';
+ async function load(){
+  refresh.disabled=true;refresh.textContent='Checking…';overall.className='stripe-state pending';overall.textContent='CHECKING CONNECTION';grid.innerHTML='<div class="empty">Checking Stripe and webhook configuration…</div>';
+  try{
+   const response=await fetch('/api/v1/billing/admin/stripe-status',{credentials:'same-origin',cache:'no-store'});
+   const data=await response.json();if(!response.ok)throw new Error(data.detail||'Stripe status is unavailable.');
+   const account=data.account||{},webhook=data.webhook||{},missing=webhook.missing_events||[];
+   overall.className='stripe-state '+(data.checkout_ready?'good':'bad');overall.textContent=data.checkout_ready?'CHECKOUT CONFIGURED':'SETUP NEEDS ATTENTION';
+   const mode=data.stripe_mode==='live'?'LIVE MODE':data.stripe_mode==='test'?'TEST MODE':'KEY MISSING';
+   const accountName=account.name||account.id||'Connected account not verified';
+   const due=Number(account.currently_due_count||0);
+   const webhookValue=webhook.enabled?(missing.length?'EVENTS MISSING':'ENABLED'):(webhook.endpoint_found?'DISABLED':'NOT FOUND');
+   const webhookDetail=missing.length?'Missing: '+missing.join(', '):'Checkout and subscription events selected';
+   grid.innerHTML=[
+    card('STRIPE MODE',mode,data.live_mode_required?'Live payments required':'Live mode requirement is not enforced'),
+    card('SERVER CONNECTION',data.stripe_api_connected?'CONNECTED':'NOT VERIFIED',data.secret_configured?'Server key is configured; its value stays hidden':'Server key is missing or invalid'),
+    card('STRIPE ACCOUNT',accountName,(account.country||'Country unavailable')+' · '+(account.default_currency||'currency unavailable').toUpperCase()),
+    card('PAYMENTS & PAYOUTS',(account.charges_enabled?'CHARGES ON':'CHARGES OFF')+' · '+(account.payouts_enabled?'PAYOUTS ON':'PAYOUTS OFF'),account.details_submitted?'Business details submitted': 'Business details not fully submitted'),
+    card('ACCOUNT REQUIREMENTS',due===0?'NO ITEMS DUE':due+' ITEMS DUE','Outstanding Stripe verification requirements'),
+    card('WEBHOOK',webhookValue,webhookDetail),
+    card('WEBHOOK SIGNING',data.webhook_signing_secret_configured?'SECRET CONFIGURED':'SECRET MISSING','Signing secret is checked but never displayed'),
+    card('DATABASE',data.database_connected?'CONNECTED':'NOT CONNECTED','Membership and billing records'),
+    card('RETURN URL',data.base_url_configured?'HTTPS CONFIGURED':'NOT CONFIGURED','Secure checkout return destination'),
+    card('AUTOMATIC TAX',data.automatic_tax_enabled?'ENABLED':'OFF','Only enable after tax registration is configured')
+   ].join('');
+   if(data.stripe_error)grid.insertAdjacentHTML('beforeend',card('STRIPE CHECK', 'NOT VERIFIED',data.stripe_error));
+  }catch(error){overall.className='stripe-state bad';overall.textContent='STATUS UNAVAILABLE';grid.innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+  finally{refresh.disabled=false;refresh.textContent='Refresh Stripe status';}
+ }
+ refresh.addEventListener('click',load);
+ document.querySelector('.nav-item[data-view="admin"]')?.addEventListener('click',()=>setTimeout(load,0));
+ window.addEventListener('obsidian-session-ready',()=>{if(document.body.classList.contains('member-owner'))load();});
+})();
+</script>
+<style id="obsidian-insane-tier">
+/* Insane is a distinct strategy tier, not a recolored Premium badge. */
+body.member-insane{--tier-accent:#ff9d54;--tier-glow:#ff9d5430}
+body.member-insane .topbar{border-color:#ff9d54aa;box-shadow:0 8px 38px #ff8b3a30,inset 0 0 24px #ff9d5412}
+body.member-insane .brand h1{color:#ffd0a5;text-shadow:0 0 22px #ff9d5477}
+body.member-insane .brand .mark,body.member-insane .logo-mark{border-color:#ffad70;box-shadow:0 0 25px #ff9d5466}
+body.member-insane .panel,body.member-insane .asset,body.member-insane .master-panel,body.member-insane .stat{border-color:#8d5434;box-shadow:0 14px 36px #09060499,inset 0 1px 0 #ffd0a522}
+body.member-insane .section-head h2,body.member-insane .section-head h3,body.member-insane .asset-name{color:#ffd0a5}
+body.member-insane .nav-item.active{background:linear-gradient(105deg,#4a2818,#241923);border-color:#ffad70;color:#fff0e5;box-shadow:0 0 20px #ff9d5433,inset 3px 0 #ffad70}
+body.member-insane .radar-ring{border-color:#ffad70;box-shadow:0 0 15px #ff9d5466;animation:obsidianGoldPulse 2.2s ease-in-out infinite}
+body.member-insane .membership-tier-label{color:#ffc18e}
+body.member-insane .pt-standard-only{display:none!important}
+</style>
+
+<style id="obsidian-direct-navigation-only">
+/* Mobile and desktop navigation is the visible sticky quick-nav; no hamburger/drawer is required. */
+#menuToggle.menu-trigger,#drawer.drawer,#drawerShade.drawer-shade{display:none!important;visibility:hidden!important;pointer-events:none!important}
+.quick-nav{position:sticky!important;top:0!important;z-index:80!important;display:flex!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:thin!important;touch-action:pan-x!important;-webkit-overflow-scrolling:touch!important}
+.quick-nav-btn{flex:0 0 auto!important;min-height:44px!important;touch-action:manipulation!important;pointer-events:auto!important}
+</style>
+<style id="obsidian-tier-command-deck">
+.pt-tier-chart-wrap{margin:14px 0 16px;padding:13px;border:1px solid #a88b55;border-radius:15px;background:linear-gradient(145deg,#211d15,#0d121a);box-shadow:0 12px 32px #0006}
+.pt-tier-chart-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.pt-tier-chart-head>div{display:grid;gap:4px;min-width:0}.pt-tier-chart-head small{font-size:8px;letter-spacing:.16em;font-weight:950;color:#e8d19e}.pt-tier-chart-head b{font-size:15px;color:#fff0c9;letter-spacing:.02em}.pt-tier-chart-head span{font-size:9px;color:#a9a18e}.pt-tier-chart-select{display:grid;gap:4px;color:#d6c49d;font-size:8px;letter-spacing:.12em;font-weight:900}.pt-tier-chart-select select{min-width:150px;padding:9px 10px;border:1px solid #8c7448;border-radius:8px;background:#10151d;color:#fff0c9;font-weight:800}
+#ptTierTradingView{display:block;width:100%;height:520px;border:1px solid #514832;border-radius:10px;background:#080c12}.pt-tier-chart-wrap>p{margin:8px 2px 0;color:#8e99a8;font-size:8px;line-height:1.5}
+body.member-premium .pt-premium-console,body.member-owner .pt-premium-console{border-color:#b7a16c;background:radial-gradient(ellipse at 88% 0,#c8ad6b24,transparent 48%),linear-gradient(135deg,#29271f,#131820 60%,#101419)}
+body.member-premium .pt-premium-head small,body.member-owner .pt-premium-head small{color:#e6d39e}body.member-premium .pt-premium-head h3,body.member-owner .pt-premium-head h3{color:#f3e8c9}body.member-premium .pt-premium-head>span,body.member-owner .pt-premium-head>span{border-color:#b8a16d;color:#e9d7a8}
+body.member-premium .pt-live-depth-wrap,body.member-owner .pt-live-depth-wrap,body.member-premium .pt-live-snapshot,body.member-owner .pt-live-snapshot{border-color:#8f7b52}
+body.member-insane .pt-premium-only{display:block!important}body.member-insane .pt-upgrade-prompt{display:none!important}
+body.member-insane .pt-premium-console{border:1px solid #ff3156;background:radial-gradient(ellipse at 88% 0,#ff174833,transparent 48%),linear-gradient(145deg,#260b16,#100b14 62%,#080a10);box-shadow:0 0 34px #ff174822,inset 0 0 35px #ff17480d}
+body.member-insane .pt-premium-head small,body.member-insane .pt-premium-head>span{color:#ff8da2;border-color:#ff3156}body.member-insane .pt-premium-head h3{color:#fff0f3;text-shadow:0 0 18px #ff315655}body.member-insane .pt-premium-head p{color:#c69aa6}
+body.member-insane .pt-live-snapshot,body.member-insane .pt-live-depth-wrap,body.member-insane .pt-radar-matrix-wrap{border-color:#a52643;background:linear-gradient(110deg,#240d18,#110b13)}
+body.member-insane .pt-live-depth-head small,body.member-insane .pt-radar-matrix-head small{color:#ff8da2}
+body.member-insane .pt-tier-chart-wrap{border-color:#ff3156;background:radial-gradient(ellipse at 90% 0,#ff174822,transparent 50%),linear-gradient(145deg,#220b15,#0b0c13);box-shadow:0 0 24px #ff17481a}
+body.member-insane .pt-tier-chart-head small,body.member-insane .pt-tier-chart-head b{color:#ffdce4}body.member-insane .pt-tier-chart-head span,body.member-insane .pt-tier-chart-select{color:#d99aa9}body.member-insane .pt-tier-chart-select select{border-color:#b52b4c;color:#ffe5eb;background:#160b12}body.member-insane #ptTierTradingView{border-color:#7f1e39}
+body.member-insane .pt-premium-grid article{border-color:#8e2944;background:linear-gradient(145deg,#210d17,#100b13)}body.member-insane .pt-premium-grid article small{color:#ff8da2}
+@media(max-width:650px){.pt-tier-chart-head{align-items:stretch;flex-direction:column}.pt-tier-chart-select select{width:100%}#ptTierTradingView{height:430px}}
+/* Premium's identity is brushed gold and silver, with restrained highlights. */
+body.member-premium{--tier-accent:#d7bd7a;--tier-glow:#d7bd7a30}
+body.member-premium .topbar{border-bottom-color:#b79b60!important;box-shadow:0 8px 30px #b79b6018}
+body.member-premium .brand h1,body.member-premium .section-head h2,body.member-premium .section-head h3{color:#ead9a9;text-shadow:0 0 18px #b89a5533}
+body.member-premium .brand .mark{border-color:#c9ad70;box-shadow:0 0 22px #c9ad7044}
+body.member-premium .panel,body.member-premium .asset,body.member-premium .stat,body.member-premium .master-panel{border-color:#796b4b}
+body.member-premium .nav-item.active{border-color:#c9ad70;background:linear-gradient(110deg,#423a25,#1a1b1b);color:#f5e7bd}
+/* Insane's full dashboard uses a red neon palette and radar glow. */
+body.member-insane{--tier-accent:#ff3156;--tier-glow:#ff315638;background:radial-gradient(ellipse at 50% -15%,#55112688,transparent 44%),radial-gradient(ellipse at 100% 28%,#400c2044,transparent 34%),#08070d}
+body.member-insane .topbar{border-bottom-color:#ff3156!important;box-shadow:0 8px 34px #ff174822}
+body.member-insane .brand h1,body.member-insane .section-head h2,body.member-insane .section-head h3,body.member-insane .asset-name{color:#ff9bad;text-shadow:0 0 18px #ff315655}
+body.member-insane .brand .mark,body.member-insane .logo-mark{border-color:#ff3156;box-shadow:0 0 25px #ff174877,inset 0 0 16px #ff174822}
+body.member-insane .panel,body.member-insane .asset,body.member-insane .master-panel,body.member-insane .stat{border-color:#8d2541!important;box-shadow:0 12px 34px #0008,inset 0 0 22px #ff17480a}
+body.member-insane .nav-item.active{background:linear-gradient(105deg,#511126,#210b17)!important;border-color:#ff3156!important;color:#ffe4eb!important;box-shadow:0 0 20px #ff174833,inset 3px 0 #ff3156!important}
+body.member-insane .radar{--radar:#ff3156!important;box-shadow:0 0 28px #ff174844,inset 0 0 22px #ff174822}
+body.member-insane .radar-ring{border-color:#ff5271!important;box-shadow:0 0 16px #ff174877!important}
+body.member-insane .meter i,body.member-insane .meter i.up,body.member-insane .meter i.down{background:linear-gradient(90deg,#b20e37,#ff3156)!important;box-shadow:0 0 14px #ff315688!important}
+body.member-insane .direction.up,body.member-insane .direction.down{border-color:#ff3156!important;box-shadow:0 0 15px #ff315633}
+</style>
+<script id="obsidian-tier-chart-loader">
+(function(){
+ const frame=document.getElementById('ptTierTradingView'),select=document.getElementById('ptTierChartSymbol');
+ if(!frame||!select)return;
+ let loadedSymbol='';
+ function loadChart(){
+  const tier=document.body.dataset.membership;
+  if(!['premium','insane','owner'].includes(tier))return;
+  const symbol=select.value||'BINANCE:BTCUSDT';
+  if(loadedSymbol===symbol&&frame.src!=='about:blank')return;
+  const params=new URLSearchParams({symbol,interval:'1',theme:'dark',style:'1',timezone:'Etc/UTC',withdateranges:'1',hide_side_toolbar:'0',allow_symbol_change:'1',saveimage:'0',details:'1',hotlist:'0',calendar:'0',hideideas:'1',locale:'en'});
+  frame.src='https://www.tradingview.com/widgetembed/?'+params.toString();loadedSymbol=symbol;
+ }
+ select.addEventListener('change',loadChart);window.addEventListener('obsidian-session-ready',loadChart);
+ const observer=new MutationObserver(loadChart);observer.observe(document.body,{attributes:true,attributeFilter:['class','data-membership']});
+ if(document.body.dataset.membership)loadChart();
+})();
+</script>
+<style id="obsidian-responsive-tier-workspaces">
+/* Responsive workstation layout: roomy on desktop, touch-first on phones. */
+@media(min-width:1100px){
+ .shell{max-width:1680px;margin-inline:auto;padding-inline:clamp(22px,2.2vw,42px)}
+ .overview-workspace{grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:18px}
+ .pt-premium-console{padding:clamp(20px,2vw,32px)}
+ .pt-premium-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ .pt-live-snapshot{gap:12px;padding:16px}
+ #ptTierTradingView{height:min(66vh,720px);min-height:560px}
+ #priceChart{height:clamp(420px,54vh,680px)}
+ .quick-nav{justify-content:center}
+}
+@media(min-width:651px) and (max-width:1099px){
+ .shell{padding-inline:18px}
+ .overview-workspace{grid-template-columns:minmax(0,1fr)}
+ .pt-premium-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #ptTierTradingView{height:500px}
+}
+@media(max-width:650px){
+ html,body{max-width:100%;overflow-x:hidden}
+ .shell{width:100%;padding:10px 10px calc(24px + env(safe-area-inset-bottom))}
+ .topbar{gap:8px;flex-wrap:wrap}
+ .topbar .brand{min-width:0;flex:1 1 100%}
+ .topright{width:100%;justify-content:space-between;gap:6px;flex-wrap:wrap}
+ .quick-nav{margin-inline:-10px;padding:8px 10px 10px;gap:6px;scroll-snap-type:x proximity}
+ .quick-nav-btn{min-height:44px;padding:10px 12px;font-size:11px;scroll-snap-align:start}
+ .view-heading{align-items:flex-start;gap:8px;flex-wrap:wrap}
+ .view-heading h2{font-size:19px;line-height:1.15}
+ .layout,.overview-workspace,.overview-main,.pt-layout{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
+ .panel,.asset,.pt-panel,.pt-premium-console,.pt-controls{min-width:0;max-width:100%}
+ .asset-grid,.timeframe-grid{grid-template-columns:minmax(0,1fr)!important}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .pt-premium-console{margin:10px 0;padding:12px;border-radius:14px}
+ .pt-premium-head{flex-direction:column;gap:8px}
+ .pt-premium-head>span{white-space:normal;align-self:flex-start}
+ .pt-live-snapshot{grid-template-columns:minmax(0,1fr);gap:7px;padding:9px}
+ .pt-live-snapshot>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .pt-live-snapshot>div b{text-align:right}
+ .pt-radar-matrix{overflow-x:auto}
+ .pt-live-depth{overflow-x:auto}
+ .pt-premium-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .pt-tier-chart-wrap{padding:10px;margin:10px 0 12px}
+ .pt-tier-chart-head{align-items:stretch;flex-direction:column;gap:9px}
+ .pt-tier-chart-select{width:100%}
+ .pt-tier-chart-select select{width:100%;min-height:44px;font-size:14px}
+ #ptTierTradingView{height:420px;min-height:380px}
+ #priceChart{height:320px;min-height:280px}
+ .chart-toolbar{gap:8px}
+ .chart-controls{display:flex;overflow-x:auto;max-width:100%;padding-bottom:5px;-webkit-overflow-scrolling:touch}
+ .chart-controls button{flex:0 0 auto;min-height:40px}
+ .chart-top{flex-wrap:wrap;gap:6px}
+ .chart-top span{margin-left:0;width:100%}
+ .chart-legend{flex-direction:column;gap:6px}
+ .book-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .depth-head,.depth-row{min-width:520px}
+ .commodity-15m-grid{grid-template-columns:minmax(0,1fr)!important}
+ button,select,input{max-width:100%;touch-action:manipulation}
+ .pt-premium-grid article{min-width:0}
+}
+@media(prefers-reduced-motion:reduce){
+ body.member-premium *,body.member-insane *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
+<script id="obsidian-verified-overview-stats">
+(()=>{
+ const ids=["siteSettledCount","siteWinRate","siteCurrentStreak","siteBestStreak","siteOpenPaper"];
+ if(!ids.every(id=>document.getElementById(id)))return;
+ const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
+ async function load(){
+  if(!document.body.classList.contains('member-owner')){
+   put("siteSettledCount","PRIVATE");put("siteWinRate","PRIVATE");put("siteCurrentStreak","PRIVATE");put("siteBestStreak","PRIVATE");put("siteOpenPaper","PRIVATE");
+   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Owner-only practice-run statistics";return;
+  }
+  try{
+   const response=await fetch("/api/v1/practice/performance",{credentials:"same-origin",cache:"no-store"});
+   const data=await response.json().catch(()=>({}));
+   if(response.status===403){
+    put("siteSettledCount","PRIVATE");put("siteWinRate","PRIVATE");put("siteCurrentStreak","PRIVATE");put("siteBestStreak","PRIVATE");put("siteOpenPaper","PRIVATE");
+    const note=document.getElementById("siteSettledNote");if(note)note.textContent="Owner-only practice-run statistics";return;
+   }
+   if(!response.ok)throw new Error(data.detail||"Performance feed unavailable");
+   if(!data.run){
+    put("siteSettledCount","NO RUN");put("siteWinRate","NO SAMPLE");put("siteCurrentStreak","0");put("siteBestStreak","0");put("siteOpenPaper","0");
+    const note=document.getElementById("siteSettledNote");if(note)note.textContent="No completed practice run yet";return;
+   }
+   const r=data.run;put("siteSettledCount",String(Number(r.settled||0)));
+   put("siteWinRate",r.win_rate==null?"NO SAMPLE":Number(r.win_rate).toFixed(1)+"%");
+   const streak=Number(r.current_streak||0),kind=String(r.current_streak_type||"").toUpperCase();
+   put("siteCurrentStreak",streak?(streak+" "+(kind==="LOSS"?"LOSSES":"WINS")):"0");
+   put("siteBestStreak",String(Number(r.best_win_streak||0)));put("siteOpenPaper",String(Number(r.open||0)));
+   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Latest verified paper run · "+String(r.status||"active").replaceAll("_"," ");
+  }catch(_){
+   put("siteSettledCount","UNAVAILABLE");put("siteWinRate","UNAVAILABLE");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
+   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Could not load verified results · retrying";
+  }
+ }
+ load();window.addEventListener("obsidian-membership-ready",()=>{if(document.body.classList.contains("member-owner"))load()});document.addEventListener("visibilitychange",()=>{if(!document.hidden&&document.body.classList.contains("member-owner"))load()});setInterval(()=>{if(document.body.classList.contains("member-owner"))load()},30000);
+})();
+</script>
+<style id="obsidian-real-data-overview-style">
+.spot-overview-panel{margin-top:10px;padding:13px;border-color:#57436f;background:linear-gradient(145deg,#171426,#0c111a)}
+.spot-overview-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:11px}
+.spot-overview-head b{display:block;font-size:10px;letter-spacing:.14em;color:#e6d4ff}
+.spot-overview-head small,.spot-source-note{display:block;margin-top:5px;color:#9d91b5;font-size:9px;line-height:1.5}
+.spot-overview-head>span{font-size:8px;color:#9ce9c2;font-weight:900;letter-spacing:.1em}
+.spot-overview-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.spot-quote{min-width:0;padding:9px 8px;border:1px solid #3b344f;border-radius:9px;background:#0d111b}
+.spot-quote>b{display:block;color:#b9a4d8;font-size:9px;letter-spacing:.12em}
+.spot-quote>strong{display:block;margin:7px 0 5px;color:#f5f0ff;font-size:clamp(11px,1.2vw,15px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.spot-quote>small{display:block;color:#8f9caf;font-size:8px}
+.spot-quote .up{color:#72e6a9}.spot-quote .down{color:#ff8e9e}
+.spot-quote .spot-bidask{margin-top:5px;line-height:1.5}
+.overview-positions .empty,.overview-performance .empty{padding:15px 12px;text-align:center;line-height:1.6;color:#b4c1d1}
+.overview-positions td,.overview-performance td{white-space:nowrap}
+#positions .empty-state-detail,#performance .empty-state-detail{white-space:normal;min-width:240px}
+@media(max-width:650px){.spot-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.spot-quote:last-child{grid-column:1/-1}.spot-overview-head{flex-direction:column}.spot-overview-head>span{align-self:flex-start}}
+</style><script id="obsidian-live-overview-data">
+(()=>{
+ const $=id=>document.getElementById(id);
+ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const money=(v,d=2)=>Number.isFinite(Number(v))?Number(v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
+ const price=v=>{const n=Number(v);if(!Number.isFinite(n))return"—";return n>=1000?"$"+money(n,2):n>=1?"$"+money(n,3):"$"+money(n,5)};
+ const set=(id,v)=>{const e=$(id);if(e)e.textContent=v};
+ async function loadSpot(){
+  const grid=$("obsidianSpotOverview");if(!grid)return;
+  try{
+   const r=await fetch("/api/v1/market/overview",{cache:"no-store"}),j=await r.json();
+   if(!r.ok)throw new Error(j.detail||"Exchange feed unavailable");
+   const rows=Array.isArray(j.markets)?j.markets:[];
+   grid.innerHTML=rows.filter(x=>!document.body.classList.contains('member-free')||['BTC','ETH','SOL'].includes(String(x.asset||'').toUpperCase())).map(x=>{
+    const ok=x.status==="LIVE"&&Number.isFinite(Number(x.price));
+    const ch=Number(x.change_24h_pct),cl=ch>0?"up":ch<0?"down":"";
+    return '<article class="spot-quote"><b>'+esc(x.asset)+'</b><strong>'+(ok?price(x.price):"QUOTE UNAVAILABLE")+'</strong><small class="'+cl+'">'+(ok?(ch>0?"+":"")+money(ch,2)+"% · 24H":"No fresh quote")+'</small><small class="spot-bidask">'+(ok?"BID "+price(x.bid)+" · ASK "+price(x.ask):"Source: Binance spot")+'</small></article>';
+   }).join("");
+   set("spotOverviewUpdated",j.updated_at?"UPDATED "+new Date(j.updated_at).toLocaleTimeString():"UPDATE TIME UNAVAILABLE");
+   set("spotOverviewSource",j.ok?"Source: "+j.source+". Spot prices are not Polymarket or Kalshi contract prices.":"Live exchange data is temporarily unavailable. Values are not estimated.");
+  }catch(_){
+   const fallbackAssets=(document.body.classList.contains("member-premium")||document.body.classList.contains("member-insane"))?["BTC","ETH","SOL","XRP","DOGE","BNB","HYPE"]:["BTC","ETH","SOL"];
+   grid.innerHTML=fallbackAssets.map(a=>'<article class="spot-quote"><b>'+a+'</b><strong>QUOTE UNAVAILABLE</strong><small>Waiting for Binance response</small></article>').join("");
+   set("spotOverviewUpdated","FEED UNAVAILABLE");set("spotOverviewSource","Binance could not return a fresh quote. No placeholder prices are shown.");
+  }
+ }
+ let contractStatusAccessDenied=false;
+ async function loadContractStatus(){
+  if(contractStatusAccessDenied){set('polyStatus','CONTRACT ACCESS RESTRICTED');set('kalshiStatus','CONTRACT ACCESS RESTRICTED');return;}
+  if(!(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')||document.body.classList.contains('member-owner'))){
+   set('polyStatus','PREMIUM CONTRACT FEED');set('kalshiStatus','PREMIUM CONTRACT FEED');return;
+  }
+  try{
+   const r=await fetch("/api/v1/snapshot",{credentials:"same-origin",cache:"no-store"});
+   if(!r.ok){if(r.status===401||r.status===403)contractStatusAccessDenied=true;const msg=r.status===401?"SIGN IN TO CHECK CONTRACT FEEDS":r.status===403?"PREMIUM CONTRACT ACCESS REQUIRED":r.status===402?"MEMBERSHIP REQUIRED":"CONTRACT FEED UNAVAILABLE";set("polyStatus",msg);set("kalshiStatus",msg);return;}
+   const d=await r.json(),contracts=Array.isArray(d.contracts)?d.contracts:[];
+   const now=Date.now()/1000;
+   for(const [venue,id] of [["POLYMARKET","polyStatus"],["KALSHI","kalshiStatus"]]){
+    const matches=contracts.filter(x=>String(x.venue||x.exchange||"").toUpperCase().includes(venue));
+    const fresh=matches.filter(x=>{const t=Number(x.received_ts||x.server_received_ts||0);return t>0&&now-t>=-3&&now-t<=30});
+    set(id,fresh.length?("LIVE CONTRACT QUOTES · "+fresh.length):"NO FRESH CONTRACT QUOTES");
+   }
+  }catch(_){set("polyStatus","CONTRACT STATUS UNAVAILABLE");set("kalshiStatus","CONTRACT STATUS UNAVAILABLE");}
+ }
+ function renderPositions(rows){
+  const body=$("positions");if(!body)return;
+  if(!rows.length){body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail"><b>NO OPEN PAPER TRADES</b><br>Your personal simulated positions will appear here after you open a paper entry. No trades have been invented.</div></td></tr>';set("positionCount","0 OPEN");return;}
+  set("positionCount",rows.length+" OPEN");
+  body.innerHTML=rows.map(x=>{
+   const pnl=Number(x.unrealized_pnl),state=String(x.status||"OPEN");
+   return '<tr><td>'+esc(x.asset)+' / BINANCE SPOT</td><td>'+esc(x.strategy||"PAPER")+' · '+esc(x.timeframe)+'M</td><td>'+esc(x.direction)+'</td><td>'+price(x.entry)+'</td><td>'+price(x.mark_price)+'</td><td class="'+(pnl>0?"up":pnl<0?"down":"")+'">'+(Number.isFinite(pnl)?(pnl>0?"+":"")+"$"+money(pnl):"MARK UNAVAILABLE")+'</td><td>'+esc(state)+'</td></tr>';
+  }).join("");
+ }
+ function renderPerformance(account){
+  const body=$("performance");if(!body)return;
+  const settled=Number(account.closed||account.settled||0),wins=Number(account.wins||0),losses=Number(account.losses||0),flips=Number(account.flips||0);
+  const rate=account.win_rate;
+  if(!settled){body.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail"><b>NO SETTLED PAPER RESULTS YET</b><br>Wins, losses and win rate will populate from your actual closed paper positions. Open positions are not counted as wins or losses.</div></td></tr>';return;}
+  body.innerHTML='<tr><td>YOUR PAPER ACCOUNT</td><td>'+settled+'</td><td>'+wins+'</td><td>'+losses+'</td><td>'+(rate==null?"NO DECISIVE SAMPLE":money(rate,1)+"%")+'</td><td>VERIFIED CLOSED POSITIONS · '+flips+' FLIPS SEPARATE</td></tr>';
+ }
+ let paperDashboardAccessDenied=false;
+ async function loadPaper(){
+  if(paperDashboardAccessDenied||!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
+  try{
+   const r=await fetch("/api/v1/paper/dashboard",{credentials:"same-origin",cache:"no-store"});
+   const d=await r.json().catch(()=>({}));
+   if(!r.ok){
+    if(r.status===401||r.status===403)paperDashboardAccessDenied=true;
+    const msg=r.status===401?"SIGN IN TO VIEW YOUR PAPER ACCOUNT":r.status===403?"PAPER ACCOUNT NOT INCLUDED IN YOUR MEMBERSHIP":r.status===402?"MEMBERSHIP REQUIRED TO VIEW PAPER ACCOUNT":"PAPER ACCOUNT UNAVAILABLE";
+    const body=$("positions");if(body)body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail">'+msg+'</div></td></tr>';
+    const perf=$("performance");if(perf)perf.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail">'+msg+'</div></td></tr>';
+    set("positionCount","ACCESS REQUIRED");return;
+   }
+   const a=d.account||{};renderPositions(Array.isArray(a.positions)?a.positions:[]);renderPerformance(a);
+  }catch(_){
+   const body=$("positions");if(body)body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail">PAPER ACCOUNT CONNECTION UNAVAILABLE · RETRYING</div></td></tr>';
+   const perf=$("performance");if(perf)perf.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail">VERIFIED RESULTS UNAVAILABLE · RETRYING</div></td></tr>';
+  }
+ }
+ loadSpot();
+ setInterval(loadSpot,3000);
+ window.addEventListener('obsidian-membership-ready',()=>{paperDashboardAccessDenied=false;contractStatusAccessDenied=false;if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}});
+ if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}},20000)}
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadSpot();if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}}});
+})();
+</script>
+<style id="membership-access-layout">
+/* The plan controls what is visible; the API independently enforces the same boundary. */
+body.member-free #commodities15mPanel,
+body.member-free .side-stack,
+body.member-free .quick-nav-btn[data-view="five"],
+body.member-free .quick-nav-btn[data-view="charts"],
+body.member-free .quick-nav-btn[data-view="book"],
+body.member-free .quick-nav-btn[data-view="performance"],
+body.member-free .quick-nav-btn[data-view="portfolio"],
+body.member-free .quick-nav-btn[data-view="intelligence"],
+body.member-free .quick-nav-btn[data-view="parlays"],
+body.member-free .quick-nav-btn[data-view="crypto-combo"],
+body.member-free .quick-nav-btn[data-view="paper"],
+body.member-free .quick-nav-btn[data-view="logs"],
+body.member-free #comboQuickOpen{display:none!important}
+body.member-free .quick-nav-btn[data-view="radar"]{display:none!important}
+body.member-free .quick-nav{display:flex!important;flex-wrap:wrap!important}
+body.member-free #view-radar .section-head,
+body.member-free #view-radar .panel-title{display:none!important}
+body.member-free #view-radar{display:block!important}
+body.member-free #view-radar .asset-grid{grid-template-columns:1fr!important}
+body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!important}
+body.member-free .premium-value-strip,
+body.member-free #view-five,
+body.member-free #view-charts,
+body.member-free #view-book,
+body.member-free #view-performance,
+body.member-free #view-portfolio,
+body.member-free #view-intelligence,
+body.member-free #view-parlays,
+body.member-free #view-crypto-combo,
+body.member-free #view-paper{display:none!important}
+body.member-standard .quick-nav-btn[data-view="five"],
+body.member-standard .quick-nav-btn[data-view="charts"],
+body.member-standard .quick-nav-btn[data-view="book"],
+body.member-standard .quick-nav-btn[data-view="intelligence"],
+body.member-standard .quick-nav-btn[data-view="parlays"],
+body.member-standard .quick-nav-btn[data-view="crypto-combo"],
+body.member-standard #comboQuickOpen{display:none!important}
+body.member-standard .side-stack .snipe,
+body.member-standard .side-stack .brain-list{display:none!important}
+body.member-standard #view-five,
+body.member-standard #view-charts,
+body.member-standard #view-book,
+body.member-standard #view-intelligence,
+body.member-standard #view-parlays,
+body.member-standard #view-crypto-combo{display:none!important}
+body.member-insane .quick-nav-btn[data-view="five"],
+body.member-insane .quick-nav-btn[data-view="charts"],
+body.member-insane .quick-nav-btn[data-view="book"],
+body.member-insane .quick-nav-btn[data-view="intelligence"],
+body.member-insane .quick-nav-btn[data-view="parlays"],
+body.member-insane .quick-nav-btn[data-view="crypto-combo"]{display:initial}
+body.member-free #menuToggle,
+body.member-free #drawer,
+body.member-free #drawerShade{display:none!important}
+body.member-standard .side-stack .parlay-launch-card{display:none!important}
+body.member-standard #view-paper,
+body.member-standard #view-performance{display:block}
+</style>
+<style id="tier-feature-locks">
+body.member-free #view-paper,
+body.member-free #view-performance,
+body.member-free #view-five,
+body.member-free #view-charts,
+body.member-free #view-book,
+body.member-free #view-portfolio,
+body.member-free #view-intelligence,
+body.member-free #view-parlays,
+body.member-free #view-crypto-combo{display:none!important}
+body.member-standard #view-five,
+body.member-standard #view-charts,
+body.member-standard #view-book,
+body.member-standard #view-intelligence,
+body.member-standard #view-parlays,
+body.member-standard #view-crypto-combo{display:none!important}
+body.member-standard #commodities15mPanel{display:block!important}
+body.member-free #commodities15mPanel{display:none!important}
+body.member-free .quick-nav-btn:not([data-view="billing"]):not([data-view="profile"]):not([data-view="settings"]){display:none!important}
+</style>
+<style id="basic-free-overview">body.member-free .stats,
+body.member-free #view-radar .layout,
+body.member-free .overview-bottom-grid .overview-positions,
+body.member-free .overview-bottom-grid .overview-performance,
+body.member-free .overview-bottom-grid .overview-venue>.section-head,
+body.member-free .overview-bottom-grid .overview-venue .platforms{display:none!important}
+body.member-free .overview-bottom-grid{display:block!important}
+body.member-free .overview-bottom-grid .overview-venue{display:block!important}
+body.member-free .spot-overview-panel{display:block!important}
+body.member-standard .overview-bottom-grid .overview-venue .platforms{display:none!important}
+</style>
+<style id="radar-tier-visibility">body.member-free #obsidian-champagne-radar,
+body.member-standard #obsidian-champagne-radar{display:none!important}
+</style>
+<style id="standard-portfolio-lock">body.member-standard .quick-nav-btn[data-view="portfolio"],
+body.member-standard #view-portfolio{display:none!important}
+</style>
+
+<style id="obsidian-tier-dashboard-columns-v2">
+/* Tier-specific boards: the 5m and 15m columns are always visible to signed-in Free members. */
+body.member-free #view-radar,
+body.member-free #view-five,
+body.member-standard #view-radar,
+body.member-standard #view-five,
+body.member-premium #view-radar,
+body.member-premium #view-five,
+body.member-insane #view-radar,
+body.member-insane #view-five{display:block!important;visibility:visible!important;opacity:1!important}
+body.member-free #view-radar .layout,
+body.member-standard #view-radar .layout,
+body.member-premium #view-radar .layout,
+body.member-insane #view-radar .layout{display:block!important}
+body.member-free #view-radar .layout>.panel,
+body.member-standard #view-radar .layout>.panel,
+body.member-premium #view-radar .layout>.panel,
+body.member-insane #view-radar .layout>.panel{display:block!important}
+body.member-free #markets,
+body.member-free #markets5,
+body.member-standard #markets,
+body.member-standard #markets5,
+body.member-premium #markets,
+body.member-premium #markets5,
+body.member-insane #markets,
+body.member-insane #markets5{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important}
+body.member-free #commodities15mPanel{display:none!important}
+body.member-free #markets .asset:nth-child(n+4),
+body.member-free #markets5 .asset:nth-child(n+4){display:none!important}
+body.member-free #view-radar .obsidian-champagne-radar{display:none!important}
+body.member-free .overview-workspace,
+body.member-free #view-charts,
+body.member-free #view-book,
+body.member-free #view-performance,
+body.member-free #view-portfolio,
+body.member-free #view-intelligence,
+body.member-free #view-parlays,
+body.member-free #view-crypto-combo,
+body.member-free #view-paper{display:none!important}
+body.member-free .quick-nav-btn[data-view="radar"],
+body.member-free .quick-nav-btn[data-view="five"]{display:inline-flex!important}
+body.member-free .quick-nav-btn:not([data-view="radar"]):not([data-view="five"]):not([data-view="billing"]):not([data-view="profile"]):not([data-view="settings"]){display:none!important}
+body.member-standard #commodities15mPanel{display:none!important}
+body.member-standard #markets .asset:nth-child(n+5){display:none!important}
+body.member-standard .quick-nav-btn[data-view="radar"],
+body.member-standard .quick-nav-btn[data-view="five"]{display:inline-flex!important}
+body.member-standard #view-five .view-heading{display:block!important}
+@media(max-width:700px){
+ body.member-free #markets,body.member-free #markets5,
+ body.member-standard #markets,body.member-standard #markets5,
+ body.member-premium #markets,body.member-premium #markets5,
+ body.member-insane #markets,body.member-insane #markets5{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+</style>
+<style id="obsidian-standard-gold-fourth-column">
+body.member-standard #markets,
+body.member-premium #markets,
+body.member-insane #markets{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+@media(max-width:700px){body.member-standard #markets,body.member-premium #markets,body.member-insane #markets{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style>
+<style id="mobile-clarity-overlap-fix">
+/* Mobile clarity and fixed-control overlap correction */
+@media(max-width:650px){
+ #markets.asset-grid,#markets5.asset-grid,#commodities15mGrid.asset-grid{grid-template-columns:minmax(0,1fr)!important}
+ .beginner-read-grid{grid-template-columns:minmax(0,1fr)!important}
+ .market-outlook-grid{grid-template-columns:minmax(0,1fr)!important}
+ .asset{min-width:0;overflow-wrap:anywhere}
+ .asset .radar-row{gap:12px}
+ #obsidianSecurityLauncher{right:10px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;padding:9px 12px!important;font-size:9px!important;letter-spacing:.1em!important;max-width:calc(100vw - 24px)!important}
+ .shell{padding-bottom:88px!important}
+}
+</style>
+<a class="obsidian-discord-link" href="https://discord.gg/mdwn8UvGR" target="_blank" rel="noopener noreferrer" aria-label="Join the Obsidian Discord community">
+  <span class="obsidian-discord-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19.7 5.1A18.8 18.8 0 0 0 15.1 3.7l-.6 1.2a17.2 17.2 0 0 0-5 0l-.6-1.2a18.8 18.8 0 0 0-4.6 1.4C1.4 9.4.6 13.6 1 17.8a18.7 18.7 0 0 0 5.7 2.9l1.2-2a12 12 0 0 1-1.9-.9l.5-.4a13.4 13.4 0 0 0 11 0l.5.4a12 12 0 0 1-1.9.9l1.2 2a18.7 18.7 0 0 0 5.7-2.9c.5-4.9-.8-9-3.3-12.7ZM8.7 14.9c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm6.6 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z" fill="currentColor"/></svg></span>
+  <span class="obsidian-discord-copy"><span class="obsidian-discord-kicker">OBSIDIAN COMMUNITY</span><span class="obsidian-discord-title">JOIN OUR DISCORD</span></span><span class="obsidian-discord-arrow" aria-hidden="true">›</span>
+</a>
+<style id="obsidian-discord-community-link">
+.obsidian-discord-link{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9998;display:flex;align-items:center;gap:10px;min-height:48px;padding:9px 15px 9px 11px;border:1px solid #8b78ff88;border-radius:999px;background:linear-gradient(120deg,#211c3bf2,#111a2bf2 72%);color:#f4f0ff;text-decoration:none;box-shadow:0 8px 28px #0009,0 0 22px #7864ff22;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;isolation:isolate}
+.obsidian-discord-link:before{content:"";position:absolute;inset:-4px;border:1px solid #9b88ff66;border-radius:inherit;opacity:0;animation:obsidianDiscordPulse 3.2s ease-out infinite;pointer-events:none}
+.obsidian-discord-link:hover,.obsidian-discord-link:focus-visible{transform:translateY(-2px);border-color:#b7aaff;box-shadow:0 10px 32px #000b,0 0 26px #8873ff55;outline:none}
+.obsidian-discord-icon{width:29px;height:29px;display:grid;place-items:center;flex:0 0 29px;border-radius:10px;background:linear-gradient(145deg,#7865e8,#5143b8);box-shadow:0 0 16px #8873ff55}
+.obsidian-discord-copy{display:flex;flex-direction:column;line-height:1.15}.obsidian-discord-kicker{font-size:8px;font-weight:850;letter-spacing:.19em;color:#b9adff}.obsidian-discord-title{font-size:11px;font-weight:850;letter-spacing:.06em;color:#fff;margin-top:3px}.obsidian-discord-arrow{font-size:17px;color:#b9adff;margin-left:2px;transition:transform .2s ease}.obsidian-discord-link:hover .obsidian-discord-arrow{transform:translateX(3px)}
+@keyframes obsidianDiscordPulse{0%{transform:scale(.98);opacity:.65}75%,100%{transform:scale(1.16);opacity:0}}
+@media(max-width:650px){.obsidian-discord-link{left:10px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:44px;padding:7px 11px 7px 8px;gap:8px}.obsidian-discord-title{font-size:10px}.obsidian-discord-kicker{font-size:7px}.obsidian-discord-icon{width:27px;height:27px;flex-basis:27px}.shell{padding-bottom:100px!important}}
+@media(prefers-reduced-motion:reduce){.obsidian-discord-link,.obsidian-discord-link:before,.obsidian-discord-arrow{animation:none!important;transition:none!important}}
+</style>
+
+<style>
+/* GOATS BTC RULES member welcome promotion */
+.goats-welcome{position:fixed;inset:0;z-index:5000;display:none;align-items:center;justify-content:center;padding:16px;background:#02040bdc;backdrop-filter:blur(10px)}
+.goats-welcome.open{display:flex}
+.goats-card{position:relative;width:min(1060px,100%);max-height:min(90vh,900px);overflow:auto;border:1px solid #38fca1;border-radius:22px;background:radial-gradient(ellipse at 15% 0,#1c5c2e55,transparent 42%),radial-gradient(ellipse at 100% 100%,#4b22a955,transparent 45%),#070b12;box-shadow:0 0 45px #20ef8b33,0 25px 90px #000c;padding:clamp(18px,3vw,34px)}
+.goats-close{position:absolute;right:14px;top:12px;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff55;background:#111927;color:#fff;font-size:22px;cursor:pointer}
+.goats-heading{text-align:center;padding:4px 44px 20px}
+.goats-kicker{color:#6affad;font-size:10px;font-weight:950;letter-spacing:.3em}
+.goats-heading h2{margin:6px 0 0;font-size:clamp(34px,7vw,72px);line-height:.95;font-weight:1000;letter-spacing:-.06em;color:#fff;text-shadow:0 0 24px #35ff9a66}
+.goats-heading h2 span{color:#43ff82}
+.goats-subtitle{margin:10px 0 0;color:#d8e5f2;font-size:11px;font-weight:850;letter-spacing:.16em}
+.goats-columns{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.85fr);gap:14px}
+.goats-rules{display:grid;gap:8px}
+.goats-rule{display:grid;grid-template-columns:42px 1fr;gap:10px;align-items:center;padding:11px;border:1px solid #35ff9a66;border-radius:12px;background:linear-gradient(100deg,#0c291b,#10151d)}
+.goats-rule:nth-child(2),.goats-rule:nth-child(4){border-color:#ff405d88;background:linear-gradient(100deg,#32111b,#10151d)}
+.goats-number{font-size:29px;font-weight:1000;color:#40ff8c;text-align:center}
+.goats-rule:nth-child(2) .goats-number,.goats-rule:nth-child(4) .goats-number{color:#ff405d}
+.goats-rule b{display:block;color:#fff;font-size:clamp(13px,2vw,16px);line-height:1.2}
+.goats-rule p{margin:4px 0 0;color:#b9c6d5;font-size:11px;line-height:1.35}
+.goats-quote{display:flex;flex-direction:column;justify-content:center;min-height:100%;padding:22px;border:1px solid #ae7cff;border-radius:16px;background:radial-gradient(circle at 85% 10%,#853cff38,transparent 50%),#100c1d;box-shadow:inset 0 0 35px #a86aff12,0 0 24px #9d63ff18}
+.goats-quote-label{color:#c9a9ff;font-size:10px;font-weight:950;letter-spacing:.22em}
+.goats-quote h3{margin:10px 0;color:#fff;font-size:clamp(22px,3vw,34px);line-height:1.05;letter-spacing:-.04em}
+.goats-quote blockquote{margin:8px 0 0;padding:0;color:#e8dcff;font-size:clamp(16px,2.2vw,22px);font-weight:850;line-height:1.45}
+.goats-quote .goats-motto{color:#c9a9ff;font-size:10px;line-height:1.5;margin-top:15px}
+.goats-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #ffffff20}
+.goats-reminder{color:#ffe36b;font-weight:950;font-size:clamp(15px,2.3vw,22px)}
+.goats-controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.goats-dont{display:flex;align-items:center;gap:7px;color:#d5deeb;font-size:11px;cursor:pointer}
+.goats-dont input{accent-color:#35ff9a;width:16px;height:16px}
+.goats-dismiss{border:0;border-radius:10px;padding:11px 18px;background:linear-gradient(90deg,#21df69,#73ff36);color:#04110a;font-weight:950;cursor:pointer}
+@media(max-width:720px){.goats-welcome{padding:8px}.goats-card{padding:16px 12px;border-radius:15px}.goats-columns{grid-template-columns:1fr}.goats-quote{min-height:0;padding:17px}.goats-rule{padding:9px}.goats-heading{padding-bottom:14px}.goats-footer{align-items:flex-start}.goats-controls{width:100%;justify-content:space-between}}
+@media(prefers-reduced-motion:no-preference){.goats-card{animation:goatsPop .22s ease-out}@keyframes goatsPop{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}}
+
+.opportunity-status{margin-top:9px;padding:10px 12px;border:1px solid #44536a;border-radius:11px;background:#101827}.opportunity-status>div{display:flex;justify-content:space-between;align-items:center;gap:8px}.opportunity-status>div span{font-size:8px;letter-spacing:.12em;color:#9aabc0}.opportunity-status>div b{font-size:12px;letter-spacing:.07em}.opportunity-status small{display:block;margin-top:5px;font-size:9px;line-height:1.45;color:#a8b6c8}.opportunity-status .member-choice{font-size:8px;letter-spacing:.08em;color:#73869d}.opportunity-status.promising{border-color:#237a58;background:linear-gradient(110deg,#10271f,#101827)}.opportunity-status.promising b{color:#48e7a0}.opportunity-status.risky{border-color:#9a713b}.opportunity-status.risky b{color:#ffbd62}.opportunity-status.very-high{border-color:#a34b55;background:linear-gradient(110deg,#2a151b,#101827)}.opportunity-status.very-high b{color:#ff7786}.opportunity-status.unconfirmed b{color:#a8b6c8}
+.profit-opportunities{margin-top:10px;padding:11px;border:1px solid #554477;border-radius:12px;background:linear-gradient(145deg,#1a1429,#0c101b)}.profit-opportunities>header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.profit-opportunities>header b{font-size:9px;letter-spacing:.13em;color:#e2d2ff}.profit-opportunities>header span{font-size:7px;letter-spacing:.1em;color:#9383aa}.profit-tier-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.profit-tier{min-width:0;padding:9px;border:1px solid #334254;border-radius:9px;background:#0b111b}.profit-tier>div{display:flex;justify-content:space-between;align-items:center;gap:5px}.profit-tier b{font-size:8px;letter-spacing:.06em;color:#c7d4e4}.profit-tier strong{font-size:14px;color:#35ff9a;white-space:nowrap}.profit-tier small{display:block;margin-top:6px;color:#91a1b6;font-size:8px;line-height:1.45}.profit-tier.boost{border-color:#9a713b}.profit-tier.boost strong{color:#ffbd62}.profit-tier.major{border-color:#8b4d66}.profit-tier.major strong{color:#ff7895}.profit-disclaimer{display:block;margin-top:8px;color:#78899f;font-size:8px;line-height:1.45}@media(max-width:650px){.profit-tier-grid{grid-template-columns:1fr}.profit-tier{padding:8px}.profit-tier b{font-size:9px}.profit-tier small{font-size:8px}}
+</style>
+<div class="goats-welcome" id="goatsWelcome" role="dialog" aria-modal="true" aria-labelledby="goatsTitle">
+ <section class="goats-card">
+  <button class="goats-close" id="goatsClose" type="button" aria-label="Close welcome promotion">×</button>
+  <header class="goats-heading"><div class="goats-kicker">JARVIS OBSIDIAN PRESENTS</div><h2 id="goatsTitle">GOATS <span>BTC RULES</span></h2><p class="goats-subtitle">FOLLOW THE RULES · TRADE SMART · PROTECT YOUR CAPITAL</p></header>
+  <div class="goats-columns">
+   <div class="goats-rules">
+    <article class="goats-rule"><div class="goats-number">1</div><div><b>Wait for Confirmation</b><p>Listen for Jarvis’s confirmed call before taking action.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">2</div><div><b>Do NOT Full Port</b><p>Never put your entire portfolio into a single entry.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">3</div><div><b>Controlled Position Sizing</b><p>Keep position size disciplined; the 7–15% range is a rule-of-thumb example, not a guaranteed safe allocation.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">4</div><div><b>Sit Out Choppy Markets</b><p>If evidence is unclear or the market lacks direction, sitting out is a valid call.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">5</div><div><b>Take Profits with a Plan</b><p>Set exit targets before entry. An 80–85% gain target is not guaranteed and can reverse quickly.</p></div></article>
+   </div>
+   <aside class="goats-quote"><div class="goats-quote-label">THE JARVIS OBSIDIAN STANDARD</div><h3>Trade with evidence.<br>Protect your edge.</h3><blockquote>“Accuracy before activity.<br>Protection before profit.<br>Evidence before confidence.”</blockquote><p class="goats-motto">A disciplined decision is better than a forced trade. Jarvis should call WAIT when the evidence is not there.</p></aside>
+  </div>
+  <footer class="goats-footer"><div class="goats-reminder">REMEMBER · PATIENCE FIRST. WAIT FOR THE SIGNAL.</div><div class="goats-controls"><label class="goats-dont"><input id="goatsDontShow" type="checkbox"> Don’t show again</label><button class="goats-dismiss" id="goatsDismiss" type="button">Got it · Continue</button></div></footer>
+ </section>
+</div>
+<script>
+(()=>{
+ const modal=document.getElementById('goatsWelcome');
+ if(!modal||modal.dataset.bound)return;modal.dataset.bound='1';
+ const dont=document.getElementById('goatsDontShow');
+ const close=()=>{
+  if(dont.checked){try{localStorage.setItem('obsidian_goats_promo_optout_v1','1')}catch(_){}}
+  modal.classList.remove('open');document.body.style.overflow='';
+ };
+ const show=()=>{
+  if(!document.body.classList.contains('member-authenticated'))return;
+  let optedOut=false;try{optedOut=localStorage.getItem('obsidian_goats_promo_optout_v1')==='1'}catch(_){}
+  if(optedOut)return;
+  modal.classList.add('open');document.body.style.overflow='hidden';
+ };
+ document.getElementById('goatsClose').addEventListener('click',close);
+ document.getElementById('goatsDismiss').addEventListener('click',close);
+ modal.addEventListener('click',e=>{if(e.target===modal)close()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('open'))close()});
+ window.addEventListener('obsidian-session-ready',show);
+ if(document.body.classList.contains('member-authenticated'))show();
+})();
+</script>
+<style id="coinbase-btc-intel">
+.coinbase-btc-intel{margin-top:12px;padding:12px;border:1px solid #8d744b;border-radius:13px;background:radial-gradient(ellipse at 90% 0,#b88b3a20,transparent 45%),linear-gradient(145deg,#1b1a17,#101720);color:#edf2f7}
+.coinbase-btc-intel>header{display:flex;justify-content:space-between;align-items:center;gap:8px}.coinbase-btc-intel>header b{display:block;color:#f3dba9;font-size:10px;letter-spacing:.12em}.coinbase-btc-intel>header small{display:block;margin-top:4px;color:#9faebe;font-size:7px;letter-spacing:.12em}.coinbase-btc-intel>header>span{font-size:8px;font-weight:950;padding:5px 8px;border-radius:99px;background:#183b2e;color:#77e5b1}.coinbase-btc-intel>header>span.stale{background:#42252b;color:#ff9ba8}
+.cb-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}.cb-kpis>div{min-width:0;padding:8px;border:1px solid #3a4652;border-radius:8px;background:#0d141d}.cb-kpis small,.cb-kpis em{display:block;color:#92a0b1;font-size:7px;font-style:normal}.cb-kpis strong{display:block;margin:5px 0;color:#f2e5c8;font-size:13px;overflow-wrap:anywhere}.cb-kpis strong.hot{color:#ff9d76}.cb-kpis strong.cold{color:#77caff}.cb-kpis .buy,.cb-level.buy b,.cb-print.buy b{color:#6fe0a5}.cb-kpis .sell,.cb-level.sell b,.cb-print.sell b{color:#ff8d9b}
+.cb-rsi-track{position:relative;height:7px;margin:12px 2px 17px;border-radius:9px;background:linear-gradient(90deg,#3c8bb5 0 30%,#53616d 30% 70%,#a85b43 70%)}.cb-rsi-track i{display:block;height:7px;border-right:2px solid #fff;position:relative;z-index:1}.cb-rsi-track span{position:absolute;top:10px;transform:translateX(-50%);font-size:7px;color:#8293a7}.cb-rsi-track span:nth-of-type(1){left:0}.cb-rsi-track span:nth-of-type(2){left:30%}.cb-rsi-track span:nth-of-type(3){left:50%}.cb-rsi-track span:nth-of-type(4){left:70%}.cb-rsi-track span:nth-of-type(5){left:100%}
+.cb-columns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cb-columns>div,.cb-alert-list{min-width:0;padding:8px;border:1px solid #344252;border-radius:9px;background:#0c131c}.cb-columns h4,.cb-alert-list h4{margin:0 0 7px;color:#b8c6d7;font-size:8px;letter-spacing:.1em}.cb-level,.cb-print{display:flex;justify-content:space-between;gap:6px;padding:6px 0;border-top:1px solid #263443;font-size:8px}.cb-level span,.cb-print span{color:#d2dbe5}.cb-alert-list{margin-top:8px}.cb-foot{margin:9px 0 0;color:#8797aa;font-size:8px;line-height:1.5}.coinbase-btc-intel>p,.cb-columns p,.cb-alert-list p{color:#9baabc;font-size:8px;line-height:1.5;margin:4px 0}
+@media(max-width:650px){.cb-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cb-columns{grid-template-columns:1fr}.coinbase-btc-intel{padding:10px}}
+</style>
+
+<style id="jarvis-release-notice-style">
+#jarvisReleaseNotice{position:fixed;z-index:100000;top:12px;left:50%;transform:translateX(-50%);width:min(680px,calc(100vw - 24px));display:none;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid #45dfff88;border-radius:12px;background:#081722f5;box-shadow:0 12px 40px #0009;color:#effaff;font:600 13px/1.4 Inter,system-ui,sans-serif;backdrop-filter:blur(12px)}
+#jarvisReleaseNotice.visible{display:flex}
+#jarvisReleaseNotice button{flex:0 0 auto;border:1px solid #45dfff88;border-radius:8px;background:#123449;color:#fff;padding:9px 12px;font-weight:850;cursor:pointer}
+#jarvisReleaseNotice small{display:block;color:#a9c7d5;font-weight:500}
+@media(max-width:520px){#jarvisReleaseNotice{align-items:flex-start;flex-direction:column;gap:8px}#jarvisReleaseNotice button{width:100%}}
+</style>
+<div id="jarvisReleaseNotice" role="status" aria-live="polite">
+ <div><strong>JARVIS HAS BEEN UPDATED</strong><small>Refresh your page to load the latest Jarvis updates and calls.</small></div>
+ <button type="button" id="jarvisReleaseRefresh">REFRESH PAGE ↻</button>
+</div>
+<script id="jarvis-release-version-check">
+(()=>{
+ const notice=document.getElementById('jarvisReleaseNotice');
+ const refresh=document.getElementById('jarvisReleaseRefresh');
+ const pageBuild=document.querySelector('meta[name="jarvis-runtime-build"]')?.content||'';
+ let checking=false;
+ refresh?.addEventListener('click',()=>window.location.reload());
+ async function checkRelease(){
+  if(checking||document.visibilityState==='hidden')return;
+  checking=true;
+  try{
+   const response=await fetch('/api/v1/version',{credentials:'same-origin',cache:'no-store',headers:{'Cache-Control':'no-cache'}});
+   if(!response.ok)return;
+   const data=await response.json();
+   if(data.build_id&&pageBuild&&data.build_id!==pageBuild)notice?.classList.add('visible');
+  }catch(_error){}
+  finally{checking=false;}
+ }
+ window.setTimeout(checkRelease,12000);
+ window.setInterval(checkRelease,45000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkRelease()});
+})();
+</script>
+</body></html>+entry.toLocaleString()+' · Entry evidence '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'—')+'%</small>'+guideHtml+'<div class="pt-trade-progress '+(favorable?'favorable':'adverse')+'"><div class="pt-trade-progress-head"><span>'+esc(progressLabel)+'</span><b>'+(floating>=0?'+':'')+'$'+floating.toFixed(2)+' · '+(floatingPct>=0?'+':'')+floatingPct.toFixed(3)+'%</b></div><div class="pt-trade-progress-track"><i style="width:'+progress.toFixed(1)+'%"></i></div></div><div class="pt-position-prices"><span>LIVE <b>$'+mark.toLocaleString()+'</b></span><span>STOP <b>$'+stop.toLocaleString()+'</b></span><span>TARGET <b>$'+target.toLocaleString()+'</b></span></div><details class="pt-reason-details"><summary>WHY THIS TRADE?</summary><p>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.brain_consensus?.reason||'Member-selected practice entry')+'</p><p>Evidence score: '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'Member choice')+' · Brain votes: '+esc(p.reasoning?.brain_consensus?.votes??p.reasoning?.member_auto_entry?.brain_votes??'—')+'/3</p><p>Risk: '+esc(p.reasoning?.risk?.stop_pct??p.reasoning?.risk?.stop_distance_pct??'—')+'% stop · '+esc(p.reasoning?.risk?.target_pct??p.reasoning?.risk?.target_distance_pct??'—')+'% target</p></details></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>';
+  }).join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium/Insane background scanning.</div>';
+  root.querySelectorAll('[data-pt-close]').forEach(btn=>btn.addEventListener('click',()=>closePosition(btn.dataset.ptClose,btn)));
+  root.querySelectorAll('[data-pt-flip]').forEach(btn=>btn.addEventListener('click',()=>flipPosition(btn.dataset.ptFlip,btn)));
+ }
+ function renderHistory(){
+  const root=$('ptHistory'),rows=(account.history||[]).filter(x=>x.status==='CLOSED');
+  root.innerHTML=rows.length?rows.slice(0,25).map(p=>'<article class="pt-history-card"><div><b>'+esc(p.asset)+' · '+esc(p.direction)+' · '+esc(p.strategy.toUpperCase())+'</b><small>'+p.timeframe+'m · Entry '+Number(p.entry).toLocaleString()+' · Exit '+(p.exit==null?'—':Number(p.exit).toLocaleString())+' · '+esc(p.exit_reason||'')+'<br>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.source||'Paper trade')+'</small></div><div><b class="'+(p.outcome==='WIN'?'win':p.outcome==='LOSS'?'loss':p.outcome==='FLIP'?'flip':'')+'">'+esc(p.outcome||'CLOSED')+' · '+(Number(p.pnl||0)>=0?'+':'')+'$'+Number(p.pnl||0).toFixed(2)+'</b><small>'+Number(p.net_pct||0).toFixed(3)+'% net</small></div></article>').join(''):'<div class="pt-empty">Your private results will appear here after your first simulated trade settles.</div>';
+ }
+ async function refresh(){
+  if(!document.body.classList.contains('member-authenticated'))return;
+  try{data=await api('/dashboard');limits=data.limits;account=data.account;renderAccount();}catch(error){$('ptSaveStatus').textContent=error.message}
+ }
+ async function savePreferences(){
+  const get=type=>[...document.querySelectorAll('[data-pt-type="'+type+'"]:checked')].map(x=>x.value);
+  const assets=get('asset'),strategies=get('strategy'),timeframes=get('timeframe').map(Number);
+  if(!assets.length||!strategies.length||!timeframes.length){$('ptSaveStatus').textContent='Choose at least one market, style and timeframe.';return}
+  const button=$('ptSavePreferences');button.disabled=true;$('ptSaveStatus').textContent='Saving your private settings…';
+  try{await api('/preferences','PUT',{assets,strategies,timeframes,auto_trade:!!$('ptAutoTrade').checked});$('ptSaveStatus').textContent='Saved to your personal account.';await refresh();}
+  catch(error){$('ptSaveStatus').textContent=error.message}
+  finally{button.disabled=false}
+ }
+ async function openPosition(direction,button){
+  const body={asset:$('ptEntryAsset').value,direction,strategy:$('ptEntryStrategy').value,timeframe_minutes:Number($('ptEntryTimeframe').value),notional:Number($('ptNotional').value)};
+  button.disabled=true;button.dataset.old=button.textContent;button.textContent='OPENING PAPER TRADE…';
+  try{const result=await api('/positions','POST',body);$('ptSaveStatus').textContent=result.asset+' '+result.direction+' simulated at '+Number(result.entry_price).toLocaleString()+'. No real order sent.';await refresh();}
+  catch(error){$('ptSaveStatus').textContent=error.message}
+  finally{button.disabled=false;button.textContent=button.dataset.old||'SIMULATE'}
+ }
+ async function flipPosition(id,button){
+  button.disabled=true;button.textContent='FLIPPING…';
+  try{const result=await api('/positions/'+encodeURIComponent(id)+'/flip','POST',{});$('ptSaveStatus').textContent='Original call recorded as FLIP. New '+result.new_direction+' paper position opened.';await refresh();}
+  catch(error){$('ptSaveStatus').textContent=error.message;button.disabled=false;button.textContent='FLIP CALL'}
+ }
+ async function closePosition(id,button){
+  button.disabled=true;button.textContent='CLOSING…';
+  try{const result=await api('/positions/'+encodeURIComponent(id)+'/close','POST',{});$('ptSaveStatus').textContent='Paper trade settled '+result.outcome+' · '+(result.realized_pnl>=0?'+':'')+'$'+result.realized_pnl.toFixed(2);await refresh();}
+  catch(error){$('ptSaveStatus').textContent=error.message;button.disabled=false;button.textContent='CLOSE POSITION'}
+ }
+ $('ptSavePreferences').addEventListener('click',savePreferences);
+ $('ptOpenUp').addEventListener('click',()=>openPosition('UP',$('ptOpenUp')));
+ $('ptOpenDown').addEventListener('click',()=>openPosition('DOWN',$('ptOpenDown')));
+ $('ptRefresh').addEventListener('click',refresh);
+ window.addEventListener('obsidian-session-ready',refresh);
+ setInterval(updatePremiumLive,2000);window.addEventListener('obsidian-session-ready',updatePremiumLive);
+ document.querySelector('[data-view="paper"]')?.addEventListener('click',refresh);
+ refresh();setInterval(()=>{if(document.getElementById('view-paper')?.classList.contains('active'))refresh()},10000);
+})();
+</script>
+
+<script id="owner-stripe-status">
+(()=> {
+ const panel=document.getElementById('ownerStripePanel'),grid=document.getElementById('ownerStripeStatus');
+ const overall=document.getElementById('ownerStripeOverall'),refresh=document.getElementById('ownerStripeRefresh');
+ if(!panel||!grid||!overall||!refresh)return;
+ const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+ const card=(label,value,detail)=>'<div class="stripe-status-card"><small>'+esc(label)+'</small><b>'+esc(value)+'</b><span>'+esc(detail)+'</span></div>';
+ async function load(){
+  refresh.disabled=true;refresh.textContent='Checking…';overall.className='stripe-state pending';overall.textContent='CHECKING CONNECTION';grid.innerHTML='<div class="empty">Checking Stripe and webhook configuration…</div>';
+  try{
+   const response=await fetch('/api/v1/billing/admin/stripe-status',{credentials:'same-origin',cache:'no-store'});
+   const data=await response.json();if(!response.ok)throw new Error(data.detail||'Stripe status is unavailable.');
+   const account=data.account||{},webhook=data.webhook||{},missing=webhook.missing_events||[];
+   overall.className='stripe-state '+(data.checkout_ready?'good':'bad');overall.textContent=data.checkout_ready?'CHECKOUT CONFIGURED':'SETUP NEEDS ATTENTION';
+   const mode=data.stripe_mode==='live'?'LIVE MODE':data.stripe_mode==='test'?'TEST MODE':'KEY MISSING';
+   const accountName=account.name||account.id||'Connected account not verified';
+   const due=Number(account.currently_due_count||0);
+   const webhookValue=webhook.enabled?(missing.length?'EVENTS MISSING':'ENABLED'):(webhook.endpoint_found?'DISABLED':'NOT FOUND');
+   const webhookDetail=missing.length?'Missing: '+missing.join(', '):'Checkout and subscription events selected';
+   grid.innerHTML=[
+    card('STRIPE MODE',mode,data.live_mode_required?'Live payments required':'Live mode requirement is not enforced'),
+    card('SERVER CONNECTION',data.stripe_api_connected?'CONNECTED':'NOT VERIFIED',data.secret_configured?'Server key is configured; its value stays hidden':'Server key is missing or invalid'),
+    card('STRIPE ACCOUNT',accountName,(account.country||'Country unavailable')+' · '+(account.default_currency||'currency unavailable').toUpperCase()),
+    card('PAYMENTS & PAYOUTS',(account.charges_enabled?'CHARGES ON':'CHARGES OFF')+' · '+(account.payouts_enabled?'PAYOUTS ON':'PAYOUTS OFF'),account.details_submitted?'Business details submitted': 'Business details not fully submitted'),
+    card('ACCOUNT REQUIREMENTS',due===0?'NO ITEMS DUE':due+' ITEMS DUE','Outstanding Stripe verification requirements'),
+    card('WEBHOOK',webhookValue,webhookDetail),
+    card('WEBHOOK SIGNING',data.webhook_signing_secret_configured?'SECRET CONFIGURED':'SECRET MISSING','Signing secret is checked but never displayed'),
+    card('DATABASE',data.database_connected?'CONNECTED':'NOT CONNECTED','Membership and billing records'),
+    card('RETURN URL',data.base_url_configured?'HTTPS CONFIGURED':'NOT CONFIGURED','Secure checkout return destination'),
+    card('AUTOMATIC TAX',data.automatic_tax_enabled?'ENABLED':'OFF','Only enable after tax registration is configured')
+   ].join('');
+   if(data.stripe_error)grid.insertAdjacentHTML('beforeend',card('STRIPE CHECK', 'NOT VERIFIED',data.stripe_error));
+  }catch(error){overall.className='stripe-state bad';overall.textContent='STATUS UNAVAILABLE';grid.innerHTML='<div class="empty">'+esc(error.message)+'</div>';}
+  finally{refresh.disabled=false;refresh.textContent='Refresh Stripe status';}
+ }
+ refresh.addEventListener('click',load);
+ document.querySelector('.nav-item[data-view="admin"]')?.addEventListener('click',()=>setTimeout(load,0));
+ window.addEventListener('obsidian-session-ready',()=>{if(document.body.classList.contains('member-owner'))load();});
+})();
+</script>
+<style id="obsidian-insane-tier">
+/* Insane is a distinct strategy tier, not a recolored Premium badge. */
+body.member-insane{--tier-accent:#ff9d54;--tier-glow:#ff9d5430}
+body.member-insane .topbar{border-color:#ff9d54aa;box-shadow:0 8px 38px #ff8b3a30,inset 0 0 24px #ff9d5412}
+body.member-insane .brand h1{color:#ffd0a5;text-shadow:0 0 22px #ff9d5477}
+body.member-insane .brand .mark,body.member-insane .logo-mark{border-color:#ffad70;box-shadow:0 0 25px #ff9d5466}
+body.member-insane .panel,body.member-insane .asset,body.member-insane .master-panel,body.member-insane .stat{border-color:#8d5434;box-shadow:0 14px 36px #09060499,inset 0 1px 0 #ffd0a522}
+body.member-insane .section-head h2,body.member-insane .section-head h3,body.member-insane .asset-name{color:#ffd0a5}
+body.member-insane .nav-item.active{background:linear-gradient(105deg,#4a2818,#241923);border-color:#ffad70;color:#fff0e5;box-shadow:0 0 20px #ff9d5433,inset 3px 0 #ffad70}
+body.member-insane .radar-ring{border-color:#ffad70;box-shadow:0 0 15px #ff9d5466;animation:obsidianGoldPulse 2.2s ease-in-out infinite}
+body.member-insane .membership-tier-label{color:#ffc18e}
+body.member-insane .pt-standard-only{display:none!important}
+</style>
+
+<style id="obsidian-direct-navigation-only">
+/* Mobile and desktop navigation is the visible sticky quick-nav; no hamburger/drawer is required. */
+#menuToggle.menu-trigger,#drawer.drawer,#drawerShade.drawer-shade{display:none!important;visibility:hidden!important;pointer-events:none!important}
+.quick-nav{position:sticky!important;top:0!important;z-index:80!important;display:flex!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:thin!important;touch-action:pan-x!important;-webkit-overflow-scrolling:touch!important}
+.quick-nav-btn{flex:0 0 auto!important;min-height:44px!important;touch-action:manipulation!important;pointer-events:auto!important}
+</style>
+<style id="obsidian-tier-command-deck">
+.pt-tier-chart-wrap{margin:14px 0 16px;padding:13px;border:1px solid #a88b55;border-radius:15px;background:linear-gradient(145deg,#211d15,#0d121a);box-shadow:0 12px 32px #0006}
+.pt-tier-chart-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.pt-tier-chart-head>div{display:grid;gap:4px;min-width:0}.pt-tier-chart-head small{font-size:8px;letter-spacing:.16em;font-weight:950;color:#e8d19e}.pt-tier-chart-head b{font-size:15px;color:#fff0c9;letter-spacing:.02em}.pt-tier-chart-head span{font-size:9px;color:#a9a18e}.pt-tier-chart-select{display:grid;gap:4px;color:#d6c49d;font-size:8px;letter-spacing:.12em;font-weight:900}.pt-tier-chart-select select{min-width:150px;padding:9px 10px;border:1px solid #8c7448;border-radius:8px;background:#10151d;color:#fff0c9;font-weight:800}
+#ptTierTradingView{display:block;width:100%;height:520px;border:1px solid #514832;border-radius:10px;background:#080c12}.pt-tier-chart-wrap>p{margin:8px 2px 0;color:#8e99a8;font-size:8px;line-height:1.5}
+body.member-premium .pt-premium-console,body.member-owner .pt-premium-console{border-color:#b7a16c;background:radial-gradient(ellipse at 88% 0,#c8ad6b24,transparent 48%),linear-gradient(135deg,#29271f,#131820 60%,#101419)}
+body.member-premium .pt-premium-head small,body.member-owner .pt-premium-head small{color:#e6d39e}body.member-premium .pt-premium-head h3,body.member-owner .pt-premium-head h3{color:#f3e8c9}body.member-premium .pt-premium-head>span,body.member-owner .pt-premium-head>span{border-color:#b8a16d;color:#e9d7a8}
+body.member-premium .pt-live-depth-wrap,body.member-owner .pt-live-depth-wrap,body.member-premium .pt-live-snapshot,body.member-owner .pt-live-snapshot{border-color:#8f7b52}
+body.member-insane .pt-premium-only{display:block!important}body.member-insane .pt-upgrade-prompt{display:none!important}
+body.member-insane .pt-premium-console{border:1px solid #ff3156;background:radial-gradient(ellipse at 88% 0,#ff174833,transparent 48%),linear-gradient(145deg,#260b16,#100b14 62%,#080a10);box-shadow:0 0 34px #ff174822,inset 0 0 35px #ff17480d}
+body.member-insane .pt-premium-head small,body.member-insane .pt-premium-head>span{color:#ff8da2;border-color:#ff3156}body.member-insane .pt-premium-head h3{color:#fff0f3;text-shadow:0 0 18px #ff315655}body.member-insane .pt-premium-head p{color:#c69aa6}
+body.member-insane .pt-live-snapshot,body.member-insane .pt-live-depth-wrap,body.member-insane .pt-radar-matrix-wrap{border-color:#a52643;background:linear-gradient(110deg,#240d18,#110b13)}
+body.member-insane .pt-live-depth-head small,body.member-insane .pt-radar-matrix-head small{color:#ff8da2}
+body.member-insane .pt-tier-chart-wrap{border-color:#ff3156;background:radial-gradient(ellipse at 90% 0,#ff174822,transparent 50%),linear-gradient(145deg,#220b15,#0b0c13);box-shadow:0 0 24px #ff17481a}
+body.member-insane .pt-tier-chart-head small,body.member-insane .pt-tier-chart-head b{color:#ffdce4}body.member-insane .pt-tier-chart-head span,body.member-insane .pt-tier-chart-select{color:#d99aa9}body.member-insane .pt-tier-chart-select select{border-color:#b52b4c;color:#ffe5eb;background:#160b12}body.member-insane #ptTierTradingView{border-color:#7f1e39}
+body.member-insane .pt-premium-grid article{border-color:#8e2944;background:linear-gradient(145deg,#210d17,#100b13)}body.member-insane .pt-premium-grid article small{color:#ff8da2}
+@media(max-width:650px){.pt-tier-chart-head{align-items:stretch;flex-direction:column}.pt-tier-chart-select select{width:100%}#ptTierTradingView{height:430px}}
+/* Premium's identity is brushed gold and silver, with restrained highlights. */
+body.member-premium{--tier-accent:#d7bd7a;--tier-glow:#d7bd7a30}
+body.member-premium .topbar{border-bottom-color:#b79b60!important;box-shadow:0 8px 30px #b79b6018}
+body.member-premium .brand h1,body.member-premium .section-head h2,body.member-premium .section-head h3{color:#ead9a9;text-shadow:0 0 18px #b89a5533}
+body.member-premium .brand .mark{border-color:#c9ad70;box-shadow:0 0 22px #c9ad7044}
+body.member-premium .panel,body.member-premium .asset,body.member-premium .stat,body.member-premium .master-panel{border-color:#796b4b}
+body.member-premium .nav-item.active{border-color:#c9ad70;background:linear-gradient(110deg,#423a25,#1a1b1b);color:#f5e7bd}
+/* Insane's full dashboard uses a red neon palette and radar glow. */
+body.member-insane{--tier-accent:#ff3156;--tier-glow:#ff315638;background:radial-gradient(ellipse at 50% -15%,#55112688,transparent 44%),radial-gradient(ellipse at 100% 28%,#400c2044,transparent 34%),#08070d}
+body.member-insane .topbar{border-bottom-color:#ff3156!important;box-shadow:0 8px 34px #ff174822}
+body.member-insane .brand h1,body.member-insane .section-head h2,body.member-insane .section-head h3,body.member-insane .asset-name{color:#ff9bad;text-shadow:0 0 18px #ff315655}
+body.member-insane .brand .mark,body.member-insane .logo-mark{border-color:#ff3156;box-shadow:0 0 25px #ff174877,inset 0 0 16px #ff174822}
+body.member-insane .panel,body.member-insane .asset,body.member-insane .master-panel,body.member-insane .stat{border-color:#8d2541!important;box-shadow:0 12px 34px #0008,inset 0 0 22px #ff17480a}
+body.member-insane .nav-item.active{background:linear-gradient(105deg,#511126,#210b17)!important;border-color:#ff3156!important;color:#ffe4eb!important;box-shadow:0 0 20px #ff174833,inset 3px 0 #ff3156!important}
+body.member-insane .radar{--radar:#ff3156!important;box-shadow:0 0 28px #ff174844,inset 0 0 22px #ff174822}
+body.member-insane .radar-ring{border-color:#ff5271!important;box-shadow:0 0 16px #ff174877!important}
+body.member-insane .meter i,body.member-insane .meter i.up,body.member-insane .meter i.down{background:linear-gradient(90deg,#b20e37,#ff3156)!important;box-shadow:0 0 14px #ff315688!important}
+body.member-insane .direction.up,body.member-insane .direction.down{border-color:#ff3156!important;box-shadow:0 0 15px #ff315633}
+</style>
+<script id="obsidian-tier-chart-loader">
+(function(){
+ const frame=document.getElementById('ptTierTradingView'),select=document.getElementById('ptTierChartSymbol');
+ if(!frame||!select)return;
+ let loadedSymbol='';
+ function loadChart(){
+  const tier=document.body.dataset.membership;
+  if(!['premium','insane','owner'].includes(tier))return;
+  const symbol=select.value||'BINANCE:BTCUSDT';
+  if(loadedSymbol===symbol&&frame.src!=='about:blank')return;
+  const params=new URLSearchParams({symbol,interval:'1',theme:'dark',style:'1',timezone:'Etc/UTC',withdateranges:'1',hide_side_toolbar:'0',allow_symbol_change:'1',saveimage:'0',details:'1',hotlist:'0',calendar:'0',hideideas:'1',locale:'en'});
+  frame.src='https://www.tradingview.com/widgetembed/?'+params.toString();loadedSymbol=symbol;
+ }
+ select.addEventListener('change',loadChart);window.addEventListener('obsidian-session-ready',loadChart);
+ const observer=new MutationObserver(loadChart);observer.observe(document.body,{attributes:true,attributeFilter:['class','data-membership']});
+ if(document.body.dataset.membership)loadChart();
+})();
+</script>
+<style id="obsidian-responsive-tier-workspaces">
+/* Responsive workstation layout: roomy on desktop, touch-first on phones. */
+@media(min-width:1100px){
+ .shell{max-width:1680px;margin-inline:auto;padding-inline:clamp(22px,2.2vw,42px)}
+ .overview-workspace{grid-template-columns:minmax(0,1fr) minmax(300px,360px);gap:18px}
+ .pt-premium-console{padding:clamp(20px,2vw,32px)}
+ .pt-premium-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ .pt-live-snapshot{gap:12px;padding:16px}
+ #ptTierTradingView{height:min(66vh,720px);min-height:560px}
+ #priceChart{height:clamp(420px,54vh,680px)}
+ .quick-nav{justify-content:center}
+}
+@media(min-width:651px) and (max-width:1099px){
+ .shell{padding-inline:18px}
+ .overview-workspace{grid-template-columns:minmax(0,1fr)}
+ .pt-premium-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #ptTierTradingView{height:500px}
+}
+@media(max-width:650px){
+ html,body{max-width:100%;overflow-x:hidden}
+ .shell{width:100%;padding:10px 10px calc(24px + env(safe-area-inset-bottom))}
+ .topbar{gap:8px;flex-wrap:wrap}
+ .topbar .brand{min-width:0;flex:1 1 100%}
+ .topright{width:100%;justify-content:space-between;gap:6px;flex-wrap:wrap}
+ .quick-nav{margin-inline:-10px;padding:8px 10px 10px;gap:6px;scroll-snap-type:x proximity}
+ .quick-nav-btn{min-height:44px;padding:10px 12px;font-size:11px;scroll-snap-align:start}
+ .view-heading{align-items:flex-start;gap:8px;flex-wrap:wrap}
+ .view-heading h2{font-size:19px;line-height:1.15}
+ .layout,.overview-workspace,.overview-main,.pt-layout{display:grid;grid-template-columns:minmax(0,1fr);min-width:0}
+ .panel,.asset,.pt-panel,.pt-premium-console,.pt-controls{min-width:0;max-width:100%}
+ .asset-grid,.timeframe-grid{grid-template-columns:minmax(0,1fr)!important}
+ .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .pt-premium-console{margin:10px 0;padding:12px;border-radius:14px}
+ .pt-premium-head{flex-direction:column;gap:8px}
+ .pt-premium-head>span{white-space:normal;align-self:flex-start}
+ .pt-live-snapshot{grid-template-columns:minmax(0,1fr);gap:7px;padding:9px}
+ .pt-live-snapshot>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ .pt-live-snapshot>div b{text-align:right}
+ .pt-radar-matrix{overflow-x:auto}
+ .pt-live-depth{overflow-x:auto}
+ .pt-premium-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+ .pt-tier-chart-wrap{padding:10px;margin:10px 0 12px}
+ .pt-tier-chart-head{align-items:stretch;flex-direction:column;gap:9px}
+ .pt-tier-chart-select{width:100%}
+ .pt-tier-chart-select select{width:100%;min-height:44px;font-size:14px}
+ #ptTierTradingView{height:420px;min-height:380px}
+ #priceChart{height:320px;min-height:280px}
+ .chart-toolbar{gap:8px}
+ .chart-controls{display:flex;overflow-x:auto;max-width:100%;padding-bottom:5px;-webkit-overflow-scrolling:touch}
+ .chart-controls button{flex:0 0 auto;min-height:40px}
+ .chart-top{flex-wrap:wrap;gap:6px}
+ .chart-top span{margin-left:0;width:100%}
+ .chart-legend{flex-direction:column;gap:6px}
+ .book-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .depth-head,.depth-row{min-width:520px}
+ .commodity-15m-grid{grid-template-columns:minmax(0,1fr)!important}
+ button,select,input{max-width:100%;touch-action:manipulation}
+ .pt-premium-grid article{min-width:0}
+}
+@media(prefers-reduced-motion:reduce){
+ body.member-premium *,body.member-insane *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+</style>
+<script id="obsidian-verified-overview-stats">
+(()=>{
+ const ids=["siteSettledCount","siteWinRate","siteCurrentStreak","siteBestStreak","siteOpenPaper"];
+ if(!ids.every(id=>document.getElementById(id)))return;
+ const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
+ async function load(){
+  if(!document.body.classList.contains('member-owner')){
+   put("siteSettledCount","PRIVATE");put("siteWinRate","PRIVATE");put("siteCurrentStreak","PRIVATE");put("siteBestStreak","PRIVATE");put("siteOpenPaper","PRIVATE");
+   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Owner-only practice-run statistics";return;
+  }
+  try{
+   const response=await fetch("/api/v1/practice/performance",{credentials:"same-origin",cache:"no-store"});
+   const data=await response.json().catch(()=>({}));
+   if(response.status===403){
+    put("siteSettledCount","PRIVATE");put("siteWinRate","PRIVATE");put("siteCurrentStreak","PRIVATE");put("siteBestStreak","PRIVATE");put("siteOpenPaper","PRIVATE");
+    const note=document.getElementById("siteSettledNote");if(note)note.textContent="Owner-only practice-run statistics";return;
+   }
+   if(!response.ok)throw new Error(data.detail||"Performance feed unavailable");
+   if(!data.run){
+    put("siteSettledCount","NO RUN");put("siteWinRate","NO SAMPLE");put("siteCurrentStreak","0");put("siteBestStreak","0");put("siteOpenPaper","0");
+    const note=document.getElementById("siteSettledNote");if(note)note.textContent="No completed practice run yet";return;
+   }
+   const r=data.run;put("siteSettledCount",String(Number(r.settled||0)));
+   put("siteWinRate",r.win_rate==null?"NO SAMPLE":Number(r.win_rate).toFixed(1)+"%");
+   const streak=Number(r.current_streak||0),kind=String(r.current_streak_type||"").toUpperCase();
+   put("siteCurrentStreak",streak?(streak+" "+(kind==="LOSS"?"LOSSES":"WINS")):"0");
+   put("siteBestStreak",String(Number(r.best_win_streak||0)));put("siteOpenPaper",String(Number(r.open||0)));
+   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Latest verified paper run · "+String(r.status||"active").replaceAll("_"," ");
+  }catch(_){
+   put("siteSettledCount","UNAVAILABLE");put("siteWinRate","UNAVAILABLE");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
+   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Could not load verified results · retrying";
+  }
+ }
+ load();window.addEventListener("obsidian-membership-ready",()=>{if(document.body.classList.contains("member-owner"))load()});document.addEventListener("visibilitychange",()=>{if(!document.hidden&&document.body.classList.contains("member-owner"))load()});setInterval(()=>{if(document.body.classList.contains("member-owner"))load()},30000);
+})();
+</script>
+<style id="obsidian-real-data-overview-style">
+.spot-overview-panel{margin-top:10px;padding:13px;border-color:#57436f;background:linear-gradient(145deg,#171426,#0c111a)}
+.spot-overview-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:11px}
+.spot-overview-head b{display:block;font-size:10px;letter-spacing:.14em;color:#e6d4ff}
+.spot-overview-head small,.spot-source-note{display:block;margin-top:5px;color:#9d91b5;font-size:9px;line-height:1.5}
+.spot-overview-head>span{font-size:8px;color:#9ce9c2;font-weight:900;letter-spacing:.1em}
+.spot-overview-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+.spot-quote{min-width:0;padding:9px 8px;border:1px solid #3b344f;border-radius:9px;background:#0d111b}
+.spot-quote>b{display:block;color:#b9a4d8;font-size:9px;letter-spacing:.12em}
+.spot-quote>strong{display:block;margin:7px 0 5px;color:#f5f0ff;font-size:clamp(11px,1.2vw,15px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.spot-quote>small{display:block;color:#8f9caf;font-size:8px}
+.spot-quote .up{color:#72e6a9}.spot-quote .down{color:#ff8e9e}
+.spot-quote .spot-bidask{margin-top:5px;line-height:1.5}
+.overview-positions .empty,.overview-performance .empty{padding:15px 12px;text-align:center;line-height:1.6;color:#b4c1d1}
+.overview-positions td,.overview-performance td{white-space:nowrap}
+#positions .empty-state-detail,#performance .empty-state-detail{white-space:normal;min-width:240px}
+@media(max-width:650px){.spot-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.spot-quote:last-child{grid-column:1/-1}.spot-overview-head{flex-direction:column}.spot-overview-head>span{align-self:flex-start}}
+</style><script id="obsidian-live-overview-data">
+(()=>{
+ const $=id=>document.getElementById(id);
+ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const money=(v,d=2)=>Number.isFinite(Number(v))?Number(v).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d}):"—";
+ const price=v=>{const n=Number(v);if(!Number.isFinite(n))return"—";return n>=1000?"$"+money(n,2):n>=1?"$"+money(n,3):"$"+money(n,5)};
+ const set=(id,v)=>{const e=$(id);if(e)e.textContent=v};
+ async function loadSpot(){
+  const grid=$("obsidianSpotOverview");if(!grid)return;
+  try{
+   const r=await fetch("/api/v1/market/overview",{cache:"no-store"}),j=await r.json();
+   if(!r.ok)throw new Error(j.detail||"Exchange feed unavailable");
+   const rows=Array.isArray(j.markets)?j.markets:[];
+   grid.innerHTML=rows.filter(x=>!document.body.classList.contains('member-free')||['BTC','ETH','SOL'].includes(String(x.asset||'').toUpperCase())).map(x=>{
+    const ok=x.status==="LIVE"&&Number.isFinite(Number(x.price));
+    const ch=Number(x.change_24h_pct),cl=ch>0?"up":ch<0?"down":"";
+    return '<article class="spot-quote"><b>'+esc(x.asset)+'</b><strong>'+(ok?price(x.price):"QUOTE UNAVAILABLE")+'</strong><small class="'+cl+'">'+(ok?(ch>0?"+":"")+money(ch,2)+"% · 24H":"No fresh quote")+'</small><small class="spot-bidask">'+(ok?"BID "+price(x.bid)+" · ASK "+price(x.ask):"Source: Binance spot")+'</small></article>';
+   }).join("");
+   set("spotOverviewUpdated",j.updated_at?"UPDATED "+new Date(j.updated_at).toLocaleTimeString():"UPDATE TIME UNAVAILABLE");
+   set("spotOverviewSource",j.ok?"Source: "+j.source+". Spot prices are not Polymarket or Kalshi contract prices.":"Live exchange data is temporarily unavailable. Values are not estimated.");
+  }catch(_){
+   const fallbackAssets=(document.body.classList.contains("member-premium")||document.body.classList.contains("member-insane"))?["BTC","ETH","SOL","XRP","DOGE","BNB","HYPE"]:["BTC","ETH","SOL"];
+   grid.innerHTML=fallbackAssets.map(a=>'<article class="spot-quote"><b>'+a+'</b><strong>QUOTE UNAVAILABLE</strong><small>Waiting for Binance response</small></article>').join("");
+   set("spotOverviewUpdated","FEED UNAVAILABLE");set("spotOverviewSource","Binance could not return a fresh quote. No placeholder prices are shown.");
+  }
+ }
+ let contractStatusAccessDenied=false;
+ async function loadContractStatus(){
+  if(contractStatusAccessDenied){set('polyStatus','CONTRACT ACCESS RESTRICTED');set('kalshiStatus','CONTRACT ACCESS RESTRICTED');return;}
+  if(!(document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')||document.body.classList.contains('member-owner'))){
+   set('polyStatus','PREMIUM CONTRACT FEED');set('kalshiStatus','PREMIUM CONTRACT FEED');return;
+  }
+  try{
+   const r=await fetch("/api/v1/snapshot",{credentials:"same-origin",cache:"no-store"});
+   if(!r.ok){if(r.status===401||r.status===403)contractStatusAccessDenied=true;const msg=r.status===401?"SIGN IN TO CHECK CONTRACT FEEDS":r.status===403?"PREMIUM CONTRACT ACCESS REQUIRED":r.status===402?"MEMBERSHIP REQUIRED":"CONTRACT FEED UNAVAILABLE";set("polyStatus",msg);set("kalshiStatus",msg);return;}
+   const d=await r.json(),contracts=Array.isArray(d.contracts)?d.contracts:[];
+   const now=Date.now()/1000;
+   for(const [venue,id] of [["POLYMARKET","polyStatus"],["KALSHI","kalshiStatus"]]){
+    const matches=contracts.filter(x=>String(x.venue||x.exchange||"").toUpperCase().includes(venue));
+    const fresh=matches.filter(x=>{const t=Number(x.received_ts||x.server_received_ts||0);return t>0&&now-t>=-3&&now-t<=30});
+    set(id,fresh.length?("LIVE CONTRACT QUOTES · "+fresh.length):"NO FRESH CONTRACT QUOTES");
+   }
+  }catch(_){set("polyStatus","CONTRACT STATUS UNAVAILABLE");set("kalshiStatus","CONTRACT STATUS UNAVAILABLE");}
+ }
+ function renderPositions(rows){
+  const body=$("positions");if(!body)return;
+  if(!rows.length){body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail"><b>NO OPEN PAPER TRADES</b><br>Your personal simulated positions will appear here after you open a paper entry. No trades have been invented.</div></td></tr>';set("positionCount","0 OPEN");return;}
+  set("positionCount",rows.length+" OPEN");
+  body.innerHTML=rows.map(x=>{
+   const pnl=Number(x.unrealized_pnl),state=String(x.status||"OPEN");
+   return '<tr><td>'+esc(x.asset)+' / BINANCE SPOT</td><td>'+esc(x.strategy||"PAPER")+' · '+esc(x.timeframe)+'M</td><td>'+esc(x.direction)+'</td><td>'+price(x.entry)+'</td><td>'+price(x.mark_price)+'</td><td class="'+(pnl>0?"up":pnl<0?"down":"")+'">'+(Number.isFinite(pnl)?(pnl>0?"+":"")+"$"+money(pnl):"MARK UNAVAILABLE")+'</td><td>'+esc(state)+'</td></tr>';
+  }).join("");
+ }
+ function renderPerformance(account){
+  const body=$("performance");if(!body)return;
+  const settled=Number(account.closed||account.settled||0),wins=Number(account.wins||0),losses=Number(account.losses||0),flips=Number(account.flips||0);
+  const rate=account.win_rate;
+  if(!settled){body.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail"><b>NO SETTLED PAPER RESULTS YET</b><br>Wins, losses and win rate will populate from your actual closed paper positions. Open positions are not counted as wins or losses.</div></td></tr>';return;}
+  body.innerHTML='<tr><td>YOUR PAPER ACCOUNT</td><td>'+settled+'</td><td>'+wins+'</td><td>'+losses+'</td><td>'+(rate==null?"NO DECISIVE SAMPLE":money(rate,1)+"%")+'</td><td>VERIFIED CLOSED POSITIONS · '+flips+' FLIPS SEPARATE</td></tr>';
+ }
+ let paperDashboardAccessDenied=false;
+ async function loadPaper(){
+  if(paperDashboardAccessDenied||!(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')))return;
+  try{
+   const r=await fetch("/api/v1/paper/dashboard",{credentials:"same-origin",cache:"no-store"});
+   const d=await r.json().catch(()=>({}));
+   if(!r.ok){
+    if(r.status===401||r.status===403)paperDashboardAccessDenied=true;
+    const msg=r.status===401?"SIGN IN TO VIEW YOUR PAPER ACCOUNT":r.status===403?"PAPER ACCOUNT NOT INCLUDED IN YOUR MEMBERSHIP":r.status===402?"MEMBERSHIP REQUIRED TO VIEW PAPER ACCOUNT":"PAPER ACCOUNT UNAVAILABLE";
+    const body=$("positions");if(body)body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail">'+msg+'</div></td></tr>';
+    const perf=$("performance");if(perf)perf.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail">'+msg+'</div></td></tr>';
+    set("positionCount","ACCESS REQUIRED");return;
+   }
+   const a=d.account||{};renderPositions(Array.isArray(a.positions)?a.positions:[]);renderPerformance(a);
+  }catch(_){
+   const body=$("positions");if(body)body.innerHTML='<tr><td colspan="7"><div class="empty empty-state-detail">PAPER ACCOUNT CONNECTION UNAVAILABLE · RETRYING</div></td></tr>';
+   const perf=$("performance");if(perf)perf.innerHTML='<tr><td colspan="6"><div class="empty empty-state-detail">VERIFIED RESULTS UNAVAILABLE · RETRYING</div></td></tr>';
+  }
+ }
+ loadSpot();
+ setInterval(loadSpot,3000);
+ window.addEventListener('obsidian-membership-ready',()=>{paperDashboardAccessDenied=false;contractStatusAccessDenied=false;if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}});
+ if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper();setInterval(()=>{if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}},20000)}
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadSpot();if(document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane')){loadContractStatus();loadPaper()}}});
+})();
+</script>
+<style id="membership-access-layout">
+/* The plan controls what is visible; the API independently enforces the same boundary. */
+body.member-free #commodities15mPanel,
+body.member-free .side-stack,
+body.member-free .quick-nav-btn[data-view="five"],
+body.member-free .quick-nav-btn[data-view="charts"],
+body.member-free .quick-nav-btn[data-view="book"],
+body.member-free .quick-nav-btn[data-view="performance"],
+body.member-free .quick-nav-btn[data-view="portfolio"],
+body.member-free .quick-nav-btn[data-view="intelligence"],
+body.member-free .quick-nav-btn[data-view="parlays"],
+body.member-free .quick-nav-btn[data-view="crypto-combo"],
+body.member-free .quick-nav-btn[data-view="paper"],
+body.member-free .quick-nav-btn[data-view="logs"],
+body.member-free #comboQuickOpen{display:none!important}
+body.member-free .quick-nav-btn[data-view="radar"]{display:none!important}
+body.member-free .quick-nav{display:flex!important;flex-wrap:wrap!important}
+body.member-free #view-radar .section-head,
+body.member-free #view-radar .panel-title{display:none!important}
+body.member-free #view-radar{display:block!important}
+body.member-free #view-radar .asset-grid{grid-template-columns:1fr!important}
+body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!important}
+body.member-free .premium-value-strip,
+body.member-free #view-five,
+body.member-free #view-charts,
+body.member-free #view-book,
+body.member-free #view-performance,
+body.member-free #view-portfolio,
+body.member-free #view-intelligence,
+body.member-free #view-parlays,
+body.member-free #view-crypto-combo,
+body.member-free #view-paper{display:none!important}
+body.member-standard .quick-nav-btn[data-view="five"],
+body.member-standard .quick-nav-btn[data-view="charts"],
+body.member-standard .quick-nav-btn[data-view="book"],
+body.member-standard .quick-nav-btn[data-view="intelligence"],
+body.member-standard .quick-nav-btn[data-view="parlays"],
+body.member-standard .quick-nav-btn[data-view="crypto-combo"],
+body.member-standard #comboQuickOpen{display:none!important}
+body.member-standard .side-stack .snipe,
+body.member-standard .side-stack .brain-list{display:none!important}
+body.member-standard #view-five,
+body.member-standard #view-charts,
+body.member-standard #view-book,
+body.member-standard #view-intelligence,
+body.member-standard #view-parlays,
+body.member-standard #view-crypto-combo{display:none!important}
+body.member-insane .quick-nav-btn[data-view="five"],
+body.member-insane .quick-nav-btn[data-view="charts"],
+body.member-insane .quick-nav-btn[data-view="book"],
+body.member-insane .quick-nav-btn[data-view="intelligence"],
+body.member-insane .quick-nav-btn[data-view="parlays"],
+body.member-insane .quick-nav-btn[data-view="crypto-combo"]{display:initial}
+body.member-free #menuToggle,
+body.member-free #drawer,
+body.member-free #drawerShade{display:none!important}
+body.member-standard .side-stack .parlay-launch-card{display:none!important}
+body.member-standard #view-paper,
+body.member-standard #view-performance{display:block}
+</style>
+<style id="tier-feature-locks">
+body.member-free #view-paper,
+body.member-free #view-performance,
+body.member-free #view-five,
+body.member-free #view-charts,
+body.member-free #view-book,
+body.member-free #view-portfolio,
+body.member-free #view-intelligence,
+body.member-free #view-parlays,
+body.member-free #view-crypto-combo{display:none!important}
+body.member-standard #view-five,
+body.member-standard #view-charts,
+body.member-standard #view-book,
+body.member-standard #view-intelligence,
+body.member-standard #view-parlays,
+body.member-standard #view-crypto-combo{display:none!important}
+body.member-standard #commodities15mPanel{display:block!important}
+body.member-free #commodities15mPanel{display:none!important}
+body.member-free .quick-nav-btn:not([data-view="billing"]):not([data-view="profile"]):not([data-view="settings"]){display:none!important}
+</style>
+<style id="basic-free-overview">body.member-free .stats,
+body.member-free #view-radar .layout,
+body.member-free .overview-bottom-grid .overview-positions,
+body.member-free .overview-bottom-grid .overview-performance,
+body.member-free .overview-bottom-grid .overview-venue>.section-head,
+body.member-free .overview-bottom-grid .overview-venue .platforms{display:none!important}
+body.member-free .overview-bottom-grid{display:block!important}
+body.member-free .overview-bottom-grid .overview-venue{display:block!important}
+body.member-free .spot-overview-panel{display:block!important}
+body.member-standard .overview-bottom-grid .overview-venue .platforms{display:none!important}
+</style>
+<style id="radar-tier-visibility">body.member-free #obsidian-champagne-radar,
+body.member-standard #obsidian-champagne-radar{display:none!important}
+</style>
+<style id="standard-portfolio-lock">body.member-standard .quick-nav-btn[data-view="portfolio"],
+body.member-standard #view-portfolio{display:none!important}
+</style>
+
+<style id="obsidian-tier-dashboard-columns-v2">
+/* Tier-specific boards: the 5m and 15m columns are always visible to signed-in Free members. */
+body.member-free #view-radar,
+body.member-free #view-five,
+body.member-standard #view-radar,
+body.member-standard #view-five,
+body.member-premium #view-radar,
+body.member-premium #view-five,
+body.member-insane #view-radar,
+body.member-insane #view-five{display:block!important;visibility:visible!important;opacity:1!important}
+body.member-free #view-radar .layout,
+body.member-standard #view-radar .layout,
+body.member-premium #view-radar .layout,
+body.member-insane #view-radar .layout{display:block!important}
+body.member-free #view-radar .layout>.panel,
+body.member-standard #view-radar .layout>.panel,
+body.member-premium #view-radar .layout>.panel,
+body.member-insane #view-radar .layout>.panel{display:block!important}
+body.member-free #markets,
+body.member-free #markets5,
+body.member-standard #markets,
+body.member-standard #markets5,
+body.member-premium #markets,
+body.member-premium #markets5,
+body.member-insane #markets,
+body.member-insane #markets5{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:12px!important}
+body.member-free #commodities15mPanel{display:none!important}
+body.member-free #markets .asset:nth-child(n+4),
+body.member-free #markets5 .asset:nth-child(n+4){display:none!important}
+body.member-free #view-radar .obsidian-champagne-radar{display:none!important}
+body.member-free .overview-workspace,
+body.member-free #view-charts,
+body.member-free #view-book,
+body.member-free #view-performance,
+body.member-free #view-portfolio,
+body.member-free #view-intelligence,
+body.member-free #view-parlays,
+body.member-free #view-crypto-combo,
+body.member-free #view-paper{display:none!important}
+body.member-free .quick-nav-btn[data-view="radar"],
+body.member-free .quick-nav-btn[data-view="five"]{display:inline-flex!important}
+body.member-free .quick-nav-btn:not([data-view="radar"]):not([data-view="five"]):not([data-view="billing"]):not([data-view="profile"]):not([data-view="settings"]){display:none!important}
+body.member-standard #commodities15mPanel{display:none!important}
+body.member-standard #markets .asset:nth-child(n+5){display:none!important}
+body.member-standard .quick-nav-btn[data-view="radar"],
+body.member-standard .quick-nav-btn[data-view="five"]{display:inline-flex!important}
+body.member-standard #view-five .view-heading{display:block!important}
+@media(max-width:700px){
+ body.member-free #markets,body.member-free #markets5,
+ body.member-standard #markets,body.member-standard #markets5,
+ body.member-premium #markets,body.member-premium #markets5,
+ body.member-insane #markets,body.member-insane #markets5{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+</style>
+<style id="obsidian-standard-gold-fourth-column">
+body.member-standard #markets,
+body.member-premium #markets,
+body.member-insane #markets{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+@media(max-width:700px){body.member-standard #markets,body.member-premium #markets,body.member-insane #markets{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+</style>
+<style id="mobile-clarity-overlap-fix">
+/* Mobile clarity and fixed-control overlap correction */
+@media(max-width:650px){
+ #markets.asset-grid,#markets5.asset-grid,#commodities15mGrid.asset-grid{grid-template-columns:minmax(0,1fr)!important}
+ .beginner-read-grid{grid-template-columns:minmax(0,1fr)!important}
+ .market-outlook-grid{grid-template-columns:minmax(0,1fr)!important}
+ .asset{min-width:0;overflow-wrap:anywhere}
+ .asset .radar-row{gap:12px}
+ #obsidianSecurityLauncher{right:10px!important;bottom:calc(10px + env(safe-area-inset-bottom))!important;padding:9px 12px!important;font-size:9px!important;letter-spacing:.1em!important;max-width:calc(100vw - 24px)!important}
+ .shell{padding-bottom:88px!important}
+}
+</style>
+<a class="obsidian-discord-link" href="https://discord.gg/mdwn8UvGR" target="_blank" rel="noopener noreferrer" aria-label="Join the Obsidian Discord community">
+  <span class="obsidian-discord-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19.7 5.1A18.8 18.8 0 0 0 15.1 3.7l-.6 1.2a17.2 17.2 0 0 0-5 0l-.6-1.2a18.8 18.8 0 0 0-4.6 1.4C1.4 9.4.6 13.6 1 17.8a18.7 18.7 0 0 0 5.7 2.9l1.2-2a12 12 0 0 1-1.9-.9l.5-.4a13.4 13.4 0 0 0 11 0l.5.4a12 12 0 0 1-1.9.9l1.2 2a18.7 18.7 0 0 0 5.7-2.9c.5-4.9-.8-9-3.3-12.7ZM8.7 14.9c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Zm6.6 0c-1.1 0-2-1-2-2.2s.9-2.2 2-2.2 2 1 2 2.2-.9 2.2-2 2.2Z" fill="currentColor"/></svg></span>
+  <span class="obsidian-discord-copy"><span class="obsidian-discord-kicker">OBSIDIAN COMMUNITY</span><span class="obsidian-discord-title">JOIN OUR DISCORD</span></span><span class="obsidian-discord-arrow" aria-hidden="true">›</span>
+</a>
+<style id="obsidian-discord-community-link">
+.obsidian-discord-link{position:fixed;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9998;display:flex;align-items:center;gap:10px;min-height:48px;padding:9px 15px 9px 11px;border:1px solid #8b78ff88;border-radius:999px;background:linear-gradient(120deg,#211c3bf2,#111a2bf2 72%);color:#f4f0ff;text-decoration:none;box-shadow:0 8px 28px #0009,0 0 22px #7864ff22;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;isolation:isolate}
+.obsidian-discord-link:before{content:"";position:absolute;inset:-4px;border:1px solid #9b88ff66;border-radius:inherit;opacity:0;animation:obsidianDiscordPulse 3.2s ease-out infinite;pointer-events:none}
+.obsidian-discord-link:hover,.obsidian-discord-link:focus-visible{transform:translateY(-2px);border-color:#b7aaff;box-shadow:0 10px 32px #000b,0 0 26px #8873ff55;outline:none}
+.obsidian-discord-icon{width:29px;height:29px;display:grid;place-items:center;flex:0 0 29px;border-radius:10px;background:linear-gradient(145deg,#7865e8,#5143b8);box-shadow:0 0 16px #8873ff55}
+.obsidian-discord-copy{display:flex;flex-direction:column;line-height:1.15}.obsidian-discord-kicker{font-size:8px;font-weight:850;letter-spacing:.19em;color:#b9adff}.obsidian-discord-title{font-size:11px;font-weight:850;letter-spacing:.06em;color:#fff;margin-top:3px}.obsidian-discord-arrow{font-size:17px;color:#b9adff;margin-left:2px;transition:transform .2s ease}.obsidian-discord-link:hover .obsidian-discord-arrow{transform:translateX(3px)}
+@keyframes obsidianDiscordPulse{0%{transform:scale(.98);opacity:.65}75%,100%{transform:scale(1.16);opacity:0}}
+@media(max-width:650px){.obsidian-discord-link{left:10px;bottom:calc(10px + env(safe-area-inset-bottom));min-height:44px;padding:7px 11px 7px 8px;gap:8px}.obsidian-discord-title{font-size:10px}.obsidian-discord-kicker{font-size:7px}.obsidian-discord-icon{width:27px;height:27px;flex-basis:27px}.shell{padding-bottom:100px!important}}
+@media(prefers-reduced-motion:reduce){.obsidian-discord-link,.obsidian-discord-link:before,.obsidian-discord-arrow{animation:none!important;transition:none!important}}
+</style>
+
+<style>
+/* GOATS BTC RULES member welcome promotion */
+.goats-welcome{position:fixed;inset:0;z-index:5000;display:none;align-items:center;justify-content:center;padding:16px;background:#02040bdc;backdrop-filter:blur(10px)}
+.goats-welcome.open{display:flex}
+.goats-card{position:relative;width:min(1060px,100%);max-height:min(90vh,900px);overflow:auto;border:1px solid #38fca1;border-radius:22px;background:radial-gradient(ellipse at 15% 0,#1c5c2e55,transparent 42%),radial-gradient(ellipse at 100% 100%,#4b22a955,transparent 45%),#070b12;box-shadow:0 0 45px #20ef8b33,0 25px 90px #000c;padding:clamp(18px,3vw,34px)}
+.goats-close{position:absolute;right:14px;top:12px;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff55;background:#111927;color:#fff;font-size:22px;cursor:pointer}
+.goats-heading{text-align:center;padding:4px 44px 20px}
+.goats-kicker{color:#6affad;font-size:10px;font-weight:950;letter-spacing:.3em}
+.goats-heading h2{margin:6px 0 0;font-size:clamp(34px,7vw,72px);line-height:.95;font-weight:1000;letter-spacing:-.06em;color:#fff;text-shadow:0 0 24px #35ff9a66}
+.goats-heading h2 span{color:#43ff82}
+.goats-subtitle{margin:10px 0 0;color:#d8e5f2;font-size:11px;font-weight:850;letter-spacing:.16em}
+.goats-columns{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(260px,.85fr);gap:14px}
+.goats-rules{display:grid;gap:8px}
+.goats-rule{display:grid;grid-template-columns:42px 1fr;gap:10px;align-items:center;padding:11px;border:1px solid #35ff9a66;border-radius:12px;background:linear-gradient(100deg,#0c291b,#10151d)}
+.goats-rule:nth-child(2),.goats-rule:nth-child(4){border-color:#ff405d88;background:linear-gradient(100deg,#32111b,#10151d)}
+.goats-number{font-size:29px;font-weight:1000;color:#40ff8c;text-align:center}
+.goats-rule:nth-child(2) .goats-number,.goats-rule:nth-child(4) .goats-number{color:#ff405d}
+.goats-rule b{display:block;color:#fff;font-size:clamp(13px,2vw,16px);line-height:1.2}
+.goats-rule p{margin:4px 0 0;color:#b9c6d5;font-size:11px;line-height:1.35}
+.goats-quote{display:flex;flex-direction:column;justify-content:center;min-height:100%;padding:22px;border:1px solid #ae7cff;border-radius:16px;background:radial-gradient(circle at 85% 10%,#853cff38,transparent 50%),#100c1d;box-shadow:inset 0 0 35px #a86aff12,0 0 24px #9d63ff18}
+.goats-quote-label{color:#c9a9ff;font-size:10px;font-weight:950;letter-spacing:.22em}
+.goats-quote h3{margin:10px 0;color:#fff;font-size:clamp(22px,3vw,34px);line-height:1.05;letter-spacing:-.04em}
+.goats-quote blockquote{margin:8px 0 0;padding:0;color:#e8dcff;font-size:clamp(16px,2.2vw,22px);font-weight:850;line-height:1.45}
+.goats-quote .goats-motto{color:#c9a9ff;font-size:10px;line-height:1.5;margin-top:15px}
+.goats-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:16px;padding-top:14px;border-top:1px solid #ffffff20}
+.goats-reminder{color:#ffe36b;font-weight:950;font-size:clamp(15px,2.3vw,22px)}
+.goats-controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.goats-dont{display:flex;align-items:center;gap:7px;color:#d5deeb;font-size:11px;cursor:pointer}
+.goats-dont input{accent-color:#35ff9a;width:16px;height:16px}
+.goats-dismiss{border:0;border-radius:10px;padding:11px 18px;background:linear-gradient(90deg,#21df69,#73ff36);color:#04110a;font-weight:950;cursor:pointer}
+@media(max-width:720px){.goats-welcome{padding:8px}.goats-card{padding:16px 12px;border-radius:15px}.goats-columns{grid-template-columns:1fr}.goats-quote{min-height:0;padding:17px}.goats-rule{padding:9px}.goats-heading{padding-bottom:14px}.goats-footer{align-items:flex-start}.goats-controls{width:100%;justify-content:space-between}}
+@media(prefers-reduced-motion:no-preference){.goats-card{animation:goatsPop .22s ease-out}@keyframes goatsPop{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}}
+
+.opportunity-status{margin-top:9px;padding:10px 12px;border:1px solid #44536a;border-radius:11px;background:#101827}.opportunity-status>div{display:flex;justify-content:space-between;align-items:center;gap:8px}.opportunity-status>div span{font-size:8px;letter-spacing:.12em;color:#9aabc0}.opportunity-status>div b{font-size:12px;letter-spacing:.07em}.opportunity-status small{display:block;margin-top:5px;font-size:9px;line-height:1.45;color:#a8b6c8}.opportunity-status .member-choice{font-size:8px;letter-spacing:.08em;color:#73869d}.opportunity-status.promising{border-color:#237a58;background:linear-gradient(110deg,#10271f,#101827)}.opportunity-status.promising b{color:#48e7a0}.opportunity-status.risky{border-color:#9a713b}.opportunity-status.risky b{color:#ffbd62}.opportunity-status.very-high{border-color:#a34b55;background:linear-gradient(110deg,#2a151b,#101827)}.opportunity-status.very-high b{color:#ff7786}.opportunity-status.unconfirmed b{color:#a8b6c8}
+.profit-opportunities{margin-top:10px;padding:11px;border:1px solid #554477;border-radius:12px;background:linear-gradient(145deg,#1a1429,#0c101b)}.profit-opportunities>header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}.profit-opportunities>header b{font-size:9px;letter-spacing:.13em;color:#e2d2ff}.profit-opportunities>header span{font-size:7px;letter-spacing:.1em;color:#9383aa}.profit-tier-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.profit-tier{min-width:0;padding:9px;border:1px solid #334254;border-radius:9px;background:#0b111b}.profit-tier>div{display:flex;justify-content:space-between;align-items:center;gap:5px}.profit-tier b{font-size:8px;letter-spacing:.06em;color:#c7d4e4}.profit-tier strong{font-size:14px;color:#35ff9a;white-space:nowrap}.profit-tier small{display:block;margin-top:6px;color:#91a1b6;font-size:8px;line-height:1.45}.profit-tier.boost{border-color:#9a713b}.profit-tier.boost strong{color:#ffbd62}.profit-tier.major{border-color:#8b4d66}.profit-tier.major strong{color:#ff7895}.profit-disclaimer{display:block;margin-top:8px;color:#78899f;font-size:8px;line-height:1.45}@media(max-width:650px){.profit-tier-grid{grid-template-columns:1fr}.profit-tier{padding:8px}.profit-tier b{font-size:9px}.profit-tier small{font-size:8px}}
+</style>
+<div class="goats-welcome" id="goatsWelcome" role="dialog" aria-modal="true" aria-labelledby="goatsTitle">
+ <section class="goats-card">
+  <button class="goats-close" id="goatsClose" type="button" aria-label="Close welcome promotion">×</button>
+  <header class="goats-heading"><div class="goats-kicker">JARVIS OBSIDIAN PRESENTS</div><h2 id="goatsTitle">GOATS <span>BTC RULES</span></h2><p class="goats-subtitle">FOLLOW THE RULES · TRADE SMART · PROTECT YOUR CAPITAL</p></header>
+  <div class="goats-columns">
+   <div class="goats-rules">
+    <article class="goats-rule"><div class="goats-number">1</div><div><b>Wait for Confirmation</b><p>Listen for Jarvis’s confirmed call before taking action.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">2</div><div><b>Do NOT Full Port</b><p>Never put your entire portfolio into a single entry.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">3</div><div><b>Controlled Position Sizing</b><p>Keep position size disciplined; the 7–15% range is a rule-of-thumb example, not a guaranteed safe allocation.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">4</div><div><b>Sit Out Choppy Markets</b><p>If evidence is unclear or the market lacks direction, sitting out is a valid call.</p></div></article>
+    <article class="goats-rule"><div class="goats-number">5</div><div><b>Take Profits with a Plan</b><p>Set exit targets before entry. An 80–85% gain target is not guaranteed and can reverse quickly.</p></div></article>
+   </div>
+   <aside class="goats-quote"><div class="goats-quote-label">THE JARVIS OBSIDIAN STANDARD</div><h3>Trade with evidence.<br>Protect your edge.</h3><blockquote>“Accuracy before activity.<br>Protection before profit.<br>Evidence before confidence.”</blockquote><p class="goats-motto">A disciplined decision is better than a forced trade. Jarvis should call WAIT when the evidence is not there.</p></aside>
+  </div>
+  <footer class="goats-footer"><div class="goats-reminder">REMEMBER · PATIENCE FIRST. WAIT FOR THE SIGNAL.</div><div class="goats-controls"><label class="goats-dont"><input id="goatsDontShow" type="checkbox"> Don’t show again</label><button class="goats-dismiss" id="goatsDismiss" type="button">Got it · Continue</button></div></footer>
+ </section>
+</div>
+<script>
+(()=>{
+ const modal=document.getElementById('goatsWelcome');
+ if(!modal||modal.dataset.bound)return;modal.dataset.bound='1';
+ const dont=document.getElementById('goatsDontShow');
+ const close=()=>{
+  if(dont.checked){try{localStorage.setItem('obsidian_goats_promo_optout_v1','1')}catch(_){}}
+  modal.classList.remove('open');document.body.style.overflow='';
+ };
+ const show=()=>{
+  if(!document.body.classList.contains('member-authenticated'))return;
+  let optedOut=false;try{optedOut=localStorage.getItem('obsidian_goats_promo_optout_v1')==='1'}catch(_){}
+  if(optedOut)return;
+  modal.classList.add('open');document.body.style.overflow='hidden';
+ };
+ document.getElementById('goatsClose').addEventListener('click',close);
+ document.getElementById('goatsDismiss').addEventListener('click',close);
+ modal.addEventListener('click',e=>{if(e.target===modal)close()});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&modal.classList.contains('open'))close()});
+ window.addEventListener('obsidian-session-ready',show);
+ if(document.body.classList.contains('member-authenticated'))show();
+})();
+</script>
+<style id="coinbase-btc-intel">
+.coinbase-btc-intel{margin-top:12px;padding:12px;border:1px solid #8d744b;border-radius:13px;background:radial-gradient(ellipse at 90% 0,#b88b3a20,transparent 45%),linear-gradient(145deg,#1b1a17,#101720);color:#edf2f7}
+.coinbase-btc-intel>header{display:flex;justify-content:space-between;align-items:center;gap:8px}.coinbase-btc-intel>header b{display:block;color:#f3dba9;font-size:10px;letter-spacing:.12em}.coinbase-btc-intel>header small{display:block;margin-top:4px;color:#9faebe;font-size:7px;letter-spacing:.12em}.coinbase-btc-intel>header>span{font-size:8px;font-weight:950;padding:5px 8px;border-radius:99px;background:#183b2e;color:#77e5b1}.coinbase-btc-intel>header>span.stale{background:#42252b;color:#ff9ba8}
+.cb-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:10px 0}.cb-kpis>div{min-width:0;padding:8px;border:1px solid #3a4652;border-radius:8px;background:#0d141d}.cb-kpis small,.cb-kpis em{display:block;color:#92a0b1;font-size:7px;font-style:normal}.cb-kpis strong{display:block;margin:5px 0;color:#f2e5c8;font-size:13px;overflow-wrap:anywhere}.cb-kpis strong.hot{color:#ff9d76}.cb-kpis strong.cold{color:#77caff}.cb-kpis .buy,.cb-level.buy b,.cb-print.buy b{color:#6fe0a5}.cb-kpis .sell,.cb-level.sell b,.cb-print.sell b{color:#ff8d9b}
+.cb-rsi-track{position:relative;height:7px;margin:12px 2px 17px;border-radius:9px;background:linear-gradient(90deg,#3c8bb5 0 30%,#53616d 30% 70%,#a85b43 70%)}.cb-rsi-track i{display:block;height:7px;border-right:2px solid #fff;position:relative;z-index:1}.cb-rsi-track span{position:absolute;top:10px;transform:translateX(-50%);font-size:7px;color:#8293a7}.cb-rsi-track span:nth-of-type(1){left:0}.cb-rsi-track span:nth-of-type(2){left:30%}.cb-rsi-track span:nth-of-type(3){left:50%}.cb-rsi-track span:nth-of-type(4){left:70%}.cb-rsi-track span:nth-of-type(5){left:100%}
+.cb-columns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cb-columns>div,.cb-alert-list{min-width:0;padding:8px;border:1px solid #344252;border-radius:9px;background:#0c131c}.cb-columns h4,.cb-alert-list h4{margin:0 0 7px;color:#b8c6d7;font-size:8px;letter-spacing:.1em}.cb-level,.cb-print{display:flex;justify-content:space-between;gap:6px;padding:6px 0;border-top:1px solid #263443;font-size:8px}.cb-level span,.cb-print span{color:#d2dbe5}.cb-alert-list{margin-top:8px}.cb-foot{margin:9px 0 0;color:#8797aa;font-size:8px;line-height:1.5}.coinbase-btc-intel>p,.cb-columns p,.cb-alert-list p{color:#9baabc;font-size:8px;line-height:1.5;margin:4px 0}
+@media(max-width:650px){.cb-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cb-columns{grid-template-columns:1fr}.coinbase-btc-intel{padding:10px}}
+</style>
+
+<style id="jarvis-release-notice-style">
+#jarvisReleaseNotice{position:fixed;z-index:100000;top:12px;left:50%;transform:translateX(-50%);width:min(680px,calc(100vw - 24px));display:none;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid #45dfff88;border-radius:12px;background:#081722f5;box-shadow:0 12px 40px #0009;color:#effaff;font:600 13px/1.4 Inter,system-ui,sans-serif;backdrop-filter:blur(12px)}
+#jarvisReleaseNotice.visible{display:flex}
+#jarvisReleaseNotice button{flex:0 0 auto;border:1px solid #45dfff88;border-radius:8px;background:#123449;color:#fff;padding:9px 12px;font-weight:850;cursor:pointer}
+#jarvisReleaseNotice small{display:block;color:#a9c7d5;font-weight:500}
+@media(max-width:520px){#jarvisReleaseNotice{align-items:flex-start;flex-direction:column;gap:8px}#jarvisReleaseNotice button{width:100%}}
+</style>
+<div id="jarvisReleaseNotice" role="status" aria-live="polite">
+ <div><strong>JARVIS HAS BEEN UPDATED</strong><small>Refresh your page to load the latest Jarvis updates and calls.</small></div>
+ <button type="button" id="jarvisReleaseRefresh">REFRESH PAGE ↻</button>
+</div>
+<script id="jarvis-release-version-check">
+(()=>{
+ const notice=document.getElementById('jarvisReleaseNotice');
+ const refresh=document.getElementById('jarvisReleaseRefresh');
+ const pageBuild=document.querySelector('meta[name="jarvis-runtime-build"]')?.content||'';
+ let checking=false;
+ refresh?.addEventListener('click',()=>window.location.reload());
+ async function checkRelease(){
+  if(checking||document.visibilityState==='hidden')return;
+  checking=true;
+  try{
+   const response=await fetch('/api/v1/version',{credentials:'same-origin',cache:'no-store',headers:{'Cache-Control':'no-cache'}});
+   if(!response.ok)return;
+   const data=await response.json();
+   if(data.build_id&&pageBuild&&data.build_id!==pageBuild)notice?.classList.add('visible');
+  }catch(_error){}
+  finally{checking=false;}
+ }
+ window.setTimeout(checkRelease,12000);
+ window.setInterval(checkRelease,45000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkRelease()});
+})();
+</script>
+</body></html>+entry.toLocaleString()+' · Entry evidence '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'—')+'%</small>'+guideHtml+'<div class="pt-trade-progress '+(favorable?'favorable':'adverse')+'"><div class="pt-trade-progress-head"><span>'+esc(progressLabel)+'</span><b>'+(floating>=0?'+':'')+'$'+floating.toFixed(2)+' · '+(floatingPct>=0?'+':'')+floatingPct.toFixed(3)+'%</b></div><div class="pt-trade-progress-track"><i style="width:'+progress.toFixed(1)+'%"></i></div></div><div class="pt-position-prices"><span>LIVE <b>$'+mark.toLocaleString()+'</b></span><span>STOP <b>$'+stop.toLocaleString()+'</b></span><span>TARGET <b>$'+target.toLocaleString()+'</b></span></div><details class="pt-reason-details"><summary>WHY THIS TRADE?</summary><p>'+esc(p.reasoning?.entry_explanation||p.reasoning?.member_auto_entry?.explanation||p.reasoning?.brain_consensus?.reason||'Member-selected practice entry')+'</p><p>Evidence score: '+esc(p.reasoning?.evidence_score??p.reasoning?.member_auto_entry?.evidence_score??'Member choice')+' · Brain votes: '+esc(p.reasoning?.brain_consensus?.votes??p.reasoning?.member_auto_entry?.brain_votes??'—')+'/3</p><p>Risk: '+esc(p.reasoning?.risk?.stop_pct??p.reasoning?.risk?.stop_distance_pct??'—')+'% stop · '+esc(p.reasoning?.risk?.target_pct??p.reasoning?.risk?.target_distance_pct??'—')+'% target</p></details></div><div class="pt-position-values"><strong>SIMULATED</strong><button type="button" data-pt-flip="'+esc(p.id)+'">FLIP CALL</button><button type="button" data-pt-close="'+esc(p.id)+'">CLOSE POSITION</button></div></article>';
   }).join(''):'<div class="pt-empty">No open positions. Select a market and start a paper trade — or enable Premium/Insane background scanning.</div>';
   root.querySelectorAll('[data-pt-close]').forEach(btn=>btn.addEventListener('click',()=>closePosition(btn.dataset.ptClose,btn)));
   root.querySelectorAll('[data-pt-flip]').forEach(btn=>btn.addEventListener('click',()=>flipPosition(btn.dataset.ptFlip,btn)));
