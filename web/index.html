@@ -2193,7 +2193,7 @@ async function refreshJarvisStrategyJournal(){
   status.textContent='PRIVATE PAPER JOURNAL · '+String(data.asset||'ALL')+' MARKETS · FLIPS/TIES ARE SEPARATE FROM WIN RATE.';
  }catch(err){status.textContent=safeUiError(err,'Jarvis strategy records are temporarily unavailable.');}
 }
-el('refreshPracticePerformance')?.addEventListener('click',refreshPracticePerformance);
+el('refreshPracticePerformance')?.addEventListener('click',()=>{refreshPracticePerformance();refreshJarvisStrategyJournal()});
 window.addEventListener('obsidian-session-ready',()=>{practicePerformanceAccessDenied=false;refreshPracticePerformance();refreshJarvisStrategyJournal()});
 window.addEventListener('obsidian-membership-ready',()=>{practicePerformanceAccessDenied=false;refreshPracticePerformance();refreshJarvisStrategyJournal()});
 if(['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance();
