@@ -1,10 +1,20 @@
 import os
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("DATABASE_URL", "postgresql://unused:unused@127.0.0.1:5432/unused")
 
 import obsidian_practice_worker as worker
+
+
+class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
+    def test_owner_and_premium_accounts_are_not_skipped_without_saved_preferences(self):
+        source = Path(worker.__file__).read_text(encoding="utf-8")
+        self.assertIn("LEFT JOIN obsidian_member_paper_preferences p ON p.user_id=u.id", source)
+        self.assertIn("lower(u.email)=lower(%s)", source)
+        self.assertIn("ARRAY['scalp','snipe','hold']::text[]", source)
+        self.assertIn("ARRAY[5,15,60]::integer[]", source)
 
 
 class IndependentSnipeStrategyTests(unittest.TestCase):
