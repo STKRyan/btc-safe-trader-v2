@@ -1341,6 +1341,87 @@ def settle_member_paper_positions(conn):
 
 
 
+
+def publish_initial_market_call(asset, timeframe, evidence):
+    """Publish the worker's qualified Initial majority to the live Jarvis dashboard."""
+    if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
+        return False
+    consensus = evidence.get("brain_consensus") or {}
+    votes = int(consensus.get("votes", 0) or 0)
+    active = int(consensus.get("active_brains", 0) or 0)
+    if votes < 2 or active < 2:
+        return False
+    def compact_brain(report):
+        report = report or {}
+        return {
+            "name": report.get("name", "BRAIN"),
+            "available": bool(report.get("available")),
+            "fresh": bool(report.get("fresh")),
+            "side": report.get("side"),
+            "confidence": float(report.get("confidence") or 0),
+            "reason": str(report.get("reason") or "")[:180],
+        }
+    brains = [
+        compact_brain(evidence.get("brain1")),
+        compact_brain(evidence.get("brain2")),
+        compact_brain(evidence.get("brain3")),
+    ]
+    direction = evidence["direction"]
+    score = float(evidence.get("evidence_score") or 0)
+    risk = int(evidence.get("flip_risk_meter_pct") or 0)
+    payload = {
+        "type": "signal_update",
+        "source": "JARVIS_INITIAL_THREE_BRAIN",
+        "asset": str(asset).upper(),
+        "timeframe": int(timeframe),
+        "side": direction,
+        "initial_side": direction,
+        "initial_call": direction,
+        "initial_standpoint": direction,
+        "initial_votes": votes,
+        "initial_active_brains": active,
+        "initial_action": "DIRECTION CONFIRMED · ENTRY WAITING",
+        "action": "WAIT / INITIAL DIRECTION",
+        "signal_confidence": score,
+        "strength": score,
+        "evidence_score": score,
+        "up_evidence": score if direction == "UP" else 0,
+        "down_evidence": score if direction == "DOWN" else 0,
+        "initial_up_evidence_pct": score if direction == "UP" else 0,
+        "initial_down_evidence_pct": score if direction == "DOWN" else 0,
+        "flip_risk": risk,
+        "market_status": "LIVE THREE-BRAIN INITIAL",
+        "initial_status": "CONFIRMED DIRECTION · ENTRY WAITING",
+        "initial_reason": str(evidence.get("risk_reason") or "Two or more fresh directional brains agree; entry remains a separate check.")[:240],
+        "reason": "Initial direction confirmed by the live majority. This spot-market read is not a Polymarket contract entry.",
+        "three_brains": brains,
+        "initial_brains": brains,
+        "observed_at": evidence.get("observed_at") or utcnow().isoformat(),
+        "received_ts": time.time(),
+    }
+    url = os.getenv(
+        "OBSIDIAN_INITIAL_PUBLISH_URL",
+        "https://obsidian-live-market-intelligence.onrender.com/api/v1/jarvis/initial-call",
+    ).strip()
+    headers = {"User-Agent": "Jarvis-Initial-Publisher/1.0", "Accept": "application/json",
+               "Content-Type": "application/json"}
+    headers.update(internal_research_headers())
+    if "X-Obsidian-Research-Token" not in headers:
+        print(f"JARVIS_INITIAL_PUBLISH_SKIPPED asset={asset} tf={timeframe}m reason=service_auth_not_configured", flush=True)
+        return False
+    try:
+        req = Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        with urlopen(req, timeout=5) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        if result.get("ok"):
+            print(f"JARVIS_INITIAL_PUBLISHED asset={asset} tf={timeframe}m side={direction} votes={votes}/{active}", flush=True)
+            return True
+        print(f"JARVIS_INITIAL_PUBLISH_REJECTED asset={asset} tf={timeframe}m", flush=True)
+    except Exception as exc:
+        print(f"JARVIS_INITIAL_PUBLISH_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
+    return False
+
+
 def scan_member_auto_paper_trades(conn):
     """Open separate, risk-capped paper positions for every qualified member strategy."""
     owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
@@ -1393,7 +1474,7 @@ def scan_member_auto_paper_trades(conn):
             # All six columns run as independent paper strategies; saved preference
             # arrays cannot silently omit a requested specialist brain.
             strategies = list(JARVIS_STRATEGIES)
-            timeframes = list(dict.fromkeys(list(timeframes or []) + [240]))
+            timeframes = list(dict.fromkeys(list(timeframes or []) + [5, 15, 60, 240]))
             open_count = int(open_count or 0)
             max_open = 18  # Up to three concurrent paper positions per each of six strategy accounts.
             # Keep evaluating every configured asset even at the open-position
@@ -1412,13 +1493,15 @@ def scan_member_auto_paper_trades(conn):
             if float(today_pnl or 0) <= -(day_start_equity * 0.03):
                 continue
 
-            for asset in list(assets or []):
+            for asset in MEMBER_ASSETS:
                 if STOP:
                     break
                 for requested_strategy in list(strategies or []):
                     if STOP:
                         break
-                    if requested_strategy == "scalp":
+                    if requested_strategy == "initial":
+                        candidate_timeframes = [5, 15]
+                    elif requested_strategy == "scalp":
                         candidate_timeframes = [5]
                     elif requested_strategy == "snipe":
                         candidate_timeframes = [5]
@@ -1457,6 +1540,8 @@ def scan_member_auto_paper_trades(conn):
                                 print(f"MEMBER_STRATEGY_EVIDENCE_RETRY asset={asset} strategy={requested_strategy} tf={timeframe}m error={type(exc).__name__}", flush=True)
                                 evidence_cache[evidence_key] = None
                         evidence = evidence_cache[evidence_key]
+                        if requested_strategy == "initial" and timeframe == 15 and evidence:
+                            publish_initial_market_call(asset, timeframe, evidence)
                         if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
                             continue
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
