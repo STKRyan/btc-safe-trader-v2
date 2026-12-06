@@ -16,8 +16,9 @@ HIGH_TYPES = {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "TA
               "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL",
               "PROTECT_PROFIT", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED",
               "PARLAY_LEG_INVALID", "WHALE_BUY", "WHALE_SELL", "LARGE_BUY", "LARGE_SELL"}
+HIGH_TYPES = HIGH_TYPES | {"SCALP_CANDIDATE"}
 STANDARD_TYPES = {"HOLD_CONFIRMATION", "STAY_IN_CONFIRMATION", "RETEST_CONFIRMED",
-                  "MARKET_EXPIRING", "SCALP_CANDIDATE", "BOOK_WALL_BUY", "BOOK_WALL_SELL"}
+                  "MARKET_EXPIRING", "BOOK_WALL_BUY", "BOOK_WALL_SELL"}
 
 
 
@@ -106,7 +107,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
     elif kind in HIGH_TYPES or action in {"PROTECT", "CAUTION"} or (action_changed and confirmed):
         importance, sound = "high", "strong"
     else:
-        importance, sound = "standard", "soft"
+        importance, sound = "standard", "silent"
 
     market = str(event.get("market_id") or event.get("contract_id") or event.get("asset") or event.get("symbol") or "market")[:160]
     strategy = str(event.get("strategy") or event.get("timeframe") or "signal")[:80]
