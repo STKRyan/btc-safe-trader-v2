@@ -34,7 +34,9 @@ def _pct(value):
 
 
 class IndependentStrategyEngine:
-    def __init__(self):
+    def __init__(self, timeframe=5):
+        self.timeframe = 15 if int(timeframe) == 15 else 5
+        self.table = f"jarvis_strategy_trades_{self.timeframe}m"
         self.prices = defaultdict(lambda: deque(maxlen=600))
         self.books = {}
         self.active = {}
@@ -57,8 +59,8 @@ class IndependentStrategyEngine:
         if self.schema_ready:
             return True
         with self._connect() as conn:
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS jarvis_strategy_trades (
+            conn.execute(f"""
+                CREATE TABLE IF NOT EXISTS {self.table} (
                   id BIGSERIAL PRIMARY KEY,
                   asset TEXT NOT NULL,
                   strategy TEXT NOT NULL,
@@ -74,9 +76,9 @@ class IndependentStrategyEngine:
                   closed_at TIMESTAMPTZ
                 )
             """)
-            conn.execute("""
-                CREATE INDEX IF NOT EXISTS jarvis_strategy_lookup_idx
-                ON jarvis_strategy_trades(asset,strategy,closed_at DESC)
+            conn.execute(f"""
+                CREATE INDEX IF NOT EXISTS {self.table}_lookup_idx
+                ON {self.table}(asset,strategy,closed_at DESC)
             """)
             conn.commit()
         self.schema_ready = True
@@ -91,9 +93,9 @@ class IndependentStrategyEngine:
         try:
             self._ensure_db()
             with self._connect() as conn:
-                rows = conn.execute("""
+                rows = conn.execute(f"""
                     SELECT id,asset,strategy,direction,entry_price,target_price,stop_price,entry_score,extract(epoch from opened_at)
-                    FROM jarvis_strategy_trades WHERE status='OPEN'
+                    FROM {self.table} WHERE status='OPEN'
                 """).fetchall()
             for row in rows:
                 self.active[(row[1], row[2])] = {
@@ -116,8 +118,8 @@ class IndependentStrategyEngine:
         try:
             self._ensure_db()
             with self._connect() as conn:
-                rows = conn.execute("""
-                    SELECT outcome FROM jarvis_strategy_trades
+                rows = conn.execute(f"""
+                    SELECT outcome FROM {self.table}
                     WHERE asset=%s AND strategy=%s AND status='CLOSED'
                     ORDER BY closed_at DESC LIMIT 500
                 """, (asset, strategy)).fetchall()
@@ -156,8 +158,8 @@ class IndependentStrategyEngine:
             try:
                 self._ensure_db()
                 with self._connect() as conn:
-                    row = conn.execute("""
-                        INSERT INTO jarvis_strategy_trades
+                    row = conn.execute(f"""
+                        INSERT INTO {self.table}
                         (asset,strategy,direction,entry_price,target_price,stop_price,entry_score)
                         VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id
                     """, (asset, strategy, direction, entry, target, stop, score)).fetchone()
@@ -184,8 +186,8 @@ class IndependentStrategyEngine:
         if trade["id"] is not None and self.db_url:
             try:
                 with self._connect() as conn:
-                    conn.execute("""
-                        UPDATE jarvis_strategy_trades
+                    conn.execute(f"""
+                        UPDATE {self.table}
                         SET status='CLOSED',outcome=%s,realized_pct=%s,closed_at=now()
                         WHERE id=%s AND status='OPEN'
                     """, (outcome, realized, trade["id"]))
@@ -253,7 +255,7 @@ class IndependentStrategyEngine:
                     return 0.0
                 return (price / prior_price - 1) * 100
             # Use elapsed time, not an arbitrary number of exchange ticks.
-            short, medium, long = move(5), move(15), move(60)
+            short, medium, long = (move(5), move(15), move(60)) if self.timeframe == 5 else (move(15), move(60), move(180))
             book = self.books.get(asset, {})
             book_fresh = 0 <= now - book.get("at", 0) <= 8
             imbalance = book.get("imbalance", 0.0) if book_fresh else 0.0
@@ -272,7 +274,12 @@ class IndependentStrategyEngine:
                 "HOLD": clamp(50 + long * 28 + medium * 22 + (8 if short * medium > 0 else -8) + flow_pct * 0.08),
             }
             plans = []
-            for strategy, spec in STRATEGIES.items():
+            for strategy, base_spec in STRATEGIES.items():
+                spec = dict(base_spec)
+                if self.timeframe == 15:
+                    spec["target_pct"] *= 1.5
+                    spec["stop_pct"] *= 1.5
+                    spec["max_hold_seconds"] *= 3
                 score = scores[strategy]
                 performance = self._stats(asset, strategy)
                 required_score = spec["threshold"] + (5 if performance["completed"] >= 20 and performance["win_rate"] is not None and performance["win_rate"] < 45 else 0)
@@ -364,7 +371,7 @@ class IndependentStrategyEngine:
             if now - self.last_emit.get(emit_key, 0) < 2:
                 return None
             self.last_emit[emit_key] = now
-            return {"type": "strategy_update", "asset": asset, "timeframe": 5,
+            return {"type": "strategy_update", "asset": asset, "timeframe": self.timeframe,
                     "price": price, "source": "live_spot_plus_top5_orderbook",
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                     "strategies": plans,
