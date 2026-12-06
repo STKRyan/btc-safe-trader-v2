@@ -5,7 +5,7 @@ reported as their own category; they never rewrite the original direction.
 """
 from __future__ import annotations
 
-STRATEGIES = ("INITIAL", "SNIPE", "SCALP", "FLIP", "HOLD")
+STRATEGIES = ("INITIAL", "RISKY", "SNIPE", "SCALP", "FLIP", "HOLD")
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 
 
@@ -51,7 +51,7 @@ def ensure_schema(conn):
         position_id UUID NOT NULL,
         asset TEXT NOT NULL,
         timeframe_minutes INTEGER NOT NULL,
-        strategy TEXT NOT NULL CHECK (strategy IN ('INITIAL','SNIPE','SCALP','FLIP','HOLD')),
+        strategy TEXT NOT NULL,
         original_direction TEXT NOT NULL CHECK (original_direction IN ('UP','DOWN')),
         entry_price NUMERIC(24,10) NOT NULL,
         entry_evidence JSONB NOT NULL,
@@ -64,6 +64,9 @@ def ensure_schema(conn):
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     """)
+    conn.execute("ALTER TABLE jarvis_strategy_journal DROP CONSTRAINT IF EXISTS jarvis_strategy_journal_strategy_check")
+    conn.execute("""ALTER TABLE jarvis_strategy_journal ADD CONSTRAINT jarvis_strategy_journal_strategy_check
+      CHECK (strategy IN ('INITIAL','RISKY','SNIPE','SCALP','FLIP','HOLD'))""")
     conn.execute("ALTER TABLE jarvis_strategy_journal DROP CONSTRAINT IF EXISTS jarvis_strategy_journal_user_id_position_id_key")
     conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS jarvis_strategy_journal_identity_idx
       ON jarvis_strategy_journal(user_id, position_id, strategy)""")
