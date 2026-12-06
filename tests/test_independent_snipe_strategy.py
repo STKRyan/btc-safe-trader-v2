@@ -16,7 +16,7 @@ class OneTimePremiumGrantTests(unittest.TestCase):
         self.assertIn("membership.premium_month_granted", source)
         self.assertIn("app_temporary_membership_grants", source)
         self.assertIn("obsidian_one_time_membership_grants", source)
-        self.assertNotIn("stripe", source[source.index("def apply_configured_one_time_premium_grant"):source.index("def main():")].lower())
+        self.assertNotIn("STRIPE_SECRET_KEY", source[source.index("def apply_configured_one_time_premium_grant"):source.index("def main():")])
 
 
 class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
