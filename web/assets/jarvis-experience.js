@@ -140,7 +140,7 @@
     if (navigator.serviceWorker && navigator.serviceWorker.ready) {
       navigator.serviceWorker.ready.then(registration => registration.showNotification(title, {
         body, tag:'jarvis-win-' + Date.now(), renotify:true, requireInteraction:true,
-        data:{url:'/'}, icon:'/assets/jarvis-icon.png', badge:'/assets/jarvis-icon.png'
+        data:{url:'/'}
       })).catch(() => {});
     } else {
       try { new Notification(title, {body}); } catch (_) {}
