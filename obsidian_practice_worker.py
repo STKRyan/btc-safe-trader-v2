@@ -1526,14 +1526,9 @@ def scan_member_auto_paper_trades(conn):
                         """, (user_id, asset, selected_strategy, timeframe)).fetchone():
                             continue
 
-                        if selected_strategy == "initial":
-                            allowed, sample, prior_rate = True, 0, None
-                        else:
-                            allowed, sample, prior_rate = learned_pattern_gate(
-                                conn, asset, timeframe, evidence["direction"]
-                            )
-                            if not allowed:
-                                continue
+                        # The strategy-owned fresh-baseline learning gate above is
+                        # authoritative; do not let the legacy shared-run history
+                        # veto one specialist using another strategy's outcomes.
                         chosen = (selected_strategy, timeframe, evidence, votes, score)
                         break
 
