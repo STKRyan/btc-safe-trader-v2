@@ -6246,4 +6246,39 @@ body.member-insane #markets{grid-template-columns:repeat(4,minmax(0,1fr))!import
 .cb-columns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cb-columns>div,.cb-alert-list{min-width:0;padding:8px;border:1px solid #344252;border-radius:9px;background:#0c131c}.cb-columns h4,.cb-alert-list h4{margin:0 0 7px;color:#b8c6d7;font-size:8px;letter-spacing:.1em}.cb-level,.cb-print{display:flex;justify-content:space-between;gap:6px;padding:6px 0;border-top:1px solid #263443;font-size:8px}.cb-level span,.cb-print span{color:#d2dbe5}.cb-alert-list{margin-top:8px}.cb-foot{margin:9px 0 0;color:#8797aa;font-size:8px;line-height:1.5}.coinbase-btc-intel>p,.cb-columns p,.cb-alert-list p{color:#9baabc;font-size:8px;line-height:1.5;margin:4px 0}
 @media(max-width:650px){.cb-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.cb-columns{grid-template-columns:1fr}.coinbase-btc-intel{padding:10px}}
 </style>
+
+<style id="jarvis-release-notice-style">
+#jarvisReleaseNotice{position:fixed;z-index:100000;top:12px;left:50%;transform:translateX(-50%);width:min(680px,calc(100vw - 24px));display:none;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid #45dfff88;border-radius:12px;background:#081722f5;box-shadow:0 12px 40px #0009;color:#effaff;font:600 13px/1.4 Inter,system-ui,sans-serif;backdrop-filter:blur(12px)}
+#jarvisReleaseNotice.visible{display:flex}
+#jarvisReleaseNotice button{flex:0 0 auto;border:1px solid #45dfff88;border-radius:8px;background:#123449;color:#fff;padding:9px 12px;font-weight:850;cursor:pointer}
+#jarvisReleaseNotice small{display:block;color:#a9c7d5;font-weight:500}
+@media(max-width:520px){#jarvisReleaseNotice{align-items:flex-start;flex-direction:column;gap:8px}#jarvisReleaseNotice button{width:100%}}
+</style>
+<div id="jarvisReleaseNotice" role="status" aria-live="polite">
+ <div><strong>JARVIS HAS BEEN UPDATED</strong><small>Refresh your page to load the latest Jarvis updates and calls.</small></div>
+ <button type="button" id="jarvisReleaseRefresh">REFRESH PAGE ↻</button>
+</div>
+<script id="jarvis-release-version-check">
+(()=>{
+ const notice=document.getElementById('jarvisReleaseNotice');
+ const refresh=document.getElementById('jarvisReleaseRefresh');
+ const pageBuild=document.querySelector('meta[name="obsidian-build"]')?.content||'';
+ let checking=false;
+ refresh?.addEventListener('click',()=>window.location.reload());
+ async function checkRelease(){
+  if(checking||document.visibilityState==='hidden')return;
+  checking=true;
+  try{
+   const response=await fetch('/api/v1/version',{credentials:'same-origin',cache:'no-store',headers:{'Cache-Control':'no-cache'}});
+   if(!response.ok)return;
+   const data=await response.json();
+   if(data.build_id&&pageBuild&&data.build_id!==pageBuild)notice?.classList.add('visible');
+  }catch(_error){}
+  finally{checking=false;}
+ }
+ window.setTimeout(checkRelease,12000);
+ window.setInterval(checkRelease,45000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkRelease()});
+})();
+</script>
 </body></html>
