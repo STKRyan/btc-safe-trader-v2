@@ -265,6 +265,9 @@ class IndependentStrategyEngine:
                 return None
             def clamp(x):
                 return max(0, min(100, round(x)))
+            def evidence_scale(x):
+                # Keep a visible 1–99 evidence range; this is not a win-probability forecast.
+                return max(1, min(99, round(x)))
             # Scores are evidence meters, never win-probability estimates.
             flow_pct = _num((event.get("flow_60s") or {}).get("net_flow_pct"), 0.0)
             scores = {
@@ -274,8 +277,8 @@ class IndependentStrategyEngine:
                 "HOLD": clamp(50 + long * 28 + medium * 22 + (8 if short * medium > 0 else -8) + flow_pct * 0.08),
             }
             directional_bias = short * 140 + medium * 85 + long * 45 + imbalance * 20 + flow_pct * 0.08
-            up_evidence = clamp(50 + directional_bias)
-            down_evidence = clamp(50 - directional_bias)
+            up_evidence = evidence_scale(50 + directional_bias)
+            down_evidence = evidence_scale(50 - directional_bias)
             plans = []
             for strategy, base_spec in STRATEGIES.items():
                 spec = dict(base_spec)
@@ -283,7 +286,7 @@ class IndependentStrategyEngine:
                     spec["target_pct"] *= 1.5
                     spec["stop_pct"] *= 1.5
                     spec["max_hold_seconds"] *= 3
-                score = scores[strategy]
+                score = evidence_scale(scores[strategy])
                 performance = self._stats(asset, strategy)
                 required_score = spec["threshold"] + (5 if performance["completed"] >= 20 and performance["win_rate"] is not None and performance["win_rate"] < 45 else 0)
                 direction = "UP" if (short + medium + long + imbalance * 0.15) >= 0 else "DOWN"
