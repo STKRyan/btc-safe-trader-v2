@@ -2187,6 +2187,21 @@ function recordJarvisAlert(note){
  const body=document.createElement('span');body.textContent=[note.body,note.action?'ACTION: '+note.action:'',note.entry!=null?'ENTRY: '+note.entry:'',note.target!=null?'TARGET: '+note.target:'',note.stop!=null?'STOP: '+note.stop:''].filter(Boolean).join(' · ').slice(0,420);
  item.append(title,body);list.prepend(item);while(list.children.length>30)list.lastElementChild.remove();
 }
+let jarvisServiceWorkerReady=null;
+function registerJarvisServiceWorker(){
+ if(!('serviceWorker' in navigator))return Promise.resolve(null);
+ if(!jarvisServiceWorkerReady){
+  jarvisServiceWorkerReady=navigator.serviceWorker.register('/sw.js',{scope:'/'})
+   .then(registration=>registration)
+   .catch(()=>null);
+ }
+ return jarvisServiceWorkerReady;
+}
+if(document.readyState==='loading'){
+ document.addEventListener('DOMContentLoaded',registerJarvisServiceWorker,{once:true});
+}else{
+ registerJarvisServiceWorker();
+}
 function showJarvisNotification(note){
  if(!note||!jarvisAlertsEnabled)return;
  recordJarvisAlert(note);
@@ -2197,7 +2212,25 @@ function showJarvisNotification(note){
  el('jarvisAlertBody').textContent=detail.slice(0,420);
  toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
  playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':note.sound_profile||'soft');
- if('Notification' in window&&Notification.permission==='granted'&&document.hidden){try{new Notification(String(note.title||'Jarvis alert'),{body:detail.slice(0,220),tag:String(note.id||'jarvis')})}catch(e){}}
+ if('Notification' in window&&Notification.permission==='granted'&&document.hidden){
+  const notificationNote={
+   ...note,
+   body:detail,
+   strategy:note.strategy||note.strategy_name,
+   timeframe:note.timeframe||note.timeframe_label,
+   profit_pct:note.profit_pct??note.expected_gain_pct,
+   sell_pct:note.sell_pct??note.sell_pressure_pct,
+   hold_guidance:note.hold_guidance||note.hold_status
+  };
+  registerJarvisServiceWorker().then(registration=>{
+   if(registration&&registration.active){
+    try{registration.active.postMessage({type:'JARVIS_SHOW_NOTIFICATION',note:notificationNote});}
+    catch(_){}
+   }else{
+    try{new Notification(String(note.title||'Jarvis alert'),{body:detail.slice(0,900),tag:String(note.id||'jarvis'),renotify:true});}catch(_){}
+   }
+  });
+ }
 }
 el('jarvisPermissionButton')?.addEventListener('click',async()=>{
  const status=el('notificationPreferencesStatus');
