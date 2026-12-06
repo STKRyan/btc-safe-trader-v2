@@ -242,9 +242,83 @@ async def _coinbase_btc_poll_loop():
 async def _process_strategy_event(event: dict):
     try:
         result = await asyncio.to_thread(strategy_engine.update, event)
-        if result:
-            latest_strategy_updates[str(result.get('asset') or '').upper()] = result
-            await broadcast(result)
+        if not result:
+            return
+        asset = str(result.get("asset") or "").upper()
+        previous = latest_strategy_updates.get(asset)
+        latest_strategy_updates[asset] = result
+        await broadcast(result, previous)
+
+        # Turn strategy state transitions into one-time actionable Jarvis alerts.
+        previous_plans = {
+            str(item.get("strategy") or "").upper(): item
+            for item in (previous or {}).get("strategies", [])
+            if isinstance(item, dict)
+        }
+        for plan in result.get("strategies", []):
+            if not isinstance(plan, dict):
+                continue
+            strategy = str(plan.get("strategy") or "").upper()
+            prior = previous_plans.get(strategy, {})
+            is_open = str(plan.get("status") or "").upper() == "OPEN PAPER PLAN"
+            was_open = str(prior.get("status") or "").upper() == "OPEN PAPER PLAN"
+            event_type = None
+            action = None
+            title = None
+            reason = None
+            source_id = None
+
+            if is_open and not was_open:
+                event_type = {
+                    "SCALP": "SCALP_CANDIDATE",
+                    "SNIPE": "SNIPE_CONFIRMED",
+                    "FLIP": "MAJOR_REVERSAL",
+                    "HOLD": "HOLD_CONFIRMATION",
+                }.get(strategy)
+                action = "BUY" if str(plan.get("direction") or "").upper() == "UP" else "SELL"
+                title = f"{asset} {strategy} {plan.get('direction')} CALL"
+                reason = (
+                    f"Evidence {plan.get('evidence_pct')} / 100; live order book confirmed; "
+                    f"entry {plan.get('entry_price')}; target {plan.get('target_price')}; "
+                    f"stop {plan.get('stop_price')}. This is a paper signal, not an order."
+                )
+                source_id = f"{asset}:{strategy}:entry:{plan.get('entry_price')}:{result.get('updated_at')}"
+            else:
+                last_exit = plan.get("last_exit")
+                prior_exit = prior.get("last_exit") if isinstance(prior, dict) else None
+                if isinstance(last_exit, dict) and last_exit.get("closed_at") != (prior_exit or {}).get("closed_at"):
+                    outcome = str(last_exit.get("outcome") or "").upper()
+                    event_type = {"WIN": "TARGET_HIT", "LOSS": "STOP_HIT", "FLIP": "FLIP_WARNING"}.get(outcome)
+                    action = "TAKE_PROFIT" if outcome == "WIN" else "EXIT" if outcome == "LOSS" else "CAUTION"
+                    title = f"{asset} {strategy} {outcome or 'POSITION'} · EXIT UPDATE"
+                    reason = (
+                        f"Paper plan closed at {last_exit.get('exit_price')}; "
+                        f"realized gross return {last_exit.get('realized_pct')}%."
+                    )
+                    source_id = f"{asset}:{strategy}:exit:{last_exit.get('closed_at')}"
+
+            if event_type:
+                await broadcast({
+                    "type": "strategy_alert",
+                    "event_type": event_type,
+                    "asset": asset,
+                    "symbol": asset + "USDT",
+                    "timeframe": result.get("timeframe", 5),
+                    "strategy": strategy,
+                    "action": action,
+                    "side": plan.get("direction"),
+                    "price": result.get("price"),
+                    "entry": plan.get("entry_price"),
+                    "target": plan.get("target_price"),
+                    "stop": plan.get("stop_price"),
+                    "signal_confidence": plan.get("evidence_pct"),
+                    "evidence_fingerprint": source_id,
+                    "source_event_id": source_id,
+                    "market_type": "spot_paper",
+                    "title": title,
+                    "reason": reason,
+                    "confirmed": True,
+                })
     except Exception:
         # Strategy add-ons must never interrupt the primary market feed.
         return
@@ -472,15 +546,20 @@ def _notification_preferences_for_session(raw_session: str) -> dict:
             ).fetchone()
         stored = row[0] if row and isinstance(row[0], dict) else {}
         defaults.update({key: value for key, value in stored.items()
-                         if key in defaults and isinstance(value, bool)})
+                         if key in defaults and key != "master_enabled" and isinstance(value, bool)})
+        defaults["master_enabled"] = True
     except Exception:
         pass
     return defaults
 
 
 def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
-    if not prefs.get("master_enabled", True):
-        return False
+    kind = str(note.get("event_type") or "").upper()
+    # Core safety and whale alerts cannot be globally muted by a preference toggle.
+    mandatory_types = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK",
+                       "MEGA_WHALE_BUY", "MEGA_WHALE_SELL"}
+    if kind in mandatory_types:
+        return True
     timeframe = note.get("timeframe")
     try:
         timeframe = int(str(timeframe).lower().removesuffix("m"))
@@ -490,7 +569,6 @@ def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
         return False
     if timeframe == 15 and not prefs.get("market_15m", True):
         return False
-    kind = str(note.get("event_type") or "").upper()
     action = str(note.get("action") or "").upper()
     if kind in {"BUY_CONFIRMATION", "SELL_CONFIRMATION"} and not prefs.get("buy_sell_confirmations", True):
         return False
@@ -2125,7 +2203,7 @@ async def stream(websocket: WebSocket):
             except (TypeError, ValueError):
                 continue
             if isinstance(control, dict) and control.get("type") == "notification_preferences" and isinstance(control.get("preferences"), dict):
-                allowed_keys = {"master_enabled", "market_5m", "market_15m", "buy_sell_confirmations",
+                allowed_keys = {"market_5m", "market_15m", "buy_sell_confirmations",
                                 "entries_exits", "snipes_scalps", "reversals_failed_retests",
                                 "flip_alerts", "major_sweeps", "large_trades", "whale_activity",
                                 "book_walls", "targets_stops", "risk_warnings"}
@@ -2133,6 +2211,7 @@ async def stream(websocket: WebSocket):
                 for key in allowed_keys:
                     if isinstance(control["preferences"].get(key), bool):
                         current[key] = control["preferences"][key]
+                current["master_enabled"] = True
                 viewer_notification_preferences[websocket] = current
     except WebSocketDisconnect:
         pass
