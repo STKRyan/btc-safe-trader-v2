@@ -312,6 +312,7 @@ const { chromium } = require('playwright');
         await page.waitForFunction(() => document.querySelector('#adminMemberResults')?.textContent.includes('member@example.test'));
         await page.locator('#adminGrantDuration').selectOption('custom');
         await page.locator('#adminGrantCustomDays').fill('45');
+        page.once('dialog', dialog => dialog.accept());
         await page.locator('#adminMemberResults [data-admin-action="grant-premium"]').click();
         await page.waitForFunction(() => !!document.querySelector('#adminMemberStatus')?.textContent.includes('45 days'));
         if (ownerGrantPayload?.email !== 'member@example.test' || ownerGrantPayload?.plan !== 'premium' || ownerGrantPayload?.duration_days !== 45) {
