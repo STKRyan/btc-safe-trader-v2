@@ -3411,6 +3411,18 @@ def cycle(c):
                 initial_direction=initial_call.get("side")
                 full_reversal=bool(flip_immediate and initial_direction in ("UP","DOWN") and forecast_side in ("UP","DOWN") and forecast_side!=initial_direction)
                 outlook=market_outlook(tech,exchange,coinbase,two_sided)
+                directional_brain_matches=[
+                    b for b in initial_call.get("brains",[])
+                    if b.get("side")==forecast_side and b.get("available") and b.get("fresh")
+                ]
+                signal_confidence=(
+                    round(sum(float(b.get("confidence",0) or 0) for b in directional_brain_matches)/len(directional_brain_matches),1)
+                    if directional_brain_matches else 0.0
+                )
+                main_flip_risk=(
+                    flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0))
+                    if forecast_side in ("UP","DOWN") else 50
+                )
                 _queue_website_event({
                     "type":"signal_update","asset":asset,"timeframe":tf,"venue":"POLYMARKET",
                     "market_outlook":outlook,
@@ -3424,7 +3436,7 @@ def cycle(c):
                     "scalp_market_move_pct":float(decision_tech.get("move3",0) or 0),"scalp_min_market_move_pct":scalp_min_move,
                     "scalp_call_qualified":scalp.startswith("SCALP CALL "),
                     "snipe_confirmed":full_reversal,"snipe_reason":"CONFIRMED FULL DIRECTIONAL REVERSAL" if full_reversal else "NO CONFIRMED FULL REVERSAL",
-                    "risk":flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0)) if forecast_side in ("UP","DOWN") else 50,
+                    "risk":main_flip_risk,"flip_risk":main_flip_risk,
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
                     "bid":m.get("bestBid"),"ask":m.get("bestAsk"),**position_view,"initial_call":initial_call.get("side"),
                     "initial_votes":initial_call.get("votes"),"snipe_selected_side":active_snipe_side,
@@ -3434,7 +3446,7 @@ def cycle(c):
                     "snipe_selected_confidence":active_snipe.get("confidence",0),
                     "snipe_selected_flip_risk":active_snipe.get("flip_risk",100),
                     "snipe_up":snipe_up.get("status","NO SNIPE"),
-                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"snipe_up_evidence":snipe_up.get("evidence_score",0),"snipe_down_evidence":snipe_down.get("evidence_score",0),"three_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (two_sided.get("brains") or [])],"initial_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (initial_call.get("brains") or [])],"three_brain_up":snipe_up.get("votes",0),"three_brain_down":snipe_down.get("votes",0),"flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":(lambda matches: round(sum(float(b.get("confidence",0) or 0) for b in matches)/len(matches),1) if matches else round(55+7*max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0)),1))([b for b in initial_call.get("brains",[]) if b.get("side")==forecast_side and b.get("available") and b.get("fresh")]),"forecast_record":{"wins":forecast_record["wins"],"flips":forecast_record["flips"],"losses":forecast_record["losses"],"sample":forecast_record["sample"],"win_rate":forecast_record["win_rate"],"current_streak":forecast_record["current_streak"],"best_streak":forecast_record["best_streak"]},"snipe_record":{"wins":snipe_record["wins"],"losses":snipe_record["losses"],"sample":snipe_record["sample"],"win_rate":snipe_record["win_rate"],"current_streak":snipe_record["current_streak"],"best_streak":snipe_record["best_streak"]},"received_ts":time.time()
+                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"snipe_up_evidence":snipe_up.get("evidence_score",0),"snipe_down_evidence":snipe_down.get("evidence_score",0),"three_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (two_sided.get("brains") or [])],"initial_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (initial_call.get("brains") or [])],"three_brain_up":snipe_up.get("votes",0),"three_brain_down":snipe_down.get("votes",0),"snipe_flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":signal_confidence,"signal_confidence":signal_confidence,"forecast_record":{"wins":forecast_record["wins"],"flips":forecast_record["flips"],"losses":forecast_record["losses"],"sample":forecast_record["sample"],"win_rate":forecast_record["win_rate"],"current_streak":forecast_record["current_streak"],"best_streak":forecast_record["best_streak"]},"snipe_record":{"wins":snipe_record["wins"],"losses":snipe_record["losses"],"sample":snipe_record["sample"],"win_rate":snipe_record["win_rate"],"current_streak":snipe_record["current_streak"],"best_streak":snipe_record["best_streak"]},"received_ts":time.time()
                 })
                 lr=learning_adjustment(c,asset,tf)
                 wr=(f" · recent {lr['win_rate']:.0f}%/{lr['sample']} · flips {lr['flip_rate']*100:.0f}%"
