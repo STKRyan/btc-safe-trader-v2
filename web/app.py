@@ -57,7 +57,7 @@ def _valid_member_session(raw_session: str) -> bool:
         return False
 
 def _member_plan(raw_session: str) -> str:
-    """Return the highest current entitlement. Expired promotional passes never grant access."""
+    """Return the highest current entitlement; resolve the configured owner independently of billing tables."""
     if not raw_session or not DATABASE_URL:
         return "free"
     try:
@@ -65,9 +65,23 @@ def _member_plan(raw_session: str) -> str:
         from auth import _digest
         owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
         with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+            # Owner recognition must not depend on optional billing/grant tables.
+            # A missing or migrating membership table must never downgrade the configured owner.
+            identity = conn.execute(
+                """SELECT lower(trim(u.email))
+                   FROM app_sessions s JOIN app_users u ON u.id=s.user_id
+                   WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
+                     AND u.status='active'
+                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(trim(u.email))=%s))
+                   LIMIT 1""",
+                (_digest(raw_session), owner_email, owner_email),
+            ).fetchone()
+            if not identity:
+                return "free"
+            if owner_email and hmac.compare_digest(str(identity[0]).strip().lower(), owner_email):
+                return "insane"
             row = conn.execute(
                 """SELECT CASE
-                     WHEN (%s <> '' AND lower(trim(u.email))=%s) THEN 'insane'
                      WHEN g.plan IN ('standard','premium','insane') THEN g.plan
                      WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
                      ELSE 'free' END
@@ -77,14 +91,13 @@ def _member_plan(raw_session: str) -> str:
                      AND (g.expires_at IS NULL OR g.expires_at > now())
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
                      AND u.status='active'
-                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(trim(u.email))=%s))
                    LIMIT 1""",
-                (owner_email, owner_email, _digest(raw_session), owner_email, owner_email),
+                (_digest(raw_session),),
             ).fetchone()
         return str(row[0]).lower() if row else "free"
-    except Exception:
+    except Exception as exc:
+        print("Member entitlement lookup failed: " + type(exc).__name__)
         return "free"
-
 
 def _valid_paid_member_session(raw_session: str) -> bool:
     return _member_plan(raw_session) in ("standard", "premium", "insane")
