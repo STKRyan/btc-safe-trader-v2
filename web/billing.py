@@ -40,6 +40,12 @@ class MembershipRevokeBody(BaseModel):
     email: str
 
 
+class PremiumWindowGrantBody(BaseModel):
+    hours: int = Field(ge=6, le=24)
+    everyone: bool = True
+    email: str | None = None
+
+
 def _stripe_secret() -> str:
     value = os.getenv("STRIPE_SECRET_KEY", "").strip()
     live_required = os.getenv("STRIPE_LIVE_MODE_REQUIRED", "false").strip().lower() == "true"
@@ -463,6 +469,62 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
     return {"ok": True, "email": email, "plan": plan, "status": "granted",
             "duration_days": duration_days,
             "expires_at": grant[0].isoformat() if grant and grant[0] else None}
+
+
+@router.post("/admin/grant-premium-window")
+def grant_premium_window(body: PremiumWindowGrantBody, request: FastAPIRequest,
+                         x_csrf_token: str | None = Header(default=None)):
+    """Owner-only temporary Premium promotion; never changes Stripe billing."""
+    _require_csrf(request, x_csrf_token)
+    owner = _current_user(request)
+    _require_owner(owner)
+    if body.hours not in (6, 12, 24):
+        raise HTTPException(status_code=400, detail="Choose a 6, 12, or 24 hour Premium grant")
+    if not body.everyone and not body.email:
+        raise HTTPException(status_code=400, detail="Enter a member email or choose everyone")
+    with _db() as conn:
+        if body.everyone:
+            members = conn.execute(
+                """SELECT id,email FROM app_users
+                   WHERE status='active' AND email_verified_at IS NOT NULL
+                     AND lower(email) <> lower(%s)
+                   ORDER BY created_at""",
+                (owner["email"],),
+            ).fetchall()
+        else:
+            email = _normalized_member_email(body.email or "")
+            member = conn.execute(
+                """SELECT id,email FROM app_users
+                   WHERE lower(email)=%s AND status='active' AND email_verified_at IS NOT NULL""",
+                (email,),
+            ).fetchone()
+            if not member:
+                raise HTTPException(status_code=404, detail="No active, verified member was found with that email")
+            members = [member]
+        if not members:
+            return {"ok": True, "granted_count": 0, "hours": body.hours,
+                    "expires_at": None, "note": "No eligible registered members were found."}
+        for member_id, member_email in members:
+            grant = conn.execute(
+                """INSERT INTO app_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
+                   VALUES(%s,'premium',%s,now(),now() + make_interval(hours => %s),%s)
+                   ON CONFLICT(user_id) DO UPDATE SET plan='premium',granted_by=EXCLUDED.granted_by,
+                     granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note
+                   RETURNING expires_at""",
+                (member_id, owner["id"], body.hours,
+                 "Owner temporary Premium promotion (%s hours)" % body.hours),
+            ).fetchone()
+            conn.execute(
+                """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
+                   VALUES(%s,'membership.premium_window_granted','success',%s::jsonb)""",
+                (member_id, json.dumps({"plan": "premium", "hours": body.hours,
+                                        "granted_by": owner["id"],
+                                        "expires_at": grant[0].isoformat() if grant and grant[0] else None})),
+            )
+        expires_at = grant[0].isoformat() if grant and grant[0] else None
+    return {"ok": True, "granted_count": len(members), "hours": body.hours,
+            "expires_at": expires_at, "scope": "everyone" if body.everyone else "member",
+            "note": "Temporary Premium access expires automatically. Stripe subscriptions are unchanged."}
 
 
 @router.post("/admin/revoke")
