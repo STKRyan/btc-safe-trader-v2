@@ -21,6 +21,7 @@ from parlay_markets import annotate_odds_events, odds_validation_summary
 from sports_catalog import normalize_sports_catalog
 from notification_policy import classify_notification, signal_notification_event
 from strategy_engine import IndependentStrategyEngine
+from coinbase_btc_intel import CoinbaseBTCMonitor
 
 ROOT = Path(__file__).resolve().parent
 import sys
@@ -197,6 +198,26 @@ viewer_notification_preferences: dict[WebSocket, dict] = {}
 latest_signals: dict[str, dict] = {}
 latest_strategy_updates: dict[str, dict] = {}
 strategy_engine = IndependentStrategyEngine()
+coinbase_btc_monitor = CoinbaseBTCMonitor()
+latest_coinbase_btc_intel: dict | None = None
+
+async def _coinbase_btc_poll_loop():
+    global latest_coinbase_btc_intel
+    while True:
+        try:
+            event = await asyncio.to_thread(coinbase_btc_monitor.poll)
+            latest_coinbase_btc_intel = event
+            await broadcast(event)
+            for alert in event.get('alerts', []):
+                alert_event = {"type":"coinbase_whale_alert","asset":"BTC","alert":alert,"received_ts":time.time()}
+                await broadcast(alert_event)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            # Coinbase add-on failures must not interrupt the primary market feed.
+            print("Coinbase BTC intelligence temporarily unavailable: " + type(exc).__name__, flush=True)
+        await asyncio.sleep(3)
+
 
 async def _process_strategy_event(event: dict):
     try:
@@ -315,6 +336,8 @@ async def start_live_exchange_tape():
         print("Jarvis exchange tape started for BTC, ETH, SOL, XRP, DOGE, BNB and HYPE (paper/read-only).", flush=True)
     except Exception as exc:
         print("Jarvis exchange tape did not start: " + type(exc).__name__, flush=True)
+    app.state.coinbase_btc_task = asyncio.create_task(_coinbase_btc_poll_loop())
+    print("Jarvis Coinbase BTC RSI, level-2 depth and large-trade monitor started (read-only).", flush=True)
 
 
 
@@ -2034,6 +2057,8 @@ async def stream(websocket: WebSocket):
         if plan in ("premium", "insane"):
             for event in latest_strategy_updates.values():
                 await websocket.send_json(event)
+            if latest_coinbase_btc_intel:
+                await websocket.send_json(latest_coinbase_btc_intel)
         for event in latest_spot.values():
             if plan == "free":
                 if event.get("type") == "spot_trade" and str(event.get("symbol") or "").upper() in free_symbols:
