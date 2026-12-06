@@ -2362,7 +2362,8 @@ function showJarvisNotification(note){
  el('jarvisAlertTitle').textContent=String(note.title||'JARVIS ALERT').slice(0,140);
  const notional=Number(note.notional_usd??note.amount_usd??note.notional??0);
  const side=String(note.side||note.action||'').toUpperCase();
- const whaleTag=notional>=100000?(side.includes('SELL')?'🔴 BIG WHALE · ':'🟢 BIG WHALE · ')+(notional>=1000000?'
+ const whaleAction=note.executed===false?(side.includes('SELL')?'RESTING SELL WALL':'RESTING BUY WALL'):(side.includes('SELL')?'SELL ORDER':'BUY-IN');
+ const whaleTag=notional>=100000?(side.includes('SELL')?'🔴 BIG WHALE · ':'🟢 BIG WHALE · ')+(notional>=1000000?'[note.body,whaleTag,note.action?'ACTION: '+note.action:'',note.entry!==null&&note.entry!==undefined?'BUY IN: '+note.entry:'',note.target!==null&&note.target!==undefined?'SELL AT: '+note.target:'',note.stop!==null&&note.stop!==undefined?'PROTECTIVE STOP: '+note.stop:''].filter(Boolean).join(' · ');
  el('jarvisAlertBody').textContent=detail.slice(0,420);
  toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
  playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':note.sound_profile||'soft');
@@ -6558,7 +6559,7 @@ body:after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opaci
 @media(max-width:900px){#menuToggle.menu-trigger{display:grid!important}#drawer.drawer{display:flex!important}}
 </style>
 </body></html>
-+(notional/1000000).toFixed(notional>=10000000?0:1)+'M':'
++(notional/1000000).toFixed(notional>=10000000?0:1)+'M':'[note.body,whaleTag,note.action?'ACTION: '+note.action:'',note.entry!==null&&note.entry!==undefined?'BUY IN: '+note.entry:'',note.target!==null&&note.target!==undefined?'SELL AT: '+note.target:'',note.stop!==null&&note.stop!==undefined?'PROTECTIVE STOP: '+note.stop:''].filter(Boolean).join(' · ');
  el('jarvisAlertBody').textContent=detail.slice(0,420);
  toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
  playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':note.sound_profile||'soft');
@@ -10754,7 +10755,7 @@ body:after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opaci
 @media(max-width:900px){#menuToggle.menu-trigger{display:grid!important}#drawer.drawer{display:flex!important}}
 </style>
 </body></html>
-+Math.round(notional/1000)+'K')+(side.includes('SELL')?' SELL ORDER':' BUY-IN'):'';
++Math.round(notional/1000)+'K')+' '+whaleAction:'';
  const detail=[note.body,whaleTag,note.action?'ACTION: '+note.action:'',note.entry!==null&&note.entry!==undefined?'BUY IN: '+note.entry:'',note.target!==null&&note.target!==undefined?'SELL AT: '+note.target:'',note.stop!==null&&note.stop!==undefined?'PROTECTIVE STOP: '+note.stop:''].filter(Boolean).join(' · ');
  el('jarvisAlertBody').textContent=detail.slice(0,420);
  toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
