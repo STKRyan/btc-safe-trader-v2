@@ -848,6 +848,8 @@ async def broadcast(event: dict, previous: dict | None = None):
         notification.setdefault("side", event.get("side") or event.get("action") or "")
         if event.get("notional_usd") is not None:
             notification.setdefault("notional_usd", event.get("notional_usd"))
+        if event.get("executed") is not None:
+            notification.setdefault("executed", bool(event.get("executed")))
         notification_id = notification["id"]
         if notification_id in notification_seen_ids:
             notification = None
