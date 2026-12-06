@@ -210,14 +210,26 @@ async def _coinbase_btc_poll_loop():
             await broadcast(event)
             for alert in event.get('alerts', []):
                 side = str(alert.get("side") or "").upper()
+                notional = float(alert.get("notional_usd") or 0)
                 alert_event = {"type":"coinbase_whale_alert","asset":"BTC","alert":alert,
                                "received_ts":time.time(),"side":side,
-                               "price":alert.get("price"),"notional_usd":alert.get("notional_usd"),
+                               "price":alert.get("price"),"notional_usd":notional,
+                               "priority":alert.get("priority"),"alert_kind":alert.get("kind"),
+                               "executed":bool(alert.get("executed")),
                                "title":alert.get("title"),"reason":alert.get("reason")}
-                if alert.get("executed") and side in ("BUY", "SELL"):
-                    alert_event["event_type"] = "LARGE_BUY" if side == "BUY" else "LARGE_SELL"
-                    alert_event["source_event_id"] = str(alert.get("trade_id") or
-                        f"coinbase:{side}:{alert.get('price')}:{int(time.time() // 60)}")
+                if side in ("BUY", "SELL"):
+                    suffix = "BUY" if side == "BUY" else "SELL"
+                    if alert.get("executed") and notional >= 10_000_000:
+                        alert_event["event_type"] = "MEGA_WHALE_" + suffix
+                    elif alert.get("executed") and notional >= 1_000_000:
+                        alert_event["event_type"] = "WHALE_" + suffix
+                    elif alert.get("executed") and notional >= 10_000:
+                        alert_event["event_type"] = "LARGE_" + suffix
+                    elif not alert.get("executed") and notional >= 10_000:
+                        alert_event["event_type"] = "BOOK_WALL_" + suffix
+                    if alert_event.get("event_type"):
+                        alert_event["source_event_id"] = str(alert.get("trade_id") or
+                            f"coinbase:{alert_event['event_type']}:{alert.get('price')}:{int(time.time() // 60)}")
                 await broadcast(alert_event)
         except asyncio.CancelledError:
             raise
@@ -545,7 +557,8 @@ async def broadcast(event: dict, previous: dict | None = None):
         try:
             await client.send_json(_free_signal_payload(event) if plan == "free" and kind == "signal_update" else event)
             prefs = viewer_notification_preferences.get(client, {})
-            if notification and _notification_allowed_for_preferences(notification, prefs):
+            # Advanced event intelligence and all Jarvis alerts are Premium/Insane only.
+            if plan in ("premium", "insane") and notification and _notification_allowed_for_preferences(notification, prefs):
                 await client.send_json({"type": "jarvis_notification", "notification": notification})
         except Exception:
             stale.append(client)
