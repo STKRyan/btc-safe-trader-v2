@@ -1140,70 +1140,136 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
             "memory":memory,"snipe_memory":snipe_memory,"exchange":exchange,"coinbase":coinbase,"debate":debate}
 
 def _scalp_call_uncached(c, asset, tf, market, tech, peer_context=None):
-    """Evaluate a separate 5m or 15m scalp window; this is not a full directional reversal."""
-    if tf not in (5,15): return "SCALP: unsupported timeframe"
-    window_seconds=int(tf)*60
-    seconds_left=int(window_seconds-(time.time()%window_seconds))
-    if not 90<=seconds_left<=window_seconds-60:
-        return f"SCALP: SIT OUT · wait for a clean {tf}m entry window"
-    side=tech.get("side","WAIT")
-    if side not in ("UP","DOWN") or abs(int(tech.get("score",0)))<4:
-        return "SCALP: SIT OUT · direction is not strong enough"
-    m1=float(tech.get("move1",0)); m3=float(tech.get("move3",0)); sign=1 if side=="UP" else -1
-    min_market_move=0.035 if tf==5 else 0.08
-    if m1*sign<=0 or m3*sign<min_market_move:
-        return f"SCALP: SIT OUT · need aligned 1m momentum and at least {min_market_move:.3f}% 3m market movement"
-    mapping=tokens(market); tid=mapping.get(side)
-    if not tid: return "SCALP: SIT OUT · outcome token not verified"
-    register_live_tokens(list(tokens(market).values()))
-    stats=book_stats(tid)
-    if not stats: return "SCALP: SIT OUT · order book unavailable"
-    if not book_stats_fresh(stats): return "SCALP: SIT OUT · order-book snapshot stale"
-    if not (0.20<=stats["ask"]<=0.80 and stats["spread"]<=0.02 and stats["depth"]>=1000):
-        return "SCALP: SIT OUT · price, spread, or liquidity is not safe enough"
-    flow=live_flow_snapshot(tid,seconds=5)
-    exchange=exchange_snapshot(asset,seconds=5)
-    coinbase=coinbase_snapshot(asset,seconds=10)
-    brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=market.get('id'),flow=flow,exchange=exchange,coinbase=coinbase,peer_context=peer_context)
-    if not brain["agrees"]: return "SCALP: SIT OUT · second brain does not confirm"
-    # Reject paper scalp calls without fresh, direction-aligned contract and exchange evidence.
-    flow_age=flow.get("trade_age"); q_age=flow.get("quote_age"); tape_move=flow.get("trade_move_pct")
-    if not flow.get("stream_connected") or flow_age is None or float(flow_age)>3 or q_age is None or float(q_age)>5 or int(flow.get("trade_count",0) or 0)<3:
-        return "SCALP: SIT OUT · Polymarket live tape/quote is stale or too quiet"
-    if float(flow.get("net_flow_pct",0) or 0)*sign<20 or tape_move is None or float(tape_move)*sign<0.20:
-        return "SCALP: SIT OUT · no strong direction-aligned contract buying"
-    ex_age=exchange.get("trade_age"); book_age=exchange.get("book_age"); quote_age=exchange.get("quote_age")
-    ex_fresh=bool(exchange.get("stream_connected")) and all(x is not None and float(x)<=2.5 for x in (ex_age,book_age,quote_age))
-    ex_net=float(exchange.get("net_flow_pct",0) or 0)*sign
-    ex_imb=float(exchange.get("validated_imbalance",exchange.get("imbalance",0)) or 0)*sign
-    ex_n=int(exchange.get("trade_count",0) or 0)
-    ex_move=exchange.get("trade_move_pct")
-    c1=exchange.get("candle_1m_pct"); c5=exchange.get("candle_5m_pct")
-    if not ex_fresh or ex_n<4 or ex_net<15 or ex_imb<0.04 or float(exchange.get("depth_usd",0) or 0)<10000:
-        return "SCALP: SIT OUT · fresh Binance flow/book/depth not aligned"
-    large_n=int(exchange.get("large_buy_count",0) or 0) if side=="UP" else int(exchange.get("large_sell_count",0) or 0)
-    large_net=float(exchange.get("large_net_flow_pct",0) or 0)*sign
-    large_value=float(exchange.get("large_buy_notional",0) or 0) if side=="UP" else float(exchange.get("large_sell_notional",0) or 0)
-    if large_n<1 or large_net<20 or large_value<float(exchange.get("large_trade_threshold",5000) or 5000):
-        return "SCALP: SIT OUT · no large direction-aligned aggressor print"
-    if exchange.get("stack_side")!=side or float(exchange.get("stack_persistence_pct",0) or 0)<60 or int(exchange.get("stack_observations",0) or 0)<3:
-        return "SCALP: SIT OUT · buyer/seller stack is not persistent; possible fake burst"
-    if ex_move is None or float(ex_move)*sign<0.02 or c1 is None or c5 is None or float(c1)*sign<=0 or float(c5)*sign<=0:
-        return "SCALP: SIT OUT · Binance trade move and 1m/5m candles do not confirm direction"
-    ask=float(stats["ask"]); target=ask*1.04; stop=ask*0.97
-    sm=brain.get("snipe_memory",{})
-    wr=f"{sm['win_rate']:.0f}%" if sm.get("win_rate") is not None else "new sample"
-    memory_note=f" · snipe memory {wr}/{sm.get('sample',0)} · loss streak {sm.get('loss_streak',0)}"
-    flow_note=f" · Polymarket tape {flow['trade_count']} prints/5s, net {flow['net_flow_pct']:+.0f}%"
-    ex_net=float(exchange.get("net_flow_pct",0) or 0); ex_imb=float(exchange.get("imbalance",0) or 0)
-    ex_c1=exchange.get("candle_1m_pct"); ex_c5=exchange.get("candle_5m_pct")
-    exchange_note=f" · Binance {exchange.get('symbol',asset)} flow {ex_net:+.0f}% / book {ex_imb:+.2f} / 1m {float(ex_c1):+.3f}% / 5m {float(ex_c5):+.3f}%" if ex_c1 is not None and ex_c5 is not None else " · Binance live chart data warming up"
-    confidence=entry_confidence(c,asset,tf,"SCALP")
-    if not confidence["ready"]:
-        return "SCALP: SIT OUT · "+confidence["reason"]
-    if confidence["rate"]<MIN_ENTRY_CONFIDENCE:
-        return "SCALP: SIT OUT · learned snipe success rate "+str(round(confidence["rate"],1))+"% is below 60%"
-    return f"SCALP CALL {side} · entry {ask:.3f} · target {target:.3f} (+4%) · stop {stop:.3f} (-3%) · two brains agree · learned {confidence['rate']:.1f}%/{confidence['sample']}{memory_note}{flow_note}{exchange_note}"
+    """Independent contract-ROI scalp. Evidence tiers are not win probabilities."""
+    if tf not in (5, 15):
+        return "SCALP: unsupported timeframe"
+    side = str(tech.get("side", "WAIT")).upper()
+    if side not in ("UP", "DOWN") or abs(int(tech.get("score", 0) or 0)) < 3:
+        return "SCALP: WATCH · no clean initial direction yet"
+    sign = 1 if side == "UP" else -1
+    mapping = tokens(market)
+    tid = mapping.get(side)
+    if not tid:
+        return "SCALP: WATCH · outcome token not verified"
+    register_live_tokens(list(mapping.values()))
+    stats = book_stats(tid)
+    if not stats or not book_stats_fresh(stats):
+        return "SCALP: WATCH · waiting for a fresh contract order book"
+    ask = float(stats.get("ask", 0) or 0)
+    if not (0.20 <= ask <= 0.85 and float(stats.get("spread", 1) or 1) <= 0.025
+            and float(stats.get("depth", 0) or 0) >= 1000):
+        return "SCALP: WATCH · contract price, spread, or liquidity is not suitable"
+
+    flow = live_flow_snapshot(tid, seconds=5)
+    exchange = exchange_snapshot(asset, seconds=5)
+    coinbase = coinbase_snapshot(asset, seconds=10)
+    brain = second_brain(tech, stats, side, c=c, asset=asset, tf=tf,
+                         market_id=market.get("id"), flow=flow,
+                         exchange=exchange, coinbase=coinbase,
+                         peer_context=peer_context)
+
+    flow_age, quote_age = flow.get("trade_age"), flow.get("quote_age")
+    flow_n = int(flow.get("trade_count", 0) or 0)
+    flow_net = float(flow.get("net_flow_pct", 0) or 0) * sign
+    tape_move = flow.get("trade_move_pct")
+    flow_fresh = (bool(flow.get("stream_connected")) and flow_age is not None
+                  and float(flow_age) <= 3 and quote_age is not None
+                  and float(quote_age) <= 5 and flow_n >= 2)
+    if not flow_fresh:
+        return "SCALP: WATCH · live contract trades/quotes are stale or too quiet"
+
+    ex_age, book_age, ex_quote_age = (exchange.get("trade_age"),
+                                      exchange.get("book_age"),
+                                      exchange.get("quote_age"))
+    ex_fresh = (bool(exchange.get("stream_connected"))
+                and all(x is not None and float(x) <= 3
+                        for x in (ex_age, book_age, ex_quote_age)))
+    ex_n = int(exchange.get("trade_count", 0) or 0)
+    ex_net = float(exchange.get("net_flow_pct", 0) or 0) * sign
+    ex_imb = float(exchange.get("validated_imbalance",
+                               exchange.get("imbalance", 0)) or 0) * sign
+    ex_depth = float(exchange.get("depth_usd", 0) or 0)
+    if not ex_fresh or ex_n < 3 or ex_depth < 5000:
+        return "SCALP: WATCH · waiting for fresh exchange trades and usable depth"
+
+    contract_move = None
+    try:
+        prior = c.execute(
+            "SELECT ask,ts FROM snipe_ticks WHERE market_id=? AND side=?",
+            (str(market.get("id")), side)
+        ).fetchone()
+        if prior and 1 <= time.time() - float(prior["ts"]) <= 90 and float(prior["ask"]) > 0:
+            contract_move = (ask / float(prior["ask"]) - 1) * 100
+    except Exception:
+        contract_move = None
+    move_candidates = [float(x) * sign for x in (tape_move, contract_move)
+                       if x is not None]
+    aligned_contract_move = max(move_candidates or [0.0])
+    if flow_net < 10 or aligned_contract_move < 0.05 or ex_net < 8 or ex_imb < 0.02:
+        return "SCALP: WATCH · early momentum is not aligned across contract tape and exchange book"
+
+    spoof_side = str(exchange.get("spoof_side", "NONE")).upper()
+    spoof_risk = float(exchange.get("spoof_risk", 0) or 0)
+    if spoof_side == side and spoof_risk >= 60:
+        return "SCALP: BLOCKED · possible spoof wall against the entry"
+    if flow_net <= 0 or ex_net <= 0 or ex_imb <= 0:
+        return "SCALP: BLOCKED · opposing live order flow"
+
+    flip_risk_value = float(brain.get("flip_risk", 75) or 75)
+    large_n = int(exchange.get("large_buy_count", 0) or 0) if side == "UP" else int(exchange.get("large_sell_count", 0) or 0)
+    large_net = float(exchange.get("large_net_flow_pct", 0) or 0) * sign
+    large_value = float(exchange.get("large_buy_notional", 0) or 0) if side == "UP" else float(exchange.get("large_sell_notional", 0) or 0)
+    stack_ok = (exchange.get("stack_side") == side
+                and float(exchange.get("stack_persistence_pct", 0) or 0) >= 60
+                and int(exchange.get("stack_observations", 0) or 0) >= 3)
+    ex_move = exchange.get("trade_move_pct")
+    c1, c5 = exchange.get("candle_1m_pct"), exchange.get("candle_5m_pct")
+    chart_ok = (c1 is not None and c5 is not None
+                and float(c1) * sign > 0 and float(c5) * sign > 0)
+    strong_flow = (flow_net >= 20 and tape_move is not None
+                   and float(tape_move) * sign >= 0.20 and ex_net >= 15
+                   and ex_imb >= 0.04 and large_n >= 1 and large_net >= 20
+                   and large_value >= float(exchange.get("large_trade_threshold", 5000) or 5000)
+                   and stack_ok and ex_move is not None
+                   and float(ex_move) * sign >= 0.02 and chart_ok)
+    good_setup = (bool(brain.get("agrees")) and flip_risk_value < 60
+                  and strong_flow)
+    risky_setup = (flip_risk_value < 75 and flow_net >= 10
+                   and ex_net >= 8 and ex_imb >= 0.02
+                   and aligned_contract_move >= 0.05)
+
+    if good_setup:
+        target_roi = 30 if (abs(int(tech.get("score", 0) or 0)) >= 4
+                            and flip_risk_value < 40 and large_value >= 10000) else 20
+        tier = "HIGH-CONVICTION GOOD SCALP" if target_roi >= 30 else "GOOD SCALP"
+        stop_roi = 5
+    elif risky_setup:
+        target_roi = 10
+        tier = "RISKY SCALP"
+        stop_roi = 5
+    else:
+        return "SCALP: WATCH · confirmation is not strong enough for a classified scalp"
+
+    target = min(0.99, ask * (1 + target_roi / 100))
+    actual_target_roi = (target / ask - 1) * 100
+    if actual_target_roi < 10:
+        return "SCALP: WATCH · contract price leaves less than 10% upside before the payout ceiling"
+    if actual_target_roi < 20 and tier != "RISKY SCALP":
+        tier, target_roi, stop_roi = "RISKY SCALP", actual_target_roi, 5
+    elif actual_target_roi < 30 and tier == "HIGH-CONVICTION GOOD SCALP":
+        tier, target_roi = "GOOD SCALP", actual_target_roi
+    stop = max(0.01, ask * (1 - stop_roi / 100))
+    memory = entry_confidence(c, asset, tf, "SCALP")
+    memory_note = (f" · learned sample {memory.get('rate', 0):.1f}%/{memory.get('sample', 0)}"
+                   if memory.get("ready") else " · learning sample building")
+    move_note = f" · contract momentum {aligned_contract_move:+.2f}%"
+    extension = " · extension zone +20–50%" if tier == "RISKY SCALP" else " · extension zone +30–50%"
+    return (f"SCALP CALL {side} · {tier} · entry {ask:.3f} · "
+            f"target {target:.3f} (+{actual_target_roi:.1f}% position ROI) · "
+            f"stop {stop:.3f} (-{stop_roi:.0f}% position ROI){extension} · "
+            f"flip risk {flip_risk_value:.0f}/100 · evidence-gated{move_note}{memory_note}")
+
+
 _SCALP_CALL_CACHE = {}
 
 def scalp_call(c, asset, tf, market, tech, peer_context=None):
@@ -3295,6 +3361,14 @@ def cycle(c):
                 provisional_chart_call=False
                 tech_side=str(tech.get("side","WAIT")).upper()
                 chart_votes=int((tech.get("up_votes",0) if tech_side=="UP" else tech.get("down_votes",0)) or 0)
+                initial_standpoint=("MIXED" if tech.get("peer_conflict") else
+                                    tech_side if tech_side in ("UP","DOWN") else "NEUTRAL")
+                initial_standpoint_reason=(
+                    f"chart lean {tech_side} · {chart_votes}/5 chart votes; 3-of-4 confirmation remains separate"
+                    if initial_standpoint in ("UP","DOWN") else
+                    "peer sources conflict" if initial_standpoint=="MIXED" else
+                    "no clean directional chart edge yet"
+                )
                 # A fresh, multi-source adaptive reversal takes priority over the
                 # initial snapshot so the forecast can correct itself immediately.
                 if adaptive_immediate and adaptive_side in ("UP","DOWN") and adaptive_side!=candidate_side:
@@ -3443,7 +3517,10 @@ def cycle(c):
                     "snipe_confirmed":full_reversal,"snipe_reason":"CONFIRMED FULL DIRECTIONAL REVERSAL" if full_reversal else "NO CONFIRMED FULL REVERSAL",
                     "risk":main_flip_risk,"flip_risk":main_flip_risk,
                     "rsi":tech.get("rsi"),"move1_pct":tech.get("move1"),"move3_pct":tech.get("move3"),
-                    "bid":m.get("bestBid"),"ask":m.get("bestAsk"),**position_view,"initial_call":initial_call.get("side"),
+                    "bid":m.get("bestBid"),"ask":m.get("bestAsk"),**position_view,
+                    "initial_call":initial_call.get("side"),
+                    "initial_standpoint":initial_standpoint,
+                    "initial_standpoint_reason":initial_standpoint_reason,
                     "initial_votes":initial_call.get("votes"),"snipe_selected_side":active_snipe_side,
                     "snipe_selected_status":active_snipe.get("status","NONE"),
                     "snipe_selected_label":active_snipe.get("label","NO ACTIVE SNIPE"),
@@ -3512,7 +3589,9 @@ def cycle(c):
                     else:
                         vote_line=f"FORECAST CARRIED FORWARD: {forecast_side} · awaiting fresh four-brain confirmation · {brain_detail}"
                 else:
-                    vote_line=f"INITIAL CALL: WAIT / STAY OUT · UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · {brain_detail}"
+                    vote_line=(f"INITIAL OUTLOOK: {initial_standpoint} · {initial_standpoint_reason} · "
+                               f"3-of-4 votes UP {initial_call['up_votes']}/4 / DOWN {initial_call['down_votes']}/4 · "
+                               f"NO FORCED ENTRY")
                 flip_display=f" · {forecast_note}" if any(x in forecast_note for x in ("FLIP","HOLDING CURRENT")) else ""
                 outlook_line=(f"MARKET OUTLOOK: {outlook['bias']} · UP IF {outlook['up_scenario']} · "
                               f"DOWN IF {outlook['down_scenario']} · SIDEWAYS IF {outlook['sideways_scenario']} · "
