@@ -1849,6 +1849,7 @@ function renderMarket(m){
  };
  const evidence=Math.max(0,Math.min(100,Number(m.signal_confidence??score)||0));
  const strength=Number.isFinite(evidence)?evidence:score;
+
  const hasDirectionalCall=['BUY','SELL'].includes(action);
  const opportunityTier=!hasDirectionalCall||strength<50?'NO CONFIRMATION':risk>=65?'VERY HIGH RISK':strength>=70&&risk<=30&&(Boolean(m.scalp_call_qualified)||activeSnipeConfirmed)?'PROMISING':'RISKY';
  const opportunityTierClass=opportunityTier==='PROMISING'?'promising':opportunityTier==='RISKY'?'risky':opportunityTier==='VERY HIGH RISK'?'very-high':'unconfirmed';
