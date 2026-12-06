@@ -891,7 +891,8 @@ def scan_member_auto_paper_trades(conn):
              OR (b.plan IN ('premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
       ORDER BY p.updated_at DESC LIMIT 250
-    """, (os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower(),)).fetchall()
+    """, (os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower(),
+          os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower())).fetchall()
     evidence_cache = {}
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
