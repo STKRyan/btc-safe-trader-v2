@@ -26,7 +26,8 @@
     '.jarvis-jackpot.active{opacity:1;visibility:visible;pointer-events:auto}',
     '.jarvis-jackpot-card{position:relative;z-index:2;width:min(620px,94vw);padding:clamp(22px,5vw,42px);text-align:center;border:2px solid #f3d36a;border-radius:26px;background:linear-gradient(145deg,#193b2b,#0b1713 72%);box-shadow:0 0 35px #f5d65b66,0 0 120px #3cff9b33,inset 0 0 35px #fff1}',
     '.jarvis-jackpot-kicker{color:#ffe89a;font-size:clamp(10px,2vw,14px);font-weight:950;letter-spacing:.24em}',
-    '.jarvis-jackpot-title{margin:12px 0 6px;color:#fff5c7;font-size:clamp(34px,9vw,76px);font-weight:1000;line-height:.98;letter-spacing:-.055em;text-shadow:0 0 24px #ffda5eaa}',
+    '.jarvis-jackpot-title{margin:12px 0 6px;color:#fff5c7;font-size:clamp(34px,9vw,76px);font-weight:1000;line-height:.98;letter-spacing:-.055em;text-shadow:0 0 24px #ffda5eaa;animation:jarvisBoomPulse .55s ease-in-out infinite alternate}',
+    '@keyframes jarvisBoomPulse{from{transform:scale(1);filter:drop-shadow(0 0 8px #ffdb58)}to{transform:scale(1.09);filter:drop-shadow(0 0 28px #ffdb58)}}',
     '.jarvis-jackpot-sub{color:#a8f6c8;font-size:clamp(12px,2.7vw,18px);font-weight:850;letter-spacing:.1em}',
     '.jarvis-jackpot-prize{margin-top:16px;font-size:clamp(38px,10vw,82px);line-height:1.1}',
     '.jarvis-jackpot-particle{position:absolute;z-index:1;left:var(--x);top:var(--y);font-size:var(--size);animation:jarvisJackpotFly var(--duration) cubic-bezier(.12,.72,.2,1) var(--delay) both;filter:drop-shadow(0 6px 12px #0009)}',
@@ -167,15 +168,15 @@
     showWinNotification(delta);
     overlay.classList.add('active');
     overlay.setAttribute('aria-hidden', 'false');
-    const count = Math.min(54, 24 + Math.max(0, delta - 1) * 8);
+    const count = Math.min(100, 64 + Math.max(0, delta - 1) * 12);
     for (let i = 0; i < count; i++) {
       const particle = document.createElement('span');
       particle.className = 'jarvis-jackpot-particle';
-      particle.textContent = ['💸','💰','🪙','💵','🤑'][i % 5];
+      particle.textContent = ['💰','💸','💵','💰','🤑','💸','💰'][i % 7];
       particle.style.setProperty('--x', (Math.random() * 96) + '%');
       particle.style.setProperty('--y', (65 + Math.random() * 40) + '%');
-      particle.style.setProperty('--size', (22 + Math.random() * 38) + 'px');
-      particle.style.setProperty('--duration', (1.5 + Math.random() * 1.2) + 's');
+      particle.style.setProperty('--size', (28 + Math.random() * 48) + 'px');
+      particle.style.setProperty('--duration', (2.1 + Math.random() * 1.5) + 's');
       particle.style.setProperty('--delay', (Math.random() * 0.45) + 's');
       particle.style.setProperty('--dx', ((Math.random() - 0.5) * 260) + 'px');
       overlay.appendChild(particle);
@@ -187,7 +188,7 @@
         overlay.setAttribute('aria-hidden', 'true');
         overlay.querySelectorAll('.jarvis-jackpot-particle').forEach(node => node.remove());
         resolve();
-      }, 2350);
+      }, 3600);
     });
   }
 
@@ -242,7 +243,7 @@
     overlay.setAttribute('role', 'status');
     overlay.setAttribute('aria-live', 'assertive');
     overlay.setAttribute('aria-hidden', 'true');
-    overlay.innerHTML = '<div class="jarvis-jackpot-card"><div class="jarvis-jackpot-kicker">VERIFIED WIN · JARVIS OBSIDIAN</div><div class="jarvis-jackpot-title">JACKPOT!</div><div class="jarvis-jackpot-sub">THE PLAN PAID OFF — WIN CONFIRMED</div><div class="jarvis-jackpot-prize">💰 🤑 💸</div><div class="jarvis-jackpot-sub">UPDATING YOUR WINS &amp; STREAK…</div></div>';
+    overlay.innerHTML = '<div class="jarvis-jackpot-card"><div class="jarvis-jackpot-kicker">VERIFIED WIN · JARVIS OBSIDIAN</div><div class="jarvis-jackpot-title">BOOOM!! JACKPOT!</div><div class="jarvis-jackpot-sub">CASH IN — WIN CONFIRMED!</div><div class="jarvis-jackpot-prize">💰 💸 💵 🤑 💰</div><div class="jarvis-jackpot-sub">UPDATING YOUR WINS &amp; STREAK…</div></div>';
     document.body.appendChild(overlay);
   }
 
