@@ -142,12 +142,12 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertNotIn('data-account-tab="verify"', HTML.read_text(encoding='utf-8'))
         self.assertIn('Would you like to add optional two-factor authentication', HTML.read_text(encoding='utf-8'))
 
-    def test_insane_subscription_is_35_dollars_monthly_in_ui_and_checkout(self):
+    def test_insane_subscription_is_35_dollars_per_two_months_in_ui_and_checkout(self):
         billing = (ROOT / 'web' / 'billing.py').read_text(encoding='utf-8')
         source = HTML.read_text(encoding='utf-8')
         self.assertIn('"insane": {"amount": 3500, "name": "Obsidian Insane", "trial_days": 1}', billing)
-        self.assertIn('$35 <small>/ month</small>', source)
-        self.assertIn('Activate Insane · $35/month', source)
+        self.assertIn('$35 <small>/ 2 months</small>', source)
+        self.assertIn('Activate Insane · $35/2 months', source)
         self.assertNotIn('$50', source)
 
     def test_insane_paper_profile_is_scalp_and_snipe_only(self):
