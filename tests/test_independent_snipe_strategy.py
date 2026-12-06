@@ -24,7 +24,9 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         source = Path(worker.__file__).read_text(encoding="utf-8")
         self.assertIn("LEFT JOIN obsidian_member_paper_preferences p ON p.user_id=u.id", source)
         self.assertIn("lower(u.email)=lower(%s)", source)
-        self.assertIn("ARRAY['scalp','snipe','hold']::text[]", source)
+        self.assertIn("ARRAY['initial','scalp','snipe','hold']::text[]", source)
+        self.assertIn('strategies = list(dict.fromkeys(["initial"] + list(strategies or [])))', source)
+        self.assertIn('requested_strategy in ("initial", "hold", "mixed")', source)
         self.assertIn("ARRAY[5,15,60]::integer[]", source)
 
 
@@ -160,6 +162,9 @@ class HighFlipFallbackTests(unittest.TestCase):
         self.assertEqual(result["risk_tier"], "HIGH_FLIP_RISK")
         self.assertEqual(result["brain_consensus"]["votes"], 1)
         self.assertLessEqual(result["evidence_score"], 64)
+        self.assertGreaterEqual(result["flip_risk_meter_pct"], 60)
+        self.assertLessEqual(result["flip_risk_meter_pct"], 85)
+        self.assertIn("not a probability", result["risk_reason"])
 
     def test_fallback_rejects_opposing_market_evidence(self):
         chart = {"decision": "VETO", "evidence_quality": 80,
