@@ -54,6 +54,16 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('if body.hours not in (24, 48):', billing)
         self.assertIn('_require_owner(owner)', billing)
 
+    def test_strategy_cards_separate_quick_profit_from_risk_hold(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('QUICK TAKE PROFIT', source)
+        self.assertIn('RISK HOLD · HOLD UNTIL', source)
+        self.assertIn('strategy-exit-grid', source)
+        self.assertIn('quick_exit', (ROOT / 'web' / 'app.py').read_text(encoding='utf-8'))
+        self.assertIn('risk_hold', (ROOT / 'web' / 'app.py').read_text(encoding='utf-8'))
+        self.assertIn('obsidianAtmosphere', source)
+        self.assertIn('prefers-reduced-motion:reduce', source)
+
     def test_live_market_events_feed_both_strategy_horizons(self):
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
         self.assertIn('for strategy_timeframe in (5, 15):', app)
