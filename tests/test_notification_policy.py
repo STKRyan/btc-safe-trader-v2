@@ -10,8 +10,8 @@ class NotificationPolicyTests(unittest.TestCase):
             "confirmed": True, "evidence_fingerprint": "book-42",
             "entry": 90000, "target": 90400, "stop": 89750,
         })
-        self.assertEqual(result["importance"], "high")
-        self.assertEqual(result["sound_profile"], "strong")
+        self.assertEqual(result["importance"], "standard")
+        self.assertEqual(result["sound_profile"], "soft")
         self.assertEqual(result["entry"], 90000)
 
     def test_stop_exit_is_critical(self):
@@ -193,7 +193,7 @@ class NotificationPolicyTests(unittest.TestCase):
                 self.assertIsNotNone(classify_notification(alert_event))
 
 
-    def test_strategy_setup_is_informational_and_silent(self):
+    def test_strategy_setup_is_informational_and_uses_a_quiet_ding(self):
         result = classify_notification({
             "event_type": "STRATEGY_SETUP", "asset": "BTC",
             "strategy": "SCALP", "action": "CAUTION",
@@ -201,7 +201,7 @@ class NotificationPolicyTests(unittest.TestCase):
             "evidence_fingerprint": "btc-scalp-setup-1",
         })
         self.assertEqual(result["importance"], "standard")
-        self.assertEqual(result["sound_profile"], "silent")
+        self.assertEqual(result["sound_profile"], "soft")
 
     def test_low_priority_updates_are_silent(self):
         result = classify_notification({
