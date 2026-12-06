@@ -5,8 +5,6 @@ reported as their own category; they never rewrite the original direction.
 """
 from __future__ import annotations
 
-from collections import defaultdict
-
 STRATEGIES = ("INITIAL", "SNIPE", "SCALP", "FLIP", "HOLD")
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 
@@ -128,6 +126,22 @@ def strategy_stats(rows):
         "win_rate_pct": round(100.0 * wins / len(decisive), 1) if decisive else None,
         "current_win_streak": current, "best_win_streak": best,
     }
+
+
+def strategy_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sample=10):
+    """Use recent same-strategy paper outcomes; abstain from overfitting tiny samples."""
+    rows = conn.execute("""
+      SELECT outcome FROM jarvis_strategy_journal
+      WHERE user_id=%s AND asset=%s AND timeframe_minutes=%s AND strategy=%s
+        AND settled_at IS NOT NULL AND outcome IN ('WIN','LOSS')
+      ORDER BY settled_at DESC LIMIT 20
+    """, (user_id, str(asset).upper(), int(timeframe), str(strategy).upper())).fetchall()
+    sample = len(rows)
+    if sample < minimum_sample:
+        return True, sample, None
+    wins = sum(str(row[0]).upper() == "WIN" for row in rows)
+    rate = 100.0 * wins / sample
+    return rate >= 50.0, sample, round(rate, 1)
 
 
 def load_strategy_stats(conn, user_id, asset=None):
