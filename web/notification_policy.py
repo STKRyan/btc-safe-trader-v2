@@ -62,9 +62,16 @@ def signal_notification_event(event: Any, previous: Any = None) -> dict | None:
         else:
             event_type = ""
         if event_type:
-            return {**event, "event_type": event_type}
+            mapped_action = ("EXIT" if event_type in {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION"}
+                             else "TAKE_PROFIT" if event_type == "TARGET_HIT"
+                             else "PROTECT" if event_type == "PROTECT_PROFIT"
+                             else "CAUTION" if event_type == "FLIP_WARNING" else None)
+            return {**event, "event_type": event_type, **({"action": mapped_action} if mapped_action else {})}
     action = str(event.get("action") or "").upper()
     previous_action = str(previous.get("action") or "").upper()
+    if action in {"BUY", "SELL"} and previous_action in {"BUY", "SELL"} and action != previous_action:
+        return {**event, "event_type": "FLIP_WARNING", "action": "CAUTION",
+                "title": str(event.get("asset") or "MARKET") + " · DIRECTION FLIPPED"}
     if action in {"BUY", "SELL"} and action != previous_action:
         return {**event, "event_type": "BUY_CONFIRMATION" if action == "BUY" else "SELL_CONFIRMATION"}
     return None
