@@ -23,7 +23,7 @@ from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
-from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry as jarvis_record_entry, record_exit as jarvis_record_exit
+from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry as jarvis_record_entry, record_exit as jarvis_record_exit, market_structure as jarvis_market_structure
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
@@ -200,6 +200,7 @@ def market_brain(asset, timeframe_minutes=15):
         else:
             buy_usd += notional
     flow_imbalance = (buy_usd - sell_usd) / max(buy_usd + sell_usd, 1e-12)
+    structure = jarvis_market_structure(closes[-8:], highs[-8:], lows[-8:])
     candle_side = None
     if target_return >= threshold and volume_ratio >= 0.8:
         candle_side = "UP"
@@ -233,6 +234,7 @@ def market_brain(asset, timeframe_minutes=15):
         "timeframe_minutes": timeframe, "candle_interval": interval,
         "direction": direction, "evidence_quality": round(quality, 1),
         "indicator_checks": checks, "target_return_pct": round(target_return, 4),
+        "market_structure": structure,
         "volume_ratio": round(volume_ratio, 3), "atr_pct": round(atr_pct, 5),
         "suggested_stop_distance_pct": round(max(atr_pct * 1.5, 0.15), 5),
         "flow_imbalance": round(flow_imbalance, 4),
@@ -334,6 +336,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
             "flow_imbalance": brain1.get("flow_imbalance"),
             "book_imbalance": brain1.get("book_imbalance"),
             "volume_ratio": brain1.get("volume_ratio"),
+            "market_structure": brain1.get("market_structure"),
         },
         "chart": {
             "decision": brain2.get("decision"),
