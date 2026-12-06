@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
 from auth import _current_user, _require_csrf, _db
+from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry as jarvis_record_entry, record_exit as jarvis_record_exit
 
 router = APIRouter(prefix="/api/v1/paper", tags=["member-paper"])
 
