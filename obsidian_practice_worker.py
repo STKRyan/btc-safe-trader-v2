@@ -1276,10 +1276,10 @@ def scan_member_auto_paper_trades(conn):
                 continue
 
             for asset in list(assets or []):
-                if STOP or open_count >= max_open:
+                if STOP:
                     break
                 for requested_strategy in list(strategies or []):
-                    if STOP or open_count >= max_open:
+                    if STOP:
                         break
                     if requested_strategy == "scalp":
                         candidate_timeframes = [5]
@@ -1367,6 +1367,9 @@ def scan_member_auto_paper_trades(conn):
                     if not chosen:
                         continue
 
+                    if open_count >= max_open:
+                        print(f"MEMBER_PAPER_CAPACITY asset={asset} strategy={chosen[0]} risk_cap={max_open}; market scan continues", flush=True)
+                        continue
                     strategy, timeframe, evidence, votes, score = chosen
                     price = float(evidence.get("price") or 0)
                     stop_pct = min(2.0, max(0.25, float(
