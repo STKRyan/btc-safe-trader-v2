@@ -58,11 +58,10 @@ def _entitlement(conn, user):
 
 def _limits(plan):
     if plan == "insane":
-        # Insane is a dedicated short-horizon scalp/snipe profile. It has more
-        # market coverage, but fewer simultaneous positions and no hold mode.
-        return {"assets": sorted(ASSET_SYMBOLS), "timeframes": [5, 15],
-                "strategies": ["scalp", "snipe"], "auto_trade": False,
-                "max_open": 2, "max_notional": 1000}
+        # Insane includes independent scalp, snipe and hold paper engines.
+        return {"assets": sorted(ASSET_SYMBOLS), "timeframes": [5, 15, 60],
+                "strategies": ["scalp", "snipe", "hold"], "auto_trade": True,
+                "max_open": 5, "max_notional": 1000}
     if plan == "premium":
         return {"assets": sorted(ASSET_SYMBOLS), "timeframes": [5, 15, 60, 240],
                 "strategies": ["scalp", "snipe", "hold", "mixed"], "auto_trade": True,
