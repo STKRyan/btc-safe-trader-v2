@@ -295,6 +295,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         return None
     brain1 = market_brain(asset, timeframe)
     if not brain1:
+        print(f"OBSIDIAN_BRAIN_STATUS asset={asset} tf={timeframe}m brain1=ABSTAIN reason=binance_price_flow_book_or_candle_confirmation_missing", flush=True)
         return None
     coinbase = challenge_brain(asset, brain1)
     okx = okx_flow_snapshot(asset, brain1["price"])
@@ -348,6 +349,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "side": brain2.get("decision") if brain2.get("decision") in ("UP", "DOWN") else None,
         "confidence": float(brain2.get("evidence_quality") or 0),
         "evidence_quality": float(brain2.get("evidence_quality") or 0),
+        "reason": brain2.get("reason"),
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
         "snipe_evidence": {
             "sweep": brain2.get("sweep"),
@@ -367,7 +369,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
     if not consensus["confirmed"]:
         print(
             f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m "
-            f"reason={consensus['reason']} context={brain3_report.get('reason')}",
+            f"reason={consensus['reason']} active={','.join(x.get('name','?') for x in consensus.get('brains', [])) or 'none'} "
+            f"chart_reason={str(brain2.get('reason') or 'none')[:100]} "
+            f"context={str(brain3_report.get('reason') or 'none')[:100]}",
             flush=True,
         )
         return None
@@ -378,6 +382,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         return None
     quality = float(consensus["evidence_score"])
     if quality < 80.0:
+        print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=majority_quality_below_80 score={quality}", flush=True)
         return None
 
     venue_confirmations = sum(
