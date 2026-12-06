@@ -8,7 +8,7 @@ import json
 
 BASE = "https://api.exchange.coinbase.com"
 PRODUCT = "BTC-USD"
-MIN_LARGE_USD = 10_000.0
+MIN_LARGE_USD = 100_000.0
 WHALE_USD = 1_000_000.0
 MEGA_WHALE_USD = 10_000_000.0
 
