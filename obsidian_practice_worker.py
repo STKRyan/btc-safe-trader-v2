@@ -1168,13 +1168,17 @@ def settle_member_paper_positions(conn):
                 key = (asset, int(timeframe))
                 if key not in reversal_cache:
                     try:
-                        reversal_cache[key] = three_brain_decision(asset, timeframe, conn)
+                        reversal_cache[key] = three_brain_decision(
+                            asset, timeframe, conn,
+                            primary_initial=(str(strategy).lower() == "initial"),
+                        )
                     except Exception:
                         reversal_cache[key] = None
                 reversal = reversal_cache[key]
+                reversal_minimum = 65.0 if str(strategy).lower() == "initial" else 80.0
                 if (reversal and reversal.get("direction") in ("UP", "DOWN")
                         and reversal.get("direction") != direction
-                        and float(reversal.get("evidence_score") or 0) >= 80
+                        and float(reversal.get("evidence_score") or 0) >= reversal_minimum
                         and int((reversal.get("brain_consensus") or {}).get("votes", 0) or 0) >= 2):
                     exit_reason = "CONFIRMED_REVERSAL_EXIT"
                     exit_price = live_price
