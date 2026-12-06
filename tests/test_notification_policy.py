@@ -125,7 +125,7 @@ class NotificationPolicyTests(unittest.TestCase):
         self.assertEqual(alert["event_type"], "BUY_CONFIRMATION")
         self.assertEqual(alert["action"], "BUY")
         self.assertEqual(classify_notification(alert)["importance"], "high")
-        self.assertIsNone(signal_notification_event(event, {"initial_call": "UP"}))
+        self.assertIsNone(signal_notification_event(event, {"initial_call": "UP", "initial_votes": 3}))
 
     def test_initial_call_alerts_when_same_side_reaches_three_vote_threshold(self):
         event = {
