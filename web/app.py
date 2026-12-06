@@ -553,9 +553,8 @@ def _live_tape_event_sink(event: dict):
         except (TypeError, ValueError):
             notional = 0.0
         if notional >= 100_000.0:
-            # User-defined alert floor is exact: every executed print >= $10K
-            # is eligible; adaptive thresholds must not hide qualifying trades.
-            threshold = 10_000.0
+            # Only executed prints of at least $100K qualify for a large-order alert.
+            threshold = 100_000.0
             side = str(payload.get("side") or "").upper()
             if notional >= threshold and side in {"BUY", "SELL"}:
                 is_large_print = True
@@ -567,6 +566,7 @@ def _live_tape_event_sink(event: dict):
                 else:
                     payload["event_type"] = "LARGE_" + suffix
                 payload["notional_usd"] = round(notional, 2)
+                payload["executed"] = True
                 payload["priority"] = "critical" if notional >= 100_000_000 else "high"
                 payload["large_trade_threshold_usd"] = round(threshold, 2)
                 payload["evidence_fingerprint"] = "{}:{}:{}:{}:{}".format(
