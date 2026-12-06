@@ -4,6 +4,23 @@ from web.notification_policy import classify_notification, signal_notification_e
 
 
 class NotificationPolicyTests(unittest.TestCase):
+    def test_risk_hold_call_and_exit_use_same_high_priority_alert_pipeline(self):
+        call = classify_notification({
+            "event_type": "RISK_HOLD_CALL", "asset": "BTC", "strategy": "SNIPE",
+            "action": "RISK HOLD", "confirmed": True,
+            "evidence_fingerprint": "risk-hold-entry-1",
+            "entry": 90000, "target": 91800, "stop": 88700,
+        })
+        exit_alert = classify_notification({
+            "event_type": "RISK_HOLD_EXIT", "asset": "BTC", "strategy": "SNIPE",
+            "action": "EXIT", "confirmed": True,
+            "evidence_fingerprint": "risk-hold-exit-1",
+        })
+        self.assertEqual(call["importance"], "high")
+        self.assertEqual(call["sound_profile"], "strong")
+        self.assertEqual(exit_alert["importance"], "critical")
+        self.assertEqual(exit_alert["sound_profile"], "urgent")
+
     def test_confirmed_buy_entry_is_high_priority(self):
         result = classify_notification({
             "event_type": "BUY_CONFIRMATION", "asset": "BTC", "action": "BUY",
