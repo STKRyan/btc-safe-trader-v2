@@ -83,5 +83,51 @@ class IndependentSnipeStrategyTests(unittest.TestCase):
         self.assertIsNone(result)
 
 
+
+class IndependentScalpStrategyTests(unittest.TestCase):
+    def setUp(self):
+        self.market = {
+            "symbol": "BTCUSDT", "price": 90000.0, "direction": "UP",
+            "evidence_quality": 86.0, "suggested_stop_distance_pct": 0.3,
+            "atr_pct": 0.2,
+        }
+        self.chart = {
+            "decision": "UP", "evidence_quality": 88.0,
+            "checks": {"macd": "UP", "rsi": "UP", "ema_trend": "UP"},
+        }
+
+    @patch.object(worker, "market_research_snapshot", return_value={"available": False})
+    @patch.object(worker, "build_context_brain", return_value={"high_impact_news_risk": False})
+    @patch.object(worker, "bot_brain_snapshot", return_value={"available": False, "conflict": False})
+    @patch.object(worker, "okx_flow_snapshot", return_value={"available": False})
+    @patch.object(worker, "challenge_brain", return_value={"decision": "VETO"})
+    @patch.object(worker, "chart_brain")
+    @patch.object(worker, "market_brain")
+    def test_scalp_qualifies_without_initial_three_brain_call(
+        self, market_brain, chart_brain, *_mocks
+    ):
+        market_brain.return_value = self.market
+        chart_brain.return_value = self.chart
+
+        result = worker.scalp_strategy_decision("BTC", 5, object())
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result["direction"], "UP")
+        self.assertFalse(result["snipe_candidate"])
+        self.assertEqual(result["brain_consensus"]["votes"], 2)
+
+    @patch.object(worker, "chart_brain")
+    @patch.object(worker, "market_brain")
+    def test_scalp_rejects_opposing_market_and_chart(self, market_brain, chart_brain):
+        market_brain.return_value = self.market
+        chart_brain.return_value = {**self.chart, "decision": "DOWN"}
+
+        self.assertIsNone(worker.scalp_strategy_decision("BTC", 5))
+
+    def test_market_quality_score_supports_confirmed_two_of_three_majority(self):
+        self.assertGreaterEqual(worker.market_evidence_quality(2, 0, [0.7, 0.5, 0.0]), 85.0)
+        self.assertEqual(worker.market_evidence_quality(1, 0, [1.0, 1.0, 1.0]), 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

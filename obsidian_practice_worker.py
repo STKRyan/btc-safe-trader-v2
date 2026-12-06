@@ -142,6 +142,25 @@ def fetch_json(path, params):
         return json.loads(response.read().decode("utf-8"))
 
 
+def market_evidence_quality(up_votes, down_votes, aligned_strengths):
+    """Score evidence quality after a real 2-of-3 directional majority.
+
+    This is a confluence/quality score, never a win probability. A confirmed
+    two-source majority should not be vetoed by a formula whose baseline was
+    below the existing 75-point minimum.
+    """
+    votes = max(int(up_votes or 0), int(down_votes or 0))
+    if votes < 2:
+        return 0.0
+    strengths = []
+    for value in aligned_strengths or []:
+        try:
+            strengths.append(max(0.0, float(value)))
+        except (TypeError, ValueError):
+            continue
+    return round(min(95.0, 70.0 + 7.5 * votes + min(10.0, sum(strengths) * 2.0)), 1)
+
+
 def market_brain(asset, timeframe_minutes=15):
     """Brain 1: current Binance flow/book plus horizon-matched candle structure."""
     horizon_map = {
@@ -221,7 +240,7 @@ def market_brain(asset, timeframe_minutes=15):
         return None
     aligned = [abs(target_return) / max(threshold * 1.5, 0.01),
                abs(flow_imbalance) / 0.25, abs(book_imbalance) / 0.20]
-    quality = min(95.0, 65.0 + min(25.0, sum(aligned) * 2.0))
+    quality = market_evidence_quality(up, down, aligned)
     if quality < 75.0 or atr_pct <= 0:
         print(
             f"OBSIDIAN_BRAIN1_VETO asset={asset} tf={timeframe}m "
@@ -427,6 +446,75 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "venue_confirmations": venue_confirmations,
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
         "observed_at": utcnow().isoformat(),
+        "evidence_is_probability": False,
+    }
+
+
+def scalp_strategy_decision(asset, timeframe_minutes=5, conn=None):
+    """Independent scalp path: fast market majority plus confirmed chart trend.
+
+    It does not require an INITIAL call, a sweep, or the general three-brain
+    entry. Fresh opposing venue evidence, bot conflicts, and high-impact news
+    remain vetoes; position sizing and loss limits are unchanged.
+    """
+    timeframe = int(timeframe_minutes)
+    if timeframe not in (5, 15):
+        return None
+    brain1 = market_brain(asset, timeframe)
+    if not brain1:
+        print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason=market_flow_book_not_confirmed", flush=True)
+        return None
+    brain2 = chart_brain(asset, timeframe)
+    direction = str((brain2 or {}).get("decision") or "").upper()
+    if direction not in ("UP", "DOWN"):
+        reason = (brain2 or {}).get("reason") or "chart_trend_not_confirmed"
+        print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason={str(reason)[:160]}", flush=True)
+        return None
+    if brain1.get("direction") != direction:
+        print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason=market_chart_disagree market={brain1.get('direction')} chart={direction}", flush=True)
+        return None
+
+    coinbase = challenge_brain(asset, brain1)
+    okx = okx_flow_snapshot(asset, brain1["price"])
+    bot_brain = bot_brain_snapshot(conn, asset, timeframe) if conn is not None else {
+        "available": False, "side": None, "source_count": 0
+    }
+    research = market_research_snapshot(asset)
+    brain3_report = build_context_brain(coinbase, okx, bot_brain, research)
+    if brain3_report.get("high_impact_news_risk") or bot_brain.get("conflict"):
+        print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason=news_or_existing_bot_conflict", flush=True)
+        return None
+    for venue_name, venue in (("COINBASE", coinbase), ("OKX", okx)):
+        venue_side = str((venue or {}).get("decision") or (venue or {}).get("direction") or "").upper()
+        if venue_side in ("UP", "DOWN") and venue_side != direction:
+            print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason={venue_name}_opposes_setup side={venue_side}", flush=True)
+            return None
+
+    market_quality = float(brain1.get("evidence_quality") or 0)
+    chart_quality = float(brain2.get("evidence_quality") or 0)
+    quality = round((market_quality + chart_quality) / 2.0, 1)
+    if quality < 80.0:
+        print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason=two_source_quality_below_80 score={quality}", flush=True)
+        return None
+    return {
+        "symbol": brain1["symbol"], "price": brain1["price"],
+        "suggested_stop_distance_pct": brain1.get("suggested_stop_distance_pct"),
+        "atr_pct": brain1.get("atr_pct"), "timeframe_minutes": timeframe,
+        "direction": direction, "evidence_score": quality,
+        "brain1": {"name": "BINANCE FLOW / ORDER BOOK", "available": True,
+                   "fresh": True, "side": direction, "confidence": market_quality},
+        "brain2": {"name": "MULTI-TIMEFRAME CHART", "available": True,
+                   "fresh": True, "side": direction, "confidence": chart_quality,
+                   "checks": brain2.get("checks")},
+        "brain3": brain3_report,
+        "brain_consensus": {"confirmed": True, "direction": direction, "votes": 2,
+            "active_brains": 2, "up_votes": 2 if direction == "UP" else 0,
+            "down_votes": 2 if direction == "DOWN" else 0,
+            "evidence_score": quality, "reason": "Independent scalp market and chart evidence agree",
+            "evidence_is_probability": False},
+        "coinbase": coinbase, "okx": okx, "bot_brain": bot_brain,
+        "venue_confirmations": sum(1 for value in (coinbase.get("decision"), okx.get("direction")) if value == direction),
+        "snipe_candidate": False, "observed_at": utcnow().isoformat(),
         "evidence_is_probability": False,
     }
 
@@ -1127,11 +1215,12 @@ def scan_member_auto_paper_trades(conn):
                         evidence_key = (asset, timeframe, requested_strategy)
                         if evidence_key not in evidence_cache:
                             try:
-                                evidence_cache[evidence_key] = (
-                                    snipe_strategy_decision(asset, timeframe, conn)
-                                    if requested_strategy == "snipe"
-                                    else three_brain_decision(asset, timeframe, conn)
-                                )
+                                if requested_strategy == "snipe":
+                                    evidence_cache[evidence_key] = snipe_strategy_decision(asset, timeframe, conn)
+                                elif requested_strategy == "scalp":
+                                    evidence_cache[evidence_key] = scalp_strategy_decision(asset, timeframe, conn)
+                                else:
+                                    evidence_cache[evidence_key] = three_brain_decision(asset, timeframe, conn)
                             except Exception as exc:
                                 print(f"MEMBER_STRATEGY_EVIDENCE_RETRY asset={asset} strategy={requested_strategy} tf={timeframe}m error={type(exc).__name__}", flush=True)
                                 evidence_cache[evidence_key] = None
