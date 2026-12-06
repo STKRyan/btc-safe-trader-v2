@@ -850,7 +850,7 @@ def settle_member_paper_positions(conn):
 
 
 def scan_member_auto_paper_trades(conn):
-    """Premium members opt in to their own background simulated strategy."""
+    """Open separate, risk-capped paper positions for every qualified member strategy."""
     members = conn.execute("""
       SELECT p.user_id,p.assets,p.strategies,p.timeframes,
              COALESCE((SELECT sum(realized_pnl) FROM obsidian_member_paper_positions x
@@ -863,14 +863,17 @@ def scan_member_auto_paper_trades(conn):
         AND (g.expires_at IS NULL OR g.expires_at>now())
       LEFT JOIN app_billing_accounts b ON b.user_id=p.user_id
       WHERE p.auto_trade=true
-        AND (g.plan='premium' OR (b.plan='premium' AND b.status IN ('active','trialing'))
+        AND (g.plan IN ('premium','insane')
+             OR (b.plan IN ('premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
       ORDER BY p.updated_at DESC LIMIT 250
     """, (os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower(),)).fetchall()
     evidence_cache = {}
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
-            if int(open_count or 0) >= 5:
+            open_count = int(open_count or 0)
+            max_open = 9
+            if open_count >= max_open:
                 continue
             equity = max(0.0, 10000.0 + float(realized_pnl or 0))
             if equity < 50:
@@ -885,36 +888,25 @@ def scan_member_auto_paper_trades(conn):
             day_start_equity = max(0.0, 10000.0 + float(prior_pnl or 0))
             if float(today_pnl or 0) <= -(day_start_equity * 0.03):
                 continue
+
             for asset in list(assets or []):
-                if STOP:
-                    return
-                if conn.execute("""
-                  SELECT 1 FROM obsidian_member_paper_positions
-                  WHERE user_id=%s AND asset=%s AND status='OPEN' LIMIT 1
-                """, (user_id, asset)).fetchone():
-                    continue
-                chosen = None
-                for strategy in list(strategies or []):
-                    if strategy == "scalp":
+                if STOP or open_count >= max_open:
+                    break
+                for requested_strategy in list(strategies or []):
+                    if STOP or open_count >= max_open:
+                        break
+                    if requested_strategy == "scalp":
                         candidate_timeframes = [5]
-                    elif strategy == "snipe":
+                    elif requested_strategy == "snipe":
                         candidate_timeframes = [5]
-                    elif strategy == "hold":
+                    elif requested_strategy == "hold":
                         candidate_timeframes = [15, 60, 240]
                     else:
                         candidate_timeframes = list(timeframes or [])
+
+                    chosen = None
                     for timeframe in candidate_timeframes:
-                        if timeframe not in set(timeframes or []):
-                            continue
-                        if timeframe not in (5, 15, 60, 240):
-                            continue
-                        recently_closed = conn.execute("""
-                          SELECT 1 FROM obsidian_member_paper_positions
-                          WHERE user_id=%s AND asset=%s AND status='CLOSED'
-                            AND closed_at > now() - (%s * interval '1 minute')
-                          LIMIT 1
-                        """, (user_id, asset, timeframe)).fetchone()
-                        if recently_closed:
+                        if timeframe not in set(timeframes or []) or timeframe not in (5, 15, 60, 240):
                             continue
                         key = (asset, timeframe)
                         if key not in evidence_cache:
@@ -929,68 +921,98 @@ def scan_member_auto_paper_trades(conn):
                         score = float(evidence.get("evidence_score") or 0)
                         if votes < 2 or score < 65:
                             continue
-                        # A snipe is a distinct sweep/reversal setup, not simply
-                        # any 5-minute scalp. Require the chart brain's explicit tag.
-                        if strategy == "snipe" and not bool((evidence.get("brain2") or {}).get("snipe_candidate")):
-                            continue
-                        allowed, sample, prior_rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
-                        if not allowed:
-                            continue
-                        selected_strategy = strategy
-                        if strategy == "mixed":
+
+                        selected_strategy = requested_strategy
+                        if requested_strategy == "mixed":
                             selected_strategy = (
                                 "snipe" if bool((evidence.get("brain2") or {}).get("snipe_candidate"))
                                 else ("scalp" if timeframe == 5 else "hold")
                             )
-                        chosen = (selected_strategy, timeframe, evidence)
+                        if selected_strategy == "snipe" and not bool(
+                            (evidence.get("brain2") or {}).get("snipe_candidate")
+                        ):
+                            continue
+
+                        # Cooldown and duplicate protection are strategy-specific.
+                        if conn.execute("""
+                          SELECT 1 FROM obsidian_member_paper_positions
+                          WHERE user_id=%s AND asset=%s AND strategy=%s AND status='OPEN'
+                          LIMIT 1
+                        """, (user_id, asset, selected_strategy)).fetchone():
+                            continue
+                        if conn.execute("""
+                          SELECT 1 FROM obsidian_member_paper_positions
+                          WHERE user_id=%s AND asset=%s AND strategy=%s AND status='CLOSED'
+                            AND closed_at > now() - (%s * interval '1 minute')
+                          LIMIT 1
+                        """, (user_id, asset, selected_strategy, timeframe)).fetchone():
+                            continue
+
+                        allowed, sample, prior_rate = learned_pattern_gate(
+                            conn, asset, timeframe, evidence["direction"]
+                        )
+                        if not allowed:
+                            continue
+                        chosen = (selected_strategy, timeframe, evidence, votes, score)
                         break
-                    if chosen:
-                        break
-                if not chosen:
-                    continue
-                strategy, timeframe, evidence = chosen
-                price = float(evidence.get("price") or 0)
-                stop_pct = min(2.0, max(0.25, float(evidence.get("suggested_stop_distance_pct") or 0.5)))
-                if price <= 0:
-                    continue
-                notional = min(50.0, max(10.0, equity * 0.005))
-                if notional > equity:
-                    notional = equity
-                if notional < 10:
-                    continue
-                target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
-                sign = 1 if evidence["direction"] == "UP" else -1
-                stop = price * (1 - sign * stop_pct / 100.0)
-                target = price * (1 + sign * target_pct / 100.0)
-                opened = utcnow()
-                expires = opened.timestamp() + int(timeframe) * 60
-                reason = dict(evidence)
-                reason["member_auto_entry"] = {
-                    "strategy": strategy, "brain_votes": votes,
-                    "evidence_score": score, "required_score": 65,
-                    "explanation": "Opt-in Premium paper engine: fresh evidence passed the multi-brain and learning gates.",
-                    "risk": {"stop_pct": stop_pct, "target_pct": target_pct,
-                             "max_allocation_pct": 10.0, "estimated_cost_pct": 0.30},
-                }
-                conn.execute("""
-                  INSERT INTO obsidian_member_paper_positions
-                    (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,
-                     entry_price,notional,stop_price,target_price,opened_at,expires_at,reasoning)
-                  VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,to_timestamp(%s),%s)
-                """, (str(uuid.uuid4()), user_id, asset, asset + "USDT",
-                      evidence["direction"], strategy, timeframe, price, notional,
-                      stop, target, opened, expires, Jsonb(reason)))
-                print(f"MEMBER_PAPER_AUTO_ENTRY user={user_id} asset={asset} tf={timeframe} side={evidence['direction']} score={score:.1f} votes={votes}/3", flush=True)
-                break
-        except psycopg.OperationalError as exc:
-            print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
-            raise
+
+                    if not chosen:
+                        continue
+
+                    strategy, timeframe, evidence, votes, score = chosen
+                    price = float(evidence.get("price") or 0)
+                    stop_pct = min(2.0, max(0.25, float(
+                        evidence.get("suggested_stop_distance_pct") or 0.5
+                    )))
+                    if price <= 0:
+                        continue
+                    notional = min(50.0, max(10.0, equity * 0.005))
+                    if notional > equity:
+                        notional = equity
+                    if notional < 10:
+                        continue
+                    reward_multiple = {"snipe": 1.8, "scalp": 1.25, "hold": 2.0}.get(strategy, 1.5)
+                    target_pct = stop_pct * reward_multiple
+                    sign = 1 if evidence["direction"] == "UP" else -1
+                    stop = price * (1 - sign * stop_pct / 100.0)
+                    target = price * (1 + sign * target_pct / 100.0)
+                    opened = utcnow()
+                    expires = opened.timestamp() + int(timeframe) * 60
+                    reason = dict(evidence)
+                    reason["member_auto_entry"] = {
+                        "strategy": strategy, "brain_votes": votes,
+                        "evidence_score": score, "required_score": 65,
+                        "explanation": (
+                            "Independent opt-in paper strategy: this strategy passed its own "
+                            "fresh three-brain, liquidity, learning, cooldown and risk checks."
+                        ),
+                        "risk": {
+                            "stop_pct": stop_pct, "target_pct": target_pct,
+                            "reward_multiple": reward_multiple,
+                            "max_allocation_pct": 0.5, "estimated_cost_pct": 0.30,
+                        },
+                    }
+                    conn.execute("""
+                      INSERT INTO obsidian_member_paper_positions
+                        (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,
+                         entry_price,notional,stop_price,target_price,opened_at,expires_at,reasoning)
+                      VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,to_timestamp(%s),%s)
+                    """, (str(uuid.uuid4()), user_id, asset, asset + "USDT",
+                          evidence["direction"], strategy, timeframe, price, notional,
+                          stop, target, opened, expires, Jsonb(reason)))
+                    open_count += 1
+                    print(
+                        f"MEMBER_PAPER_AUTO_ENTRY user={user_id} asset={asset} "
+                        f"strategy={strategy} tf={timeframe} side={evidence['direction']} "
+                        f"score={score:.1f} votes={votes}/3 entry={price:.8f} "
+                        f"target={target:.8f} stop={stop:.8f}",
+                        flush=True,
+                    )
         except psycopg.OperationalError as exc:
             print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
             raise
         except Exception as exc:
             print(f"MEMBER_PAPER_SCAN_RETRY user={user_id} error={type(exc).__name__}", flush=True)
-
 
 
 def member_paper_background_loop():
