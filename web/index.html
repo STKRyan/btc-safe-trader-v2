@@ -2181,6 +2181,10 @@ async function refreshJarvisStrategyJournal(){
   if(status)status.textContent='Sign in to view your private Jarvis strategy journal.';
   return;
  }
+ if(!['member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c))){
+  status.textContent='Jarvis strategy learning is available on Premium and Insane.';
+  return;
+ }
  try{
   const response=await fetch('/api/v1/jarvis/strategy-stats',{credentials:'same-origin',cache:'no-store'});
   const data=await response.json();
