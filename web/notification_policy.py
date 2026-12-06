@@ -15,7 +15,43 @@ HIGH_TYPES = {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "TA
               "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL",
               "PROTECT_PROFIT", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED",
               "PARLAY_LEG_INVALID", "LARGE_BUY", "LARGE_SELL"}
-STANDARD_TYPES = {"HOLD_CONFIRMATION", "STAY_IN_CONFIRMATION", "RETEST_CONFIRMED", "MARKET_EXPIRING"}
+STANDARD_TYPES = {"HOLD_CONFIRMATION", "STAY_IN_CONFIRMATION", "RETEST_CONFIRMED", "MARKET_EXPIRING", "SCALP_CANDIDATE"}
+
+
+
+def signal_notification_event(event: Any, previous: Any = None) -> dict | None:
+    """Create one alert event when a signal or managed position crosses a meaningful state."""
+    if not isinstance(event, dict) or str(event.get("type") or "").lower() != "signal_update":
+        return None
+    previous = previous if isinstance(previous, dict) else {}
+    if event.get("event_type"):
+        return event
+    if bool(event.get("snipe_confirmed")) and not bool(previous.get("snipe_confirmed")):
+        return {**event, "event_type": "SNIPE_CONFIRMED"}
+    if bool(event.get("scalp_call_qualified")) and not bool(previous.get("scalp_call_qualified")):
+        return {**event, "event_type": "SCALP_CANDIDATE"}
+    current_position_action = str(event.get("position_action") or "").upper()
+    previous_position_action = str(previous.get("position_action") or "").upper()
+    if current_position_action and current_position_action != previous_position_action:
+        if "HARD STOP" in current_position_action:
+            event_type = "STOP_HIT"
+        elif "PROTECT" in current_position_action:
+            event_type = "PROTECT_PROFIT"
+        elif "TARGET" in current_position_action:
+            event_type = "TARGET_HIT"
+        elif "EXIT" in current_position_action:
+            event_type = "RISK_EXIT"
+        elif "FLIP" in current_position_action or "INVALID" in current_position_action:
+            event_type = "FLIP_WARNING"
+        else:
+            event_type = ""
+        if event_type:
+            return {**event, "event_type": event_type}
+    action = str(event.get("action") or "").upper()
+    previous_action = str(previous.get("action") or "").upper()
+    if action in {"BUY", "SELL"} and action != previous_action:
+        return {**event, "event_type": "BUY_CONFIRMATION" if action == "BUY" else "SELL_CONFIRMATION"}
+    return None
 
 
 def classify_notification(event: Any, previous: Any = None) -> dict | None:
