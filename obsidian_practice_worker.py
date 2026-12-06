@@ -1540,7 +1540,7 @@ def scan_member_auto_paper_trades(conn):
                                 print(f"MEMBER_STRATEGY_EVIDENCE_RETRY asset={asset} strategy={requested_strategy} tf={timeframe}m error={type(exc).__name__}", flush=True)
                                 evidence_cache[evidence_key] = None
                         evidence = evidence_cache[evidence_key]
-                        if requested_strategy == "initial" and timeframe == 15 and evidence:
+                        if requested_strategy == "initial" and evidence:
                             publish_initial_market_call(asset, timeframe, evidence)
                         if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
                             continue
