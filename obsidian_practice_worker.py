@@ -23,6 +23,7 @@ from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
+from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry as jarvis_record_entry, record_exit as jarvis_record_exit
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
@@ -876,7 +877,7 @@ def scan_best_opportunity(conn, run_id):
 def settle_member_paper_positions(conn):
     """Settle member paper positions at stops, targets, expiry, or a confirmed reversal."""
     rows = conn.execute("""
-      SELECT id,asset,symbol,direction,timeframe_minutes,entry_price,stop_price,
+      SELECT id,user_id,asset,symbol,direction,strategy,timeframe_minutes,entry_price,stop_price,
              target_price,notional,expires_at
       FROM obsidian_member_paper_positions
       WHERE status='OPEN'
@@ -884,7 +885,7 @@ def settle_member_paper_positions(conn):
     """).fetchall()
     now = utcnow()
     reversal_cache = {}
-    for position_id, asset, symbol, direction, timeframe, entry_price, stop_price, target_price, notional, expires_at in rows:
+    for position_id, user_id, asset, symbol, direction, strategy, timeframe, entry_price, stop_price, target_price, notional, expires_at in rows:
         try:
             ticker = fetch_json("ticker/price", {"symbol": symbol})
             live_price = float(ticker.get("price") or 0)
@@ -940,6 +941,14 @@ def settle_member_paper_positions(conn):
                   net_return_pct=%s,outcome=%s,exit_reason=%s,closed_at=now()
               WHERE id=%s AND status='OPEN'
             """, (exit_price, pnl, net, outcome, exit_reason, position_id))
+            try:
+                jarvis_record_exit(
+                    conn, user_id=user_id, position_id=position_id,
+                    exit_price=exit_price, net_return_pct=net,
+                    exit_reason=exit_reason,
+                )
+            except Exception as journal_exc:
+                print(f"JARVIS_JOURNAL_EXIT_RETRY id={position_id} error={type(journal_exc).__name__}", flush=True)
             print(
                 f"MEMBER_PAPER_SELL_EXIT id={position_id} asset={asset} "
                 f"reason={exit_reason} exit={exit_price:.8f} outcome={outcome} "
@@ -1127,14 +1136,25 @@ def scan_member_auto_paper_trades(conn):
                             "max_allocation_pct": 0.5, "estimated_cost_pct": 0.30,
                         },
                     }
+                    position_id = str(uuid.uuid4())
                     conn.execute("""
                       INSERT INTO obsidian_member_paper_positions
                         (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,
                          entry_price,notional,stop_price,target_price,opened_at,expires_at,reasoning)
                       VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,to_timestamp(%s),%s)
-                    """, (str(uuid.uuid4()), user_id, asset, asset + "USDT",
+                    """, (position_id, user_id, asset, asset + "USDT",
                           evidence["direction"], strategy, timeframe, price, notional,
                           stop, target, opened, expires, Jsonb(reason)))
+                    try:
+                        journal_strategy = {"snipe": "SNIPE", "scalp": "SCALP", "hold": "HOLD", "flip": "FLIP"}.get(strategy, "INITIAL")
+                        jarvis_record_entry(
+                            conn, user_id=user_id, position_id=position_id,
+                            asset=asset, timeframe=timeframe, strategy=journal_strategy,
+                            direction=evidence["direction"], entry_price=price,
+                            evidence=reason, entry_at=opened,
+                        )
+                    except Exception as journal_exc:
+                        print(f"JARVIS_JOURNAL_ENTRY_RETRY id={position_id} error={type(journal_exc).__name__}", flush=True)
                     open_count += 1
                     print(
                         f"MEMBER_PAPER_AUTO_ENTRY user={user_id} asset={asset} "
@@ -1161,6 +1181,8 @@ def member_paper_background_loop():
                     time.sleep(5)
                 if STOP:
                     return
+                ensure_jarvis_schema(member_conn)
+                print("JARVIS_CONTINUOUS_LEARNING_READY journal=persistent strategies=INITIAL,SNIPE,SCALP,FLIP,HOLD assets=7 timeframes=5,15,60,240 mode=paper", flush=True)
                 print("OBSIDIAN_MEMBER_PAPER_ENGINE_STARTED independent_lock=true", flush=True)
                 while not STOP:
                     try:
