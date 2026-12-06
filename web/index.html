@@ -1987,13 +1987,17 @@ function renderMarket(m){
  const initialSide=String(m.initial_side||m.initial_call||(['UP','DOWN'].includes(initialStandpoint)?initialStandpoint:side)).toUpperCase();
 
  const rawAction=String(m.action||'WAIT').toUpperCase();
- const action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('SIGNAL SYNC')?'SIGNAL SYNC':rawAction.includes('FEED OFFLINE')?'FEED OFFLINE':rawAction.includes('QUALIFIED CANDIDATE')||rawAction.includes('CANDIDATE FOR FINAL CHECK')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
+ let action=rawAction.includes('NO MARKET')?'NO MARKET':rawAction.includes('SIGNAL SYNC')?'SIGNAL SYNC':rawAction.includes('FEED OFFLINE')?'FEED OFFLINE':rawAction.includes('QUALIFIED CANDIDATE')||rawAction.includes('CANDIDATE FOR FINAL CHECK')?'WATCH':rawAction.startsWith('WAIT')||rawAction.includes('SIT OUT')||rawAction.includes('NO ENTRY')?'NO ENTRY':rawAction.includes('BUY')?'BUY':rawAction.includes('SELL')?'SELL':'HOLD';
  const rawSignalScore=m.signal_confidence??m.strength??m.evidence_score??(Math.abs(Number(m.score||0))*20);
  const score=Number.isFinite(Number(rawSignalScore))?Math.max(0,Math.min(100,Number(rawSignalScore))):0;
  const risk=Math.max(0,Math.min(100,Number(m.flip_risk??m.flipRisk??50)));
- const actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')||action.includes('NO MARKET')||action==='SIGNAL SYNC'||action==='FEED OFFLINE'?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
+ let actionClass=action.includes('BUY')?'buy':action.includes('SELL')?'sell':action.includes('NO ENTRY')||action.includes('NO_ENTRY')||action.includes('NO MARKET')||action==='SIGNAL SYNC'||action==='FEED OFFLINE'?'no-entry':action.includes('HOLD')?'hold':side==='UP'?'up':side==='DOWN'?'down':'no-entry';
  const directionClass=side==='UP'?'up':side==='DOWN'?'down':'hold';
  const spot=liveSpot[String(m.asset||'').toUpperCase()+'USDT'],contract=liveContracts[String(m.contract_id||'')];
+ const spotAge=spot?Math.max(0,Date.now()/1000-Number(spot.received_ts||0)):Infinity;
+ const spotFresh=Boolean(spot&&Number(spot.price)>0&&spotAge<=15);
+ // Keep price-feed health separate from signal-feed health: fresh trades mean the exchange feed is alive even when the decision event is delayed.
+ if(action==='FEED OFFLINE'&&spotFresh){action='SIGNAL SYNC';actionClass='no-entry';}
  const spotText=m.spot_price!==undefined&&m.spot_price!==null?Number(m.spot_price).toLocaleString(undefined,{maximumFractionDigits:2}):(spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—');
  const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid),ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
  const hold=Math.max(0,100-risk);
