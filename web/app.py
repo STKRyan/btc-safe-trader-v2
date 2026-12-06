@@ -641,7 +641,7 @@ async def broadcast(event: dict, previous: dict | None = None):
                 notification_seen_ids.discard(expired_id)
     for client in tuple(viewers):
         plan = viewer_plans.get(client, "premium")
-        if kind == "strategy_update" and plan not in ("premium", "insane"):
+        if kind in {"strategy_update", "strategy_alert"} and plan not in ("premium", "insane"):
             continue
         if kind in ("coinbase_btc_intel", "coinbase_whale_alert") and plan not in ("premium", "insane"):
             continue
