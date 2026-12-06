@@ -55,8 +55,11 @@ def sync_closed_positions(conn):
         (user_id,strategy,position_id,asset,pnl,outcome,exit_reason)
       SELECT p.user_id, lower(p.strategy), p.id, p.asset,
              COALESCE(p.realized_pnl,0),
-             COALESCE(p.outcome, CASE WHEN p.realized_pnl>0 THEN 'WIN'
-                                      WHEN p.realized_pnl<0 THEN 'LOSS' ELSE 'TIE' END),
+             CASE WHEN p.exit_reason IN ('CONFIRMED_REVERSAL_EXIT','FLIP_EXIT','MEMBER_FLIPPED')
+                  THEN 'FLIP'
+                  ELSE COALESCE(p.outcome, CASE WHEN p.realized_pnl>0 THEN 'WIN'
+                                                WHEN p.realized_pnl<0 THEN 'LOSS' ELSE 'TIE' END)
+             END,
              p.exit_reason
       FROM obsidian_member_paper_positions p
       JOIN jarvis_strategy_accounts a
