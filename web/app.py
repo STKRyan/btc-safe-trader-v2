@@ -209,7 +209,15 @@ async def _coinbase_btc_poll_loop():
             latest_coinbase_btc_intel = event
             await broadcast(event)
             for alert in event.get('alerts', []):
-                alert_event = {"type":"coinbase_whale_alert","asset":"BTC","alert":alert,"received_ts":time.time()}
+                side = str(alert.get("side") or "").upper()
+                alert_event = {"type":"coinbase_whale_alert","asset":"BTC","alert":alert,
+                               "received_ts":time.time(),"side":side,
+                               "price":alert.get("price"),"notional_usd":alert.get("notional_usd"),
+                               "title":alert.get("title"),"reason":alert.get("reason")}
+                if alert.get("executed") and side in ("BUY", "SELL"):
+                    alert_event["event_type"] = "LARGE_BUY" if side == "BUY" else "LARGE_SELL"
+                    alert_event["source_event_id"] = str(alert.get("trade_id") or
+                        f"coinbase:{side}:{alert.get('price')}:{int(time.time() // 60)}")
                 await broadcast(alert_event)
         except asyncio.CancelledError:
             raise
