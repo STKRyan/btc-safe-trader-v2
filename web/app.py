@@ -197,7 +197,14 @@ viewer_plans: dict[WebSocket, str] = {}
 viewer_notification_preferences: dict[WebSocket, dict] = {}
 latest_signals: dict[str, dict] = {}
 latest_strategy_updates: dict[str, dict] = {}
-strategy_engines = {5: IndependentStrategyEngine(5), 15: IndependentStrategyEngine(15)}
+latest_strategy_profiles: dict[str, dict] = {}
+strategy_engines = {
+    timeframe: {
+        "QUICK": IndependentStrategyEngine(timeframe, "QUICK"),
+        "RISK_HOLD": IndependentStrategyEngine(timeframe, "RISK_HOLD"),
+    }
+    for timeframe in (5, 15)
+}
 coinbase_btc_monitor = CoinbaseBTCMonitor()
 latest_coinbase_btc_intel: dict | None = None
 
@@ -241,12 +248,42 @@ async def _coinbase_btc_poll_loop():
 
 async def _process_strategy_event(event: dict, timeframe: int = 5):
     try:
-        engine = strategy_engines.get(15 if int(timeframe) == 15 else 5)
-        result = await asyncio.to_thread(engine.update, event)
-        if not result:
+        tf = 15 if int(timeframe) == 15 else 5
+        engines = strategy_engines[tf]
+        results = await asyncio.gather(*[
+            asyncio.to_thread(engine.update, event) for engine in engines.values()
+        ])
+        fresh = [item for item in results if item]
+        if not fresh:
             return
-        asset = str(result.get("asset") or "").upper()
-        strategy_key = f"{asset}:{int(result.get('timeframe', timeframe))}"
+        sample = fresh[0]
+        asset = str(sample.get("asset") or "").upper()
+        strategy_key = f"{asset}:{tf}"
+        for item in fresh:
+            profile = str(item.get("profile") or "QUICK").upper()
+            latest_strategy_profiles[f"{strategy_key}:{profile}"] = item
+        quick = latest_strategy_profiles.get(f"{strategy_key}:QUICK")
+        risk = latest_strategy_profiles.get(f"{strategy_key}:RISK_HOLD")
+        if not quick or not risk:
+            return
+        risk_by_name = {str(p.get("strategy")): p for p in risk.get("strategies", [])}
+        combined_plans = []
+        for quick_plan in quick.get("strategies", []):
+            risk_plan = risk_by_name.get(str(quick_plan.get("strategy")), {})
+            def exit_view(plan):
+                return {key: plan.get(key) for key in (
+                    "direction", "entry_price", "target_price", "stop_price",
+                    "expected_profit_pct", "live_profit_pct", "sell_pct",
+                    "hold_pct", "action", "status", "persisted", "performance",
+                    "setup_ready", "entry_block_reason"
+                )}
+            merged = dict(quick_plan)
+            merged["quick_exit"] = exit_view(quick_plan)
+            merged["risk_hold"] = exit_view(risk_plan)
+            combined_plans.append(merged)
+        result = dict(quick)
+        result["strategies"] = combined_plans
+        result["profile"] = "COMBINED"
         previous = latest_strategy_updates.get(strategy_key)
         latest_strategy_updates[strategy_key] = result
         await broadcast(result, previous)
