@@ -967,23 +967,27 @@ def settle_member_paper_positions(conn):
                         AND (status='OPEN' OR (status='CLOSED' AND closed_at > now() - (%s * interval '1 minute')))
                       LIMIT 1
                     """, (user_id, asset, int(timeframe))).fetchone()
-                    open_total, today_pnl = conn.execute("""
+                    open_total, total_pnl, today_pnl, prior_pnl = conn.execute("""
                       SELECT count(*) FILTER (WHERE status='OPEN'),
-                             COALESCE(sum(realized_pnl) FILTER (WHERE status='CLOSED' AND closed_at >= date_trunc('day',now())),0)
+                             COALESCE(sum(realized_pnl) FILTER (WHERE status='CLOSED'),0),
+                             COALESCE(sum(realized_pnl) FILTER (WHERE status='CLOSED' AND closed_at >= date_trunc('day',now())),0),
+                             COALESCE(sum(realized_pnl) FILTER (WHERE status='CLOSED' AND closed_at < date_trunc('day',now())),0)
                       FROM obsidian_member_paper_positions WHERE user_id=%s
                     """, (user_id,)).fetchone()
+                    day_start_equity = max(0.0, 10000.0 + float(prior_pnl or 0))
+                    daily_loss_ok = float(today_pnl or 0) > -(day_start_equity * 0.03)
                     flip_ok, flip_sample, flip_rate = jarvis_strategy_learning_gate(
                         conn, user_id, asset, timeframe, "FLIP"
                     )
                     if (not flip_exists and int(open_total or 0) < 5
-                            and float(today_pnl or 0) > -300.0 and flip_ok):
+                            and daily_loss_ok and flip_ok):
                         flip_entry = live_price
                         flip_stop_pct = min(2.0, max(0.25, abs(entry - stop) / entry * 100.0))
                         flip_target_pct = flip_stop_pct * 1.5
                         flip_sign = 1 if flip_direction == "UP" else -1
                         flip_stop = flip_entry * (1 - flip_sign * flip_stop_pct / 100.0)
                         flip_target = flip_entry * (1 + flip_sign * flip_target_pct / 100.0)
-                        flip_notional = min(50.0, max(10.0, (10000.0 + float(today_pnl or 0)) * 0.005))
+                        flip_notional = min(50.0, max(10.0, max(0.0, 10000.0 + float(total_pnl or 0)) * 0.005))
                         flip_id = str(uuid.uuid4())
                         flip_opened = now
                         flip_expires = now.timestamp() + int(timeframe) * 60
