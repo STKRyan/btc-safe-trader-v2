@@ -1,0 +1,292 @@
+"""Independent, evidence-gated market strategies and persistent outcome tracking.
+
+Signals are informational paper plans only. The engine never places orders.
+"""
+from __future__ import annotations
+
+import math
+import os
+import threading
+import time
+from collections import defaultdict, deque
+from datetime import datetime, timezone
+
+ASSETS = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}
+SYMBOL_TO_ASSET = {f"{asset}USDT": asset for asset in ASSETS}
+STRATEGIES = {
+    "SCALP": {"horizon": "1–5 min", "target_pct": 0.45, "stop_pct": 0.25, "threshold": 68, "window": 5},
+    "SNIPE": {"horizon": "1–3 min", "target_pct": 0.75, "stop_pct": 0.40, "threshold": 72, "window": 8},
+    "FLIP": {"horizon": "3–15 min", "target_pct": 0.90, "stop_pct": 0.50, "threshold": 72, "window": 12},
+    "HOLD": {"horizon": "15–60 min", "target_pct": 2.00, "stop_pct": 1.00, "threshold": 70, "window": 30},
+}
+
+
+def _num(value, default=None):
+    try:
+        result = float(value)
+        return result if math.isfinite(result) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _pct(value):
+    return round(float(value), 3)
+
+
+class IndependentStrategyEngine:
+    def __init__(self):
+        self.prices = defaultdict(lambda: deque(maxlen=600))
+        self.books = {}
+        self.active = {}
+        self.last_emit = {}
+        self.lock = threading.RLock()
+        self.loaded = False
+        self.db_url = os.getenv("DATABASE_URL", "").strip()
+
+    def _connect(self):
+        import psycopg
+        return psycopg.connect(self.db_url, connect_timeout=3)
+
+    def _ensure_db(self):
+        if not self.db_url:
+            return False
+        with self._connect() as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS jarvis_strategy_trades (
+                  id BIGSERIAL PRIMARY KEY,
+                  asset TEXT NOT NULL,
+                  strategy TEXT NOT NULL,
+                  direction TEXT NOT NULL,
+                  entry_price DOUBLE PRECISION NOT NULL,
+                  target_price DOUBLE PRECISION NOT NULL,
+                  stop_price DOUBLE PRECISION NOT NULL,
+                  entry_score INTEGER NOT NULL,
+                  status TEXT NOT NULL DEFAULT 'OPEN',
+                  outcome TEXT,
+                  realized_pct DOUBLE PRECISION,
+                  opened_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                  closed_at TIMESTAMPTZ
+                )
+            """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS jarvis_strategy_lookup_idx
+                ON jarvis_strategy_trades(asset,strategy,closed_at DESC)
+            """)
+            conn.commit()
+        return True
+
+    def _load_open(self):
+        if self.loaded:
+            return
+        self.loaded = True
+        if not self.db_url:
+            return
+        try:
+            self._ensure_db()
+            with self._connect() as conn:
+                rows = conn.execute("""
+                    SELECT id,asset,strategy,direction,entry_price,target_price,stop_price,entry_score
+                    FROM jarvis_strategy_trades WHERE status='OPEN'
+                """).fetchall()
+            for row in rows:
+                self.active[(row[1], row[2])] = {
+                    "id": row[0], "asset": row[1], "strategy": row[2], "direction": row[3],
+                    "entry": float(row[4]), "target": float(row[5]), "stop": float(row[6]),
+                    "score": int(row[7])
+                }
+        except Exception:
+            self.loaded = False
+
+    def _stats(self, asset, strategy):
+        empty = {"wins": 0, "losses": 0, "win_rate": None, "current_streak": 0,
+                 "best_streak": 0, "completed": 0, "flips": 0}
+        if not self.db_url:
+            return empty
+        try:
+            self._ensure_db()
+            with self._connect() as conn:
+                rows = conn.execute("""
+                    SELECT outcome FROM jarvis_strategy_trades
+                    WHERE asset=%s AND strategy=%s AND status='CLOSED'
+                    ORDER BY closed_at DESC LIMIT 500
+                """, (asset, strategy)).fetchall()
+            outcomes = [r[0] for r in rows if r[0] in ("WIN", "LOSS", "FLIP")]
+            wins = sum(x == "WIN" for x in outcomes)
+            losses = sum(x == "LOSS" for x in outcomes)
+            decisive = wins + losses
+            current = 0
+            if outcomes and outcomes[0] == "WIN":
+                for result in outcomes:
+                    if result != "WIN":
+                        break
+                    current += 1
+            best = run = 0
+            for result in reversed(outcomes):
+                run = run + 1 if result == "WIN" else 0
+                best = max(best, run)
+            return {"wins": wins, "losses": losses,
+                    "win_rate": round(wins / decisive * 100, 1) if decisive else None,
+                    "current_streak": current, "best_streak": best,
+                    "completed": len(outcomes), "flips": sum(x == "FLIP" for x in outcomes)}
+        except Exception:
+            return empty
+
+    def _open_trade(self, asset, strategy, direction, entry, target, stop, score):
+        key = (asset, strategy)
+        if key in self.active:
+            return
+        row_id = None
+        if self.db_url:
+            try:
+                self._ensure_db()
+                with self._connect() as conn:
+                    row = conn.execute("""
+                        INSERT INTO jarvis_strategy_trades
+                        (asset,strategy,direction,entry_price,target_price,stop_price,entry_score)
+                        VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id
+                    """, (asset, strategy, direction, entry, target, stop, score)).fetchone()
+                    row_id = row[0]
+                    conn.commit()
+            except Exception:
+                row_id = None
+        self.active[key] = {"id": row_id, "asset": asset, "strategy": strategy,
+                            "direction": direction, "entry": entry, "target": target,
+                            "stop": stop, "score": score}
+
+    def _close_trade(self, key, price, outcome):
+        trade = self.active.pop(key, None)
+        if not trade:
+            return
+        sign = 1 if trade["direction"] == "UP" else -1
+        realized = (price / trade["entry"] - 1) * 100 * sign
+        if trade["id"] is not None and self.db_url:
+            try:
+                with self._connect() as conn:
+                    conn.execute("""
+                        UPDATE jarvis_strategy_trades
+                        SET status='CLOSED',outcome=%s,realized_pct=%s,closed_at=now()
+                        WHERE id=%s AND status='OPEN'
+                    """, (outcome, realized, trade["id"]))
+                    conn.commit()
+            except Exception:
+                # Keep the in-memory close; database failures never fabricate a recorded win.
+                pass
+
+    def update(self, event):
+        kind = str(event.get("type") or "")
+        symbol = str(event.get("symbol") or "").upper()
+        asset = SYMBOL_TO_ASSET.get(symbol)
+        if not asset or kind not in ("spot_trade", "spot_book"):
+            return None
+        now = _num(event.get("received_ts"), time.time())
+        price = _num(event.get("price"))
+        with self.lock:
+            self._load_open()
+            if kind == "spot_book":
+                bids, asks = event.get("bids") or [], event.get("asks") or []
+                def depth(levels):
+                    total = 0.0
+                    for level in levels[:5]:
+                        try:
+                            p, q = (_num(level[0]), _num(level[1])) if isinstance(level, (list, tuple)) else (_num(level.get("price")), _num(level.get("size")))
+                            if p and q and p > 0 and q > 0:
+                                total += p * q
+                        except Exception:
+                            continue
+                    return total
+                bid_usd, ask_usd = depth(bids), depth(asks)
+                self.books[asset] = {"at": now, "imbalance": (bid_usd - ask_usd) / max(1.0, bid_usd + ask_usd),
+                                     "bid_usd": bid_usd, "ask_usd": ask_usd}
+                price = price or ((_num(event.get("bid")) or 0) + (_num(event.get("ask")) or 0)) / 2 or None
+            if not price or price <= 0:
+                return None
+            history = self.prices[asset]
+            if not history or now > history[-1][0]:
+                history.append((now, price))
+            else:
+                history.append((now + 0.000001, price))
+            # Resolve previously opened paper plans before evaluating a new one.
+            for key, trade in list(self.active.items()):
+                if key[0] != asset:
+                    continue
+                direction = trade["direction"]
+                target_hit = price >= trade["target"] if direction == "UP" else price <= trade["target"]
+                stop_hit = price <= trade["stop"] if direction == "UP" else price >= trade["stop"]
+                if target_hit:
+                    self._close_trade(key, trade["target"], "WIN")
+                elif stop_hit:
+                    self._close_trade(key, trade["stop"], "LOSS")
+            if len(history) < 8:
+                return None
+            vals = [x[1] for x in history]
+            def move(steps):
+                if len(vals) <= steps:
+                    return 0.0
+                return (vals[-1] / vals[-1-steps] - 1) * 100
+            short, medium, long = move(4), move(12), move(40)
+            book = self.books.get(asset, {})
+            book_fresh = 0 <= now - book.get("at", 0) <= 8
+            imbalance = book.get("imbalance", 0.0) if book_fresh else 0.0
+            spread = _num(event.get("spread_bps"))
+            data_fresh = 0 <= time.time() - now <= 15
+            if not data_fresh:
+                return None
+            def clamp(x):
+                return max(0, min(100, round(x)))
+            # Scores are evidence meters, never win-probability estimates.
+            scores = {
+                "SCALP": clamp(50 + short * 95 + imbalance * 18),
+                "SNIPE": clamp(48 + abs(short - medium) * 65 + max(0, abs(imbalance) - 0.10) * 35),
+                "FLIP": clamp(48 + max(0, -short * medium) * 110 + max(0, abs(imbalance) - 0.12) * 28),
+                "HOLD": clamp(50 + long * 28 + medium * 22 + (8 if short * medium > 0 else -8)),
+            }
+            plans = []
+            for strategy, spec in STRATEGIES.items():
+                score = scores[strategy]
+                direction = "UP" if (short + medium + long + imbalance * 0.15) >= 0 else "DOWN"
+                if strategy == "SNIPE" and short * medium < 0:
+                    direction = "UP" if short > 0 else "DOWN"
+                if strategy == "FLIP" and short * medium < 0:
+                    direction = "UP" if short > 0 else "DOWN"
+                active = self.active.get((asset, strategy))
+                if not active and score >= spec["threshold"] and (not book_fresh or abs(imbalance) >= 0.08 or strategy == "HOLD"):
+                    entry = price
+                    sign = 1 if direction == "UP" else -1
+                    target = entry * (1 + sign * spec["target_pct"] / 100)
+                    stop = entry * (1 - sign * spec["stop_pct"] / 100)
+                    self._open_trade(asset, strategy, direction, entry, target, stop, score)
+                    active = self.active.get((asset, strategy))
+                if active:
+                    direction = active["direction"]
+                    entry, target, stop = active["entry"], active["target"], active["stop"]
+                    profit = (price / entry - 1) * 100 * (1 if direction == "UP" else -1)
+                    action = "HOLD" if profit > -spec["stop_pct"] * 0.5 else "WATCH RISK"
+                    sell_score = clamp(50 + max(0, profit / max(0.01, spec["target_pct"])) * 45)
+                    status = "OPEN PAPER PLAN"
+                else:
+                    entry = target = stop = None
+                    profit = None
+                    action = "NO ENTRY" if score < spec["threshold"] else "WAIT FOR BOOK CONFIRMATION"
+                    sell_score = 0
+                    status = "WATCHING"
+                # No unsupported entry/target/stop values are exposed for a blocked setup.
+                plans.append({
+                    "strategy": strategy, "horizon": spec["horizon"], "direction": direction,
+                    "evidence_pct": score, "buy_in_pct": score,
+                    "entry_price": entry, "target_price": target, "stop_price": stop,
+                    "expected_profit_pct": spec["target_pct"] if active else None,
+                    "live_profit_pct": round(profit, 3) if profit is not None else None,
+                    "sell_pct": sell_score, "action": action, "status": status,
+                    "book_confirmed": bool(book_fresh and abs(imbalance) >= 0.08),
+                    "book_imbalance_pct": round(imbalance * 100, 1) if book_fresh else None,
+                    "performance": self._stats(asset, strategy),
+                })
+            emit_key = (asset, "STRATEGIES")
+            if now - self.last_emit.get(emit_key, 0) < 2:
+                return None
+            self.last_emit[emit_key] = now
+            return {"type": "strategy_update", "asset": asset, "timeframe": 5,
+                    "price": price, "source": "live_spot_plus_top5_orderbook",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "strategies": plans,
+                    "learning": "OUTCOME TRACKING ACTIVE" if self.db_url else "DATABASE REQUIRED FOR PERSISTENT LEARNING"}
