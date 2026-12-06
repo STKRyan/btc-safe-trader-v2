@@ -31,7 +31,10 @@ DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
 PRACTICE_MODE = os.getenv("PRACTICE_MODE", "paper").strip().lower()
 TARGET_SETTLED = max(30, min(200, int(os.getenv("PRACTICE_TARGET_SETTLED", "200"))))
-MAX_CALLS = max(TARGET_SETTLED, min(400, int(os.getenv("PRACTICE_MAX_CALLS", "400"))))
+TARGET_EQUITY_USD = max(PAPER_STARTING_BALANCE + 1.0, float(os.getenv("PRACTICE_TARGET_EQUITY_USD", "5000")))
+# Large emergency ceiling protects against an uncontrolled worker; the normal
+# completion condition is the private $5,000 paper-equity goal, not a trade count.
+MAX_CALLS = max(TARGET_SETTLED, min(1_000_000, int(os.getenv("PRACTICE_MAX_CALLS", "100000"))))
 LAUNCH_TOKEN = os.getenv("PRACTICE_LAUNCH_TOKEN", "").strip()
 FRESH_RUN = os.getenv("PRACTICE_FRESH_RUN", "false").strip().lower() == "true"
 SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "15")))
@@ -508,7 +511,7 @@ def active_run(conn):
       INSERT INTO obsidian_practice_runs(run_id,status,mode,target_settled,max_calls)
       VALUES(%s,'running','paper',%s,%s)
     """, (run_id, TARGET_SETTLED, MAX_CALLS))
-    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=3 horizons=5,15m assets=BTC,ETH,SOL shared_web_research=90s target={TARGET_SETTLED} max={MAX_CALLS}", flush=True)
+    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=3 horizons=5,15m assets=BTC,ETH,SOL shared_web_research=90s target_equity=${TARGET_EQUITY_USD:.2f} settled_checkpoint={TARGET_SETTLED} emergency_max={MAX_CALLS}", flush=True)
     return run_id
 
 def paper_equity(conn, run_id):
@@ -950,8 +953,10 @@ def scan_member_auto_paper_trades(conn):
                 stop_pct = min(2.0, max(0.25, float(evidence.get("suggested_stop_distance_pct") or 0.5)))
                 if price <= 0:
                     continue
-                notional = min(1000.0, equity * 0.10)
-                if notional < 5:
+                notional = min(50.0, max(10.0, equity * 0.005))
+                if notional > equity:
+                    notional = equity
+                if notional < 10:
                     continue
                 target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
                 sign = 1 if evidence["direction"] == "UP" else -1
@@ -1056,13 +1061,19 @@ def main():
             try:
                 settle_due(conn, run_id)
                 settled, pending, wins, losses, ties, total = counts(conn, run_id)
-                if (settled >= TARGET_SETTLED and pending == 0) or (total >= MAX_CALLS and pending == 0):
+                current_equity = paper_equity(conn, run_id)
+                if current_equity >= TARGET_EQUITY_USD and pending == 0:
                     conn.execute("UPDATE obsidian_practice_runs SET status='completed',finished_at=now() WHERE run_id=%s", (run_id,))
                     rate = (100.0 * wins / (wins + losses)) if wins + losses else 0.0
-                    print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} settled={settled} total={total} wins={wins} losses={losses} ties={ties} win_rate={rate:.1f}%", flush=True)
+                    print(f"OBSIDIAN_PRACTICE_COMPLETED run_id={run_id} reason=equity_goal equity=${current_equity:.2f} target=${TARGET_EQUITY_USD:.2f} settled={settled} total={total} wins={wins} losses={losses} ties={ties} win_rate={rate:.1f}%", flush=True)
                     break
-                # Compare all BTC/ETH/SOL opportunities on the 5m and 15m horizons before entry.
-                if total < MAX_CALLS and settled < TARGET_SETTLED:
+                if total >= MAX_CALLS and pending == 0:
+                    conn.execute("UPDATE obsidian_practice_runs SET status='safety_limit_reached',finished_at=now() WHERE run_id=%s", (run_id,))
+                    print(f"OBSIDIAN_PRACTICE_STOPPED run_id={run_id} reason=emergency_call_ceiling total={total} equity=${current_equity:.2f} target=${TARGET_EQUITY_USD:.2f}", flush=True)
+                    break
+                # The hidden target is $5,000 simulated equity. A settled-trade
+                # checkpoint is informational; it must not stop the practice run.
+                if total < MAX_CALLS and current_equity < TARGET_EQUITY_USD:
                     scan_best_opportunity(conn, run_id)
 
                 conn.execute("UPDATE obsidian_practice_runs SET last_scan_at=now() WHERE run_id=%s", (run_id,))
