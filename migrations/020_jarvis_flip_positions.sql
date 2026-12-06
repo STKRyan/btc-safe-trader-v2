@@ -4,7 +4,7 @@ ALTER TABLE obsidian_member_paper_positions
 
 ALTER TABLE obsidian_member_paper_positions
     ADD CONSTRAINT obsidian_member_paper_positions_strategy_check
-    CHECK (strategy IN ('scalp','snipe','hold','mixed','flip'));
+    CHECK (strategy IN ('initial','scalp','snipe','hold','mixed','flip'));
 
 CREATE INDEX IF NOT EXISTS obsidian_member_paper_flip_idx
     ON obsidian_member_paper_positions(user_id, asset, timeframe_minutes, closed_at DESC)
