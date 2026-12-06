@@ -938,20 +938,20 @@ def settle_member_paper_positions(conn):
             net = gross - 0.30
             pnl = float(notional) * net / 100.0
             outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
-            conn.execute("""
-              UPDATE obsidian_member_paper_positions
-              SET status='CLOSED',exit_price=%s,realized_pnl=%s,
-                  net_return_pct=%s,outcome=%s,exit_reason=%s,closed_at=now()
-              WHERE id=%s AND status='OPEN'
-            """, (exit_price, pnl, net, outcome, exit_reason, position_id))
-            try:
-                jarvis_record_exit(
+            with conn.transaction():
+                conn.execute("""
+                  UPDATE obsidian_member_paper_positions
+                  SET status='CLOSED',exit_price=%s,realized_pnl=%s,
+                      net_return_pct=%s,outcome=%s,exit_reason=%s,closed_at=now()
+                  WHERE id=%s AND status='OPEN'
+                """, (exit_price, pnl, net, outcome, exit_reason, position_id))
+                journal_outcome = jarvis_record_exit(
                     conn, user_id=user_id, position_id=position_id,
                     exit_price=exit_price, net_return_pct=net,
                     exit_reason=exit_reason,
                 )
-            except Exception as journal_exc:
-                print(f"JARVIS_JOURNAL_EXIT_RETRY id={position_id} error={type(journal_exc).__name__}", flush=True)
+                if journal_outcome is None:
+                    print(f"JARVIS_JOURNAL_EXIT_MISSING id={position_id} legacy_or_missing_entry=true", flush=True)
             print(
                 f"MEMBER_PAPER_SELL_EXIT id={position_id} asset={asset} "
                 f"reason={exit_reason} exit={exit_price:.8f} outcome={outcome} "
@@ -1151,29 +1151,27 @@ def scan_member_auto_paper_trades(conn):
                         },
                     }
                     position_id = str(uuid.uuid4())
-                    conn.execute("""
-                      INSERT INTO obsidian_member_paper_positions
-                        (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,
-                         entry_price,notional,stop_price,target_price,opened_at,expires_at,reasoning)
-                      VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,to_timestamp(%s),%s)
-                    """, (position_id, user_id, asset, asset + "USDT",
-                          evidence["direction"], strategy, timeframe, price, notional,
-                          stop, target, opened, expires, Jsonb(reason)))
-                    try:
-                        journal_strategy = {"snipe": "SNIPE", "scalp": "SCALP", "hold": "HOLD", "flip": "FLIP"}.get(strategy, "INITIAL")
-                        journal_args = {
-                            "user_id": user_id, "position_id": position_id,
-                            "asset": asset, "timeframe": timeframe,
-                            "direction": evidence["direction"], "entry_price": price,
-                            "evidence": reason, "entry_at": opened,
-                        }
+                    journal_strategy = {"snipe": "SNIPE", "scalp": "SCALP", "hold": "HOLD", "flip": "FLIP"}.get(strategy, "INITIAL")
+                    journal_args = {
+                        "user_id": user_id, "position_id": position_id,
+                        "asset": asset, "timeframe": timeframe,
+                        "direction": evidence["direction"], "entry_price": price,
+                        "evidence": reason, "entry_at": opened,
+                    }
+                    with conn.transaction():
+                        conn.execute("""
+                          INSERT INTO obsidian_member_paper_positions
+                            (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,
+                             entry_price,notional,stop_price,target_price,opened_at,expires_at,reasoning)
+                          VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,to_timestamp(%s),%s)
+                        """, (position_id, user_id, asset, asset + "USDT",
+                              evidence["direction"], strategy, timeframe, price, notional,
+                              stop, target, opened, expires, Jsonb(reason)))
                         # Keep the primary/initial call immutable alongside its
                         # specialist strategy record; both share the real exit.
                         jarvis_record_entry(conn, strategy="INITIAL", **journal_args)
                         if journal_strategy != "INITIAL":
                             jarvis_record_entry(conn, strategy=journal_strategy, **journal_args)
-                    except Exception as journal_exc:
-                        print(f"JARVIS_JOURNAL_ENTRY_RETRY id={position_id} error={type(journal_exc).__name__}", flush=True)
                     open_count += 1
                     print(
                         f"MEMBER_PAPER_AUTO_ENTRY user={user_id} asset={asset} "
