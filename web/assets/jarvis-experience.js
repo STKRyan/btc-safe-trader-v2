@@ -1,0 +1,237 @@
+/* Jarvis Obsidian — money atmosphere, jackpot wins, and compact navigation. */
+(() => {
+  if (window.__jarvisExperienceV1) return;
+  window.__jarvisExperienceV1 = true;
+
+  const css = [
+    '.topbar .brand #menuToggle{display:grid!important;place-items:center!important;flex:0 0 44px!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;position:relative!important;z-index:100!important;border:1px solid #45dfff88!important;border-radius:12px!important;background:linear-gradient(145deg,#13283a,#101522)!important;box-shadow:0 0 18px #45dfff20!important}',
+    '.topbar .brand #menuToggle .menu-lines{display:grid!important;gap:5px!important}',
+    '.topbar .brand #menuToggle .menu-lines i{display:block!important;width:19px!important;height:2px!important;border-radius:2px!important;background:#c5f7ff!important;box-shadow:0 0 8px #45dfff88!important}',
+    '#drawer.drawer{display:flex!important;flex-direction:column!important;overflow-y:auto!important;overscroll-behavior:contain!important}',
+    '.jarvis-drawer-label{padding:13px 11px 4px;color:#55dfff;font-size:8px;font-weight:950;letter-spacing:.19em;text-transform:uppercase}',
+    '#drawer .nav-item{min-height:46px!important;border-radius:11px!important;font-size:11px!important}',
+    '.jarvis-money-atmosphere{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;opacity:.20}',
+    '.jarvis-money-float{position:absolute;left:var(--x);top:var(--y);font-size:var(--size);opacity:.68;filter:drop-shadow(0 4px 12px #0008);animation:jarvisMoneyDrift var(--duration) ease-in-out var(--delay) infinite alternate}',
+    '@keyframes jarvisMoneyDrift{0%{transform:translate3d(0,16px,0) rotate(-12deg);opacity:.22}50%{opacity:.75}100%{transform:translate3d(var(--dx),-48px,0) rotate(14deg);opacity:.4}}',
+    '.shell{position:relative;z-index:1}',
+    '.jarvis-jackpot{position:fixed;inset:0;z-index:100500;display:grid;place-items:center;padding:18px;background:radial-gradient(circle at center,#183c2bf0 0,#07100df5 58%,#020605fa 100%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility .22s ease;overflow:hidden}',
+    '.jarvis-jackpot.active{opacity:1;visibility:visible;pointer-events:auto}',
+    '.jarvis-jackpot-card{position:relative;z-index:2;width:min(620px,94vw);padding:clamp(22px,5vw,42px);text-align:center;border:2px solid #f3d36a;border-radius:26px;background:linear-gradient(145deg,#193b2b,#0b1713 72%);box-shadow:0 0 35px #f5d65b66,0 0 120px #3cff9b33,inset 0 0 35px #fff1}',
+    '.jarvis-jackpot-kicker{color:#ffe89a;font-size:clamp(10px,2vw,14px);font-weight:950;letter-spacing:.24em}',
+    '.jarvis-jackpot-title{margin:12px 0 6px;color:#fff5c7;font-size:clamp(34px,9vw,76px);font-weight:1000;line-height:.98;letter-spacing:-.055em;text-shadow:0 0 24px #ffda5eaa}',
+    '.jarvis-jackpot-sub{color:#a8f6c8;font-size:clamp(12px,2.7vw,18px);font-weight:850;letter-spacing:.1em}',
+    '.jarvis-jackpot-prize{margin-top:16px;font-size:clamp(38px,10vw,82px);line-height:1.1}',
+    '.jarvis-jackpot-particle{position:absolute;z-index:1;left:var(--x);top:var(--y);font-size:var(--size);animation:jarvisJackpotFly var(--duration) cubic-bezier(.12,.72,.2,1) var(--delay) both;filter:drop-shadow(0 6px 12px #0009)}',
+    '@keyframes jarvisJackpotFly{0%{transform:translate3d(0,70vh,0) rotate(-35deg) scale(.4);opacity:0}12%{opacity:1}100%{transform:translate3d(var(--dx),-115vh,0) rotate(380deg) scale(1.35);opacity:0}}',
+    '@media(prefers-reduced-motion:reduce){.jarvis-money-float,.jarvis-jackpot-particle{animation:none!important}.jarvis-jackpot{transition:none!important}}',
+    '@media(max-width:900px){.topbar .brand #menuToggle{display:grid!important}.topbar{z-index:80!important}#drawer.drawer{z-index:95!important}#drawerShade.drawer-shade{z-index:94!important}}'
+  ].join('\n');
+  const style = document.createElement('style');
+  style.id = 'jarvis-experience-v1-style';
+  style.textContent = css;
+  document.head.appendChild(style);
+
+  function addAtmosphere() {
+    if (document.getElementById('jarvisMoneyAtmosphere')) return;
+    const layer = document.createElement('div');
+    layer.id = 'jarvisMoneyAtmosphere';
+    layer.className = 'jarvis-money-atmosphere';
+    layer.setAttribute('aria-hidden', 'true');
+    const symbols = ['💸','💵','💰','🪙','💲','💸','🤑','💰'];
+    symbols.forEach((symbol, i) => {
+      const item = document.createElement('span');
+      item.className = 'jarvis-money-float';
+      item.textContent = symbol;
+      item.style.setProperty('--x', (5 + ((i * 13) % 91)) + '%');
+      item.style.setProperty('--y', (9 + ((i * 19) % 78)) + '%');
+      item.style.setProperty('--size', (15 + (i % 4) * 7) + 'px');
+      item.style.setProperty('--duration', (8 + (i % 5) * 2) + 's');
+      item.style.setProperty('--delay', (-i * 1.7) + 's');
+      item.style.setProperty('--dx', ((i % 2 ? 1 : -1) * (18 + i * 2)) + 'px');
+      layer.appendChild(item);
+    });
+    document.body.prepend(layer);
+  }
+
+  function organizeDrawer() {
+    const drawer = document.getElementById('drawer');
+    if (!drawer || drawer.dataset.jarvisGrouped === '1') return;
+    drawer.dataset.jarvisGrouped = '1';
+    const groups = [
+      {label:'START HERE', ids:['radar','paper']},
+      {label:'MARKET TOOLS', ids:['five','charts','book','intelligence','crypto-combo']},
+      {label:'TRACKING & RESULTS', ids:['performance','portfolio','parlays','logs']},
+      {label:'YOUR ACCOUNT', ids:['profile','settings','billing']}
+    ];
+    groups.forEach(group => {
+      const first = drawer.querySelector('.nav-item[data-view="' + group.ids[0] + '"]');
+      if (!first) return;
+      const heading = document.createElement('div');
+      heading.className = 'jarvis-drawer-label';
+      heading.textContent = group.label;
+      drawer.insertBefore(heading, first);
+    });
+  }
+
+  function soundAllowed() {
+    try {
+      return localStorage.getItem('obsidian_jarvis_alerts_enabled_v1') !== 'false';
+    } catch (_) { return true; }
+  }
+
+  let audioContext = null;
+  function unlockJackpotAudio() {
+    if (!soundAllowed()) return;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      audioContext = audioContext || new AudioContextClass();
+      if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+    } catch (_) {}
+  }
+  document.addEventListener('pointerdown', unlockJackpotAudio, {passive:true});
+  document.addEventListener('keydown', unlockJackpotAudio);
+
+  function playCashJackpot() {
+    if (!soundAllowed()) return;
+    try {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      audioContext = audioContext || new AudioContextClass();
+      if (audioContext.state === 'suspended') {
+        audioContext.resume().catch(() => {});
+        if (audioContext.state !== 'running') return;
+      }
+      const now = audioContext.currentTime;
+      const notes = [784, 988, 1175, 1568, 1318, 1568, 1760, 2093];
+      notes.forEach((frequency, index) => {
+        const start = now + index * 0.105;
+        const oscillator = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        oscillator.type = index < 4 ? 'triangle' : 'sine';
+        oscillator.frequency.setValueAtTime(frequency, start);
+        oscillator.frequency.exponentialRampToValueAtTime(frequency * 0.72, start + 0.19);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(index < 4 ? 0.14 : 0.095, start + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.23);
+        oscillator.connect(gain);
+        gain.connect(audioContext.destination);
+        oscillator.start(start);
+        oscillator.stop(start + 0.25);
+      });
+      const bell = audioContext.createOscillator();
+      const bellGain = audioContext.createGain();
+      bell.type = 'square';
+      bell.frequency.setValueAtTime(1046, now + 0.86);
+      bellGain.gain.setValueAtTime(0.0001, now + 0.86);
+      bellGain.gain.exponentialRampToValueAtTime(0.035, now + 0.89);
+      bellGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.32);
+      bell.connect(bellGain);
+      bellGain.connect(audioContext.destination);
+      bell.start(now + 0.86);
+      bell.stop(now + 1.34);
+    } catch (_) {}
+  }
+
+  function showWinNotification(delta) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const title = delta > 1 ? 'JARVIS JACKPOT — ' + delta + ' NEW WINS!' : 'JARVIS WIN CONFIRMED!';
+    const body = 'A verified paper-trade win has been recorded. Your win count updates after the celebration.';
+    if (navigator.serviceWorker && navigator.serviceWorker.ready) {
+      navigator.serviceWorker.ready.then(registration => registration.showNotification(title, {
+        body, tag:'jarvis-win-' + Date.now(), renotify:true, requireInteraction:true,
+        data:{url:'/'}, icon:'/assets/jarvis-icon.png', badge:'/assets/jarvis-icon.png'
+      })).catch(() => {});
+    } else {
+      try { new Notification(title, {body}); } catch (_) {}
+    }
+  }
+
+  function celebrateWin(delta) {
+    const overlay = document.getElementById('jarvisJackpot');
+    if (!overlay) return Promise.resolve();
+    playCashJackpot();
+    showWinNotification(delta);
+    overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
+    const count = Math.min(54, 24 + Math.max(0, delta - 1) * 8);
+    for (let i = 0; i < count; i++) {
+      const particle = document.createElement('span');
+      particle.className = 'jarvis-jackpot-particle';
+      particle.textContent = ['💸','💰','🪙','💵','🤑'][i % 5];
+      particle.style.setProperty('--x', (Math.random() * 96) + '%');
+      particle.style.setProperty('--y', (65 + Math.random() * 40) + '%');
+      particle.style.setProperty('--size', (22 + Math.random() * 38) + 'px');
+      particle.style.setProperty('--duration', (1.5 + Math.random() * 1.2) + 's');
+      particle.style.setProperty('--delay', (Math.random() * 0.45) + 's');
+      particle.style.setProperty('--dx', ((Math.random() - 0.5) * 260) + 'px');
+      overlay.appendChild(particle);
+      particle.addEventListener('animationend', () => particle.remove(), {once:true});
+    }
+    return new Promise(resolve => {
+      window.setTimeout(() => {
+        overlay.classList.remove('active');
+        overlay.setAttribute('aria-hidden', 'true');
+        overlay.querySelectorAll('.jarvis-jackpot-particle').forEach(node => node.remove());
+        resolve();
+      }, 2350);
+    });
+  }
+
+  function installWinGate() {
+    if (window.__jarvisWinFetchGate) return;
+    window.__jarvisWinFetchGate = true;
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async function(input, init) {
+      const response = await originalFetch(input, init);
+      const rawUrl = typeof input === 'string' ? input : (input && input.url) || '';
+      const url = String(rawUrl);
+      if (!response.ok || !(/\/api\/v1\/practice\/performance(?:\?|$)/.test(url) || /\/api\/v1\/paper\/dashboard(?:\?|$)/.test(url))) return response;
+      try {
+        const payload = await response.clone().json();
+        const stats = payload.account || payload.run || {};
+        const wins = Number(stats.wins);
+        if (!Number.isFinite(wins)) return response;
+        const identity = (document.getElementById('accountUser')?.textContent || 'jarvis-member').trim().toLowerCase();
+        const key = 'jarvis-win-baseline-v1:' + identity;
+        let previous = null;
+        try { previous = localStorage.getItem(key); } catch (_) {}
+        if (previous === null) {
+          try { localStorage.setItem(key, String(wins)); } catch (_) {}
+        } else {
+          const oldWins = Number(previous);
+          if (Number.isFinite(oldWins) && wins > oldWins) {
+            await celebrateWin(wins - oldWins);
+            try { localStorage.setItem(key, String(wins)); } catch (_) {}
+          } else if (!Number.isFinite(oldWins) || wins < oldWins) {
+            try { localStorage.setItem(key, String(wins)); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+      return response;
+    };
+  }
+
+  function createJackpotOverlay() {
+    if (document.getElementById('jarvisJackpot')) return;
+    const overlay = document.createElement('div');
+    overlay.id = 'jarvisJackpot';
+    overlay.className = 'jarvis-jackpot';
+    overlay.setAttribute('role', 'status');
+    overlay.setAttribute('aria-live', 'assertive');
+    overlay.setAttribute('aria-hidden', 'true');
+    overlay.innerHTML = '<div class="jarvis-jackpot-card"><div class="jarvis-jackpot-kicker">VERIFIED WIN · JARVIS OBSIDIAN</div><div class="jarvis-jackpot-title">JACKPOT!</div><div class="jarvis-jackpot-sub">THE PLAN PAID OFF — WIN CONFIRMED</div><div class="jarvis-jackpot-prize">💰 🤑 💸</div><div class="jarvis-jackpot-sub">UPDATING YOUR WINS &amp; STREAK…</div></div>';
+    document.body.appendChild(overlay);
+  }
+
+  function boot() {
+    addAtmosphere();
+    organizeDrawer();
+    createJackpotOverlay();
+    installWinGate();
+    const toggle = document.getElementById('jarvisAlertsToggle');
+    if (toggle) toggle.setAttribute('aria-label', 'Enable Jarvis alert sounds and browser notifications');
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, {once:true});
+  else boot();
+})();
