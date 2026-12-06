@@ -99,7 +99,7 @@ class IndependentStrategyEngine:
                 self.active[(row[1], row[2])] = {
                     "id": row[0], "asset": row[1], "strategy": row[2], "direction": row[3],
                     "entry": float(row[4]), "target": float(row[5]), "stop": float(row[6]),
-                    "score": int(row[7])
+                    "score": int(row[7]), "opened_at": float(row[8])
                 }
         except Exception:
             self.loaded = False
