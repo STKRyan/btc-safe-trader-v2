@@ -1739,15 +1739,24 @@ def scalp_entry_price_supported(ask, target_roi):
 
 def scalp_profit_action(roi, target_roi, peak_price, bid, partial_taken,
                         giveback=TRAILING_GIVEBACK, recovery_confirmed=False):
-    """Bank 10% on half, then close the runner at its 20–50% target or trail it."""
-    partial_target=min(float(target_roi),SCALP_PARTIAL_PROFIT_ROI)
+    """Take half at the selected 10–50% scalp target; trail a 30–50% runner."""
+    try:
+        roi = float(roi)
+        target = max(SCALP_MIN_TARGET_ROI, min(SCALP_MAX_TARGET_ROI, float(target_roi)))
+        peak = float(peak_price or 0)
+        current_bid = float(bid or 0)
+        giveback = max(0.0, float(giveback))
+    except (TypeError, ValueError):
+        return "SCALP_HOLD", 0.0
+    partial_target = target
+    runner_target = min(SCALP_MAX_TARGET_ROI, max(TARGET_PROFIT_ROI, target * 1.5))
     if not partial_taken and roi >= partial_target:
         return "SCALP_TARGET_PARTIAL", 0.5
-    if partial_taken and roi >= target_roi:
+    if partial_taken and roi >= runner_target:
         return "SCALP_TARGET_EXIT", 1.0
     if partial_taken and recovery_confirmed:
         return "SCALP_RUNNER_HOLD", 0.0
-    if partial_taken and peak_price > 0 and bid <= peak_price * (1.0 - giveback):
+    if partial_taken and peak > 0 and current_bid <= peak * (1.0 - giveback):
         return "SCALP_TRAILING_EXIT", 1.0
     if partial_taken:
         return "SCALP_RUNNER_HOLD", 0.0
@@ -2090,9 +2099,10 @@ def manage_open_calls(c, asset, tech, timeframe=None, peer_context=None):
             elif trade_type=="SCALP":
                 scalp_action,exit_fraction=scalp_profit_action(roi,target_roi,peak,bid,partial,recovery_confirmed=recovery_confirmed)
                 if exit_fraction>0:
-                    action=("SCALP TARGET PARTIAL · SELL 50% AT +10% / TRAIL RUNNER"
+                    runner_target_roi=min(SCALP_MAX_TARGET_ROI,max(TARGET_PROFIT_ROI,target_roi*1.5))
+                    action=(f"SCALP TARGET PARTIAL · SELL 50% AT +{target_roi*100:.0f}% / TRAIL RUNNER"
                             if scalp_action=="SCALP_TARGET_PARTIAL" else
-                            "SCALP TARGET EXIT · CLOSE RUNNER AT ROI TARGET"
+                            f"SCALP TARGET EXIT · CLOSE RUNNER AT +{runner_target_roi*100:.0f}% ROI"
                             if scalp_action=="SCALP_TARGET_EXIT" else
                             "SCALP TRAILING EXIT · PROFIT GIVEBACK")
                     exit_qty=rem*exit_fraction

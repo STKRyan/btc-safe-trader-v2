@@ -1,0 +1,20 @@
+name: Jarvis learning checks
+
+on:
+  push:
+    branches: [jarvis-continuous-learning]
+  pull_request:
+    branches: [standalone-supreme-dashboard]
+
+jobs:
+  learning-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile changed Python modules
+        run: python -m py_compile jarvis_learning.py obsidian_practice_worker.py web/app.py
+      - name: Run Jarvis learning unit tests
+        run: python -m unittest discover -s tests -p "test_jarvis_learning.py" -v

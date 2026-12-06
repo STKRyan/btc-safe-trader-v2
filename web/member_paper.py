@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
 from auth import _current_user, _require_csrf, _db
+from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry as jarvis_record_entry, record_exit as jarvis_record_exit
 
 router = APIRouter(prefix="/api/v1/paper", tags=["member-paper"])
 
@@ -209,7 +210,7 @@ def _account(conn, user_id, plan="free"):
     ).fetchall()
     open_by_strategy = {name: int(count or 0) for name, count in open_strategy_rows}
     strategy_stats = {}
-    for strategy in ("scalp", "snipe", "hold", "mixed"):
+    for strategy in ("scalp", "snipe", "hold", "mixed", "flip"):
         strategy_outcomes = [value for name, value in strategy_rows if name == strategy]
         directional_strategy = [value for value in strategy_outcomes if value in ("WIN", "LOSS")]
         current_type = directional_strategy[0] if directional_strategy else None
@@ -393,6 +394,11 @@ def close_paper_position(position_id: str, request: FastAPIRequest,
         )
         if updated.rowcount != 1:
             raise HTTPException(status_code=409, detail="Position was already closed")
+        ensure_jarvis_schema(conn)
+        jarvis_record_exit(
+            conn, user_id=user["id"], position_id=position_id,
+            exit_price=exit_price, net_return_pct=net, exit_reason="MEMBER_CLOSED",
+        )
     return {"ok": True, "outcome": outcome, "realized_pnl": round(pnl, 4),
             "net_return_pct": round(net, 4), "note": "Simulated position closed at the latest available price."}
 
@@ -431,6 +437,11 @@ def flip_paper_position(position_id: str, request: FastAPIRequest,
         )
         if updated.rowcount != 1:
             raise HTTPException(status_code=409, detail="Position was already closed")
+        ensure_jarvis_schema(conn)
+        jarvis_record_exit(
+            conn, user_id=user["id"], position_id=position_id,
+            exit_price=price, net_return_pct=net, exit_reason="MEMBER_FLIPPED",
+        )
         new_direction = "DOWN" if old_direction == "UP" else "UP"
         stop_pct = 0.35 if strategy == "scalp" else (0.55 if strategy == "snipe" else 1.0)
         target_pct = stop_pct * (1.8 if strategy == "snipe" else 1.5)
@@ -446,9 +457,14 @@ def flip_paper_position(position_id: str, request: FastAPIRequest,
             """INSERT INTO obsidian_member_paper_positions
                (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,entry_price,
                 notional,stop_price,target_price,opened_at,expires_at,reasoning)
-               VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,now(),to_timestamp(%s),%s)""",
-            (new_id, user["id"], asset, symbol, new_direction, strategy, timeframe,
+               VALUES(%s,%s,%s,%s,%s,'flip',%s,%s,%s,%s,%s,now(),to_timestamp(%s),%s)""",
+            (new_id, user["id"], asset, symbol, new_direction, timeframe,
              price, notional, stop, target, expires, Jsonb(reason)),
+        )
+        jarvis_record_entry(
+            conn, user_id=user["id"], position_id=new_id, asset=asset,
+            timeframe=timeframe, strategy="FLIP", direction=new_direction,
+            entry_price=price, evidence=reason, entry_at=datetime.now(timezone.utc),
         )
     return {"ok": True, "outcome": "FLIP", "realized_pnl": round(pnl, 4),
             "new_position_id": new_id, "new_direction": new_direction,
