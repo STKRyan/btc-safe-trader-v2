@@ -68,7 +68,7 @@ def _member_plan(raw_session: str) -> str:
             # Owner recognition must not depend on optional billing/grant tables.
             # A missing or migrating membership table must never downgrade the configured owner.
             identity = conn.execute(
-                """SELECT lower(trim(u.email))
+                """SELECT u.id, lower(trim(u.email))
                    FROM app_sessions s JOIN app_users u ON u.id=s.user_id
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
                      AND u.status='active'
@@ -78,17 +78,44 @@ def _member_plan(raw_session: str) -> str:
             ).fetchone()
             if not identity:
                 return "free"
-            if owner_email and hmac.compare_digest(str(identity[0]).strip().lower(), owner_email):
+            if owner_email and hmac.compare_digest(str(identity[1]).strip().lower(), owner_email):
                 return "insane"
+
+            # One-time 24-hour Premium welcome access for every active account.
+            # Existing members are seeded together on rollout; accounts created later
+            # receive their own window on first authenticated access. ON CONFLICT keeps
+            # repeated requests from resetting or extending anyone's trial.
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS app_premium_trials (
+                     user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+                     granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                     expires_at TIMESTAMPTZ NOT NULL
+                   )"""
+            )
+            conn.execute(
+                """INSERT INTO app_premium_trials(user_id, granted_at, expires_at)
+                   SELECT id, now(), now() + interval '24 hours'
+                   FROM app_users WHERE status='active'
+                   ON CONFLICT (user_id) DO NOTHING"""
+            )
+            conn.execute(
+                """INSERT INTO app_premium_trials(user_id, granted_at, expires_at)
+                   VALUES(%s, now(), now() + interval '24 hours')
+                   ON CONFLICT (user_id) DO NOTHING""",
+                (identity[0],),
+            )
             row = conn.execute(
                 """SELECT CASE
-                     WHEN g.plan IN ('standard','premium','insane') THEN g.plan
+                     WHEN g.plan='insane' THEN 'insane'
+                     WHEN t.expires_at > now() THEN 'premium'
+                     WHEN g.plan IN ('standard','premium') THEN g.plan
                      WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
                      ELSE 'free' END
                    FROM app_sessions s JOIN app_users u ON u.id=s.user_id
                    LEFT JOIN app_billing_accounts b ON b.user_id=u.id
                    LEFT JOIN app_membership_grants g ON g.user_id=u.id
                      AND (g.expires_at IS NULL OR g.expires_at > now())
+                   LEFT JOIN app_premium_trials t ON t.user_id=u.id
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
                      AND u.status='active'
                    LIMIT 1""",
