@@ -5458,7 +5458,7 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
   fill('ptEntryTimeframe',timeframes,account.preferences.timeframes[0],x=>x+' minutes');
   const auto=$('ptAutoTrade');if(auto){auto.checked=!!account.preferences.auto_trade;auto.disabled=!limits.auto_trade}
   const autoPanel=$('ptAutoPanel');if(autoPanel)autoPanel.style.opacity=limits.auto_trade?'1':'.68';
-  if($('ptAutoDescription'))$('ptAutoDescription').textContent=limits.auto_trade?'Opt in to let the Premium three-brain engine monitor your selected markets and open simulated positions only when its evidence and safety gates pass.':'Background AI auto-scanning is a Premium unlock. You can still open and manage your own simulated positions.';
+  if($('ptAutoDescription'))$('ptAutoDescription').textContent=limits.auto_trade?'Opt in to let the Premium/Insane three-brain engine run independent scalp, snipe and hold paper positions. Each style has its own entry, exit, win rate and streak.':'Background AI auto-scanning is available on Premium and Insane. You can still open and manage your own simulated positions.';
  }
  function updatePremiumLive(){
   const root=$('ptLiveSnapshot'),matrix=$('ptRadarMatrix');
@@ -5577,7 +5577,7 @@ body.member-premium .paper-game-view,body.member-owner .paper-game-view{backgrou
    }).join('');
   }
   const tier=data.plan.toUpperCase();$('ptTierName').textContent=tier+(data.plan==='premium'?' · FULL COMMAND DECK':'');
-  $('ptTierDescription').textContent=data.plan==='insane'?'Dedicated short-term strategy deck: scalp and snipe are primary, with hold available as a secondary option. Seven markets and 5m/15m/60m horizons; no Premium-only background auto-scanning.':data.plan==='premium'?'Full market selection, four horizons, four strategy modes, advanced radar and opt-in background AI paper scans.':data.plan==='standard'?'Expanded market selection, scalp/snipe/hold controls, personal results and 60-minute horizon.':'Free practice access with BTC, ETH, SOL and 5m/15m manual simulated trades.';
+  $('ptTierDescription').textContent=data.plan==='insane'?'Dedicated seven-market strategy deck: independent scalp, snipe and hold paper engines, with 5m/15m/60m horizons and separate results for each style.':data.plan==='premium'?'Full market selection, four horizons, four strategy modes, advanced radar and opt-in background AI paper scans.':data.plan==='standard'?'Expanded market selection, scalp/snipe/hold controls, personal results and 60-minute horizon.':'Free practice access with BTC, ETH, SOL and 5m/15m manual simulated trades.';
   renderChoices('ptAssets',limits.assets.map(x=>({value:x,label:x})),account.preferences.assets,'asset');
   renderChoices('ptStrategies',limits.strategies.map(x=>({value:x,label:x.toUpperCase()})),account.preferences.strategies,'strategy');
   renderChoices('ptTimeframes',limits.timeframes.map(x=>({value:String(x),label:x>=60?(x/60)+'H':x+'M'})),account.preferences.timeframes.map(String),'timeframe');
