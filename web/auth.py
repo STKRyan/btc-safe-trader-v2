@@ -76,6 +76,15 @@ class MfaRecoveryConfirmBody(TokenBody):
 
 class NotificationPreferences(BaseModel):
     master_enabled: bool = True
+    market_btc: bool = True
+    market_eth: bool = False
+    market_sol: bool = False
+    market_xrp: bool = False
+    market_doge: bool = False
+    market_bnb: bool = False
+    market_hype: bool = False
+    market_gold: bool = False
+    market_silver: bool = False
     market_5m: bool = True
     market_15m: bool = True
     buy_sell_confirmations: bool = True
@@ -580,7 +589,7 @@ def update_private_profile(
 def get_notification_preferences(request: FastAPIRequest):
     user = _current_user(request)
     with _db() as conn:
-        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"entries_exits":true,"snipes_scalps":true,"reversals_failed_retests":true,"flip_alerts":true,"major_sweeps":true,"large_trades":true,"whale_activity":true,"book_walls":true,"targets_stops":true,"risk_warnings":true}'::jsonb""")
+        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_btc":true,"market_eth":false,"market_sol":false,"market_xrp":false,"market_doge":false,"market_bnb":false,"market_hype":false,"market_gold":false,"market_silver":false,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"entries_exits":true,"snipes_scalps":true,"reversals_failed_retests":true,"flip_alerts":true,"major_sweeps":true,"large_trades":true,"whale_activity":true,"book_walls":true,"targets_stops":true,"risk_warnings":true}'::jsonb""")
         conn.execute(
             "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
             (user["id"], user["email"].split("@", 1)[0][:40]),
@@ -605,7 +614,7 @@ def update_notification_preferences(
     user = _current_user(request)
     preferences = body.dict()
     with _db() as conn:
-        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"entries_exits":true,"snipes_scalps":true,"reversals_failed_retests":true,"flip_alerts":true,"major_sweeps":true,"large_trades":true,"whale_activity":true,"book_walls":true,"targets_stops":true,"risk_warnings":true}'::jsonb""")
+        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_btc":true,"market_eth":false,"market_sol":false,"market_xrp":false,"market_doge":false,"market_bnb":false,"market_hype":false,"market_gold":false,"market_silver":false,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"entries_exits":true,"snipes_scalps":true,"reversals_failed_retests":true,"flip_alerts":true,"major_sweeps":true,"large_trades":true,"whale_activity":true,"book_walls":true,"targets_stops":true,"risk_warnings":true}'::jsonb""")
         conn.execute(
             "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
             (user["id"], user["email"].split("@", 1)[0][:40]),
