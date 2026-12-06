@@ -487,6 +487,17 @@ body::after{content:"₿     ◈       $       Ξ       ₿        $       ◇";
 @media(max-width:650px){.strategy-exit-grid{grid-template-columns:1fr}.obsidian-guardian{width:46px;height:54px;opacity:.18}}
 @media(prefers-reduced-motion:reduce){body::before,body::after,.obsidian-guardian,.obsidian-guardian .visor{animation:none!important}}
 
+/* Clear strategy levels: entry, exit, stop and independent records */
+.strategy-call-levels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0 11px}
+.strategy-call-levels span{display:block;padding:8px 9px;border:1px solid #30445a;border-radius:8px;background:#080f18;color:#91a5ba;font-size:9px;letter-spacing:.09em}
+.strategy-call-levels b{display:block;margin-top:3px;color:#f2f7ff;font-size:13px;letter-spacing:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.strategy-mini header b{font-size:14px;letter-spacing:.14em}
+.strategy-mini header span{font-size:10px;font-weight:800}
+.strategy-meter>div{font-size:10px}.strategy-meter>div b{font-size:12px}
+.strategy-exit-levels{gap:8px}.strategy-exit-levels span,.strategy-exit-levels strong{font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.strategy-record{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.strategy-record span{font-size:10px}.strategy-record b{font-size:14px}
+@media(max-width:650px){.strategy-call-levels{gap:6px}.strategy-call-levels span{font-size:8px;padding:7px}.strategy-call-levels b{font-size:12px}.strategy-exit-levels span,.strategy-exit-levels strong{font-size:11px}}
 </style><style id="master-trader-premium">
 .master-view{padding-bottom:36px}
 .master-heading{align-items:center}
@@ -1899,8 +1910,24 @@ function renderPremiumMarketIntel(m){
 
 function renderIndependentStrategyPanel(m){
  const asset=String(m.asset||'').toUpperCase(),timeframe=Number(m.timeframe||5),event=liveStrategies[asset+':'+timeframe],plans=Array.isArray(event?.strategies)?event.strategies:[];
- const names=['SCALP','SNIPE','FLIP','HOLD'];
- const byName=Object.fromEntries(plans.map(p=>[p.strategy,p]));
+ const names=['INITIAL','SCALP','SNIPE','FLIP','HOLD'];
+ const byName=Object.fromEntries(plans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
+ if(!byName.INITIAL)byName.INITIAL={
+  strategy:'INITIAL',direction:String(m.initial_side||m.initial_call||m.initial_standpoint||m.side||'WAIT').toUpperCase(),
+  action:String(m.initial_action||m.action||'WAITING FOR CONFIRMED EVIDENCE'),
+  entry_price:m.initial_entry_price??m.buy_price??m.entry_price??null,
+  target_price:m.initial_target_price??m.target_price??m.sell_price??null,
+  stop_price:m.initial_stop_price??m.stop_price??null,
+  evidence_pct:m.initial_evidence_pct??m.signal_confidence??m.evidence_score??0,
+  up_evidence_pct:m.initial_up_evidence_pct??m.up_evidence_pct??0,
+  down_evidence_pct:m.initial_down_evidence_pct??m.down_evidence_pct??0,
+  sell_pct:m.initial_sell_pct??m.sell_pressure_pct??0,
+  hold_pct:m.initial_hold_pct??m.hold_evidence_pct??0,
+  performance:m.initial_performance||m.initial_stats||{},
+  flip_risk_pct:m.flip_risk??m.flipRisk??null,
+  status:m.initial_status||m.market_status||'LIVE MARKET READ',
+  entry_block_reason:m.initial_reason||m.reason||'Waiting for the initial direction and entry to qualify'
+ };
  const fmtPrice=v=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:Number(v)>=100?2:6});
  const bar=(label,value,cls,display)=>'<div class="strategy-meter"><div><span>'+label+'</span><b>'+(display||Math.round(Math.max(0,Math.min(100,Number(value)||0)))+'%')+'</b></div><i><em class="'+cls+'" style="width:'+Math.max(0,Math.min(100,Number(value)||0))+'%"></em></i></div>';
  const exitCard=(label,plan,risky)=>{
@@ -1921,7 +1948,7 @@ function renderIndependentStrategyPanel(m){
   const lastExit=p.last_exit&&Date.now()/1000-Number(p.last_exit.closed_at||0)<90?p.last_exit:null;
   const status=String(p.status||'WATCHING');
   const reason=p.entry_block_reason||'Waiting for qualified evidence and fresh order-book depth';
-  return '<article class="strategy-mini '+(quick.entry_price!==null&&quick.entry_price!==undefined?'active':'watch')+'"><header><b>'+name+'</b><span>'+direction+' · '+action+'</span></header>'+bar('UP-SIDE EVIDENCE',Number(p.up_evidence_pct??0),'buy')+bar('DOWN-SIDE EVIDENCE',Number(p.down_evidence_pct??0),'sell')+bar('BUY-IN EVIDENCE',score,'buy')+bar('SELL / EXIT PRESSURE',Number(p.sell_pct??0),'sell')+bar('HOLD / CONTINUATION EVIDENCE',Number(p.hold_pct??0),'profit')+'<div class="strategy-exit-grid">'+exitCard('QUICK TAKE PROFIT',quick,false)+exitCard('RISK HOLD · HOLD UNTIL',risk,true)+'</div><div class="strategy-levels"><span>'+String(status)+' · '+String(reason)+'</span><b>'+(lastExit?'LAST EXIT '+fmtPrice(lastExit.exit_price)+' · '+(Number(lastExit.realized_pct)>=0?'+':'')+Number(lastExit.realized_pct).toFixed(2)+'%':'EVIDENCE-BACKED ENTRY ONLY')+'</b></div><small>Quick exit and risk-hold have separate entries, exits, win/loss records and streaks. Evidence meters are not win probabilities.</small></article>';
+  return '<article class="strategy-mini '+(quick.entry_price!==null&&quick.entry_price!==undefined?'active':'watch')+'"><header><b>'+name+'</b><span>'+direction+' · '+action+'</span></header><div class="strategy-call-levels"><span>BUY IN <b>'+fmtPrice(quick.entry_price??p.entry_price)+'</b></span><span>SELL / TAKE PROFIT <b>'+fmtPrice(quick.target_price??p.target_price)+'</b></span><span>STOP <b>'+fmtPrice(quick.stop_price??p.stop_price)+'</b></span><span>FLIP RISK <b>'+(p.flip_risk_pct==null?'—':Math.round(Number(p.flip_risk_pct))+'%')+'</b></span></div>'+bar('UP-SIDE EVIDENCE',Number(p.up_evidence_pct??0),'buy')+bar('DOWN-SIDE EVIDENCE',Number(p.down_evidence_pct??0),'sell')+bar('BUY-IN EVIDENCE',score,'buy')+bar('SELL / EXIT PRESSURE',Number(p.sell_pct??0),'sell')+bar('HOLD / CONTINUATION EVIDENCE',Number(p.hold_pct??0),'profit')+'<div class="strategy-exit-grid">'+exitCard('QUICK TAKE PROFIT',quick,false)+exitCard('RISK HOLD · HOLD UNTIL',risk,true)+'</div><div class="strategy-levels"><span>'+String(status)+' · '+String(reason)+'</span><b>'+(lastExit?'LAST EXIT '+fmtPrice(lastExit.exit_price)+' · '+(Number(lastExit.realized_pct)>=0?'+':'')+Number(lastExit.realized_pct).toFixed(2)+'%':'EVIDENCE-BACKED ENTRY ONLY')+'</b></div><small>Quick exit and risk-hold have separate entries, exits, win/loss records and streaks. Evidence meters are not win probabilities.</small></article>';
  }).join('');
  return '<section class="independent-strategies"><header><div><b>JARVIS '+timeframe+'M INDEPENDENT STRATEGIES</b><small>Independent quick-profit and higher-risk hold tracks · separate outcome records</small></div><span>'+(event?'LIVE MARKET READ':'WAITING FOR LIVE FEED')+'</span></header><div class="strategy-mini-grid">'+(cards||names.map(name=>'<article class="strategy-mini watch"><header><b>'+name+'</b><span>WAITING</span></header>'+bar('UP-SIDE EVIDENCE',0,'buy')+bar('DOWN-SIDE EVIDENCE',0,'sell')+'<div class="strategy-exit-grid"><div class="strategy-exit quick"><b>QUICK TAKE PROFIT</b><p>Waiting for entry confirmation</p></div><div class="strategy-exit risk"><b>RISK HOLD · HOLD UNTIL</b><p>Waiting for independent confirmation</p></div></div><small>Waiting for fresh spot trades and order-book depth</small></article>').join(''))+'</div><p>Targets are gross estimates before fees and slippage. Risk-hold is a separate, higher-risk paper strategy, not a promise of higher returns. Only closed, price-confirmed outcomes count.</p></section>';
 }
