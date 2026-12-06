@@ -233,5 +233,23 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('def signal_notification_event(event: Any, previous: Any = None)', policy)
 
 
+    def test_preliminary_candidate_is_not_misrepresented_as_a_buy_entry(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn("rawAction.includes('CANDIDATE FOR FINAL CHECK')?'WATCH'", source)
+        self.assertIn("hasInitialConsensus=['UP','DOWN'].includes(initialSide)&&initialVotes>=3", source)
+        self.assertIn("DIRECTION CONFIRMED · ENTRY WAITING", source)
+        self.assertIn("final entry checks have not passed", source)
+
+    def test_unreachable_contract_profit_targets_are_not_shown_as_achievable(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn("maxAvailableRoi=Math.max(0,(0.99/entryAsk-1)*100)", source)
+        self.assertIn("reachable=exit<=0.99+1e-9", source)
+        self.assertIn("NOT REACHABLE", source)
+        self.assertIn("will not present this target as achievable", source)
+
+    def test_strategy_alert_events_are_tier_restricted(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        self.assertIn('kind in {"strategy_update", "strategy_alert"} and plan not in ("premium", "insane")', app)
+
 if __name__ == '__main__':
     unittest.main()
