@@ -1,0 +1,107 @@
+# Jarvis Obsidian — isolated deployment for the new Render account.
+# The database name intentionally matches the already-created free Postgres instance.
+# Review the Blueprint plan before applying; existing resources are adopted by exact name.
+services:
+  - type: web
+    name: jarvis-obsidian-web-new
+    runtime: python
+    repo: https://github.com/STKRyan/btc-safe-trader-v2.git
+    branch: standalone-supreme-dashboard
+    region: ohio
+    plan: free
+    buildCommand: pip install -r requirements-web.txt
+    startCommand: uvicorn app:app --app-dir web --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: master-trader-prod-db
+          property: connectionString
+      - key: OBSIDIAN_OWNER_EMAIL
+        value: stkryanyt@gmail.com
+      - key: ACCOUNT_VAULT_ENCRYPTION_KEY
+        sync: false
+      - key: AUTH_CSRF_SECRET
+        sync: false
+      - key: AUTH_EMAIL_VERIFICATION_REQUIRED
+        sync: false
+      - key: AUTH_FROM_EMAIL
+        sync: false
+      - key: AUTH_MFA_ENCRYPTION_KEY
+        sync: false
+      - key: AUTH_REGISTRATION_ENABLED
+        sync: false
+      - key: AUTH_TOKEN_PEPPER
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GETODDS_API_KEY
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: JARVIS_KNOWLEDGE_TOKEN
+        sync: false
+      - key: JARVIS_KNOWLEDGE_URL
+        sync: false
+      - key: OBSIDIAN_GOLD_FEED_TOKEN
+        sync: false
+      - key: OBSIDIAN_RESEARCH_TOKEN
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: STATYX_API_KEY
+        sync: false
+      - key: STRIPE_LIVE_MODE_REQUIRED
+        sync: false
+      - key: STRIPE_PORTAL_CONFIGURATION_ID
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: WEBSITE_FEED_TOKEN
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+  - type: worker
+    name: jarvis-obsidian-worker-new
+    runtime: python
+    repo: https://github.com/STKRyan/btc-safe-trader-v2.git
+    branch: standalone-supreme-dashboard
+    region: ohio
+    plan: 0.5c-512mb
+    buildCommand: pip install -r requirements-web.txt
+    startCommand: python obsidian_practice_worker.py
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: master-trader-prod-db
+          property: connectionString
+      - key: OBSIDIAN_OWNER_EMAIL
+        value: stkryanyt@gmail.com
+      - key: LIVE_TRADING_ENABLED
+        value: "false"
+      - key: PRACTICE_MODE
+        value: paper
+      - key: COINGLASS_API_KEY
+        sync: false
+      - key: OBSIDIAN_RESEARCH_TOKEN
+        sync: false
+      - key: PRACTICE_LAUNCH_TOKEN
+        sync: false
+      - key: PRACTICE_FRESH_RUN
+        value: "false"
+      - key: PRACTICE_MAX_CALLS
+        value: "0"
+      - key: PRACTICE_SCAN_SECONDS
+        value: "5"
+      - key: PRACTICE_TARGET_EQUITY_USD
+        value: "100"
+      - key: PRACTICE_TARGET_SETTLED
+        value: "0"
+databases:
+  - name: master-trader-prod-db
+    plan: free
+    region: ohio
+    postgresMajorVersion: 18
