@@ -14,7 +14,7 @@ CRITICAL_TYPES = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RIS
                  "PARLAY_CRITICAL_NEWS", "MEGA_WHALE_BUY", "MEGA_WHALE_SELL"}
 HIGH_TYPES = {"BUY_CONFIRMATION", "SELL_CONFIRMATION", "ENTRY_CONFIRMATION", "TARGET_HIT",
               "SNIPE_CONFIRMED", "BUY_SWEEP", "SELL_SWEEP", "MAJOR_REVERSAL",
-              "PROTECT_PROFIT", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED",
+              "PROTECT_PROFIT", "RETEST_FAILED", "FLIP_WARNING", "BREAKOUT_FAILED", "RISK_HOLD_CALL",
               "PARLAY_LEG_INVALID", "WHALE_BUY", "WHALE_SELL", "LARGE_BUY", "LARGE_SELL"}
 HIGH_TYPES = HIGH_TYPES | {"SCALP_CANDIDATE"}
 SOFT_TYPES = {"STRATEGY_SETUP"}
@@ -119,7 +119,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
         action = ""
     explicit = kind in CRITICAL_TYPES | HIGH_TYPES | STANDARD_TYPES | SOFT_TYPES
     strategy_hint = str(event.get("strategy") or "").strip().lower()
-    if "parlay" in strategy_hint and kind not in {"PARLAY_LEG_INVALID", "PARLAY_CRITICAL_NEWS"}:
+    if "parlay" in strategy_hint and kind not in {"PARLAY_LEG_INVALID", "PARLAY_CRITICAL_NEWS", "RISK_HOLD_EXIT"}:
         return None
     prev_action = str(previous.get("action") or "").strip().upper() if isinstance(previous, dict) else ""
     action_changed = bool(action and action != prev_action and action in {"BUY", "SELL", "EXIT", "TAKE_PROFIT", "ENTER"})
