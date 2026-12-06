@@ -311,26 +311,34 @@ def _live_tape_event_sink(event: dict):
             notional = price * quantity
         except (TypeError, ValueError):
             notional = 0.0
-        if notional >= 5000.0:
+        if notional >= 10_000.0:
             try:
                 import live_market_tape
                 threshold = live_market_tape.exchange_large_trade_threshold(symbol.removesuffix("USDT"))
             except Exception:
-                threshold = 5000.0
+                threshold = 10_000.0
+            threshold = max(10_000.0, float(threshold or 0))
             side = str(payload.get("side") or "").upper()
             if notional >= threshold and side in {"BUY", "SELL"}:
                 is_large_print = True
-                payload["event_type"] = "LARGE_BUY" if side == "BUY" else "LARGE_SELL"
+                suffix = "BUY" if side == "BUY" else "SELL"
+                if notional >= 10_000_000:
+                    payload["event_type"] = "MEGA_WHALE_" + suffix
+                elif notional >= 1_000_000:
+                    payload["event_type"] = "WHALE_" + suffix
+                else:
+                    payload["event_type"] = "LARGE_" + suffix
                 payload["notional_usd"] = round(notional, 2)
+                payload["priority"] = "critical" if notional >= 10_000_000 else "high"
                 payload["large_trade_threshold_usd"] = round(threshold, 2)
                 payload["evidence_fingerprint"] = "{}:{}:{}:{}:{}".format(
                     symbol, side, payload.get("received_ts"), price, quantity
                 )
-                payload["title"] = "{} · LARGE EXECUTED {}".format(symbol.removesuffix("USDT"), side)
+                label = "MEGA-WHALE" if notional >= 10_000_000 else "WHALE" if notional >= 1_000_000 else "LARGE"
+                payload["title"] = "{} · {} EXECUTED {}".format(symbol.removesuffix("USDT"), label, side)
                 payload["reason"] = (
-                    "An executed {} print of USD {:,.0f} crossed the adaptive "
-                    "large-trade threshold of USD {:,.0f}. This confirms aggressive "
-                    "flow, not a guaranteed price move."
+                    "An executed {} print of USD {:,.0f} crossed the USD {:,.0f} alert threshold. "
+                    "This confirms aggressive flow, not a guaranteed price move."
                 ).format(side.lower(), notional, threshold)
     interval = 0.25 if kind == "spot_trade" else 0.45 if kind == "spot_book" else 1.0
     throttle_key = "{}:{}".format(symbol, kind)
