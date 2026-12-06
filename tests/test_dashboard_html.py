@@ -47,6 +47,12 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('if body.hours not in (24, 48):', billing)
         self.assertIn('_require_owner(owner)', billing)
 
+    def test_live_market_events_feed_both_strategy_horizons(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        self.assertIn('for strategy_timeframe in (5, 15):', app)
+        self.assertIn('await _process_strategy_event(event, strategy_timeframe)', app)
+        self.assertIn('strategy_engines = {5: IndependentStrategyEngine(5), 15: IndependentStrategyEngine(15)}', app)
+
     def test_html_ids_and_named_script_modules_are_unique(self):
         source = HTML.read_text(encoding='utf-8')
         class IdCollector(HTMLParser):
