@@ -98,6 +98,17 @@ def _require_owner(user: dict) -> None:
     if not user.get("is_owner"):
         raise HTTPException(status_code=403, detail="Owner access is required")
 
+def _ensure_temporary_grants(conn) -> None:
+    conn.execute("""CREATE TABLE IF NOT EXISTS app_temporary_membership_grants (
+        user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+        plan TEXT NOT NULL CHECK (plan = 'premium'),
+        granted_by UUID NOT NULL REFERENCES app_users(id),
+        granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        note TEXT
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS app_temporary_membership_grants_expiry_idx ON app_temporary_membership_grants(expires_at)")
+
 
 def _normalized_member_email(value: str) -> str:
     email = (value or "").strip().lower()
@@ -367,6 +378,12 @@ def billing_status(request: FastAPIRequest):
             "SELECT plan,status,current_period_end,trial_end FROM app_billing_accounts WHERE user_id=%s",
             (user["id"],),
         ).fetchone()
+        _ensure_temporary_grants(conn)
+        temporary_grant = conn.execute(
+            """SELECT plan,expires_at,note FROM app_temporary_membership_grants
+               WHERE user_id=%s AND expires_at > now()""",
+            (user["id"],),
+        ).fetchone()
         grant = conn.execute(
             """SELECT plan,expires_at,note FROM app_membership_grants
                WHERE user_id=%s AND (expires_at IS NULL OR expires_at > now())""",
@@ -377,6 +394,11 @@ def billing_status(request: FastAPIRequest):
     if user.get("is_owner"):
         return {"ok": True, "plan": "insane", "status": "owner", "active": True,
                 "trial_end": None, "current_period_end": None, "is_owner": True}
+    # Temporary Premium is a separate overlay; paid plans and permanent grants remain intact.
+    if temporary_grant:
+        return {"ok": True, "plan": "premium", "status": "temporary_grant", "active": True,
+                "trial_end": None, "current_period_end": temporary_grant[1].isoformat(),
+                "is_owner": False, "manual_grant": True, "temporary_grant": True}
     # A manually granted tier overrides the paid tier until its optional expiry.
     if grant:
         return {"ok": True, "plan": grant[0], "status": "granted", "active": True,
@@ -405,16 +427,20 @@ def admin_members(request: FastAPIRequest, search: str = ""):
     term = (search or "").strip().lower()[:320]
     pattern = "%" + term + "%"
     with _db() as conn:
+        _ensure_temporary_grants(conn)
         rows = conn.execute(
             """SELECT u.email,u.status,
-                      CASE WHEN g.user_id IS NOT NULL THEN g.plan
+                      CASE WHEN tg.user_id IS NOT NULL THEN 'premium'
+                           WHEN g.user_id IS NOT NULL THEN g.plan
                            WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
                            ELSE 'free' END AS plan,
-                      CASE WHEN g.user_id IS NOT NULL THEN 'manual'
+                      CASE WHEN tg.user_id IS NOT NULL THEN 'temporary'
+                           WHEN g.user_id IS NOT NULL THEN 'manual'
                            WHEN b.status IN ('active','trialing') THEN 'stripe'
                            ELSE 'free' END AS source,
-                      b.status,g.expires_at,FALSE
+                      b.status,COALESCE(tg.expires_at,g.expires_at),FALSE
                FROM app_users u
+               LEFT JOIN app_temporary_membership_grants tg ON tg.user_id=u.id AND tg.expires_at > now()
                LEFT JOIN app_membership_grants g ON g.user_id=u.id
                     AND (g.expires_at IS NULL OR g.expires_at > now())
                LEFT JOIN app_billing_accounts b ON b.user_id=u.id
@@ -505,8 +531,9 @@ def grant_premium_window(body: PremiumWindowGrantBody, request: FastAPIRequest,
             return {"ok": True, "granted_count": 0, "hours": body.hours,
                     "expires_at": None, "note": "No eligible registered members were found."}
         for member_id, member_email in members:
+            _ensure_temporary_grants(conn)
             grant = conn.execute(
-                """INSERT INTO app_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
+                """INSERT INTO app_temporary_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
                    VALUES(%s,'premium',%s,now(),now() + make_interval(hours => %s),%s)
                    ON CONFLICT(user_id) DO UPDATE SET plan='premium',granted_by=EXCLUDED.granted_by,
                      granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note
