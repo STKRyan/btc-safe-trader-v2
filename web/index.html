@@ -2037,7 +2037,19 @@ function renderMarkets(){
    const target=el(targetId);if(!target)return;
    target.innerHTML=assets.map(asset=>{
      const market=liveMarkets[asset+':'+timeframe];
-     return market?renderMarket(market):renderMarket({asset,timeframe,side:'WAIT',action:'NO MARKET',strength:0,signal_confidence:0,flip_risk:100,market_status:'NO MARKET',reason:'Waiting for the next verified '+timeframe+'-minute update'});
+     if(market)return renderMarket(market);
+     const spot=liveSpot[asset+'USDT'];
+     const spotAge=spot?Math.max(0,Date.now()/1000-Number(spot.received_ts||0)):Infinity;
+     const spotFresh=Boolean(spot&&Number(spot.price)>0&&spotAge<=15);
+     return renderMarket({
+       asset,timeframe,side:'WAIT',
+       action:spotFresh?'WAIT / SIGNAL SYNC':'FEED OFFLINE',
+       strength:0,signal_confidence:0,flip_risk:100,
+       market_status:spotFresh?'SPOT LIVE · SIGNAL SYNC':'SIGNAL FEED STALE',
+       reason:spotFresh
+         ?'Live exchange price is arriving. Waiting for the verified '+timeframe+'-minute market decision to sync.'
+         :'No fresh verified '+timeframe+'-minute signal or spot tick is available. Do not treat this as an active market call.'
+     });
    }).join('');
    target.style.gridTemplateColumns=plan==='free'?'repeat(3,minmax(0,1fr))':plan==='standard'?'repeat(3,minmax(0,1fr))':'repeat(4,minmax(0,1fr))';
  };
