@@ -159,13 +159,18 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('Activate Insane · $35/2 months', source)
         self.assertNotIn('$50', source)
 
-    def test_insane_paper_profile_is_scalp_and_snipe_only(self):
+    def test_insane_paper_profile_runs_independent_snipe_scalp_and_hold(self):
         paper = (ROOT / 'web' / 'member_paper.py').read_text(encoding='utf-8')
+        worker = (ROOT / 'obsidian_practice_worker.py').read_text(encoding='utf-8')
         self.assertIn('if plan == "insane":', paper)
-        self.assertIn('"strategies": ["scalp", "snipe"]', paper)
-        self.assertIn('"timeframes": [5, 15]', paper)
+        self.assertIn('"strategies": ["scalp", "snipe", "hold"]', paper)
+        self.assertIn('"timeframes": [5, 15, 60]', paper)
+        self.assertIn('"auto_trade": True', paper)
         self.assertIn('billing[0] in ("standard", "premium", "insane")', paper)
         self.assertIn('return "insane"', paper)
+        self.assertIn('WHERE user_id=%s AND asset=%s AND strategy=%s AND status=\'OPEN\'', worker)
+        self.assertIn('reward_multiple = {"snipe": 1.8, "scalp": 1.25, "hold": 2.0}', worker)
+        self.assertIn('max_open = 5', worker)
 
     def test_separate_15_minute_commodity_markets_are_explicit(self):
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
