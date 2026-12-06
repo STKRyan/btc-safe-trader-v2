@@ -41,6 +41,11 @@ class JarvisIndependentAccountTests(unittest.TestCase):
         evidence["brain1"]["shared_evidence"]["binance_flow"]["market_structure"]["trend"] = "DOWN"
         self.assertFalse(strategy_gate("hold", evidence)[0])
 
+    def test_fresh_baseline_learning_gate_is_available(self):
+        from jarvis_strategy_accounts import account_learning_gate, learning_review
+        self.assertTrue(callable(account_learning_gate))
+        self.assertTrue(callable(learning_review))
+
     def test_streak_review_does_not_count_flips_as_wins(self):
         self.assertEqual(streak_review(["WIN", "FLIP", "WIN", "LOSS"]),
                          {"current_win_streak": 2, "best_win_streak": 2})
