@@ -7,6 +7,8 @@ const { chromium } = require('playwright');
   const consoleErrors = [];
   let parlayApiCalls = 0;
   let ownerGrantPayload = null;
+  let snapshotApiCalls = 0;
+  let membershipStatusCalls = 0;
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
@@ -44,6 +46,8 @@ const { chromium } = require('playwright');
   await page.route('**/api/v1/**', async route => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    if (path === '/api/v1/snapshot') snapshotApiCalls += 1;
+    if (path === '/api/v1/billing/status') membershipStatusCalls += 1;
     let body = { ok: true };
     if (path === '/api/v1/parlays/games') parlayApiCalls += 1;
     if (path === '/api/v1/billing/admin/members') {
@@ -171,7 +175,12 @@ const { chromium } = require('playwright');
     if (mobileWidth.page > mobileWidth.viewport + 2) throw new Error('Mobile page has horizontal overflow: ' + JSON.stringify(mobileWidth));
 
     // The worded market display must show the original call and snipe in the same market card.
-    await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('▲ UP'), null, { timeout: 8000 });
+    try {
+      await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('▲ UP'), null, { timeout: 8000 });
+    } catch (error) {
+      const debug = await page.evaluate(() => ({ classes: document.body.className, membership: document.body.dataset.membership, marketText: document.querySelector('#markets5 .asset')?.textContent?.slice(0, 500) }));
+      throw new Error('Market snapshot did not render: ' + JSON.stringify({ snapshotApiCalls, membershipStatusCalls, debug, cause: error.message }));
+    }
     const marketCard = page.locator('#markets5 .asset').first();
     const marketText = await marketCard.textContent();
     for (const label of ['▲ UP', 'QUICK READ', 'MARKET DIRECTION', 'ENTRY STATUS', 'EVIDENCE SUPPORT', 'NOT A WIN PROBABILITY', 'CHANCE OF A SIGNAL CHANGE', 'ACTIVE SNIPE · DOWN', 'UP SNIPE', 'DOWN SNIPE', 'SNIPE EVIDENCE']) {
