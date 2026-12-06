@@ -181,6 +181,18 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('id="commodities15mGrid"', source)
         self.assertIn('no executable order book connected', source)
 
+    def test_member_paper_engine_records_independent_entries_and_sell_exits(self):
+        worker = (ROOT / 'obsidian_practice_worker.py').read_text(encoding='utf-8')
+        paper = (ROOT / 'web' / 'member_paper.py').read_text(encoding='utf-8')
+        self.assertIn('requested_strategy in list(strategies or [])', worker)
+        self.assertIn('WHERE user_id=%s AND asset=%s AND strategy=%s AND status=\'OPEN\'', worker)
+        self.assertIn('CONFIRMED_REVERSAL_EXIT', worker)
+        self.assertIn('TAKE_PROFIT', worker)
+        self.assertIn('STOP_LOSS', worker)
+        self.assertIn('TIME_HORIZON', worker)
+        self.assertIn('"strategy_stats": strategy_stats', paper)
+        self.assertIn('"best_win_streak": best_run', paper)
+
     def test_member_paper_positions_show_evidence_gated_jarvis_guidance(self):
         source = HTML.read_text(encoding='utf-8')
         self.assertIn('JARVIS POSITION GUIDE', source)
