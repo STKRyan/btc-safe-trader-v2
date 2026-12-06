@@ -131,11 +131,11 @@ MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
 MIN_ENTRY_CONFIDENCE = 60.0
 MIN_CONFIDENCE_SAMPLE = 12
 STOP_ROI = -0.14  # Maximum planned loss trigger; fills can slip in a thin market.
-PARTIAL_PROFIT_ROI = 0.04
-TARGET_PROFIT_ROI = 0.10
-SCALP_MIN_TARGET_ROI = 0.20
+PARTIAL_PROFIT_ROI = 0.10
+TARGET_PROFIT_ROI = 0.30
+SCALP_MIN_TARGET_ROI = 0.10
 SCALP_MAX_TARGET_ROI = 0.50
-SCALP_PARTIAL_PROFIT_ROI = 0.20
+SCALP_PARTIAL_PROFIT_ROI = 0.10
 SCALP_STOP_ROI = -0.14
 TRAILING_GIVEBACK = 0.04
 MIN_DEPTH = max(1000.00, float(os.getenv("MIN_BOOK_DEPTH_USD", "1000")))
@@ -1610,8 +1610,14 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
         result[key]["legacy_gate_passed"]=bool(side_brains[side].get("legacy_gate_passed"))
         ask=float(contracts[key].get("ask") or 0)
         result[key]["entry_ask"]=ask if ask>0 else None
-        result[key]["target_ask"]=ask*1.04 if ask>0 else None
-        result[key]["stop_ask"]=ask*0.97 if ask>0 else None
+        target_roi=(0.10 if result[key]["status"]=="RISKY" else
+                    max(0.20,adaptive_scalp_target(
+                        {"score":result[key].get("evidence_score",0),
+                         "flip_risk":result[key].get("flip_risk",100)},
+                        confidence,tech,side)) if result[key]["status"]=="CONFIRMED" else 0.10)
+        result[key]["target_roi_pct"]=round(target_roi*100,1)
+        result[key]["target_ask"]=min(0.99,ask*(1+target_roi)) if ask>0 else None
+        result[key]["stop_ask"]=max(0.01,ask*(1+SCALP_STOP_ROI)) if ask>0 else None
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
                 **tech,"three_brain":result,"coinbase_orderflow":coinbase,"binance_exchange":exchange,
@@ -1700,9 +1706,8 @@ def normalize_trade_controls(trade_type, target_roi, stop_roi):
         stop = SCALP_STOP_ROI if mode == "SCALP" else STOP_ROI
     if not math.isfinite(stop):
         stop = SCALP_STOP_ROI if mode == "SCALP" else STOP_ROI
-    # Scalp/snipe trades need room for noisy contract swings, but never more
-    # than a 14% planned ROI loss. Existing overly-tight scalp stops are widened
-    # to 8% minimum so a routine dip is not mistaken for a failed setup.
+    # Scalp/snipe trades allow a 10%+ profit target while keeping the planned
+    # loss bounded; a target is never represented as a win-probability estimate.
     if mode == "SCALP":
         stop = -min(0.14, max(0.08, abs(stop)))
     else:
@@ -1711,7 +1716,7 @@ def normalize_trade_controls(trade_type, target_roi, stop_roi):
 
 
 def scalp_entry_price_supported(ask, target_roi):
-    """Evaluate the full 1–99% contract range, but reject entries without upside room."""
+    """Evaluate the full 1–99% contract range, but reject entries without 10%+ upside room."""
     try:
         price = float(ask)
         target = float(target_roi)
@@ -1768,7 +1773,7 @@ def preliminary_candidate(asset, tf, market, tech, two_sided=None):
     return {"rank":rank,"side":side,"stats":stats},f"CANDIDATE FOR FINAL CHECK · priority {rank:.1f} · full safety review pending"
 
 
-def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None):
+def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None, snipe_verdict=None):
     side=tech["side"]
     if side not in ("UP","DOWN"):return "WAIT · mixed indicators"
     mapping=tokens(m); tid=mapping.get(side)
@@ -1787,7 +1792,16 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None):
     brain=second_brain(tech,stats,side,c=c,asset=asset,tf=tf,market_id=m.get('id'),flow=flow,exchange=exchange,coinbase=coinbase,peer_context=peer_context)
     snipe=snipe_update(c,m.get("id"),side,stats,tech,brain,token=tid,exchange=exchange,asset=asset,tf=tf)
     legacy_snipe_passed="SNIPE CONFIRMED" in str(snipe).upper()
-    trade_type="SCALP" if tf==5 and legacy_snipe_passed else "HOLD"
+    snipe_verdict=snipe_verdict if isinstance(snipe_verdict,dict) else {}
+    verdict_status=str(snipe_verdict.get("status","")).upper()
+    verdict_votes=int(snipe_verdict.get("votes",0) or 0)
+    verdict_confidence=float(snipe_verdict.get("confidence",0) or 0)
+    verdict_risk=float(snipe_verdict.get("flip_risk",100) or 100)
+    risky_snipe=(verdict_status=="RISKY" and verdict_votes>=1
+                 and verdict_confidence>=50 and verdict_risk<75)
+    confirmed_snipe=(verdict_status=="CONFIRMED" and verdict_votes>=2
+                     and verdict_confidence>=60 and verdict_risk<60)
+    trade_type="SCALP" if tf==5 and (legacy_snipe_passed or risky_snipe or confirmed_snipe) else "HOLD"
     if legacy_snipe_passed:
         # This is only the legacy sub-check; the dashboard's three-brain verdict is authoritative.
         snipe=str(snipe).replace("SNIPE CONFIRMED","LEGACY FILTERS PASS · THREE-BRAIN VERDICT REQUIRED",1)
@@ -1798,17 +1812,33 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None):
     reasons=[]
     if abs(tech["score"])<required:reasons.append(f"signal votes {abs(tech['score'])}/5; need {required}")
     if not confirm:reasons.append("short momentum not aligned")
-    if not brain["agrees"]:reasons.append("SECOND BRAIN: "+brain["label"])
-    if not confidence["ready"]:reasons.append(confidence["reason"])
-    elif confidence["rate"]<MIN_ENTRY_CONFIDENCE:reasons.append("LEARNED SUCCESS RATE "+str(round(confidence["rate"],1))+"% below 60% entry floor")
-    if current_risk>=70:reasons.append(f"FLIP RISK {current_risk}/100 · no new entry")
+    if not brain["agrees"] and not risky_snipe:reasons.append("SECOND BRAIN: "+brain["label"])
+    if not confidence["ready"] and not risky_snipe:reasons.append(confidence["reason"])
+    elif confidence["ready"] and confidence["rate"]<(50.0 if risky_snipe else MIN_ENTRY_CONFIDENCE):
+        reasons.append("LEARNED SUCCESS RATE "+str(round(confidence["rate"],1))+"% below the tier entry floor")
+    if current_risk >= (75 if risky_snipe else 70):
+        reasons.append(f"FLIP RISK {current_risk}/100 · no new entry")
+    if risky_snipe:
+        flow_age=flow.get("trade_age"); quote_age=flow.get("quote_age")
+        exchange_age=exchange.get("trade_age"); book_age=exchange.get("book_age")
+        risk_flow_ok=(bool(flow.get("stream_connected")) and flow_age is not None
+                      and float(flow_age)<=3 and quote_age is not None and float(quote_age)<=5
+                      and int(flow.get("trade_count",0) or 0)>=2
+                      and float(flow.get("net_flow_pct",0) or 0)*(1 if side=="UP" else -1)>=10)
+        risk_exchange_ok=(bool(exchange.get("stream_connected")) and exchange_age is not None
+                          and float(exchange_age)<=3 and book_age is not None and float(book_age)<=3
+                          and float(exchange.get("depth_usd",0) or 0)>=5000)
+        if not risk_flow_ok: reasons.append("RISKY SCALP BLOCKED · contract tape is not fresh/aligned")
+        if not risk_exchange_ok: reasons.append("RISKY SCALP BLOCKED · exchange book/depth is not fresh")
     if signed_imb< -0.10:reasons.append("selected-token order book opposes signal")
     if stats["spread"]>MAX_SPREAD:reasons.append("spread too wide")
     if stats["depth"]<MIN_DEPTH:reasons.append("book too thin")
-    scalp_target_roi=adaptive_scalp_target(brain,confidence,tech,side) if trade_type=="SCALP" else None
+    scalp_target_roi=((0.10 if risky_snipe else
+                       max(0.20,adaptive_scalp_target(brain,confidence,tech,side)))
+                      if trade_type=="SCALP" else None)
     if trade_type=="SCALP":
         if not scalp_entry_price_supported(stats["ask"],scalp_target_roi):
-            reasons.append("snipe price is outside 1–99% or lacks room for its 20–50% target")
+            reasons.append("snipe price is outside 1–99% or lacks room for its 10–50% tier target")
     elif not MIN_ASK<=stats["ask"]<=MAX_ASK:
         reasons.append("hold contract price outside conservative entry band")
     if learn["pause"]:reasons.append("learning safety pause after weak recent results")
@@ -3562,12 +3592,18 @@ def cycle(c):
                 # A legacy-qualified setup is only eligible for paper entry when the
                 # exact selected side also passes independent three-brain adjudication.
                 selected_key=str(decision_tech.get("side","")).lower()
-                if preliminary and selected_key in ("up","down") and two_sided[selected_key]["status"]=="CONFIRMED":
+                if (preliminary and selected_key in ("up","down")
+                    and two_sided[selected_key]["status"] in ("CONFIRMED","RISKY")
+                    and (two_sided[selected_key]["status"]!="RISKY"
+                         or float(two_sided[selected_key].get("flip_risk",100) or 100)<75)):
                     candidate_pool.append({"rank":preliminary["rank"],"asset":asset,"tf":tf,"market":m,
-                                           "tech":decision_tech,"peer_context":peer_by_timeframe[tf]})
-                    action="WAIT · three-brain confirmed setup ranked across currencies/timeframes"
+                                           "tech":decision_tech,"peer_context":peer_by_timeframe[tf],
+                                           "snipe":two_sided[selected_key]})
+                    action=("WATCH · risky scalp candidate queued for separate 10% ROI safety review"
+                            if two_sided[selected_key]["status"]=="RISKY" else
+                            "WAIT · confirmed setup ranked across currencies/timeframes")
                 elif preliminary:
-                    action="WAIT · preliminary setup blocked; three-brain snipe confirmation not passed"
+                    action="WAIT · preliminary setup blocked; snipe evidence/risk gate not passed"
                 # Snipe calls are shown in the single editable dashboard, not separate Discord alerts.
                 side=forecast_side
                 action_display=action.replace("WAIT ·","ENTRY NOT CONFIRMED ·",1)
@@ -3622,7 +3658,9 @@ def cycle(c):
         for candidate in ranked_candidates[:3]:
             last_checked=candidate
             attempt=maybe_enter(c,candidate["asset"],candidate["tf"],candidate["market"],
-                                candidate["tech"],defer_entry=False,peer_context=candidate.get("peer_context"))
+                                candidate["tech"],defer_entry=False,
+                                peer_context=candidate.get("peer_context"),
+                                snipe_verdict=candidate.get("snipe"))
             if attempt.startswith("PAPER ENTRY"):
                 chosen=candidate; entry_result=attempt; break
             if attempt.startswith("Already paper-tracked"):
