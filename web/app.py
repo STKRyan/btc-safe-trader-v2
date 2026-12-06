@@ -266,7 +266,7 @@ async def _coinbase_btc_poll_loop():
                                "title":alert.get("title"),"reason":alert.get("reason")}
                 if side in ("BUY", "SELL"):
                     suffix = "BUY" if side == "BUY" else "SELL"
-                    if alert.get("executed") and notional >= 100_000_000:
+                    if alert.get("executed") and notional >= 10_000_000:
                         alert_event["event_type"] = "MEGA_WHALE_" + suffix
                     elif alert.get("executed") and notional >= 1_000_000:
                         alert_event["event_type"] = "WHALE_" + suffix
@@ -844,6 +844,7 @@ async def broadcast(event: dict, previous: dict | None = None):
     notification_event = signal_notification_event(event, previous) if kind == "signal_update" else event
     notification = classify_notification(notification_event, previous)
     if notification:
+        notification.setdefault("asset", asset or symbol.replace("USDT", "").replace("USD", ""))
         notification_id = notification["id"]
         if notification_id in notification_seen_ids:
             notification = None
