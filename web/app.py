@@ -592,6 +592,47 @@ def _live_tape_event_sink(event: dict):
 
 
 @app.on_event("startup")
+async def restore_latest_market_signals():
+    """Hydrate the latest published calls from Postgres after every web restart."""
+    if not DATABASE_URL:
+        print("Jarvis signal restore skipped: database is not configured.", flush=True)
+        return
+    try:
+        import psycopg
+
+        def read_latest():
+            with psycopg.connect(DATABASE_URL, connect_timeout=5) as conn:
+                return conn.execute("""
+                    SELECT DISTINCT ON (asset, timeframe)
+                           asset, timeframe, payload, received_at
+                    FROM website_signal_events
+                    ORDER BY asset, timeframe, received_at DESC
+                """).fetchall()
+
+        rows = await asyncio.to_thread(read_latest)
+        restored = 0
+        for asset, timeframe, payload, received_at in rows:
+            if not isinstance(payload, dict):
+                continue
+            event = dict(payload)
+            event["type"] = "signal_update"
+            event["asset"] = str(event.get("asset") or asset).strip().upper()
+            try:
+                event["timeframe"] = int(event.get("timeframe") or timeframe)
+            except (TypeError, ValueError):
+                continue
+            if not event.get("received_ts") and received_at:
+                event["received_ts"] = received_at.timestamp()
+            event["snapshot_restored"] = True
+            latest_signals[f"{event['asset']}:{event['timeframe']}"] = event
+            restored += 1
+        print(f"Jarvis restored {restored} latest market calls from persistent storage.", flush=True)
+    except Exception as exc:
+        # A missing legacy table must not prevent the live exchange feed from starting.
+        print("Jarvis signal restore unavailable: " + type(exc).__name__, flush=True)
+
+
+@app.on_event("startup")
 async def start_live_exchange_tape():
     global _live_tape_loop
     _live_tape_loop = asyncio.get_running_loop()
@@ -912,8 +953,8 @@ async def persist_signal(event: dict):
                 )
                 conn.commit()
         await asyncio.to_thread(write)
-    except Exception:
-        pass
+    except Exception as exc:
+        print("Jarvis signal persistence failed: " + type(exc).__name__, flush=True)
 
 
 def _jarvis_authorized(request: FastAPIRequest) -> bool:
