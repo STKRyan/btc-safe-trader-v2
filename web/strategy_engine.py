@@ -297,7 +297,18 @@ class IndependentStrategyEngine:
                 spec = dict(base_spec)
                 score = evidence_scale(scores[strategy])
                 performance = self._stats(asset, strategy)
-                required_score = spec["threshold"] + (5 if performance["completed"] >= 20 and performance["win_rate"] is not None and performance["win_rate"] < 45 else 0)
+                # Learn conservatively from this asset + strategy's settled paper results.
+                # Underperforming strategies must earn stronger evidence before opening
+                # another plan; never lower the bar just to create more activity.
+                required_score = spec["threshold"]
+                if performance["completed"] >= 20 and performance["win_rate"] is not None:
+                    if performance["win_rate"] < 45:
+                        required_score += 8
+                    elif performance["win_rate"] < 52:
+                        required_score += 5
+                    elif performance["win_rate"] < 58:
+                        required_score += 2
+                required_score = min(90, required_score)
                 direction = "UP" if (short + medium + long + imbalance * 0.15) >= 0 else "DOWN"
                 if strategy == "SNIPE" and short * medium < 0:
                     direction = "UP" if short > 0 else "DOWN"
@@ -370,7 +381,8 @@ class IndependentStrategyEngine:
                     "hold_pct": hold_score, "hold_evidence_pct": hold_score,
                     "target_progress_pct": target_progress, "action": action, "status": status,
                     "persisted": bool(active.get("persisted")) if active else False,
-                    "setup_ready": bool(score >= required_score and not active and not cooldown_active),
+                    "setup_ready": bool(score >= required_score and book_aligned and spread_ok and not active and not cooldown_active),
+                    "required_score_pct": required_score,
                     "entry_block_reason": None if active else (
                         "COOLDOWN AFTER EXIT" if cooldown_active else
                         "EVIDENCE BELOW THRESHOLD" if score < required_score else
