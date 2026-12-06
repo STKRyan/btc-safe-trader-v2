@@ -308,13 +308,24 @@ class IndependentStrategyEngine:
                         + min(15, adverse_flow * 0.15)
                         + stop_pressure * 0.35
                     )
-                    action = "SELL / EXIT" if sell_score >= 75 else ("PROTECT PROFIT" if sell_score >= 55 else "HOLD")
+                    # Hold is its own continuation-evidence meter, not simply 100 minus flip risk.
+                    hold_score = clamp(
+                        50 + direction_sign * short * 140
+                        + direction_sign * medium * 85
+                        + direction_sign * long * 45
+                        + direction_sign * imbalance * 20
+                        + direction_sign * flow_pct * 0.08
+                    )
+                    action = ("SELL / EXIT" if sell_score >= 75 else
+                              "PROTECT PROFIT" if sell_score >= 55 else
+                              "HOLD" if hold_score >= 60 else "WATCH RISK")
                     status = "OPEN PAPER PLAN"
                 else:
                     entry = target = stop = None
                     profit = None
                     action = "COOLDOWN AFTER EXIT" if cooldown_active else ("NO ENTRY" if score < required_score else ("WAIT FOR DATABASE TRACKING" if not self.db_url else ("WAIT FOR FRESH ORDER BOOK" if not book_fresh else ("WAIT FOR SPREAD / LIQUIDITY" if not spread_ok else "WAIT FOR DIRECTIONAL DEPTH"))))
                     sell_score = 0
+                    hold_score = 0
                     target_progress = 0
                     status = "WATCHING"
                 # No unsupported entry/target/stop values are exposed for a blocked setup.
@@ -325,6 +336,7 @@ class IndependentStrategyEngine:
                     "expected_profit_pct": spec["target_pct"] if active else None,
                     "live_profit_pct": round(profit, 3) if profit is not None else None,
                     "sell_pct": sell_score, "exit_pressure_pct": sell_score,
+                    "hold_pct": hold_score, "hold_evidence_pct": hold_score,
                     "target_progress_pct": target_progress, "action": action, "status": status,
                     "book_confirmed": bool(book_aligned),
                     "spread_bps": round(spread, 2) if spread is not None else None,
