@@ -315,7 +315,7 @@ class DashboardHtmlTests(unittest.TestCase):
     def test_preliminary_candidate_is_not_misrepresented_as_a_buy_entry(self):
         source = HTML.read_text(encoding='utf-8')
         self.assertIn("rawAction.includes('CANDIDATE FOR FINAL CHECK')?'WATCH'", source)
-        self.assertIn("hasInitialConsensus=['UP','DOWN'].includes(initialSide)&&initialVotes>=3", source)
+        self.assertIn("initialVotes>=2&&initialActiveBrains>=2&&initialVotes>initialActiveBrains/2", source)
         self.assertIn("DIRECTION CONFIRMED · ENTRY WAITING", source)
         self.assertIn("final entry checks have not passed", source)
 
