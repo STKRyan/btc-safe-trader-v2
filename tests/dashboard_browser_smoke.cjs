@@ -170,7 +170,7 @@ const { chromium } = require('playwright');
     if (mobileWidth.page > mobileWidth.viewport + 2) throw new Error('Mobile page has horizontal overflow: ' + JSON.stringify(mobileWidth));
 
     // The worded market display must show the original call and snipe in the same market card.
-    await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('QUICK READ'), null, { timeout: 8000 });
+    await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('▲ UP'), null, { timeout: 8000 });
     const marketCard = page.locator('#markets5 .asset').first();
     const marketText = await marketCard.textContent();
     for (const label of ['▲ UP', 'QUICK READ', 'MARKET DIRECTION', 'ENTRY STATUS', 'EVIDENCE SUPPORT', 'NOT A WIN PROBABILITY', 'CHANCE OF A SIGNAL CHANGE', 'ACTIVE SNIPE · DOWN', 'UP SNIPE', 'DOWN SNIPE', 'SNIPE EVIDENCE']) {
