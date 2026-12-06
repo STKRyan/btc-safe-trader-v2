@@ -3423,7 +3423,7 @@ def cycle(c):
                         guide_side,guide_book,decision_tech,exchange,
                         two_sided.get(guide_side.lower(),{}),
                         min_ask=MIN_ASK,max_ask=MAX_ASK,
-                        max_spread_pct=(MAX_SPREAD/max(MIN_ASK,1e-9))*100,
+                        max_spread_pct=2.5,
                         min_depth_usd=MIN_DEPTH,
                     )
                 _queue_website_event({
