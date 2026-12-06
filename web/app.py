@@ -268,7 +268,19 @@ async def _process_strategy_event(event: dict):
             reason = None
             source_id = None
 
-            if is_open and was_open and str(plan.get("action") or "").upper() != str(prior.get("action") or "").upper():
+            setup_ready = bool(plan.get("setup_ready"))
+            was_setup_ready = bool(prior.get("setup_ready"))
+            if setup_ready and not was_setup_ready and not is_open:
+                event_type = "STRATEGY_SETUP"
+                action = "CAUTION"
+                title = f"{asset} {strategy} · SETUP FORMING"
+                reason = (
+                    f"Evidence {plan.get('evidence_pct')} / 100 meets this strategy's review threshold, "
+                    f"but no entry is confirmed. Waiting for: {plan.get('entry_block_reason')}. "
+                    f"Live spot price {result.get('price')}. Do not treat this as an entry."
+                )
+                source_id = f"{asset}:{strategy}:setup:{result.get('updated_at')}"
+            elif is_open and was_open and str(plan.get("action") or "").upper() != str(prior.get("action") or "").upper():
                 changed_action = str(plan.get("action") or "").upper()
                 if changed_action == "SELL / EXIT":
                     event_type, action = "RISK_EXIT", "EXIT"
