@@ -449,10 +449,17 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         for venue in (coinbase, okx)
     )
     # This meter describes imbalance/reversal exposure, not probability.
+    # Include swing structure so resistance/support rejection can raise risk
+    # even while the primary 2-of-3 direction remains intact.
+    structure = brain1.get("market_structure") or {}
+    structure_trend = str(structure.get("trend") or "UNKNOWN").upper()
+    structure_conflict = structure_trend not in ("UNKNOWN", expected)
+    structure_range = structure_trend in ("RANGE", "VOLATILE")
     flip_risk_meter_pct = min(95, 15 + dissent * 25
                               + (25 if high_impact_news_risk else 0)
                               + (15 if bot_brain.get("conflict") else 0)
-                              + (15 if opposing_venue else 0))
+                              + (15 if opposing_venue else 0)
+                              + (20 if structure_conflict else (10 if structure_range else 0)))
     high_flip_risk = bool(primary_initial and flip_risk_meter_pct >= 60)
     if primary_initial:
         print(
@@ -496,6 +503,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             "bot_conflict": bool(bot_brain.get("conflict")),
             "opposing_venue": opposing_venue,
             "dissenting_brains": dissent,
+            "market_structure": structure.get("structure"),
+            "structure_trend": structure_trend,
+            "structure_conflict": structure_conflict,
             "reason": brain3_report.get("reason"),
         } if primary_initial else None,
         "observed_at": utcnow().isoformat(),
