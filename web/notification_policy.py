@@ -134,6 +134,8 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
         importance, sound = "high", "buy"
     elif kind == "LARGE_SELL":
         importance, sound = "high", "sell"
+    elif kind in STANDARD_TYPES:
+        importance, sound = "standard", "silent"
     elif kind in HIGH_TYPES or action in {"PROTECT", "CAUTION"} or (action_changed and confirmed):
         importance, sound = "high", "strong"
     else:
