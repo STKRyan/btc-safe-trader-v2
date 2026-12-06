@@ -1281,8 +1281,18 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
 .premium-intel .intel-good{color:#49e0a1}.premium-intel .intel-danger{color:#ff7189}.premium-intel .intel-warn{color:#ffc56a}.premium-intel .intel-muted{color:#9eacc0}.premium-intel-foot{margin:0;padding:0 10px 10px;font-size:8px;line-height:1.45;color:#8292a8}
 .free-market-card{padding:12px!important}.free-call-line{display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px}.free-call-line b{font-size:21px}.free-call-line span,.free-flip-note{font-size:9px;letter-spacing:.08em;color:#91a0b5}.free-flip-note{padding-top:7px}
 .jarvis-alert-toast{position:fixed;z-index:2500;right:16px;top:16px;width:min(360px,calc(100vw - 32px));padding:14px 16px;border:1px solid #9b7bff;border-radius:14px;background:#111020;color:#f4edff;box-shadow:0 12px 40px #000b;display:none}.jarvis-alert-toast.show{display:block;animation:jarvisAlertIn .2s ease-out}.jarvis-alert-toast[data-level="critical"]{border-color:#ff526f;box-shadow:0 0 24px #ff526f55}.jarvis-alert-toast[data-level="high"]{border-color:#eac36e}.jarvis-alert-toast b{display:block;font-size:12px;letter-spacing:.08em}.jarvis-alert-toast span{display:block;margin-top:5px;color:#c4bdd7;font-size:11px;line-height:1.5}.alert-toggle{border:1px solid #67558d;background:#17132a;color:#d9caff;border-radius:999px;padding:8px 10px;font-size:9px;font-weight:900;cursor:pointer}@keyframes jarvisAlertIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}\n </style><style id="premium-alert-access">
-body.member-free #jarvisAlertsToggle,body.member-standard #jarvisAlertsToggle,body.member-free #jarvisAlertToast,body.member-standard #jarvisAlertToast{display:none!important}
-body.member-free #jarvisPremiumAlertsControls,body.member-standard #jarvisPremiumAlertsControls{display:none!important}
+body.member-free #jarvisAlertsToggle,body.member-standard #jarvisAlertsToggle,body.member-free #jarvisAlertToast{display:none!important}
+body.member-free #jarvisPremiumAlertsControls{display:none!important}
+body.member-standard .notification-preference:has(input[data-notify-pref="entries_exits"]),
+body.member-standard .notification-preference:has(input[data-notify-pref="snipes_scalps"]),
+body.member-standard .notification-preference:has(input[data-notify-pref="reversals_failed_retests"]),
+body.member-standard .notification-preference:has(input[data-notify-pref="flip_alerts"]),
+body.member-standard .notification-preference:has(input[data-notify-pref="major_sweeps"]),
+body.member-standard .notification-preference:has(input[data-notify-pref="large_trades"]),
+body.member-standard .notification-preference:has(input[data-notify-pref="whale_activity"]),
+body.member-standard .notification-preference:has(input[data-notify-pref="book_walls"]),
+body.member-standard .notification-preference:has(input[data-notify-pref="targets_stops"]),
+body.member-standard .notification-preference:has(input[data-notify-pref="risk_warnings"]){display:none!important}
 body.member-premium #jarvisPremiumAlertsUpgrade,body.member-insane #jarvisPremiumAlertsUpgrade,body.member-owner #jarvisPremiumAlertsUpgrade{display:none!important}
 .jarvis-alert-upgrade{padding:18px;border:1px solid #9a7a43;border-radius:12px;background:linear-gradient(135deg,#241d12,#10131b);display:grid;gap:7px}
 .jarvis-alert-upgrade b{color:#f6d28a;font-size:11px;letter-spacing:.14em}.jarvis-alert-upgrade span{color:#aebbd0;font-size:12px;line-height:1.55}
@@ -1391,7 +1401,7 @@ body.member-premium #jarvisPremiumAlertsUpgrade,body.member-insane #jarvisPremiu
  <div class="account-workspace-grid settings-grid">
   <article class="master-panel notification-preferences-panel" style="grid-column:1/-1">
    <div class="master-panel-head"><div><small>JARVIS ALERT CONTROL</small><h3>Notification preferences</h3></div><span class="master-chip">YOUR CHOICES</span></div>
-   <p class="settings-copy">Advanced Jarvis alerts are included with Premium and Insane. Preferences save to your account and sync across signed-in devices. Browser alerts require permission on each device.</p>
+   <p class="settings-copy">Standard includes basic confirmed 5m/15m call alerts and lets you manage them here. Premium and Insane unlock the full advanced alert suite. Preferences save to your account and sync across signed-in devices. Browser alerts require permission on each device.</p>
    <div id="jarvisPremiumAlertsUpgrade" class="jarvis-alert-upgrade"><b>ADVANCED JARVIS ALERTS</b><span>Unlock whale-flow alerts, confirmed entries and exits, flip warnings, snipe/scalp calls, and priority sounds with Premium or Insane.</span></div>
    <div id="jarvisPremiumAlertsControls">
     <div class="jarvis-alert-actions"><button class="account-submit" type="button" id="jarvisPermissionButton">ENABLE BROWSER NOTIFICATIONS</button><button class="refresh-sports" type="button" id="jarvisTestSound">TEST ALERT SOUND</button></div>
