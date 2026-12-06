@@ -37,8 +37,10 @@ class JarvisLearningTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[1]
         learning = (root / "jarvis_learning.py").read_text()
         migration = (root / "migrations" / "020_jarvis_flip_positions.sql").read_text()
-        self.assertIn("CHECK (strategy IN ('initial','scalp','snipe','hold','mixed','flip'))", learning)
+        self.assertIn('STRATEGIES = ("INITIAL", "SNIPE", "SCALP", "FLIP", "HOLD")', learning)
+        self.assertIn("CHECK (strategy IN (\\'INITIAL\\',\\'SNIPE\\',\\'SCALP\\',\\'FLIP\\',\\'HOLD\\'))", learning)
         self.assertIn("CHECK (strategy IN ('initial','scalp','snipe','hold','mixed','flip'))", migration)
+        self.assertIn("DROP CONSTRAINT IF EXISTS obsidian_member_paper_positions_strategy_check", migration)
 
     def test_market_structure_detects_higher_highs_and_lows(self):
         closes = [1, 2, 3, 4, 3, 4, 5, 6]
