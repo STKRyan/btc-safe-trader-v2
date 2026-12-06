@@ -986,6 +986,16 @@ def scan_member_auto_paper_trades(conn):
              OR lower(u.email)=lower(%s))
       ORDER BY COALESCE(p.updated_at,u.created_at) DESC LIMIT 250
     """, (owner_email, owner_email)).fetchall()
+    if not getattr(scan_member_auto_paper_trades, "_startup_summary_logged", False):
+        strategy_slots = sum(len(row[2] or []) for row in members)
+        timeframe_slots = sum(len(row[3] or []) for row in members)
+        print(
+            f"MEMBER_PAPER_SCAN_READY accounts={len(members)} "
+            f"strategy_slots={strategy_slots} timeframe_slots={timeframe_slots} "
+            f"owner_email_configured={bool(owner_email)}",
+            flush=True,
+        )
+        scan_member_auto_paper_trades._startup_summary_logged = True
     evidence_cache = {}
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
