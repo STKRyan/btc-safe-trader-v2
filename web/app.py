@@ -104,7 +104,7 @@ async def require_member_for_market_data(request, call_next):
         plan = _member_plan(request.cookies.get("obsidian_session", ""))
         path_requires_standard = path in ("/api/v1/commodities/15m", "/api/v1/practice/performance") or path.startswith("/api/v1/paper/")
         path_requires_premium = (
-            path in ("/api/v1/snapshot", "/api/v1/market/research",
+            path in ("/api/v1/market/research",
                      "/api/v1/research", "/api/v1/parlays/games", "/api/v1/parlays/status")
             or path.startswith("/api/v1/portfolio")
             or path.startswith("/api/v1/parlays/")
@@ -117,7 +117,7 @@ async def require_member_for_market_data(request, call_next):
             return JSONResponse({"detail": "Gold and Silver market data are available with Standard and above."}, status_code=403)
         if path.startswith("/api/v1/") and plan == "free" and path not in (
             "/api/v1/market/overview", "/api/v1/market/history", "/api/v1/health",
-            "/api/v1/sports/catalog"
+            "/api/v1/snapshot", "/api/v1/sports/catalog"
         ) and not path.startswith(("/api/v1/auth/", "/api/v1/billing/")):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "This feature is restricted on the Free dashboard. Upgrade to Standard or Premium for access."}, status_code=403)
@@ -336,6 +336,54 @@ def _free_signal_payload(event: dict) -> dict:
         "received_ts", "server_received_at"
     }
     return {key: value for key, value in event.items() if key in allowed}
+
+
+def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_books) -> dict:
+    """Return the same tier-filtered market snapshot as the authenticated live stream."""
+    free_assets = {"BTC", "ETH", "SOL"}
+    standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
+    free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
+    standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
+
+    def timeframe_minutes(event):
+        value = event.get("timeframe", event.get("timeframe_minutes", 0))
+        if isinstance(value, str) and value.strip().lower().endswith("m"):
+            value = value.strip().lower()[:-1]
+        try:
+            return int(value or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    if plan == "free":
+        visible_signals = [
+            _free_signal_payload(event) for event in signals
+            if str(event.get("asset") or "").upper() in free_assets
+            and timeframe_minutes(event) in (5, 15)
+        ]
+        visible_spot = [
+            event for event in spot
+            if event.get("type") == "spot_trade"
+            and str(event.get("symbol") or "").upper() in free_symbols
+        ]
+        return {"signals": visible_signals, "spot": visible_spot, "contracts": [], "contract_books": []}
+
+    if plan == "standard":
+        visible_signals = [
+            event for event in signals
+            if str(event.get("asset") or "").upper() in standard_assets
+            and timeframe_minutes(event) in (5, 15)
+            and (str(event.get("asset") or "").upper() not in {"GOLD", "SILVER"} or timeframe_minutes(event) == 15)
+        ]
+        visible_spot = [
+            event for event in spot
+            if str(event.get("symbol") or "").upper() in standard_symbols
+        ]
+        return {"signals": visible_signals, "spot": visible_spot, "contracts": [], "contract_books": []}
+
+    return {
+        "signals": list(signals), "spot": list(spot),
+        "contracts": list(contracts), "contract_books": list(contract_books)
+    }
 
 
 def _notification_preferences_for_session(raw_session: str) -> dict:
@@ -1856,12 +1904,13 @@ async def market_history(request: FastAPIRequest, symbol: str = "BTCUSDT", inter
         raise HTTPException(status_code=502, detail="Historical market candles are temporarily unavailable")
 
 @app.get("/api/v1/snapshot")
-def snapshot():
-    return {
-        "ok": True, "last_event_at": last_event_at,
-        "signals": list(latest_signals.values()), "spot": list(latest_spot.values()),
-        "contracts": list(latest_contracts.values()), "contract_books": list(latest_contract_books.values())
-    }
+def snapshot(request: FastAPIRequest):
+    plan = _member_plan(request.cookies.get("obsidian_session", ""))
+    payload = _snapshot_payload_for_plan(
+        plan, latest_signals.values(), latest_spot.values(),
+        latest_contracts.values(), latest_contract_books.values()
+    )
+    return {"ok": True, "last_event_at": last_event_at, **payload}
 
 @app.websocket("/api/v1/ingest")
 async def ingest(websocket: WebSocket):
