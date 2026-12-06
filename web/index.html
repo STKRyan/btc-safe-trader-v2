@@ -2136,9 +2136,8 @@ function resumeJarvisAudio(){
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)return;
   jarvisAudioContext=jarvisAudioContext||new AudioCtx();
-  if(jarvisAudioContext.state==='suspended')jarvisAudioContext.resume();
-  jarvisAudioUnlocked=jarvisAudioContext.state==='running';
-  syncJarvisAlertButton();
+  const resumePromise=jarvisAudioContext.state==='suspended'?jarvisAudioContext.resume():Promise.resolve();
+  Promise.resolve(resumePromise).then(()=>{jarvisAudioUnlocked=jarvisAudioContext.state==='running';syncJarvisAlertButton();}).catch(()=>{jarvisAudioUnlocked=false;syncJarvisAlertButton();});
  }catch(_){}
 }
 document.addEventListener('pointerdown',resumeJarvisAudio,{once:true});
@@ -3288,14 +3287,14 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   try{
    const r=await fetch('/api/v1/auth/notification-preferences',{credentials:'same-origin',cache:'no-store'}),j=await r.json();
    if(!r.ok)throw new Error(j.detail||'Could not load alert preferences.');
-   for(const input of document.querySelectorAll('[data-notify-pref]'))input.checked=j.preferences[input.dataset.notifyPref]!==false;
+   for(const input of document.querySelectorAll('[data-notify-pref]'))input.checked=input.dataset.notifyPref==='master_enabled'?true:j.preferences[input.dataset.notifyPref]!==false;
    status.textContent='Your alert preferences are saved privately to this account.';
   }catch(err){status.textContent=err.message;}
  }
  let notificationSaveTimer=null;
  async function saveNotificationPreferences(){
   const status=document.getElementById('notificationPreferencesStatus');
-  const preferences={};for(const input of document.querySelectorAll('[data-notify-pref]'))preferences[input.dataset.notifyPref]=input.checked;
+  const preferences={};for(const input of document.querySelectorAll('[data-notify-pref]'))preferences[input.dataset.notifyPref]=input.dataset.notifyPref==='master_enabled'?true:input.checked;
   status.textContent='Saving your alert preferences…';
   try{
    const r=await fetch('/api/v1/auth/notification-preferences',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRF-Token':csrfValue()},body:JSON.stringify(preferences)}),j=await r.json();
