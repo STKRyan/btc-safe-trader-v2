@@ -4,6 +4,14 @@ from web.strategy_engine import IndependentStrategyEngine
 
 
 class StrategySessionFallbackTests(unittest.TestCase):
+    def test_quick_and_risk_hold_use_separate_ledgers_and_targets(self):
+        quick = IndependentStrategyEngine(5, "QUICK")
+        risk = IndependentStrategyEngine(5, "RISK_HOLD")
+        self.assertNotEqual(quick.table, risk.table)
+        self.assertGreater(risk.specs["SCALP"]["target_pct"], quick.specs["SCALP"]["target_pct"])
+        self.assertGreater(risk.specs["SCALP"]["max_hold_seconds"], quick.specs["SCALP"]["max_hold_seconds"])
+        self.assertGreater(risk.specs["SCALP"]["threshold"], quick.specs["SCALP"]["threshold"])
+
     def test_qualified_paper_plan_can_run_without_database_persistence(self):
         engine = IndependentStrategyEngine()
         engine.db_url = ""
