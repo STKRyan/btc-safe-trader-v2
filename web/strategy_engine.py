@@ -39,6 +39,7 @@ class IndependentStrategyEngine:
         self.books = {}
         self.active = {}
         self.last_emit = {}
+        self.stats_cache = {}
         self.lock = threading.RLock()
         self.loaded = False
         self.db_url = os.getenv("DATABASE_URL", "").strip()
@@ -98,6 +99,10 @@ class IndependentStrategyEngine:
             self.loaded = False
 
     def _stats(self, asset, strategy):
+        cache_key = (asset, strategy)
+        cached = self.stats_cache.get(cache_key)
+        if cached and time.time() - cached[0] < 20:
+            return dict(cached[1])
         empty = {"wins": 0, "losses": 0, "win_rate": None, "current_streak": 0,
                  "best_streak": 0, "completed": 0, "flips": 0}
         if not self.db_url:
@@ -124,10 +129,12 @@ class IndependentStrategyEngine:
             for result in reversed(outcomes):
                 run = run + 1 if result == "WIN" else 0
                 best = max(best, run)
-            return {"wins": wins, "losses": losses,
-                    "win_rate": round(wins / decisive * 100, 1) if decisive else None,
-                    "current_streak": current, "best_streak": best,
-                    "completed": len(outcomes), "flips": sum(x == "FLIP" for x in outcomes)}
+            result = {"wins": wins, "losses": losses,
+                      "win_rate": round(wins / decisive * 100, 1) if decisive else None,
+                      "current_streak": current, "best_streak": best,
+                      "completed": len(outcomes), "flips": sum(x == "FLIP" for x in outcomes)}
+            self.stats_cache[cache_key] = (time.time(), result)
+            return dict(result)
         except Exception:
             return empty
 
@@ -155,6 +162,7 @@ class IndependentStrategyEngine:
 
     def _close_trade(self, key, price, outcome):
         trade = self.active.pop(key, None)
+        self.stats_cache.pop(key, None)
         if not trade:
             return
         sign = 1 if trade["direction"] == "UP" else -1
