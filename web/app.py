@@ -1880,6 +1880,64 @@ async def market_research(asset: str = "BTC", q: str = ""):
         }
 
 
+
+@app.post("/api/v1/jarvis/initial-call")
+async def ingest_jarvis_initial_call(request: FastAPIRequest):
+    """Authenticated worker-to-dashboard bridge for qualified Initial direction calls."""
+    from fastapi import HTTPException as FastAPIHTTPException
+    if not internal_research_authorized(
+        request.url.path, request.headers.get("x-obsidian-research-token", "")
+    ):
+        raise FastAPIHTTPException(status_code=401, detail="Jarvis worker authentication failed")
+    body = await request.body()
+    if len(body) > 32768:
+        raise FastAPIHTTPException(status_code=413, detail="Initial call payload is too large")
+    try:
+        event = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise FastAPIHTTPException(status_code=400, detail="Initial call payload is invalid") from None
+    if not isinstance(event, dict):
+        raise FastAPIHTTPException(status_code=400, detail="Initial call payload must be an object")
+    asset = str(event.get("asset") or "").strip().upper()
+    side = str(event.get("initial_side") or event.get("side") or "").strip().upper()
+    try:
+        timeframe = int(event.get("timeframe") or 0)
+        votes = int(event.get("initial_votes") or 0)
+        active = int(event.get("initial_active_brains") or 0)
+    except (TypeError, ValueError):
+        raise FastAPIHTTPException(status_code=400, detail="Initial call vote or timeframe fields are invalid") from None
+    if asset not in {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"} or timeframe not in (5, 15):
+        raise FastAPIHTTPException(status_code=400, detail="Unsupported Initial market or timeframe")
+    if side not in {"UP", "DOWN"} or votes < 2 or active < 2 or votes <= active / 2:
+        raise FastAPIHTTPException(status_code=400, detail="A fresh directional majority is required")
+    event.update({
+        "type": "signal_update",
+        "asset": asset,
+        "timeframe": timeframe,
+        "side": side,
+        "initial_side": side,
+        "initial_call": side,
+        "initial_standpoint": side,
+        "initial_votes": votes,
+        "initial_active_brains": active,
+        "initial_action": "DIRECTION CONFIRMED · ENTRY WAITING",
+        "action": "WAIT / INITIAL DIRECTION",
+        "market_status": "LIVE THREE-BRAIN INITIAL",
+        "initial_status": "CONFIRMED DIRECTION · ENTRY WAITING",
+        "received_ts": time.time(),
+        "server_received_at": datetime.now(timezone.utc).isoformat(),
+    })
+    global last_event_at
+    last_event_at = event["server_received_at"]
+    key = f"{asset}:{timeframe}"
+    previous_signal = latest_signals.get(key)
+    latest_signals[key] = event
+    asyncio.create_task(persist_signal(event))
+    await broadcast(event, previous_signal)
+    return {"ok": True, "asset": asset, "timeframe": timeframe, "side": side,
+            "received_at": event["server_received_at"]}
+
+
 @app.get("/api/v1/practice/performance")
 def practice_performance(request: FastAPIRequest):
     """Owner-only, read-only summary of the latest Obsidian paper-practice run."""
