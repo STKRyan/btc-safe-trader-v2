@@ -2157,7 +2157,9 @@ async def ingest(websocket: WebSocket):
                         latest_contracts.pop(next(iter(latest_contracts)))
             await broadcast(event, previous_signal)
             if kind in ("spot_trade", "spot_book"):
-                await _process_strategy_event(event)
+                # Every tape/book update feeds both independent horizons.
+                for strategy_timeframe in (5, 15):
+                    await _process_strategy_event(event, strategy_timeframe)
     except WebSocketDisconnect:
         pass
     except Exception:
