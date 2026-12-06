@@ -1280,7 +1280,18 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
 .premium-intel-grid small,.premium-intel-grid em{display:block;font-size:8px;line-height:1.4;color:#91a0b5;font-style:normal}.premium-intel-grid strong{display:block;margin:4px 0;font-size:10px;line-height:1.35;color:#e9efff;overflow-wrap:anywhere}.premium-intel-grid em{color:#9eacc0}
 .premium-intel .intel-good{color:#49e0a1}.premium-intel .intel-danger{color:#ff7189}.premium-intel .intel-warn{color:#ffc56a}.premium-intel .intel-muted{color:#9eacc0}.premium-intel-foot{margin:0;padding:0 10px 10px;font-size:8px;line-height:1.45;color:#8292a8}
 .free-market-card{padding:12px!important}.free-call-line{display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px}.free-call-line b{font-size:21px}.free-call-line span,.free-flip-note{font-size:9px;letter-spacing:.08em;color:#91a0b5}.free-flip-note{padding-top:7px}
-.jarvis-alert-toast{position:fixed;z-index:2500;right:16px;top:16px;width:min(360px,calc(100vw - 32px));padding:14px 16px;border:1px solid #9b7bff;border-radius:14px;background:#111020;color:#f4edff;box-shadow:0 12px 40px #000b;display:none}.jarvis-alert-toast.show{display:block;animation:jarvisAlertIn .2s ease-out}.jarvis-alert-toast[data-level="critical"]{border-color:#ff526f;box-shadow:0 0 24px #ff526f55}.jarvis-alert-toast[data-level="high"]{border-color:#eac36e}.jarvis-alert-toast b{display:block;font-size:12px;letter-spacing:.08em}.jarvis-alert-toast span{display:block;margin-top:5px;color:#c4bdd7;font-size:11px;line-height:1.5}.alert-toggle{border:1px solid #67558d;background:#17132a;color:#d9caff;border-radius:999px;padding:8px 10px;font-size:9px;font-weight:900;cursor:pointer}@keyframes jarvisAlertIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}\n </style><style id="premium-alert-access">body.member-free #jarvisAlertsToggle,body.member-standard #jarvisAlertsToggle,body.member-free #jarvisAlertToast,body.member-standard #jarvisAlertToast{display:none!important}</style>
+.jarvis-alert-toast{position:fixed;z-index:2500;right:16px;top:16px;width:min(360px,calc(100vw - 32px));padding:14px 16px;border:1px solid #9b7bff;border-radius:14px;background:#111020;color:#f4edff;box-shadow:0 12px 40px #000b;display:none}.jarvis-alert-toast.show{display:block;animation:jarvisAlertIn .2s ease-out}.jarvis-alert-toast[data-level="critical"]{border-color:#ff526f;box-shadow:0 0 24px #ff526f55}.jarvis-alert-toast[data-level="high"]{border-color:#eac36e}.jarvis-alert-toast b{display:block;font-size:12px;letter-spacing:.08em}.jarvis-alert-toast span{display:block;margin-top:5px;color:#c4bdd7;font-size:11px;line-height:1.5}.alert-toggle{border:1px solid #67558d;background:#17132a;color:#d9caff;border-radius:999px;padding:8px 10px;font-size:9px;font-weight:900;cursor:pointer}@keyframes jarvisAlertIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}\n </style><style id="premium-alert-access">
+body.member-free #jarvisAlertsToggle,body.member-standard #jarvisAlertsToggle,body.member-free #jarvisAlertToast,body.member-standard #jarvisAlertToast{display:none!important}
+body.member-free #jarvisPremiumAlertsControls,body.member-standard #jarvisPremiumAlertsControls{display:none!important}
+body.member-premium #jarvisPremiumAlertsUpgrade,body.member-insane #jarvisPremiumAlertsUpgrade,body.member-owner #jarvisPremiumAlertsUpgrade{display:none!important}
+.jarvis-alert-upgrade{padding:18px;border:1px solid #9a7a43;border-radius:12px;background:linear-gradient(135deg,#241d12,#10131b);display:grid;gap:7px}
+.jarvis-alert-upgrade b{color:#f6d28a;font-size:11px;letter-spacing:.14em}.jarvis-alert-upgrade span{color:#aebbd0;font-size:12px;line-height:1.55}
+.jarvis-alert-actions{display:flex;gap:9px;flex-wrap:wrap;margin:10px 0 14px}.jarvis-alert-actions button{margin:0!important}
+.jarvis-alert-history{margin-top:18px;border-top:1px solid #263344;padding-top:14px}.jarvis-alert-history-list{display:grid;gap:7px;max-height:360px;overflow:auto}
+.jarvis-alert-history-item{padding:10px 12px;border:1px solid #273548;border-radius:10px;background:#0b121c}
+.jarvis-alert-history-item b{display:block;font-size:11px;color:#e7edf8}.jarvis-alert-history-item span{display:block;margin-top:4px;font-size:10px;color:#91a2b8;line-height:1.5}
+.jarvis-alert-history-item[data-level="critical"]{border-color:#a94b61}.jarvis-alert-history-item[data-level="high"]{border-color:#80663a}
+</style>
 </head><body class="member-free"><main class="shell">
 <div class="jarvis-alert-toast" id="jarvisAlertToast" role="status" aria-live="polite"><b id="jarvisAlertTitle">JARVIS ALERT</b><span id="jarvisAlertBody"></span></div><header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="alert-toggle" id="jarvisAlertsToggle" type="button">ALERTS OFF</button><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
@@ -1380,17 +1391,28 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
  <div class="account-workspace-grid settings-grid">
   <article class="master-panel notification-preferences-panel" style="grid-column:1/-1">
    <div class="master-panel-head"><div><small>JARVIS ALERT CONTROL</small><h3>Notification preferences</h3></div><span class="master-chip">YOUR CHOICES</span></div>
-   <p class="settings-copy">Choose which market alerts Jarvis sends to this account. Changes save automatically and follow you across devices.</p>
-   <div class="notification-preference-list">
-    <label class="notification-preference"><span><b>All Jarvis notifications</b><small>Main switch for every alert below</small></span><input type="checkbox" data-notify-pref="master_enabled" checked></label>
-    <label class="notification-preference"><span><b>5-minute market alerts</b><small>5m buy/sell confirmations and updates</small></span><input type="checkbox" data-notify-pref="market_5m" checked></label>
-    <label class="notification-preference"><span><b>15-minute market alerts</b><small>15m buy/sell confirmations and updates</small></span><input type="checkbox" data-notify-pref="market_15m" checked></label>
-    <label class="notification-preference"><span><b>Buy and sell confirmations</b><small>Confirmed entries and exit calls</small></span><input type="checkbox" data-notify-pref="buy_sell_confirmations" checked></label>
-    <label class="notification-preference"><span><b>Reversals and failed retests</b><small>Trend changes and failed support/resistance retests</small></span><input type="checkbox" data-notify-pref="reversals_failed_retests" checked></label>
-    <label class="notification-preference"><span><b>Major buy/sell sweeps</b><small>Significant executed order-flow activity</small></span><input type="checkbox" data-notify-pref="major_sweeps" checked></label>
-    <label class="notification-preference"><span><b>Risk warnings</b><small>Stop, liquidation and capital-protection alerts</small></span><input type="checkbox" data-notify-pref="risk_warnings" checked></label>
+   <p class="settings-copy">Advanced Jarvis alerts are included with Premium and Insane. Preferences save to your account and sync across signed-in devices. Browser alerts require permission on each device.</p>
+   <div id="jarvisPremiumAlertsUpgrade" class="jarvis-alert-upgrade"><b>ADVANCED JARVIS ALERTS</b><span>Unlock whale-flow alerts, confirmed entries and exits, flip warnings, snipe/scalp calls, and priority sounds with Premium or Insane.</span></div>
+   <div id="jarvisPremiumAlertsControls">
+    <div class="jarvis-alert-actions"><button class="account-submit" type="button" id="jarvisPermissionButton">ENABLE BROWSER NOTIFICATIONS</button><button class="refresh-sports" type="button" id="jarvisTestSound">TEST ALERT SOUND</button></div>
+    <div class="notification-preference-list">
+     <label class="notification-preference"><span><b>All Jarvis notifications</b><small>Main switch for every alert below</small></span><input type="checkbox" data-notify-pref="master_enabled" checked></label>
+     <label class="notification-preference"><span><b>5-minute market alerts</b><small>5m entries, exits and directional changes</small></span><input type="checkbox" data-notify-pref="market_5m" checked></label>
+     <label class="notification-preference"><span><b>15-minute market alerts</b><small>15m entries, exits and directional changes</small></span><input type="checkbox" data-notify-pref="market_15m" checked></label>
+     <label class="notification-preference"><span><b>Buy / sell confirmations</b><small>Confirmed directional calls</small></span><input type="checkbox" data-notify-pref="buy_sell_confirmations" checked></label>
+     <label class="notification-preference"><span><b>Entry and exit points</b><small>When a managed position opens or Jarvis calls an exit</small></span><input type="checkbox" data-notify-pref="entries_exits" checked></label>
+     <label class="notification-preference"><span><b>Snipe and scalp confirmations</b><small>Qualified short-window opportunities</small></span><input type="checkbox" data-notify-pref="snipes_scalps" checked></label>
+     <label class="notification-preference"><span><b>Flip and reversal warnings</b><small>Direction flips, failed retests and major reversals</small></span><input type="checkbox" data-notify-pref="flip_alerts" checked></label>
+     <label class="notification-preference"><span><b>Major buy / sell sweeps</b><small>Significant aggressive order flow</small></span><input type="checkbox" data-notify-pref="major_sweeps" checked></label>
+     <label class="notification-preference"><span><b>Large executed trades · $10K+</b><small>Executed large buys and sells</small></span><input type="checkbox" data-notify-pref="large_trades" checked></label>
+     <label class="notification-preference"><span><b>Whale activity · $1M+</b><small>Whale and mega-whale buys or sells</small></span><input type="checkbox" data-notify-pref="whale_activity" checked></label>
+     <label class="notification-preference"><span><b>Order-book walls</b><small>Large resting orders; may be canceled before execution</small></span><input type="checkbox" data-notify-pref="book_walls" checked></label>
+     <label class="notification-preference"><span><b>Targets and stop levels</b><small>Target hits, stop hits and profit protection</small></span><input type="checkbox" data-notify-pref="targets_stops" checked></label>
+     <label class="notification-preference"><span><b>Risk warnings</b><small>Stop, liquidation and capital-protection alerts</small></span><input type="checkbox" data-notify-pref="risk_warnings" checked></label>
+    </div>
+    <p class="account-message" id="notificationPreferencesStatus" role="status" aria-live="polite">Loading your private alert preferences…</p>
+    <div class="jarvis-alert-history"><div class="master-panel-head"><div><small>RECENT EVENT LOG</small><h3>Jarvis alert history</h3></div><span class="master-chip">THIS DEVICE</span></div><div id="jarvisAlertHistory" class="jarvis-alert-history-list"><div class="empty">Confirmed alerts will appear here.</div></div></div>
    </div>
-   <p class="account-message" id="notificationPreferencesStatus" role="status" aria-live="polite">Loading your private alert preferences…</p>
   </article>
   <article class="master-panel"><div class="master-panel-head"><div><small>LOGIN PROTECTION</small><h3>Two-factor authentication</h3></div><span class="master-chip">SECURITY</span></div><div id="settingsSecuritySlot"></div></article>
   <article class="master-panel"><div class="master-panel-head"><div><small>ACTIVE ACCESS</small><h3>Your signed-in devices</h3></div><button class="refresh-sports" id="sessionsRefresh" type="button">↻ REFRESH</button></div><div id="sessionsList" class="sessions-list"><div class="empty">Loading your sessions…</div></div><button class="account-submit danger-action" id="revokeAllSessions" type="button">Sign out all devices</button><p class="settings-note">If you sign out all devices, you will need to sign in again with your password and authenticator.</p></article>
@@ -2120,8 +2142,17 @@ function playJarvisAlert(level){
   if(level==='critical'||level==='whale'){try{if(navigator.vibrate)navigator.vibrate(level==='critical'?[120,70,180]:[70,50,100]);}catch(_){}}
  }catch(e){}
 }
+function recordJarvisAlert(note){
+ const list=el('jarvisAlertHistory');if(!list||!note)return;
+ const empty=list.querySelector('.empty');if(empty)empty.remove();
+ const item=document.createElement('div');item.className='jarvis-alert-history-item';item.dataset.level=note.importance||'standard';
+ const title=document.createElement('b');title.textContent=String(note.title||'JARVIS ALERT').slice(0,140);
+ const body=document.createElement('span');body.textContent=[note.body,note.action?'ACTION: '+note.action:'',note.entry!=null?'ENTRY: '+note.entry:'',note.target!=null?'TARGET: '+note.target:'',note.stop!=null?'STOP: '+note.stop:''].filter(Boolean).join(' · ').slice(0,420);
+ item.append(title,body);list.prepend(item);while(list.children.length>30)list.lastElementChild.remove();
+}
 function showJarvisNotification(note){
  if(!note||!jarvisAlertsEnabled)return;
+ recordJarvisAlert(note);
  const toast=el('jarvisAlertToast');if(!toast)return;
  toast.dataset.level=note.importance||'standard';
  el('jarvisAlertTitle').textContent=String(note.title||'JARVIS ALERT').slice(0,140);
@@ -2131,6 +2162,13 @@ function showJarvisNotification(note){
  playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':note.sound_profile||'soft');
  if('Notification' in window&&Notification.permission==='granted'&&document.hidden){try{new Notification(String(note.title||'Jarvis alert'),{body:detail.slice(0,220),tag:String(note.id||'jarvis')})}catch(e){}}
 }
+el('jarvisPermissionButton')?.addEventListener('click',async()=>{
+ const status=el('notificationPreferencesStatus');
+ if(!('Notification' in window)){if(status)status.textContent='This browser does not support desktop notifications.';return;}
+ try{const permission=await Notification.requestPermission();if(status)status.textContent=permission==='granted'?'Browser notifications are enabled on this device.':'Browser notification permission was not granted.';}
+ catch(_){if(status)status.textContent='Could not request browser notification permission.';}
+});
+el('jarvisTestSound')?.addEventListener('click',()=>{resumeJarvisAudio();playJarvisAlert('high');});
 el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
  if(jarvisAlertsEnabled&&'Notification' in window&&Notification.permission==='default'){
   resumeJarvisAudio();
