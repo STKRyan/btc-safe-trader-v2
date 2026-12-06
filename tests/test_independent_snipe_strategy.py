@@ -28,7 +28,7 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         self.assertIn('strategies = list(dict.fromkeys(["initial"] + list(strategies or [])))', source)
         self.assertIn('requested_strategy in ("hold", "mixed")', source)
         self.assertIn('primary_initial=(requested_strategy == "initial")', source)
-        self.assertIn('INITIAL is a live majority call', source)
+        self.assertIn('INITIAL uses the live 2-of-3 majority', source)
         self.assertNotIn('OBSIDIAN_INITIAL_HIGH_FLIP_CALL', source)
         self.assertIn('flip_risk_meter_pct', source)
         self.assertNotIn('selected_strategy == "initial" and high_flip', source)
