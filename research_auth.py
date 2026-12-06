@@ -16,7 +16,7 @@ def internal_research_authorized(path, supplied_token):
     expected = os.getenv("OBSIDIAN_RESEARCH_TOKEN", "").strip()
     supplied = str(supplied_token or "").strip()
     return bool(
-        path == RESEARCH_PATH
+        path in (RESEARCH_PATH, "/api/v1/jarvis/initial-call")
         and expected
         and supplied
         and hmac.compare_digest(supplied, expected)
