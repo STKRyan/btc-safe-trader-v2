@@ -43,6 +43,7 @@ class IndependentStrategyEngine:
         self.lock = threading.RLock()
         self.loaded = False
         self.db_url = os.getenv("DATABASE_URL", "").strip()
+        self.schema_ready = False
 
     def _connect(self):
         import psycopg
@@ -51,6 +52,8 @@ class IndependentStrategyEngine:
     def _ensure_db(self):
         if not self.db_url:
             return False
+        if self.schema_ready:
+            return True
         with self._connect() as conn:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS jarvis_strategy_trades (
@@ -74,6 +77,7 @@ class IndependentStrategyEngine:
                 ON jarvis_strategy_trades(asset,strategy,closed_at DESC)
             """)
             conn.commit()
+        self.schema_ready = True
         return True
 
     def _load_open(self):
