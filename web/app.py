@@ -1985,6 +1985,8 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
     raw_session = request.cookies.get("obsidian_session", "")
     if not _valid_member_session(raw_session):
         raise FastAPIHTTPException(status_code=401, detail="Sign in to view your Jarvis strategy record")
+    if _member_plan(raw_session) not in ("premium", "insane"):
+        raise FastAPIHTTPException(status_code=403, detail="Jarvis strategy learning is available on Premium and Insane.")
     if not DATABASE_URL:
         raise FastAPIHTTPException(status_code=503, detail="Jarvis learning database is not configured")
     try:
