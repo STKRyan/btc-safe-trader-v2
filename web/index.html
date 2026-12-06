@@ -1339,6 +1339,7 @@ body.member-premium #jarvisPremiumAlertsUpgrade,body.member-insane #jarvisPremiu
 .jarvis-alert-upgrade{padding:18px;border:1px solid #9a7a43;border-radius:12px;background:linear-gradient(135deg,#241d12,#10131b);display:grid;gap:7px}
 .jarvis-alert-upgrade b{color:#f6d28a;font-size:11px;letter-spacing:.14em}.jarvis-alert-upgrade span{color:#aebbd0;font-size:12px;line-height:1.55}
 .jarvis-alert-actions{display:flex;gap:9px;flex-wrap:wrap;margin:10px 0 14px}.jarvis-alert-actions button{margin:0!important}
+.notification-market-heading{grid-column:1/-1;padding:12px 13px 4px;border-top:1px solid #263344;margin-top:6px}.notification-market-heading b{display:block;color:#45dfff;font-size:9px;letter-spacing:.14em}.notification-market-heading small{display:block;color:#91a2b8;font-size:10px;margin-top:4px}
 .jarvis-alert-history{margin-top:18px;border-top:1px solid #263344;padding-top:14px}.jarvis-alert-history-list{display:grid;gap:7px;max-height:360px;overflow:auto}
 .jarvis-alert-history-item{padding:10px 12px;border:1px solid #273548;border-radius:10px;background:#0b121c}
 .jarvis-alert-history-item b{display:block;font-size:11px;color:#e7edf8}.jarvis-alert-history-item span{display:block;margin-top:4px;font-size:10px;color:#91a2b8;line-height:1.5}
@@ -1449,6 +1450,16 @@ body.member-premium #jarvisPremiumAlertsUpgrade,body.member-insane #jarvisPremiu
     <div class="jarvis-alert-actions"><button class="account-submit" type="button" id="jarvisPermissionButton">ENABLE BROWSER NOTIFICATIONS</button><button class="refresh-sports" type="button" id="jarvisTestSound">TEST ALERT SOUND</button></div>
     <div class="notification-preference-list">
      <label class="notification-preference"><span><b>All Jarvis notifications</b><small>Main switch for every alert below</small></span><input type="checkbox" data-notify-pref="master_enabled" checked disabled aria-label="Core Jarvis alerts are mandatory"></label>
+     <div class="notification-market-heading"><b>WHICH MARKETS CAN ALERT YOU?</b><small>BTC is on by default. Turn on any other market you want to hear about.</small></div>
+     <label class="notification-preference"><span><b>Bitcoin · BTC</b><small>Prioritize Bitcoin alerts</small></span><input type="checkbox" data-notify-pref="market_btc" checked></label>
+     <label class="notification-preference"><span><b>Ethereum · ETH</b><small>Optional market alerts</small></span><input type="checkbox" data-notify-pref="market_eth"></label>
+     <label class="notification-preference"><span><b>Solana · SOL</b><small>Optional market alerts</small></span><input type="checkbox" data-notify-pref="market_sol"></label>
+     <label class="notification-preference"><span><b>XRP</b><small>Optional market alerts</small></span><input type="checkbox" data-notify-pref="market_xrp"></label>
+     <label class="notification-preference"><span><b>Dogecoin · DOGE</b><small>Optional market alerts</small></span><input type="checkbox" data-notify-pref="market_doge"></label>
+     <label class="notification-preference"><span><b>BNB</b><small>Optional market alerts</small></span><input type="checkbox" data-notify-pref="market_bnb"></label>
+     <label class="notification-preference"><span><b>Hyperliquid · HYPE</b><small>Optional market alerts</small></span><input type="checkbox" data-notify-pref="market_hype"></label>
+     <label class="notification-preference"><span><b>Gold</b><small>Optional market alerts</small></span><input type="checkbox" data-notify-pref="market_gold"></label>
+     <label class="notification-preference"><span><b>Silver</b><small>Optional market alerts</small></span><input type="checkbox" data-notify-pref="market_silver"></label>
      <label class="notification-preference"><span><b>5-minute market alerts</b><small>5m entries, exits and directional changes</small></span><input type="checkbox" data-notify-pref="market_5m" checked></label>
      <label class="notification-preference"><span><b>15-minute market alerts</b><small>15m entries, exits and directional changes</small></span><input type="checkbox" data-notify-pref="market_15m" checked></label>
      <label class="notification-preference"><span><b>Buy / sell confirmations</b><small>Confirmed directional calls</small></span><input type="checkbox" data-notify-pref="buy_sell_confirmations" checked></label>
