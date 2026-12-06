@@ -30,6 +30,11 @@ from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry 
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
+from jarvis_strategy_accounts import (
+    STRATEGIES as JARVIS_STRATEGIES, ensure_accounts as ensure_strategy_accounts,
+    sync_closed_positions as sync_strategy_account_events,
+    account_snapshot as strategy_account_snapshot, stake_for_account, strategy_gate as jarvis_strategy_gate,
+)
 
 DATABASE_URL = os.environ["DATABASE_URL"]
 LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").strip().lower() == "true"
@@ -1344,7 +1349,7 @@ def scan_member_auto_paper_trades(conn):
                   THEN ARRAY['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE']::text[]
                   ELSE p.assets END AS assets,
              CASE WHEN p.strategies IS NULL OR cardinality(p.strategies)=0
-                  THEN ARRAY['initial','scalp','snipe','hold']::text[]
+                  THEN ARRAY['initial','risky','scalp','snipe','flip','hold']::text[]
                   ELSE p.strategies END AS strategies,
              CASE WHEN p.timeframes IS NULL OR cardinality(p.timeframes)=0
                   THEN ARRAY[5,15,60]::integer[]
@@ -1377,12 +1382,14 @@ def scan_member_auto_paper_trades(conn):
             flush=True,
         )
         scan_member_auto_paper_trades._startup_summary_logged = True
+    ensure_strategy_accounts(conn, [row[0] for row in members])
+    sync_strategy_account_events(conn)
     evidence_cache = {}
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
             # INITIAL is the primary market call and must not disappear merely
             # because saved preferences only list specialist strategies.
-            strategies = list(dict.fromkeys(["initial"] + list(strategies or [])))
+            strategies = list(dict.fromkeys(list(JARVIS_STRATEGIES) + list(strategies or [])))
             open_count = int(open_count or 0)
             max_open = 5
             # Keep evaluating every configured asset even at the open-position
@@ -1412,7 +1419,9 @@ def scan_member_auto_paper_trades(conn):
                     elif requested_strategy == "snipe":
                         candidate_timeframes = [5]
                     elif requested_strategy == "hold":
-                        candidate_timeframes = [15, 60, 240]
+                        candidate_timeframes = [60, 240]
+                    elif requested_strategy in ("risky", "flip"):
+                        candidate_timeframes = [5, 15]
                     else:
                         candidate_timeframes = list(timeframes or [])
 
@@ -1429,6 +1438,8 @@ def scan_member_auto_paper_trades(conn):
                                     evidence_cache[evidence_key] = scalp_strategy_decision(asset, timeframe, conn)
                                     if evidence_cache[evidence_key] is None:
                                         evidence_cache[evidence_key] = high_flip_fallback_decision(asset, timeframe, conn)
+                                elif requested_strategy in ("risky", "flip", "hold"):
+                                    evidence_cache[evidence_key] = three_brain_decision(asset, timeframe, conn)
                                 else:
                                     evidence_cache[evidence_key] = three_brain_decision(
                                         asset, timeframe, conn,
@@ -1447,6 +1458,19 @@ def scan_member_auto_paper_trades(conn):
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
                         score = float(evidence.get("evidence_score") or 0)
                         high_flip = evidence.get("risk_tier") == "HIGH_FLIP_RISK"
+                        previous_direction = None
+                        if requested_strategy == "flip":
+                            prior_call = conn.execute(
+                                "SELECT original_direction FROM jarvis_strategy_journal "
+                                "WHERE user_id=%s AND asset=%s AND strategy='INITIAL' "
+                                "ORDER BY entry_at DESC LIMIT 1", (user_id, asset)
+                            ).fetchone()
+                            previous_direction = str(prior_call[0]).upper() if prior_call else None
+                        strategy_ok, strategy_reason = jarvis_strategy_gate(
+                            requested_strategy, evidence, previous_direction=previous_direction
+                        )
+                        if not strategy_ok:
+                            continue
                         if requested_strategy == "initial":
                             if votes < 2 or score < 65:
                                 continue
@@ -1516,18 +1540,23 @@ def scan_member_auto_paper_trades(conn):
                         continue
                     strategy, timeframe, evidence, votes, score = chosen
                     price = float(evidence.get("price") or 0)
+                    strategy_snapshot = strategy_account_snapshot(conn, user_id, strategy)
+                    reserved = conn.execute(
+                        "SELECT COALESCE(sum(notional),0) FROM obsidian_member_paper_positions "
+                        "WHERE user_id=%s AND strategy=%s AND status='OPEN'",
+                        (user_id, strategy),
+                    ).fetchone()[0]
+                    strategy_snapshot["balance"] = max(0.0, strategy_snapshot["balance"] - float(reserved or 0))
+                    notional = stake_for_account(strategy_snapshot)
+                    if notional is None:
+                        print("JARVIS_ACCOUNT_STAKE_VETO strategy=" + strategy, flush=True)
+                        continue
                     stop_pct = min(2.0, max(0.25, float(
                         evidence.get("suggested_stop_distance_pct") or 0.5
                     )))
                     if price <= 0:
                         continue
                     high_flip = evidence.get("risk_tier") == "HIGH_FLIP_RISK"
-                    notional = (min(15.0, max(5.0, equity * 0.0015)) if high_flip
-                                else min(50.0, max(10.0, equity * 0.005)))
-                    if notional > equity:
-                        notional = equity
-                    if notional < (5 if high_flip else 10):
-                        continue
                     reward_multiple = {"snipe": 1.8, "scalp": 1.25, "hold": 2.0}.get(strategy, 1.5)
                     target_pct = stop_pct * reward_multiple
                     sign = 1 if evidence["direction"] == "UP" else -1
@@ -1554,7 +1583,7 @@ def scan_member_auto_paper_trades(conn):
                         },
                     }
                     position_id = str(uuid.uuid4())
-                    journal_strategy = {"snipe": "SNIPE", "scalp": "SCALP", "hold": "HOLD", "flip": "FLIP"}.get(strategy, "INITIAL")
+                    journal_strategy = {"initial": "INITIAL", "risky": "RISKY", "snipe": "SNIPE", "scalp": "SCALP", "hold": "HOLD", "flip": "FLIP"}.get(strategy, "INITIAL")
                     journal_args = {
                         "user_id": user_id, "position_id": position_id,
                         "asset": asset, "timeframe": timeframe,
@@ -1570,11 +1599,8 @@ def scan_member_auto_paper_trades(conn):
                         """, (position_id, user_id, asset, asset + "USDT",
                               evidence["direction"], strategy, timeframe, price, notional,
                               stop, target, opened, expires, Jsonb(reason)))
-                        # Keep the primary/initial call immutable alongside its
-                        # specialist strategy record; both share the real exit.
-                        jarvis_record_entry(conn, strategy="INITIAL", **journal_args)
-                        if journal_strategy != "INITIAL":
-                            jarvis_record_entry(conn, strategy=journal_strategy, **journal_args)
+                        # Each strategy owns its own journal row and performance history.
+                        jarvis_record_entry(conn, strategy=journal_strategy, **journal_args)
                     open_count += 1
                     print(
                         f"MEMBER_PAPER_AUTO_ENTRY user={user_id} asset={asset} "
@@ -1610,12 +1636,17 @@ def member_paper_background_loop():
                 if STOP:
                     return
                 ensure_jarvis_schema(member_conn)
-                print("JARVIS_CONTINUOUS_LEARNING_READY journal=persistent strategies=INITIAL,SNIPE,SCALP,FLIP,HOLD assets=7 timeframes=5,15,60,240 mode=paper", flush=True)
+                print("JARVIS_CONTINUOUS_LEARNING_READY journal=persistent strategies=INITIAL,RISKY,SCALP,SNIPE,FLIP,HOLD assets=7 timeframes=5,15,60,240 mode=paper", flush=True)
+                member_ids = [row[0] for row in member_conn.execute("SELECT id FROM app_users WHERE status='active'").fetchall()]
+                ensure_strategy_accounts(member_conn, member_ids)
+                sync_strategy_account_events(member_conn)
+                print("JARVIS_SIX_STRATEGY_ACCOUNTS_READY accounts=6 starting_balance=100 goal_profit=500 stake_range=10-50 baseline=reset_without_deleting_history", flush=True)
                 print("OBSIDIAN_MEMBER_PAPER_ENGINE_STARTED independent_lock=true", flush=True)
                 last_heartbeat = time.monotonic()
                 while not STOP:
                     try:
                         settle_member_paper_positions(member_conn)
+                        sync_strategy_account_events(member_conn)
                         scan_member_auto_paper_trades(member_conn)
                         if time.monotonic() - last_heartbeat >= 60:
                             open_positions, closed_positions = member_conn.execute("""
