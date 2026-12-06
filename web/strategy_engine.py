@@ -273,6 +273,9 @@ class IndependentStrategyEngine:
                 "FLIP": clamp(48 + max(0, -short * medium) * 110 + max(0, abs(imbalance) - 0.12) * 28),
                 "HOLD": clamp(50 + long * 28 + medium * 22 + (8 if short * medium > 0 else -8) + flow_pct * 0.08),
             }
+            directional_bias = short * 140 + medium * 85 + long * 45 + imbalance * 20 + flow_pct * 0.08
+            up_evidence = clamp(50 + directional_bias)
+            down_evidence = clamp(50 - directional_bias)
             plans = []
             for strategy, base_spec in STRATEGIES.items():
                 spec = dict(base_spec)
@@ -347,6 +350,7 @@ class IndependentStrategyEngine:
                 plans.append({
                     "strategy": strategy, "horizon": spec["horizon"], "direction": direction,
                     "evidence_pct": score, "buy_in_pct": score,
+                    "up_evidence_pct": up_evidence, "down_evidence_pct": down_evidence,
                     "entry_price": entry, "target_price": target, "stop_price": stop,
                     "expected_profit_pct": spec["target_pct"] if active else None,
                     "live_profit_pct": round(profit, 3) if profit is not None else None,
