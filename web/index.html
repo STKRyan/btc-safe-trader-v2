@@ -456,7 +456,38 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .strategy-mini>small{display:block;margin-top:6px;color:#8299ad;font-size:7px;line-height:1.35}
 .independent-strategies>p{margin:8px 1px 0;line-height:1.4}
 @media(max-width:650px){.strategy-mini-grid{grid-template-columns:1fr}.strategy-record span{font-size:8px}.strategy-mini header b{font-size:11px}.strategy-mini>small{font-size:8px}}
-\n</style><style id="master-trader-premium">
+\n
+/* Animated Obsidian market atmosphere: decorative only, never blocks controls or live calls. */
+body{background:#070b13;isolation:isolate}
+body::before{content:"";position:fixed;inset:-18%;z-index:-2;pointer-events:none;opacity:.34;background:
+ radial-gradient(ellipse at 18% 28%,#00d9ff22 0,transparent 34%),
+ radial-gradient(ellipse at 82% 20%,#a855f722 0,transparent 32%),
+ radial-gradient(ellipse at 54% 84%,#16e0a522 0,transparent 36%),
+ linear-gradient(125deg,#070b13,#10162a 48%,#080d17);background-size:160% 160%;animation:obsidianAtmosphere 34s ease-in-out infinite alternate}
+body::after{content:"₿     ◈       $       Ξ       ₿        $       ◇";white-space:pre;position:fixed;inset:-15% -10%;z-index:-1;pointer-events:none;color:#75e8ff12;font:900 clamp(28px,5vw,68px)/2.8 system-ui;letter-spacing:clamp(22px,6vw,90px);transform:rotate(-13deg);animation:obsidianDrift 48s linear infinite}
+.obsidian-guardian{position:fixed;right:clamp(10px,2vw,30px);bottom:clamp(12px,2vh,26px);z-index:0;width:68px;height:78px;opacity:.3;pointer-events:none;filter:drop-shadow(0 0 18px #35dfff66);animation:guardianFloat 5s ease-in-out infinite}
+.obsidian-guardian .visor{transform-origin:center;animation:guardianScan 7s ease-in-out infinite}
+.strategy-exit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.strategy-exit{min-width:0;padding:9px;border:1px solid #31465b;border-radius:10px;background:linear-gradient(145deg,#101d2cdd,#0a111bdd)}
+.strategy-exit.quick{border-color:#21d6a755;background:linear-gradient(145deg,#0d2925cc,#0a111bdd)}
+.strategy-exit.risk{border-color:#b58aff66;background:linear-gradient(145deg,#21172fcc,#0a111bdd)}
+.strategy-exit-head{display:flex;flex-direction:column;gap:5px;margin-bottom:7px}
+.strategy-exit-head b,.strategy-exit> b{font-size:10px;letter-spacing:.08em}
+.strategy-exit-head span{font-size:9px;color:#a8bdcf;line-height:1.35}
+.strategy-exit-levels{display:grid;gap:5px;font-size:10px;color:#b9c9d8;overflow-wrap:anywhere}
+.strategy-exit-levels strong{font-size:11px;color:#e9faff}
+.strategy-exit.quick .strategy-exit-levels strong:last-child{color:#51e5b5}
+.strategy-exit.risk .strategy-exit-levels strong:last-child{color:#d0a8ff}
+.strategy-exit .strategy-record{margin-top:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+.strategy-exit small{display:block;margin-top:7px;color:#8196a9;font-size:8px;line-height:1.4}
+@keyframes obsidianAtmosphere{0%{background-position:0% 30%;filter:hue-rotate(0deg)}100%{background-position:100% 70%;filter:hue-rotate(24deg)}}
+@keyframes obsidianDrift{0%{transform:translate3d(-4%,2%,0) rotate(-13deg)}100%{transform:translate3d(5%,-3%,0) rotate(-13deg)}}
+@keyframes guardianFloat{0%,100%{transform:translateY(0) rotate(-2deg)}50%{transform:translateY(-11px) rotate(3deg)}}
+@keyframes guardianScan{0%,70%,100%{opacity:.75;transform:translateX(-3px)}78%{opacity:1;transform:translateX(3px)}}
+@media(max-width:650px){.strategy-exit-grid{grid-template-columns:1fr}.obsidian-guardian{width:46px;height:54px;opacity:.18}}
+@media(prefers-reduced-motion:reduce){body::before,body::after,.obsidian-guardian,.obsidian-guardian .visor{animation:none!important}}
+
+</style><style id="master-trader-premium">
 .master-view{padding-bottom:36px}
 .master-heading{align-items:center}
 .master-heading p{margin:7px 0 0;color:#91a5ba;font-size:13px}
@@ -1302,7 +1333,7 @@ body.member-premium #jarvisPremiumAlertsUpgrade,body.member-insane #jarvisPremiu
 .jarvis-alert-history-item b{display:block;font-size:11px;color:#e7edf8}.jarvis-alert-history-item span{display:block;margin-top:4px;font-size:10px;color:#91a2b8;line-height:1.5}
 .jarvis-alert-history-item[data-level="critical"]{border-color:#a94b61}.jarvis-alert-history-item[data-level="high"]{border-color:#80663a}
 </style>
-</head><body class="member-free"><main class="shell">
+</head><body class="member-free"><div class="obsidian-guardian" aria-hidden="true"><svg viewBox="0 0 80 92" width="100%" height="100%" fill="none"><path d="M40 4 69 21v37L40 86 11 58V21L40 4Z" stroke="#5ce7ff" stroke-width="2"/><path d="M40 12 61 25v28L40 76 19 53V25L40 12Z" fill="#0d2030" stroke="#ae8cff" stroke-width="1.5"/><path d="M25 38h30l-4 15H29l-4-15Z" fill="#102d43" stroke="#53e7ff"/><path class="visor" d="M29 43h8m6 0h8" stroke="#9ff6ff" stroke-width="4" stroke-linecap="round"/><path d="m31 62 9 5 9-5" stroke="#56e9c1" stroke-width="2" stroke-linecap="round"/><circle cx="40" cy="25" r="3" fill="#d0a8ff"/></svg></div><main class="shell">
 <div class="jarvis-alert-toast" id="jarvisAlertToast" role="status" aria-live="polite"><b id="jarvisAlertTitle">JARVIS ALERT</b><span id="jarvisAlertBody"></span></div><header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="alert-toggle" id="jarvisAlertsToggle" type="button">ALERTS OFF</button><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
  <button type="button" class="quick-nav-btn active" data-view="radar">◉ RADAR</button>
