@@ -127,6 +127,17 @@ class NotificationPolicyTests(unittest.TestCase):
         self.assertEqual(classify_notification(alert)["importance"], "high")
         self.assertIsNone(signal_notification_event(event, {"initial_call": "UP"}))
 
+    def test_initial_call_alerts_when_same_side_reaches_three_vote_threshold(self):
+        event = {
+            "type": "signal_update", "asset": "SOL", "timeframe": 5,
+            "initial_call": "DOWN", "initial_votes": 3, "side": "DOWN",
+            "signal_confidence": 73, "contract_id": "sol-5m",
+        }
+        alert = signal_notification_event(event, {
+            "initial_call": "DOWN", "initial_votes": 2, "side": "DOWN",
+        })
+        self.assertEqual(alert["event_type"], "SELL_CONFIRMATION")
+
     def test_later_forecast_direction_change_is_a_flip_warning(self):
         event = {
             "type": "signal_update", "asset": "ETH", "timeframe": 15,
