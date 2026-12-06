@@ -2417,8 +2417,9 @@ el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
 });
 function onEvent(event){
  lastEventAt=Date.now();
- const marketDataEvent=['signal_update','spot_trade','spot_book','spot_candle','contract_book','contract_quote','contract_trade','strategy_update','coinbase_btc_intel'].includes(String(event.type||''));
- if(marketDataEvent){lastMarketDataAt=Date.now();setFeed(true,'LIVE MARKET FEED');}
+ const marketDataEvent=['spot_trade','spot_book','spot_candle','contract_book','contract_quote','contract_trade'].includes(String(event.type||''));
+ const sourceTimestamp=Number(event.received_ts||0),sourceAge=sourceTimestamp>0?Date.now()/1000-sourceTimestamp:Infinity;
+ if(marketDataEvent&&sourceAge>=-3&&sourceAge<=20){lastMarketDataAt=Date.now();setFeed(true,'LIVE MARKET FEED');}
  // Heartbeats prove the socket is alive; they are not evidence that market data stopped.
  if(event.type==='heartbeat'||event.type==='connected'){
   if(!lastMarketDataAt||Date.now()-lastMarketDataAt>30000)setFeed(false,'STREAM CONNECTED · VERIFYING MARKET DATA');
@@ -2476,13 +2477,13 @@ function connectStream(){
  if(liveSocket&&(liveSocket.readyState===WebSocket.CONNECTING||liveSocket.readyState===WebSocket.OPEN))return;
  const protocol=location.protocol==='https:'?'wss:':'ws:';
  liveSocket=new WebSocket(protocol+'//'+location.host+'/api/v1/stream');
- liveSocket.onopen=()=>{retryDelay=1000;setFeed(false,'STREAM CONNECTED · VERIFYING MARKET DATA');lastEventAt=Date.now()};
+ liveSocket.onopen=()=>{retryDelay=1000;const fresh=lastMarketDataAt&&Date.now()-lastMarketDataAt<=30000;setFeed(!!fresh,fresh?'LIVE MARKET FEED · STREAM RECONNECTED':'STREAM CONNECTED · VERIFYING MARKET DATA');lastEventAt=Date.now()};
  liveSocket.onmessage=message=>{try{onEvent(JSON.parse(message.data))}catch(e){}};
- liveSocket.onerror=()=>{setFeed(false,'STREAM INTERRUPTED')};
+ liveSocket.onerror=()=>{const fresh=lastMarketDataAt&&Date.now()-lastMarketDataAt<=30000;setFeed(!!fresh,fresh?'LIVE MARKET FEED · STREAM RECOVERING':'STREAM INTERRUPTED')};
  liveSocket.onclose=event=>{
    liveSocket=null;
    if(event.code===4401||event.code===4403||!document.body.classList.contains('member-authenticated')||!(document.body.classList.contains('member-free')||document.body.classList.contains('member-standard')||document.body.classList.contains('member-premium')||document.body.classList.contains('member-insane'))){setFeed(false,'MEMBERSHIP ACCESS REQUIRED');return}
-   setFeed(false,'RECONNECTING');setTimeout(connectStream,retryDelay);retryDelay=Math.min(15000,retryDelay*2)
+   const fresh=lastMarketDataAt&&Date.now()-lastMarketDataAt<=30000;setFeed(!!fresh,fresh?'LIVE MARKET FEED · STREAM RECOVERING':'RECONNECTING');setTimeout(connectStream,retryDelay);retryDelay=Math.min(15000,retryDelay*2)
  };
 }
 window.addEventListener('obsidian-session-ready',connectStream);
@@ -2513,7 +2514,7 @@ async function refreshSnapshot(){
   else if(liveSocket&&liveSocket.readyState===WebSocket.OPEN)setFeed(false,'STREAM CONNECTED · MARKET DATA STALE');
   else if((snapshot.signals||[]).length)setFeed(false,'SAVED CALLS · FEED SYNCING');
   else setFeed(false,'WAITING FOR MARKET SIGNALS');
- }catch(e){if(!lastMarketDataAt||Date.now()-lastMarketDataAt>30000)setFeed(false,'MARKET SNAPSHOT RETRYING');}
+ }catch(e){const fresh=lastMarketDataAt&&Date.now()-lastMarketDataAt<=30000;setFeed(!!fresh,fresh?'LIVE MARKET FEED · SNAPSHOT RETRYING':'MARKET SNAPSHOT RETRYING');}
 }
 window.addEventListener('obsidian-session-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()});
 window.addEventListener('obsidian-membership-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()});
