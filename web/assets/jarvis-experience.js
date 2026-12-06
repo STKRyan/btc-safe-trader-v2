@@ -181,6 +181,8 @@
   function installWinGate() {
     if (window.__jarvisWinFetchGate) return;
     window.__jarvisWinFetchGate = true;
+    let winGatePromise = Promise.resolve();
+    const pendingWins = Object.create(null);
     const originalFetch = window.fetch.bind(window);
     window.fetch = async function(input, init) {
       const response = await originalFetch(input, init);
@@ -201,8 +203,15 @@
         } else {
           const oldWins = Number(previous);
           if (Number.isFinite(oldWins) && wins > oldWins) {
-            await celebrateWin(wins - oldWins);
-            try { localStorage.setItem(key, String(wins)); } catch (_) {}
+            if (Number(pendingWins[key] || 0) >= wins) {
+              await winGatePromise;
+            } else {
+              const previousPending = Number(pendingWins[key] || oldWins);
+              pendingWins[key] = wins;
+              winGatePromise = winGatePromise.then(() => celebrateWin(Math.max(1, wins - previousPending)));
+              await winGatePromise;
+              try { localStorage.setItem(key, String(wins)); } catch (_) {}
+            }
           } else if (!Number.isFinite(oldWins) || wins < oldWins) {
             try { localStorage.setItem(key, String(wins)); } catch (_) {}
           }
