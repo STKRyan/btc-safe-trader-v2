@@ -1845,7 +1845,7 @@ function renderMarket(m){
   const exitPrice=reachable?exit:0.99;
   const actualRoi=(exitPrice/entryAsk-1)*100;
   const profit=actualRoi;
-  return '<div class="profit-tier '+kind+'"><div><b>'+label+'</b><strong>+'+actualRoi.toFixed(1)+'%</strong></div><small>BUY '+priceLabel(entryAsk)+' · SELL '+(reachable?priceLabel(exitPrice):'0.990 max')+' · ~+(reachable?'':' · target capped by contract payout')+'</small></div>';+profit.toFixed(2)+' per $100 paper stake'+(reachable?'':' · target capped by contract payout')+'</small></div>';
+  return '<div class="profit-tier '+kind+'"><div><b>'+label+'</b><strong>+'+actualRoi.toFixed(1)+'%</strong></div><small>BUY '+priceLabel(entryAsk)+' · SELL '+(reachable?priceLabel(exitPrice):'0.990 max')+' · ~$'+profit.toFixed(2)+' per $100 paper stake'+(reachable?'':' · target capped by contract payout')+'</small></div>';
  };
  const hasDirectionalCall=['BUY','SELL'].includes(action);
  const opportunityTier=!hasDirectionalCall||strength<50?'NO CONFIRMATION':risk>=65?'VERY HIGH RISK':strength>=70&&risk<=30&&(Boolean(m.scalp_call_qualified)||activeSnipeConfirmed)?'PROMISING':'RISKY';
