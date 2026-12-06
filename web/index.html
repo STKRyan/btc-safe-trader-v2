@@ -3139,14 +3139,14 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   try{
    const r=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
    if(!r.ok){
-    document.body.classList.remove('member-authenticated','member-owner');
+    document.body.classList.remove('member-authenticated','member-owner','member-insane');
     document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;
     show();tab('login');say('Sign in or create your free account to enter Obsidian.');
     return false;
    }
    j=await r.json();
   }catch(_){
-   document.body.classList.remove('member-authenticated','member-owner');
+   document.body.classList.remove('member-authenticated','member-owner','member-insane');
    document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;
    show();tab('login');say('Could not verify your sign-in. Please refresh and try again.');
    return false;
@@ -3155,7 +3155,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   // panels must never re-lock the entire site if one secondary request fails.
   document.body.classList.add('member-authenticated');
   hide(); // Close the sign-in overlay as soon as the session is accepted; it otherwise blocks dashboard taps.
-  document.body.classList.toggle('member-owner',!!j.user.is_owner);
+  document.body.classList.toggle('member-owner',!!j.user.is_owner);document.body.classList.toggle('member-insane',!!j.user.is_owner);
   document.querySelector('.nav-item[data-view="master"]').hidden=!j.user.is_owner;
   document.querySelector('.nav-item[data-view="admin"]').hidden=!j.user.is_owner;document.getElementById('quickAdminNav').hidden=!j.user.is_owner;
   const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;
@@ -3321,7 +3321,7 @@ async function loadSessions(){
   try{const j=await post('password-reset/confirm',{token:form.elements.token.value.trim(),password:form.elements.password.value});status.textContent=j.message||'Password updated. Sign in again.';form.elements.token.value='';form.elements.password.value='';}
   catch(err){status.textContent=err.message;}
  });
- document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
+ document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner','member-insane');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
  checkMe();
  const authHash=new URLSearchParams(window.location.hash.replace(/^#/,''));
  if(authHash.has('google_mfa')){
@@ -3492,7 +3492,7 @@ document.getElementById('billingPortalMember')?.addEventListener('click',async e
      return;
     }
     say('Sign-in accepted. Verifying your session…');
-    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');window.dispatchEvent(new Event('obsidian-session-ready'));
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);document.body.classList.toggle('member-insane',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');window.dispatchEvent(new Event('obsidian-session-ready'));
    }catch(error){say(error.message,true)}
   },true);
  }
@@ -3504,7 +3504,7 @@ document.getElementById('billingPortalMember')?.addEventListener('click',async e
     const data=new FormData(mfa);
     await post('mfa/verify',{challenge,code:String(data.get('code')||'')});
     say('Code accepted. Verifying your session…');
-    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');window.dispatchEvent(new Event('obsidian-session-ready'));
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);document.body.classList.toggle('member-insane',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');window.dispatchEvent(new Event('obsidian-session-ready'));
    }catch(error){say(error.message,true)}
   },true);
  }
@@ -3780,7 +3780,7 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
  }
  async function refresh(){
   const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
-  if(!response.ok){document.body.classList.remove('member-authenticated','member-owner');byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;return false}
+  if(!response.ok){document.body.classList.remove('member-authenticated','member-owner','member-insane');byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;return false}
   const data=await response.json();
   byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianSecurityAccount').hidden=false;
   byId('obsidianSignedInAs').textContent='SIGNED IN · '+data.user.email;
@@ -7335,14 +7335,14 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   try{
    const r=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
    if(!r.ok){
-    document.body.classList.remove('member-authenticated','member-owner');
+    document.body.classList.remove('member-authenticated','member-owner','member-insane');
     document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;
     show();tab('login');say('Sign in or create your free account to enter Obsidian.');
     return false;
    }
    j=await r.json();
   }catch(_){
-   document.body.classList.remove('member-authenticated','member-owner');
+   document.body.classList.remove('member-authenticated','member-owner','member-insane');
    document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;
    show();tab('login');say('Could not verify your sign-in. Please refresh and try again.');
    return false;
@@ -7351,7 +7351,7 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   // panels must never re-lock the entire site if one secondary request fails.
   document.body.classList.add('member-authenticated');
   hide(); // Close the sign-in overlay as soon as the session is accepted; it otherwise blocks dashboard taps.
-  document.body.classList.toggle('member-owner',!!j.user.is_owner);
+  document.body.classList.toggle('member-owner',!!j.user.is_owner);document.body.classList.toggle('member-insane',!!j.user.is_owner);
   document.querySelector('.nav-item[data-view="master"]').hidden=!j.user.is_owner;
   document.querySelector('.nav-item[data-view="admin"]').hidden=!j.user.is_owner;document.getElementById('quickAdminNav').hidden=!j.user.is_owner;
   const u=document.getElementById('accountUser');u.textContent=j.user.email;u.hidden=false;
@@ -7517,7 +7517,7 @@ async function loadSessions(){
   try{const j=await post('password-reset/confirm',{token:form.elements.token.value.trim(),password:form.elements.password.value});status.textContent=j.message||'Password updated. Sign in again.';form.elements.token.value='';form.elements.password.value='';}
   catch(err){status.textContent=err.message;}
  });
- document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
+ document.getElementById('accountLogout').addEventListener('click',async()=>{try{const csrf=document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'';const r=await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':decodeURIComponent(csrf)}});if(!r.ok)throw new Error('Could not sign out. Please retry.');document.body.classList.remove('member-authenticated','member-owner','member-insane');document.querySelector('.nav-item[data-view="master"]').hidden=true;document.querySelector('.nav-item[data-view="admin"]').hidden=true;document.getElementById('quickAdminNav').hidden=true;document.getElementById('accountUser').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.getElementById('accountLogout').hidden=true;document.getElementById('accountSecurity').hidden=true;document.getElementById('accountLogout').hidden=true;document.getElementById('accountOpen').textContent='Sign in / Join';document.body.dataset.theme='obsidian';show();tab('login');say('You are signed out. Sign in or create a free account to continue.');}catch(err){say(err.message,true)}});
  checkMe();
  const authHash=new URLSearchParams(window.location.hash.replace(/^#/,''));
  if(authHash.has('google_mfa')){
@@ -7688,7 +7688,7 @@ document.getElementById('billingPortalMember')?.addEventListener('click',async e
      return;
     }
     say('Sign-in accepted. Verifying your session…');
-    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');window.dispatchEvent(new Event('obsidian-session-ready'));
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);document.body.classList.toggle('member-insane',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');window.dispatchEvent(new Event('obsidian-session-ready'));
    }catch(error){say(error.message,true)}
   },true);
  }
@@ -7700,7 +7700,7 @@ document.getElementById('billingPortalMember')?.addEventListener('click',async e
     const data=new FormData(mfa);
     await post('mfa/verify',{challenge,code:String(data.get('code')||'')});
     say('Code accepted. Verifying your session…');
-    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');window.dispatchEvent(new Event('obsidian-session-ready'));
+    const session=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});if(!session.ok)throw new Error('The session cookie was not retained. Please try signing in again.');const account=await session.json();document.body.classList.add('member-authenticated');document.body.classList.toggle('member-owner',!!account.user?.is_owner);document.body.classList.toggle('member-insane',!!account.user?.is_owner);const ownerNav=document.querySelector('.nav-item[data-view="master"]');if(ownerNav)ownerNav.hidden=!account.user?.is_owner;const accountUser=document.getElementById('accountUser');if(accountUser){accountUser.textContent=account.user?.email||'';accountUser.hidden=false;}const accountOpen=document.getElementById('accountOpen');if(accountOpen)accountOpen.textContent='My Profile';const logout=document.getElementById('accountLogout');if(logout)logout.hidden=false;const security=document.getElementById('accountSecurity');if(security)security.hidden=false;modal.classList.remove('open');document.body.style.overflow='';say('Welcome back. Your dashboard is ready.');window.dispatchEvent(new Event('obsidian-session-ready'));
    }catch(error){say(error.message,true)}
   },true);
  }
@@ -7976,7 +7976,7 @@ button:not(.close):hover{border-color:#35dcff!important;box-shadow:0 0 20px #35d
  }
  async function refresh(){
   const response=await fetch('/api/v1/auth/me',{credentials:'same-origin',cache:'no-store'});
-  if(!response.ok){document.body.classList.remove('member-authenticated','member-owner');byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;return false}
+  if(!response.ok){document.body.classList.remove('member-authenticated','member-owner','member-insane');byId('obsidianSecurityLogin').hidden=false;byId('obsidianSecurityAccount').hidden=true;return false}
   const data=await response.json();
   byId('obsidianSecurityLogin').hidden=true;byId('obsidianSecurityChallenge').hidden=true;byId('obsidianSecurityAccount').hidden=false;
   byId('obsidianSignedInAs').textContent='SIGNED IN · '+data.user.email;
