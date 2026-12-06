@@ -1353,7 +1353,7 @@ def scan_member_auto_paper_trades(conn):
                   THEN ARRAY['initial','risky','scalp','snipe','flip','hold']::text[]
                   ELSE p.strategies END AS strategies,
              CASE WHEN p.timeframes IS NULL OR cardinality(p.timeframes)=0
-                  THEN ARRAY[5,15,60]::integer[]
+                  THEN ARRAY[5,15,60,240]::integer[]
                   ELSE p.timeframes END AS timeframes,
              COALESCE((SELECT sum(realized_pnl) FROM obsidian_member_paper_positions x
                        WHERE x.user_id=u.id AND x.status='CLOSED'),0) AS pnl,
