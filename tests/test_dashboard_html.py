@@ -221,5 +221,15 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertLess(render_market.index('const activeSnipeConfirmed='), render_market.index('const opportunityTier='))
 
 
+    def test_signal_notification_pipeline_uses_previous_market_state(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        policy = (ROOT / 'web' / 'notification_policy.py').read_text(encoding='utf-8')
+        self.assertIn('notification_event = signal_notification_event(event, previous)', app)
+        self.assertIn('previous_signal = latest_signals.get(key)', app)
+        self.assertIn('await broadcast(event, previous_signal)', app)
+        self.assertIn('"SCALP_CANDIDATE"', app)
+        self.assertIn('def signal_notification_event(event: Any, previous: Any = None)', policy)
+
+
 if __name__ == '__main__':
     unittest.main()
