@@ -579,8 +579,15 @@ async def broadcast(event: dict, previous: dict | None = None):
             await client.send_json(_free_signal_payload(event) if plan == "free" and kind == "signal_update" else event)
             prefs = viewer_notification_preferences.get(client, {})
             # Advanced event intelligence and all Jarvis alerts are Premium/Insane only.
-            if plan in ("premium", "insane") and notification and _notification_allowed_for_preferences(notification, prefs):
-                await client.send_json({"type": "jarvis_notification", "notification": notification})
+            if notification and _notification_allowed_for_preferences(notification, prefs):
+                # Standard receives only basic confirmed directional calls.
+                # Whale flow, book walls, snipes/scalps, flips, entries/exits,
+                # targets/stops, and other advanced intelligence stay Premium/Insane.
+                standard_basic_types = {"BUY_CONFIRMATION", "SELL_CONFIRMATION"}
+                if plan in ("premium", "insane") or (
+                    plan == "standard" and notification.get("event_type") in standard_basic_types
+                ):
+                    await client.send_json({"type": "jarvis_notification", "notification": notification})
         except Exception:
             stale.append(client)
     for client in stale:
