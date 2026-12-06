@@ -274,8 +274,8 @@ async def _process_strategy_event(event: dict, timeframe: int = 5):
                 return {key: plan.get(key) for key in (
                     "direction", "entry_price", "target_price", "stop_price",
                     "expected_profit_pct", "live_profit_pct", "sell_pct",
-                    "hold_pct", "action", "status", "persisted", "performance",
-                    "setup_ready", "entry_block_reason"
+                    "hold_pct", "evidence_pct", "action", "status", "persisted", "performance",
+                    "setup_ready", "entry_block_reason", "last_exit"
                 )}
             merged = dict(quick_plan)
             merged["quick_exit"] = exit_view(quick_plan)
@@ -375,6 +375,29 @@ async def _process_strategy_event(event: dict, timeframe: int = 5):
             prior_risk_plan = (prior.get("risk_hold") or {}) if isinstance(prior, dict) else {}
             risk_open = risk_plan.get("entry_price") is not None
             risk_was_open = prior_risk_plan.get("entry_price") is not None
+            risk_action = str(risk_plan.get("action") or "").upper()
+            prior_risk_action = str(prior_risk_plan.get("action") or "").upper()
+            if risk_open and risk_was_open and risk_action != prior_risk_action and risk_action in ("SELL / EXIT", "PROTECT PROFIT"):
+                await broadcast({
+                    "type": "strategy_alert", "event_type": "RISK_HOLD_EXIT",
+                    "asset": asset, "symbol": asset + "USDT",
+                    "timeframe": result.get("timeframe", 5), "strategy": strategy,
+                    "action": "EXIT" if risk_action == "SELL / EXIT" else "PROTECT",
+                    "side": risk_plan.get("direction"), "price": result.get("price"),
+                    "entry": risk_plan.get("entry_price"), "target": risk_plan.get("target_price"),
+                    "stop": risk_plan.get("stop_price"),
+                    "signal_confidence": risk_plan.get("evidence_pct"),
+                    "evidence_fingerprint": f"{asset}:{strategy}:risk-hold:{risk_action}:{result.get('updated_at')}",
+                    "source_event_id": f"{asset}:{strategy}:risk-hold:{risk_action}:{result.get('updated_at')}",
+                    "market_type": "spot_paper",
+                    "title": f"{asset} {strategy} · RISK HOLD {risk_action}",
+                    "reason": (
+                        f"Risk-hold exit pressure {risk_plan.get('sell_pct')}/100; "
+                        f"gross return {risk_plan.get('live_profit_pct')}%; "
+                        f"hold-until target {risk_plan.get('target_price')}; "
+                        f"protective stop {risk_plan.get('stop_price')}. Review exit now."
+                    ), "confirmed": True,
+                })
             if risk_open and not risk_was_open:
                 risk_perf = risk_plan.get("performance") or {}
                 risk_reason = (
