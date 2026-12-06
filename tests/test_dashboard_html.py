@@ -187,13 +187,15 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertNotIn("localStorage.getItem(PRACTICE_KEY_BASE)||'[]'", source)
 
 
-    def test_jarvis_alert_toggle_persists_across_dashboard_reload(self):
+    def test_jarvis_core_alerts_are_mandatory_and_sound_is_unlockable(self):
         source = HTML.read_text(encoding='utf-8')
-        self.assertIn("const JARVIS_ALERTS_STORAGE_KEY='obsidian_jarvis_alerts_enabled_v1'", source)
-        self.assertIn("localStorage.getItem(JARVIS_ALERTS_STORAGE_KEY)==='1'", source)
-        self.assertIn("localStorage.setItem(JARVIS_ALERTS_STORAGE_KEY,jarvisAlertsEnabled?'1':'0')", source)
-        self.assertIn("button.setAttribute('aria-pressed',String(jarvisAlertsEnabled))", source)
+        self.assertIn("let jarvisAlertsEnabled=true", source)
+        self.assertIn("Jarvis alerts are mandatory; tap to unlock sound", source)
         self.assertIn("Notification.requestPermission()", source)
+        self.assertIn("playJarvisAlert(note.sound_profile==='urgent'?'critical'", source)
+        self.assertIn("data-notify-pref=" + '"master_enabled"' + " checked disabled", source)
+        self.assertNotIn("localStorage.setItem(JARVIS_ALERTS_STORAGE_KEY,jarvisAlertsEnabled?'1':'0')", source)
+        self.assertNotIn("body.member-standard #jarvisAlertsToggle", source)
 
     def test_snapshot_endpoint_matches_free_standard_and_premium_stream_entitlements(self):
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
