@@ -435,7 +435,28 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 @media(max-width:820px){.overview-workspace{grid-template-columns:1fr}.overview-workspace>.side-stack{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-workspace>.side-stack>.parlay-launch-card{grid-column:1/-1}}
 @media(max-width:620px){#view-radar .asset-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-workspace>.side-stack{grid-template-columns:1fr}.guide-cards{grid-template-columns:1fr}.guide-heading{align-items:flex-start;flex-direction:column}.brand h1{font-size:13px}.brand p{font-size:7px}}
 
-.owner-stripe-panel{margin-top:14px}.stripe-status-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0}.stripe-state{display:inline-flex;align-items:center;padding:7px 10px;border-radius:8px;font-size:9px;font-weight:950;letter-spacing:.12em;background:#263244;color:#d3e0ef}.stripe-state.good{background:#123e30;color:#85ffcb;border:1px solid #247e61}.stripe-state.bad{background:#4a1b27;color:#ff9eae;border:1px solid #9b4055}.stripe-state.pending{background:#263244;color:#d3e0ef}.stripe-status-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.stripe-status-card{min-width:0;padding:12px;border:1px solid #2a3c51;border-radius:10px;background:linear-gradient(145deg,#101b29,#090f18)}.stripe-status-card small{display:block;color:#8195ac;font-size:8px;font-weight:900;letter-spacing:.12em}.stripe-status-card b{display:block;color:#eaf4ff;font-size:13px;margin:5px 0;overflow-wrap:anywhere}.stripe-status-card span{display:block;color:#91a3b8;font-size:9px;line-height:1.45;overflow-wrap:anywhere}.stripe-plan-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.stripe-plan{padding:12px;border:1px solid #2a3c51;border-radius:10px;background:#0a111b}.stripe-plan.premium{border-color:#7655a8;background:linear-gradient(145deg,#211631,#0d111c)}.stripe-plan small{display:block;color:#90a4bc;font-size:8px;font-weight:900;letter-spacing:.14em}.stripe-plan b{display:block;font-size:22px;color:#f1f7ff;margin:5px 0}.stripe-plan em{font-size:10px;color:#91a3b8;font-style:normal;font-weight:500}.stripe-plan span{color:#91a3b8;font-size:9px}@media(max-width:650px){.stripe-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stripe-status-toolbar{align-items:flex-start;flex-direction:column}.stripe-plan-grid{grid-template-columns:1fr 1fr}}</style><style id="master-trader-premium">
+.owner-stripe-panel{margin-top:14px}.stripe-status-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:12px 0}.stripe-state{display:inline-flex;align-items:center;padding:7px 10px;border-radius:8px;font-size:9px;font-weight:950;letter-spacing:.12em;background:#263244;color:#d3e0ef}.stripe-state.good{background:#123e30;color:#85ffcb;border:1px solid #247e61}.stripe-state.bad{background:#4a1b27;color:#ff9eae;border:1px solid #9b4055}.stripe-state.pending{background:#263244;color:#d3e0ef}.stripe-status-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.stripe-status-card{min-width:0;padding:12px;border:1px solid #2a3c51;border-radius:10px;background:linear-gradient(145deg,#101b29,#090f18)}.stripe-status-card small{display:block;color:#8195ac;font-size:8px;font-weight:900;letter-spacing:.12em}.stripe-status-card b{display:block;color:#eaf4ff;font-size:13px;margin:5px 0;overflow-wrap:anywhere}.stripe-status-card span{display:block;color:#91a3b8;font-size:9px;line-height:1.45;overflow-wrap:anywhere}.stripe-plan-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.stripe-plan{padding:12px;border:1px solid #2a3c51;border-radius:10px;background:#0a111b}.stripe-plan.premium{border-color:#7655a8;background:linear-gradient(145deg,#211631,#0d111c)}.stripe-plan small{display:block;color:#90a4bc;font-size:8px;font-weight:900;letter-spacing:.14em}.stripe-plan b{display:block;font-size:22px;color:#f1f7ff;margin:5px 0}.stripe-plan em{font-size:10px;color:#91a3b8;font-style:normal;font-weight:500}.stripe-plan span{color:#91a3b8;font-size:9px}@media(max-width:650px){.stripe-status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.stripe-status-toolbar{align-items:flex-start;flex-direction:column}.stripe-plan-grid{grid-template-columns:1fr 1fr}}
+/* Independent strategy panels: separate evidence, exits and verified records. */
+.independent-strategies{margin-top:12px;padding:11px;border:1px solid #31445b;border-radius:12px;background:linear-gradient(145deg,#0d1927,#090f18)}
+.independent-strategies>header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}
+.independent-strategies>header div{display:grid;gap:3px}.independent-strategies>header b{font-size:10px;letter-spacing:.12em;color:#bfe8ff}.independent-strategies>header small,.independent-strategies>p{font-size:9px;color:#91a5b9}
+.independent-strategies>header>span{font-size:8px;color:#59e8ad;white-space:nowrap}
+.strategy-mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.strategy-mini{min-width:0;padding:9px;border:1px solid #263b50;border-radius:9px;background:#0a121d}
+.strategy-mini.active{border-color:#1e8d68;background:linear-gradient(145deg,#0b201c,#0a121d)}
+.strategy-mini header{display:flex;justify-content:space-between;gap:6px;align-items:center;margin-bottom:7px}
+.strategy-mini header b{font-size:10px;letter-spacing:.1em;color:#e4f3ff}.strategy-mini header span{font-size:8px;color:#9db0c4;text-align:right}
+.strategy-meter{margin:5px 0}.strategy-meter>div{display:flex;justify-content:space-between;font-size:8px;color:#91a5b9}.strategy-meter>div b{color:#e4f3ff}
+.strategy-meter>i{display:block;height:5px;border-radius:8px;background:#1b2b3c;overflow:hidden;margin-top:3px}
+.strategy-meter em{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,#1c8eff,#48d7ff)}
+.strategy-meter em.sell{background:linear-gradient(90deg,#a96a19,#ffd166)}.strategy-meter em.buy{background:linear-gradient(90deg,#147b62,#3bffad)}
+.strategy-levels{display:grid;gap:4px;margin-top:7px;font-size:8px;color:#b6c7d8}.strategy-levels b{color:#57f0ad;font-size:9px}
+.strategy-record{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:7px;padding-top:6px;border-top:1px solid #203246}
+.strategy-record span{font-size:7px;color:#8398ad;display:grid;gap:2px}.strategy-record b{font-size:10px;color:#e8f3ff}
+.strategy-mini>small{display:block;margin-top:6px;color:#8299ad;font-size:7px;line-height:1.35}
+.independent-strategies>p{margin:8px 1px 0;line-height:1.4}
+@media(max-width:650px){.strategy-mini-grid{grid-template-columns:1fr}.strategy-record span{font-size:8px}.strategy-mini header b{font-size:11px}.strategy-mini>small{font-size:8px}}
+\n</style><style id="master-trader-premium">
 .master-view{padding-bottom:36px}
 .master-heading{align-items:center}
 .master-heading p{margin:7px 0 0;color:#91a5ba;font-size:13px}
@@ -1707,7 +1728,7 @@ window.safeUiError = function(_value, fallback) {
 })();
 const el=id=>document.getElementById(id);
 let lastEventAt=0,liveSocket=null,retryDelay=1000;
-const liveMarkets={},liveSpot={},liveContracts={},contractTokens={},contractBooks={},priceHistory={},contractQuotes={},historyCandles={},tradeTape={};
+const liveMarkets={},liveSpot={},liveContracts={},contractTokens={},contractBooks={},priceHistory={},contractQuotes={},historyCandles={},tradeTape={},liveStrategies={};
 let candleSeconds=60,chartCrosshair=null,chartHistoryLoading=false;
 const chartIndicators={ema9:true,ema21:true,ema50:true,bbands:false,macd:true,vwap:true,volume:true,rsi:true};
 const n=(v,d='—')=>v===null||v===undefined?d:v;
@@ -1802,7 +1823,26 @@ function renderPremiumMarketIntel(m){
  '<div><small>MARKET READ</small><strong>'+((lead==='HEAD-TO-HEAD'||pullClass==='intel-danger')?'CONTESTED / CAUTION':lead)+'</strong><em>Confirm large trades, liquidity and price follow-through before calling control.</em></div>'+
  '</div><p class="premium-intel-foot">Exchange trades and Polymarket contract liquidity are separate evidence sources. Resting orders are not confirmed trades. Stale feeds are not treated as safe.</p></details>';
 }
-function renderMarket(m){
+
+function renderIndependentStrategyPanel(m){
+ const asset=String(m.asset||'').toUpperCase(),event=liveStrategies[asset],plans=Array.isArray(event?.strategies)?event.strategies:[];
+ const names=['SCALP','SNIPE','FLIP','HOLD'];
+ const byName=Object.fromEntries(plans.map(p=>[p.strategy,p]));
+ const fmtPrice=v=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:Number(v)>=100?2:6});
+ const bar=(label,value,cls)=>'<div class="strategy-meter"><div><span>'+label+'</span><b>'+Math.round(Math.max(0,Math.min(100,Number(value)||0)))+'%</b></div><i><em class="'+cls+'" style="width:'+Math.max(0,Math.min(100,Number(value)||0))+'%"></em></i></div>';
+ const cards=names.map(name=>{
+  const p=byName[name]||{},perf=p.performance||{},score=Number(p.evidence_pct)||0,active=Number.isFinite(Number(p.entry_price))&&p.entry_price!==null;
+  const action=String(p.action||'WAITING FOR LIVE DATA'),direction=String(p.direction||'—');
+  const roi=p.expected_profit_pct,live=p.live_profit_pct;
+  const progress=active&&Number.isFinite(Number(live))&&Number(roi)>0?Math.max(0,Math.min(100,Number(live)/Number(roi)*100)):0;
+  const wr=perf.win_rate===null||perf.win_rate===undefined?'—':Number(perf.win_rate).toFixed(1)+'%';
+  const detail=active?'BUY '+fmtPrice(p.entry_price)+' · SELL '+fmtPrice(p.target_price)+' · STOP '+fmtPrice(p.stop_price):'BUY / SELL levels withheld until confirmation';
+  const gain=active&&roi!==null&&roi!==undefined?'TARGET +'+Number(roi).toFixed(2)+'% · NOW '+(Number(live)>=0?'+':'')+Number(live||0).toFixed(2)+'%':'PROFIT TARGET · WAITING FOR QUALIFIED ENTRY';
+  return '<article class="strategy-mini '+(active?'active':'watch')+'"><header><b>'+name+'</b><span>'+direction+' · '+action+'</span></header>'+bar('BUY-IN EVIDENCE',score,'buy')+bar('SELL / TARGET PROGRESS',progress,'sell')+'<div class="strategy-levels"><span>'+detail+'</span><b>'+gain+'</b></div><div class="strategy-record"><span>W <b>'+Number(perf.wins||0)+'</b></span><span>L <b>'+Number(perf.losses||0)+'</b></span><span>WIN RATE <b>'+wr+'</b></span><span>STREAK <b>'+Number(perf.current_streak||0)+' / '+Number(perf.best_streak||0)+'</b></span></div><small>'+String(p.status||'WAITING FOR MARKET DATA')+(p.book_confirmed?' · ORDER BOOK CONFIRMED':' · NEEDS FRESH DEPTH')+(p.spread_bps===null||p.spread_bps===undefined?'':' · SPREAD '+Number(p.spread_bps).toFixed(1)+' BPS')+'</small></article>';
+ }).join('');
+ return '<section class="independent-strategies"><header><div><b>JARVIS INDEPENDENT STRATEGIES</b><small>Each strategy reads the market and tracks its own closed outcomes</small></div><span>'+(event?'LIVE MARKET READ':'WAITING FOR LIVE FEED')+'</span></header><div class="strategy-mini-grid">'+(cards||names.map(name=>'<article class="strategy-mini watch"><header><b>'+name+'</b><span>WAITING</span></header>'+bar('BUY-IN EVIDENCE',0,'buy')+bar('SELL / TARGET PROGRESS',0,'sell')+'<div class="strategy-levels"><span>Entry, target and stop appear only after confirmation</span><b>PROFIT TARGET · WAITING</b></div><div class="strategy-record"><span>W <b>0</b></span><span>L <b>0</b></span><span>WIN RATE <b>—</b></span><span>STREAK <b>0 / 0</b></span></div><small>Waiting for fresh spot trades and order-book depth</small></article>').join(''))+'</div><p>Evidence bars are not win probabilities. Profit targets are estimates before fees and slippage. Performance counts only closed, price-confirmed paper plans.</p></section>';
+}
+\nfunction renderMarket(m){
  if(String(m.asset||'').toUpperCase()==='BTC'&&Number(m.timeframe)===15)renderBrainIntelligence(m);
  const body=document.body;
  const isOwner=body.classList.contains('member-owner');
@@ -1912,7 +1952,7 @@ function renderMarket(m){
  const freeCard='<article class="asset free-market-card '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+(side==='UP'?'UP CALL':side==='DOWN'?'DOWN CALL':'HOLD')+'</span></div><div class="free-call-line"><div><span>INITIAL CALL</span><b class="'+(initialSide==='UP'?'up':initialSide==='DOWN'?'down':'hold')+'">'+(initialSide==='UP'?'▲ UP':initialSide==='DOWN'?'▼ DOWN':'HOLD')+'</b></div><div><span>CURRENT CALL</span><b class="'+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':'HOLD')+'</b></div></div><div class="free-flip-note">FLIPS RECORDED · '+Number(m.flip_count||0)+'</div><div class="metric"><div class="metric-head"><span>FLIP RISK</span><b>'+risk.toFixed(0)+'%</b></div><div class="metric-track"><i class="risk-fill" style="width:'+risk+'%"></i></div></div><div class="free-flip-note">'+(risk>=65?'HIGH CHANGE RISK · CALL MAY FLIP':risk>=35?'WATCH · DIRECTION CAN CHANGE':'LOWER FLIP RISK · KEEP MONITORING')+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span></div></article>';
  if(isFree)return freeCard;
  const premiumIntelHtml=isPremium?renderPremiumMarketIntel(m):'';
- return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+executedFlowHtml+quickRead+outlookPanel+'<div class="asset-meters">'+meter('SIGNAL EVIDENCE',strength,'signal-fill')+meter('FLIP RISK',risk,'risk-fill')+scalpMetric+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+marketProbabilityHTML(m)+goldContext+goldQuotes+tradePlan+positionManagementPanel+snipePanel+snipeEvidencePanel+goldMomentum+brainHtml+recordHtml+premiumIntelHtml+'</article>';
+ return '<article class="asset '+actionClass+'"><div class="asset-top"><div><div class="asset-name">'+m.asset+' <span class="asset-meta">'+m.timeframe+'M</span></div></div><span class="direction '+actionClass+'">'+action+'</span></div><div class="radar-row"><div class="radar '+directionClass+'"><div class="radar-ring ring-one"></div><div class="radar-ring ring-two"></div><div class="radar-core"><b>'+score.toFixed(0)+'%</b><span>SIGNAL</span></div></div><div class="signal-copy"><div class="signal '+directionClass+'">'+(side==='UP'?'▲ UP':side==='DOWN'?'▼ DOWN':action)+'</div><div class="score">'+(spotText==='—'?'':spotText)+'</div><div class="meter"><i class="'+directionClass+'" style="width:'+score+'%"></i></div></div></div>'+sparkHtml+executedFlowHtml+quickRead+outlookPanel+'<div class="asset-meters">'+meter('SIGNAL EVIDENCE',strength,'signal-fill')+meter('FLIP RISK',risk,'risk-fill')+scalpMetric+advancedMetrics+'</div><div class="contract-line">BID <b>'+bid+'</b><span>ASK <b>'+ask+'</b></span>'+goldTicker+'</div>'+marketProbabilityHTML(m)+goldContext+goldQuotes+tradePlan+positionManagementPanel+snipePanel+snipeEvidencePanel+goldMomentum+brainHtml+recordHtml+premiumIntelHtml+(isPremium?renderIndependentStrategyPanel(m):'')+'</article>';
 }
 function renderMarkets(){
  const plan=document.body.classList.contains('member-free')?'free':
@@ -2064,6 +2104,7 @@ el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
  }
 });
 function onEvent(event){
+ if(event.type==='strategy_update'){liveStrategies[String(event.asset||'').toUpperCase()]=event;renderMarkets();return;}
  if(event.type==='jarvis_notification'){showJarvisNotification(event.notification);return;}
  lastEventAt=Date.now();setFeed(true,'LIVE STREAM');
  if(event.type==='connected'){setFeed(true,'LIVE STREAM CONNECTED');return;}
