@@ -129,7 +129,7 @@ class NotificationPolicyTests(unittest.TestCase):
         self.assertEqual(selected_alert["event_type"], "SNIPE_CONFIRMED")
         self.assertIsNone(signal_notification_event(selected, {"snipe_selected_side": "UP", "snipe_selected_status": "CONFIRMED"}))
 
-    def test_scalp_candidate_alert_fires_once_and_uses_soft_sound(self):
+    def test_scalp_candidate_alert_fires_once_with_a_confirmed_opportunity_ding(self):
         event = {
             "type": "signal_update", "asset": "ETH", "timeframe": 15,
             "contract_id": "eth-15m", "side": "DOWN", "scalp_call_qualified": True,
@@ -137,8 +137,8 @@ class NotificationPolicyTests(unittest.TestCase):
         alert_event = signal_notification_event(event, {"scalp_call_qualified": False})
         self.assertEqual(alert_event["event_type"], "SCALP_CANDIDATE")
         notification = classify_notification(alert_event)
-        self.assertEqual(notification["importance"], "standard")
-        self.assertEqual(notification["sound_profile"], "soft")
+        self.assertEqual(notification["importance"], "high")
+        self.assertEqual(notification["sound_profile"], "strong")
         self.assertIsNone(signal_notification_event(event, {"scalp_call_qualified": True}))
 
     def test_position_protection_and_exit_changes_create_risk_alerts(self):
@@ -160,3 +160,31 @@ class NotificationPolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_low_priority_updates_are_silent(self):
+        result = classify_notification({
+            "event_type": "HOLD_CONFIRMATION", "asset": "BTC",
+            "timeframe": 5, "reason": "Trend remains supported.",
+        })
+        self.assertEqual(result["importance"], "standard")
+        self.assertEqual(result["sound_profile"], "silent")
+
+    def test_strategy_entry_and_exit_alert_types_are_supported(self):
+        for event_type, importance in (
+            ("SCALP_CANDIDATE", "high"),
+            ("SNIPE_CONFIRMED", "high"),
+            ("MAJOR_REVERSAL", "high"),
+            ("HOLD_CONFIRMATION", "standard"),
+            ("PROTECT_PROFIT", "high"),
+            ("RISK_EXIT", "critical"),
+            ("TARGET_HIT", "high"),
+            ("STOP_HIT", "critical"),
+        ):
+            with self.subTest(event_type=event_type):
+                result = classify_notification({
+                    "event_type": event_type, "asset": "BTC",
+                    "strategy": "SCALP", "action": "EXIT" if event_type in {"RISK_EXIT", "STOP_HIT"} else "BUY",
+                    "entry": 90000, "target": 90400, "stop": 89750,
+                    "evidence_fingerprint": "test-" + event_type,
+                })
+                self.assertEqual(result["importance"], importance)
