@@ -8,6 +8,17 @@ os.environ.setdefault("DATABASE_URL", "postgresql://unused:unused@127.0.0.1:5432
 import obsidian_practice_worker as worker
 
 
+class OneTimePremiumGrantTests(unittest.TestCase):
+    def test_one_time_month_grant_is_audited_and_does_not_touch_stripe(self):
+        source = Path(worker.__file__).read_text(encoding="utf-8")
+        self.assertIn("OBSIDIAN_ONE_TIME_PREMIUM_GRANT_EMAIL", source)
+        self.assertIn("now()+interval '30 days'", source)
+        self.assertIn("membership.premium_month_granted", source)
+        self.assertIn("app_temporary_membership_grants", source)
+        self.assertIn("obsidian_one_time_membership_grants", source)
+        self.assertNotIn("stripe", source[source.index("def apply_configured_one_time_premium_grant"):source.index("def main():")].lower())
+
+
 class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
     def test_owner_and_premium_accounts_are_not_skipped_without_saved_preferences(self):
         source = Path(worker.__file__).read_text(encoding="utf-8")
