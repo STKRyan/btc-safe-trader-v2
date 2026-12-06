@@ -28,6 +28,8 @@ _TTL = max(15, int(os.getenv("JARVIS_CROSS_VENUE_CACHE_SECONDS", "30")))
 _COINGLASS_TTL = max(90, int(os.getenv("JARVIS_COINGLASS_CACHE_SECONDS", "120")))
 _COINGLASS_CACHE = {}
 _COINGLASS_CACHE_LOCK = threading.RLock()
+_COINGLASS_AUTH_PROBE_LOCK = threading.Lock()
+_COINGLASS_AUTH_PROBE = None
 _TIMEOUT = max(3, min(10, int(os.getenv("JARVIS_CROSS_VENUE_TIMEOUT_SECONDS", "6"))))
 _COINGLASS_KEY = os.getenv("COINGLASS_API_KEY", "").strip()
 
@@ -218,6 +220,29 @@ def _coinglass(asset):
             valid.append(key)
         except Exception as exc:
             errors.append(key + ":" + type(exc).__name__)
+    # If every market endpoint rejects the request, make one cached probe
+    # against CoinGlass' all-plans Supported Coins endpoint. This distinguishes
+    # a missing/invalid key from a market-endpoint permission issue without
+    # ever logging or returning the secret.
+    if not valid and any("CG_CODE_401" in item for item in errors):
+        global _COINGLASS_AUTH_PROBE
+        with _COINGLASS_AUTH_PROBE_LOCK:
+            if _COINGLASS_AUTH_PROBE is None:
+                try:
+                    probe = _get_json(base + "/futures/supported-coins", headers)
+                    probe_code = str(probe.get("code", "UNKNOWN")) if isinstance(probe, dict) else "INVALID_RESPONSE"
+                    probe_msg = str(probe.get("msg") or "")[:160] if isinstance(probe, dict) else ""
+                    _COINGLASS_AUTH_PROBE = {
+                        "status": "KEY_ACCEPTED" if probe_code == "0" else "AUTH_REJECTED",
+                        "code": probe_code, "message": probe_msg or "No provider message",
+                    }
+                except Exception as exc:
+                    _COINGLASS_AUTH_PROBE = {
+                        "status": "PROBE_FAILED", "code": type(exc).__name__,
+                        "message": "Could not reach the public authentication test endpoint",
+                    }
+        result["auth_probe"] = dict(_COINGLASS_AUTH_PROBE)
+
     result.update({
         "available": bool(valid),
         "status": "LIVE" if len(valid) == len(endpoints) else ("PARTIAL" if valid else "UNAVAILABLE"),
@@ -227,8 +252,10 @@ def _coinglass(asset):
     })
     with _COINGLASS_CACHE_LOCK:
         _COINGLASS_CACHE[symbol] = (now, result)
-    print("COINGLASS_FEED_STATUS asset={} status={} endpoints={} errors={}".format(
-        symbol, result["status"], ",".join(valid) or "none", ",".join(errors) or "none"
+    probe_status = (result.get("auth_probe") or {}).get("status", "NOT_NEEDED")
+    print("COINGLASS_FEED_STATUS asset={} status={} endpoints={} auth_probe={} errors={}".format(
+        symbol, result["status"], ",".join(valid) or "none", probe_status,
+        ",".join(errors) or "none"
     ), flush=True)
     return {**result, "cached": False, "age_seconds": 0.0}
 
