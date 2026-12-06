@@ -2033,7 +2033,8 @@ function renderMarket(m){
  const scalpValue=m.scalp_direction_confidence??m.scalp_confidence??m.scalp_pct;
  const scalpDirection=String(m.scalp_direction||m.side||'—').toUpperCase();
  const scalpMove=Number(m.scalp_market_move_pct);
- const scalpTier=String(m.scalp_tier||m.scalp_status||'SCALP WATCH').toUpperCase();
+ const scalpTierValue=String(m.scalp_tier||'').toUpperCase();
+ const scalpTier=scalpTierValue&&scalpTierValue!=='NONE'?scalpTierValue:String(m.scalp_status||'SCALP WATCH').toUpperCase();
  const scalpTarget=m.scalp_target_roi_pct!==null&&m.scalp_target_roi_pct!==undefined?Number(m.scalp_target_roi_pct):null;
  const scalpTargetLabel=scalpTarget!==null&&Number.isFinite(scalpTarget)?' · TARGET +'+scalpTarget.toFixed(0)+'% ROI':'';
  const scalpGate=m.scalp_call_qualified?'ENTRY CHECK PASSED':'ENTRY CHECK BLOCKED · DIRECTION STILL SHOWN';
