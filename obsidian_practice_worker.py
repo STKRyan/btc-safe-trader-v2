@@ -34,6 +34,7 @@ from jarvis_strategy_accounts import (
     STRATEGIES as JARVIS_STRATEGIES, ensure_accounts as ensure_strategy_accounts,
     sync_closed_positions as sync_strategy_account_events,
     account_snapshot as strategy_account_snapshot, stake_for_account, strategy_gate as jarvis_strategy_gate,
+    account_learning_gate,
 )
 
 DATABASE_URL = os.environ["DATABASE_URL"]
@@ -1497,14 +1498,14 @@ def scan_member_auto_paper_trades(conn):
                             # records outcomes but cannot silence the primary read.
                             learning_ok, strategy_sample, strategy_rate = True, 0, None
                         else:
-                            learning_ok, strategy_sample, strategy_rate = jarvis_strategy_learning_gate(
+                            learning_ok, strategy_sample, strategy_rate = account_learning_gate(
                                 conn, user_id, asset, timeframe, selected_strategy
                             )
                             if not learning_ok:
                                 print(
                                     f"JARVIS_STRATEGY_LEARNING_VETO asset={asset} strategy={selected_strategy} "
-                                    f"tf={timeframe}m sample={strategy_sample} recent_win_rate={strategy_rate}% "
-                                    f"threshold=50%", flush=True
+                                    f"tf={timeframe}m sample={strategy_sample} fresh_baseline_win_rate={strategy_rate}% "
+                                    f"threshold=40%", flush=True
                                 )
                                 continue
 
