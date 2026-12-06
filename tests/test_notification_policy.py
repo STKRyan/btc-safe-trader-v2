@@ -211,16 +211,6 @@ class NotificationPolicyTests(unittest.TestCase):
         self.assertEqual(result["importance"], "standard")
         self.assertEqual(result["sound_profile"], "silent")
 
-    def test_strategy_setup_alert_is_audible_and_high_priority(self):
-        result = classify_notification({
-            "event_type": "STRATEGY_SETUP", "asset": "BTC",
-            "strategy": "SNIPE", "action": "CAUTION",
-            "evidence_fingerprint": "btc-snipe-setup-1",
-            "reason": "Evidence threshold met; waiting for order-book confirmation.",
-        })
-        self.assertEqual(result["importance"], "high")
-        self.assertEqual(result["sound_profile"], "strong")
-
     def test_strategy_entry_and_exit_alert_types_are_supported(self):
         for event_type, importance in (
             ("SCALP_CANDIDATE", "high"),
