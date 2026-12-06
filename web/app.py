@@ -2073,10 +2073,8 @@ async def market_history(request: FastAPIRequest, symbol: str = "BTCUSDT", inter
     if plan == "standard" and (symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"} or interval not in {"5m", "15m"}):
         raise HTTPException(status_code=403, detail="Standard market history is limited to BTC, ETH, SOL and XRP on 5-minute and 15-minute intervals.")
     if symbol not in _MARKET_HISTORY_SYMBOLS:
-        from fastapi import HTTPException
         raise HTTPException(status_code=400, detail="Unsupported market symbol")
     if interval not in _MARKET_HISTORY_INTERVALS:
-        from fastapi import HTTPException
         raise HTTPException(status_code=400, detail="Unsupported candle interval")
     limit = max(50, min(500, int(limit)))
     cache_key = symbol + ":" + interval
@@ -2105,7 +2103,6 @@ async def market_history(request: FastAPIRequest, symbol: str = "BTCUSDT", inter
         _market_history_cache[cache_key] = (time.time(), candles)
         return {"ok": True, "symbol": symbol, "interval": interval, "candles": candles, "cached": False}
     except Exception:
-        from fastapi import HTTPException
         raise HTTPException(status_code=502, detail="Historical market candles are temporarily unavailable")
 
 @app.get("/api/v1/snapshot")
