@@ -12,6 +12,7 @@ import signal
 import time
 import uuid
 import threading
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from urllib.parse import urlencode
@@ -1720,6 +1721,20 @@ def apply_configured_one_time_premium_grant(conn):
 def main():
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
+    # The web service applies numbered SQL migrations at startup. The worker
+    # must do the same before starting its member-paper thread, otherwise a
+    # rolling deploy can start a scanner against an older strategy CHECK
+    # constraint (for example, rejecting INITIAL or FLIP paper positions).
+    web_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+    if web_dir not in sys.path:
+        sys.path.insert(0, web_dir)
+    from db_migrations import apply_pending_migrations
+    applied_migrations = apply_pending_migrations()
+    print(
+        "OBSIDIAN_SCHEMA_MIGRATIONS_READY "
+        f"applied={','.join(applied_migrations) if applied_migrations else 'none'}",
+        flush=True,
+    )
     register_coinbase_assets(MEMBER_COINBASE_ASSETS)
     with psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=8) as conn:
         # Apply the one-off member promotion independently of the long-running practice lock.
