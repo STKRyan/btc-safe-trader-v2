@@ -13,6 +13,7 @@ import json
 import os
 import re
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 import urllib.parse
 import urllib.request
@@ -50,6 +51,26 @@ def _mentions_asset(text, asset):
                for term in _asset_terms(asset))
 
 
+def _clob_book(token_id):
+    url = "https://clob.polymarket.com/book?" + urllib.parse.urlencode({"token_id": token_id})
+    payload = _get_json(url)
+    bids = sorted([(float(x.get("price", 0)), float(x.get("size", 0)))
+                   for x in payload.get("bids", [])
+                   if float(x.get("price", 0)) > 0 and float(x.get("size", 0)) > 0],
+                  key=lambda x: x[0], reverse=True)
+    asks = sorted([(float(x.get("price", 0)), float(x.get("size", 0)))
+                   for x in payload.get("asks", [])
+                   if float(x.get("price", 0)) > 0 and float(x.get("size", 0)) > 0],
+                  key=lambda x: x[0])
+    if not bids or not asks or asks[0][0] < bids[0][0]:
+        return {"book_status": "UNAVAILABLE", "best_bid": None, "best_ask": None,
+                "spread": None, "bid_depth_usd": 0.0, "ask_depth_usd": 0.0}
+    return {"book_status": "LIVE", "best_bid": bids[0][0], "best_ask": asks[0][0],
+            "spread": asks[0][0] - bids[0][0],
+            "bid_depth_usd": round(sum(p * s for p, s in bids[:5]), 2),
+            "ask_depth_usd": round(sum(p * s for p, s in asks[:5]), 2)}
+
+
 def _polymarket(asset):
     url = "https://gamma-api.polymarket.com/markets?" + urllib.parse.urlencode({
         "active": "true", "closed": "false", "limit": "100",
@@ -71,20 +92,25 @@ def _polymarket(asset):
             tokens = row.get("clobTokenIds", [])
             if isinstance(tokens, str):
                 tokens = json.loads(tokens)
-            matches.append({
-                "question": question[:240],
-                "slug": row.get("slug"),
-                "end_date": row.get("endDate"),
-                "outcomes": row.get("outcomes"),
+            market = {
+                "question": question[:240], "slug": row.get("slug"),
+                "end_date": row.get("endDate"), "outcomes": row.get("outcomes"),
                 "outcome_prices": prices if isinstance(prices, list) else [],
                 "token_ids": tokens if isinstance(tokens, list) else [],
-                "volume_24h": row.get("volume24hr"),
-                "liquidity": row.get("liquidity"),
-                "active": bool(row.get("active", True)),
-                "closed": bool(row.get("closed", False)),
-                "source": "POLYMARKET_GAMMA",
-                "quote_is_executable": False,
-            })
+                "volume_24h": row.get("volume24hr"), "liquidity": row.get("liquidity"),
+                "active": bool(row.get("active", True)), "closed": bool(row.get("closed", False)),
+                "source": "POLYMARKET_GAMMA", "quote_is_executable": False,
+            }
+            books = []
+            for token in (tokens if isinstance(tokens, list) else [])[:4]:
+                try:
+                    books.append({"token_id": str(token), **_clob_book(str(token))})
+                except Exception as exc:
+                    books.append({"token_id": str(token), "book_status": "UNAVAILABLE",
+                                  "error": type(exc).__name__})
+            market["order_books"] = books
+            market["quote_is_executable"] = any(x.get("book_status") == "LIVE" for x in books)
+            matches.append(market)
         except (TypeError, ValueError):
             continue
     matches.sort(key=lambda x: float(x.get("volume_24h") or 0), reverse=True)
@@ -108,16 +134,26 @@ def _kalshi(asset):
         haystack = title + " " + ticker
         if not _mentions_asset(haystack, asset):
             continue
-        matches.append({
+        market = {
             "ticker": ticker, "title": title[:240],
-            "event_ticker": row.get("event_ticker"),
-            "close_time": row.get("close_time"),
+            "event_ticker": row.get("event_ticker"), "close_time": row.get("close_time"),
             "expiration_time": row.get("expiration_time"),
             "yes_bid": row.get("yes_bid"), "yes_ask": row.get("yes_ask"),
             "no_bid": row.get("no_bid"), "no_ask": row.get("no_ask"),
             "volume": row.get("volume"), "open_interest": row.get("open_interest"),
             "status": row.get("status"), "source": "KALSHI",
-        })
+        }
+        try:
+            book_url = "https://api.elections.kalshi.com/trade-api/v2/markets/" + urllib.parse.quote(ticker, safe="") + "/orderbook"
+            book = _get_json(book_url)
+            orderbook = book.get("orderbook") if isinstance(book, dict) else {}
+            market["orderbook"] = orderbook if isinstance(orderbook, dict) else {}
+            market["orderbook_status"] = "LIVE"
+        except Exception as exc:
+            market["orderbook"] = {}
+            market["orderbook_status"] = "UNAVAILABLE"
+            market["orderbook_error"] = type(exc).__name__
+        matches.append(market)
     matches.sort(key=lambda x: int(x.get("volume") or 0), reverse=True)
     return {"status": "LIVE" if matches else "NO_MATCH",
             "markets": matches[:12], "market_count": len(matches),
@@ -164,15 +200,19 @@ def cross_market_snapshot(asset):
         if cached and now - cached[0] <= _TTL:
             return {**cached[1], "cached": True,
                     "age_seconds": round(now - cached[0], 2)}
+    loaders = {"polymarket": lambda: _polymarket(asset),
+               "kalshi": lambda: _kalshi(asset),
+               "coinglass": lambda: _coinglass(asset)}
     providers = {}
-    for name, loader in (("polymarket", lambda: _polymarket(asset)),
-                         ("kalshi", lambda: _kalshi(asset)),
-                         ("coinglass", lambda: _coinglass(asset))):
-        try:
-            providers[name] = loader()
-        except Exception as exc:
-            providers[name] = {"status": "UNAVAILABLE", "available": False,
-                               "error": type(exc).__name__}
+    with ThreadPoolExecutor(max_workers=3, thread_name_prefix="jarvis-venue") as pool:
+        futures = {pool.submit(loader): name for name, loader in loaders.items()}
+        for future in as_completed(futures):
+            name = futures[future]
+            try:
+                providers[name] = future.result()
+            except Exception as exc:
+                providers[name] = {"status": "UNAVAILABLE", "available": False,
+                                   "error": type(exc).__name__}
     live = sum(1 for row in providers.values() if row.get("status") == "LIVE")
     payload = {
         "type": "cross_market_intelligence",
