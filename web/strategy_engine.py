@@ -45,6 +45,11 @@ class IndependentStrategyEngine:
                 spec["stop_pct"] *= 1.35
                 spec["threshold"] += 3
                 spec["max_hold_seconds"] *= 3
+        if self.timeframe == 15:
+            for spec in self.specs.values():
+                spec["target_pct"] *= 1.5
+                spec["stop_pct"] *= 1.5
+                spec["max_hold_seconds"] *= 3
         self.prices = defaultdict(lambda: deque(maxlen=600))
         self.books = {}
         self.active = {}
@@ -290,10 +295,6 @@ class IndependentStrategyEngine:
             plans = []
             for strategy, base_spec in self.specs.items():
                 spec = dict(base_spec)
-                if self.timeframe == 15:
-                    spec["target_pct"] *= 1.5
-                    spec["stop_pct"] *= 1.5
-                    spec["max_hold_seconds"] *= 3
                 score = evidence_scale(scores[strategy])
                 performance = self._stats(asset, strategy)
                 required_score = spec["threshold"] + (5 if performance["completed"] >= 20 and performance["win_rate"] is not None and performance["win_rate"] < 45 else 0)
