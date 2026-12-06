@@ -41,6 +41,11 @@ def signal_notification_event(event: Any, previous: Any = None) -> dict | None:
         return {**event, "event_type": "SNIPE_CONFIRMED"}
     if bool(event.get("scalp_call_qualified")) and not bool(previous.get("scalp_call_qualified")):
         return {**event, "event_type": "SCALP_CANDIDATE"}
+    # Alert when the managed position actually opens at its published entry,
+    # not on every refresh of the same signal card.
+    if bool(event.get("position_open")) and not bool(previous.get("position_open")):
+        return {**event, "event_type": "ENTRY_CONFIRMATION",
+                "action": "BUY" if str(event.get("side") or "").upper() in {"UP", "BUY"} else "SELL"}
     current_position_action = str(event.get("position_action") or "").upper()
     previous_position_action = str(previous.get("position_action") or "").upper()
     if current_position_action and current_position_action != previous_position_action:
@@ -128,9 +133,9 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
         "action": action or None,
         "title": title,
         "body": reason,
-        "entry": event.get("entry"),
-        "target": event.get("target"),
-        "stop": event.get("stop"),
+        "entry": event.get("entry", event.get("entry_price")),
+        "target": event.get("target", event.get("take_profit_price")),
+        "stop": event.get("stop", event.get("stop_loss_price")),
         "price": event.get("price"),
         "odds": event.get("odds"),
         "side": str(event.get("side") or "").upper()[:8],
