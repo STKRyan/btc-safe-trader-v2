@@ -1028,8 +1028,6 @@ def main():
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
     register_coinbase_assets(MEMBER_COINBASE_ASSETS)
-    threading.Thread(target=market_research_refresh_loop, name="obsidian-web-research", daemon=True).start()
-    threading.Thread(target=member_paper_background_loop, name="obsidian-member-paper", daemon=True).start()
     with psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=8) as conn:
         # A session-level lock prevents two copies from recording the same run.
         # During Render rolling restarts, wait instead of crashing/restart-looping.
@@ -1037,6 +1035,11 @@ def main():
             print("OBSIDIAN_LOCK_WAIT another worker owns the run; retrying in 5s", flush=True)
             time.sleep(5)
         print("OBSIDIAN_LOCK_ACQUIRED", flush=True)
+        # Only the process that owns the global run lock may launch shared
+        # research/member background loops. During rolling deploys, standby
+        # instances wait here instead of duplicating provider traffic.
+        threading.Thread(target=market_research_refresh_loop, name="obsidian-web-research", daemon=True).start()
+        threading.Thread(target=member_paper_background_loop, name="obsidian-member-paper", daemon=True).start()
         initialize(conn)
         # Archive a prior run before this new test token; later restarts keep the current token.
         if FRESH_RUN and LAUNCH_TOKEN:
