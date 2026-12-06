@@ -10,7 +10,7 @@ ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 
 
 def classify_outcome(net_return_pct: float, exit_reason: str | None = None) -> str:
-    if str(exit_reason or "").upper() in {"CONFIRMED_REVERSAL_EXIT", "FLIP_EXIT"}:
+    if str(exit_reason or "").upper() in {"CONFIRMED_REVERSAL_EXIT", "FLIP_EXIT", "MEMBER_FLIPPED"}:
         return "FLIP"
     value = float(net_return_pct)
     return "WIN" if value > 0 else ("LOSS" if value < 0 else "TIE")
