@@ -886,7 +886,7 @@ def scan_member_auto_paper_trades(conn):
       LEFT JOIN app_membership_grants g ON g.user_id=p.user_id
         AND (g.expires_at IS NULL OR g.expires_at>now())
       LEFT JOIN app_billing_accounts b ON b.user_id=p.user_id
-      WHERE p.auto_trade=true
+      WHERE (p.auto_trade=true OR lower(u.email)=lower(%s))
         AND (g.plan IN ('premium','insane')
              OR (b.plan IN ('premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
