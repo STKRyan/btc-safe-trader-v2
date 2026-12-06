@@ -117,7 +117,7 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
     action = str(event.get("action") or "").strip().upper()
     if action not in ACTIONS:
         action = ""
-    explicit = kind in CRITICAL_TYPES | HIGH_TYPES | STANDARD_TYPES
+    explicit = kind in CRITICAL_TYPES | HIGH_TYPES | STANDARD_TYPES | SOFT_TYPES
     strategy_hint = str(event.get("strategy") or "").strip().lower()
     if "parlay" in strategy_hint and kind not in {"PARLAY_LEG_INVALID", "PARLAY_CRITICAL_NEWS"}:
         return None
@@ -131,9 +131,9 @@ def classify_notification(event: Any, previous: Any = None) -> dict | None:
         importance, sound = "critical", "urgent"
     elif kind in {"WHALE_BUY", "WHALE_SELL"}:
         importance, sound = "critical", "whale"
-    elif kind == "LARGE_BUY":
+    elif kind in {"BUY_CONFIRMATION", "LARGE_BUY"}:
         importance, sound = "high", "buy"
-    elif kind == "LARGE_SELL":
+    elif kind in {"SELL_CONFIRMATION", "LARGE_SELL"}:
         importance, sound = "high", "sell"
     elif kind in SOFT_TYPES:
         importance, sound = "standard", "soft"
