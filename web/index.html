@@ -2393,17 +2393,16 @@ el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
  syncJarvisAlertButton();
 });
 function onEvent(event){
- // Every incoming stream event proves the transport is active, including
- // strategy/brain updates that are intentionally handled by early returns.
  lastEventAt=Date.now();
- setFeed(true,'LIVE STREAM');
- if(event.type==='heartbeat'){setFeed(true,'LIVE STREAM CONNECTED');return;}
+ const marketDataEvent=['signal_update','spot_trade','spot_book','spot_candle','contract_book','contract_quote','contract_trade','strategy_update','coinbase_btc_intel'].includes(String(event.type||''));
+ if(marketDataEvent)setFeed(true,'LIVE MARKET FEED');
+ if(event.type==='heartbeat'){if(!marketDataEvent)setFeed(false,'STREAM CONNECTED · WAITING FOR MARKET DATA');return;}
+ if(event.type==='connected'){setFeed(false,'STREAM CONNECTED · WAITING FOR MARKET DATA');return;}
  if(event.type==='strategy_update'){liveStrategies[String(event.asset||'').toUpperCase()+':'+Number(event.timeframe||5)]=event;renderMarkets();return;}
  if(event.type==='coinbase_btc_intel'){liveCoinbaseBTC=event;renderMarkets();return;}
  if(event.type==='coinbase_whale_alert'){const a=event.alert||{};liveCoinbaseAlerts.unshift(a);if(liveCoinbaseAlerts.length>20)liveCoinbaseAlerts.length=20;renderMarkets();return;}
  if(event.type==='jarvis_notification'){showJarvisNotification(event.notification);return;}
- if(event.type==='connected'){setFeed(true,'LIVE STREAM CONNECTED');return;}
- if(event.type==='signal_update'){
+  if(event.type==='signal_update'){
    const rawTf=String(event.timeframe??event.timeframe_minutes??'').trim().toLowerCase();
    const tf=Number(rawTf.endsWith('m')?rawTf.slice(0,-1):rawTf);
    if(Number.isFinite(tf))event.timeframe=tf;
@@ -2467,23 +2466,32 @@ let snapshotAccessDenied=false;
 async function refreshSnapshot(){
  if(snapshotAccessDenied||!document.body.classList.contains('member-authenticated'))return;
  try{
-   const response=await fetch('/api/v1/snapshot',{credentials:'same-origin',cache:'no-store'});
-   if(!response.ok){if(response.status===401||response.status===403){snapshotAccessDenied=true;const message=response.status===401?'SIGN IN TO RESTORE YOUR MARKET SESSION':'MARKET ACCESS RESTRICTED';set('polyStatus',message);set('kalshiStatus',message);}return;}
-   const snapshot=await response.json();
-   for(const event of (snapshot.signals||[])){
-     const key=String(event.asset)+':'+String(event.timeframe);
-     const old=liveMarkets[key];
-     if(!old||Number(event.received_ts||0)>=Number(old.received_ts||0))liveMarkets[key]=event;
-   }
-   for(const event of (snapshot.spot||[])){liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);if(event.type==='spot_book')liveSpot[event.symbol].book_received_ts=Number(event.received_ts||0)}
-   for(const event of (snapshot.contracts||[])){contractTokens[String(event.token_id||'')]=event;if(event.type==='contract_book')contractBooks[String(event.token_id||'')]=event;}for(const event of (snapshot.contract_books||[])){contractBooks[String(event.token_id||'')]=event;}
-   renderMarkets();
-   if(Object.keys(liveMarkets).length)setFeed(true,'LIVE MARKETS');
- }catch(e){}
+  const response=await fetch('/api/v1/snapshot',{credentials:'same-origin',cache:'no-store'});
+  if(!response.ok){
+   if(response.status===401||response.status===403){snapshotAccessDenied=true;const message=response.status===401?'SIGN IN TO RESTORE YOUR MARKET SESSION':'MARKET ACCESS RESTRICTED';set('polyStatus',message);set('kalshiStatus',message);}
+   else setFeed(false,'MARKET SNAPSHOT RETRYING');
+   return;
+  }
+  const snapshot=await response.json();
+  for(const event of (snapshot.signals||[])){
+   const key=String(event.asset)+':'+String(event.timeframe);
+   const old=liveMarkets[key];
+   if(!old||Number(event.received_ts||0)>=Number(old.received_ts||0))liveMarkets[key]=event;
+  }
+  for(const event of (snapshot.spot||[])){liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);if(event.type==='spot_book')liveSpot[event.symbol].book_received_ts=Number(event.received_ts||0)}
+  for(const event of (snapshot.contracts||[])){contractTokens[String(event.token_id||'')]=event;if(event.type==='contract_book')contractBooks[String(event.token_id||'')]=event;}for(const event of (snapshot.contract_books||[])){contractBooks[String(event.token_id||'')]=event;}
+  renderMarkets();
+  const now=Date.now()/1000,spotFresh=(snapshot.spot||[]).some(event=>['spot_trade','spot_book'].includes(event.type)&&now-Number(event.received_ts||0)<=15);
+  if(spotFresh)setFeed(true,'LIVE MARKET FEED');
+  else if((snapshot.signals||[]).length)setFeed(false,'SAVED CALLS · FEED SYNCING');
+  else setFeed(false,'WAITING FOR MARKET SIGNALS');
+ }catch(e){setFeed(false,'MARKET SNAPSHOT RETRYING');}
 }
 window.addEventListener('obsidian-session-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()});
 window.addEventListener('obsidian-membership-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()});
 if(document.body.classList.contains('member-authenticated'))refreshSnapshot();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&document.body.classList.contains('member-authenticated')){snapshotAccessDenied=false;refreshSnapshot();connectStream();}});
+window.addEventListener('online',()=>{if(document.body.classList.contains('member-authenticated')){snapshotAccessDenied=false;refreshSnapshot();connectStream();}});
 setInterval(()=>{if(!snapshotAccessDenied&&document.body.classList.contains('member-authenticated'))refreshSnapshot()},5000)
 
 function renderCommodities15m(data){
