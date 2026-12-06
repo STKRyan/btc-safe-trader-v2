@@ -1667,7 +1667,9 @@ def format_two_sided_snipe(result):
     supporters=", ".join(item.get("supporting_brains") or []) or "no independent brain yet"
     reasons="; ".join((item.get("reasons") or [])[:2])
     entry=item.get("entry_ask"); target=item.get("target_ask"); stop=item.get("stop_ask")
-    marks=(f" · ENTRY {float(entry):.3f} · SNIPE TILL {float(target):.3f} · INVALIDATE {float(stop):.3f}"
+    target_roi=item.get("target_roi_pct")
+    roi_text=f" (+{float(target_roi):.1f}% position ROI)" if target_roi is not None else ""
+    marks=(f" · ENTRY {float(entry):.3f} · SNIPE TILL {float(target):.3f}{roi_text} · INVALIDATE {float(stop):.3f}"
            if entry is not None and target is not None and stop is not None
            else " · target marks warming from fresh contract quote")
     return (f"{direction_fill} {headline} · SNIPE BUILD {evidence_build}/100 · {votes}/3 brains · source confidence {source_confidence}/100 (not win probability) · "
