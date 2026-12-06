@@ -3411,14 +3411,19 @@ def cycle(c):
                 initial_direction=initial_call.get("side")
                 full_reversal=bool(flip_immediate and initial_direction in ("UP","DOWN") and forecast_side in ("UP","DOWN") and forecast_side!=initial_direction)
                 outlook=market_outlook(tech,exchange,coinbase,two_sided)
-                directional_brain_matches=[
-                    b for b in initial_call.get("brains",[])
-                    if b.get("side")==forecast_side and b.get("available") and b.get("fresh")
-                ]
-                signal_confidence=(
-                    round(sum(float(b.get("confidence",0) or 0) for b in directional_brain_matches)/len(directional_brain_matches),1)
-                    if directional_brain_matches else 0.0
-                )
+                initial_brains=initial_call.get("brains",[])
+                up_brain_matches=[b for b in initial_brains if b.get("side")=="UP" and b.get("available") and b.get("fresh")]
+                down_brain_matches=[b for b in initial_brains if b.get("side")=="DOWN" and b.get("available") and b.get("fresh")]
+                up_brain_confidence=(sum(float(b.get("confidence",0) or 0) for b in up_brain_matches)/len(up_brain_matches) if up_brain_matches else 0.0)
+                down_brain_confidence=(sum(float(b.get("confidence",0) or 0) for b in down_brain_matches)/len(down_brain_matches) if down_brain_matches else 0.0)
+                up_chart_evidence=max(0.0,min(100.0,float(tech.get("up_votes",0) or 0)*20.0))
+                down_chart_evidence=max(0.0,min(100.0,float(tech.get("down_votes",0) or 0)*20.0))
+                # Evidence meters are weighted indicator/brain agreement scores, not win probabilities.
+                up_evidence=round(max(0.0,min(100.0,up_chart_evidence*0.45+up_brain_confidence*0.55)),1)
+                down_evidence=round(max(0.0,min(100.0,down_chart_evidence*0.45+down_brain_confidence*0.55)),1)
+                evidence_side=(forecast_side if forecast_side in ("UP","DOWN") else
+                    "UP" if up_evidence>down_evidence else "DOWN" if down_evidence>up_evidence else "BALANCED")
+                signal_confidence=(up_evidence if evidence_side=="UP" else down_evidence if evidence_side=="DOWN" else 0.0)
                 main_flip_risk=(
                     flip_risk(decision_tech,forecast_side,float(exchange.get("imbalance",0) or 0))
                     if forecast_side in ("UP","DOWN") else 50
@@ -3446,7 +3451,7 @@ def cycle(c):
                     "snipe_selected_confidence":active_snipe.get("confidence",0),
                     "snipe_selected_flip_risk":active_snipe.get("flip_risk",100),
                     "snipe_up":snipe_up.get("status","NO SNIPE"),
-                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"snipe_up_evidence":snipe_up.get("evidence_score",0),"snipe_down_evidence":snipe_down.get("evidence_score",0),"three_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (two_sided.get("brains") or [])],"initial_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (initial_call.get("brains") or [])],"three_brain_up":snipe_up.get("votes",0),"three_brain_down":snipe_down.get("votes",0),"snipe_flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":signal_confidence,"signal_confidence":signal_confidence,"forecast_record":{"wins":forecast_record["wins"],"flips":forecast_record["flips"],"losses":forecast_record["losses"],"sample":forecast_record["sample"],"win_rate":forecast_record["win_rate"],"current_streak":forecast_record["current_streak"],"best_streak":forecast_record["best_streak"]},"snipe_record":{"wins":snipe_record["wins"],"losses":snipe_record["losses"],"sample":snipe_record["sample"],"win_rate":snipe_record["win_rate"],"current_streak":snipe_record["current_streak"],"best_streak":snipe_record["best_streak"]},"received_ts":time.time()
+                    "snipe_down":snipe_down.get("status","NO SNIPE"),"snipe_up_confidence":snipe_up.get("confidence",0),"snipe_down_confidence":snipe_down.get("confidence",0),"snipe_up_evidence":snipe_up.get("evidence_score",0),"snipe_down_evidence":snipe_down.get("evidence_score",0),"three_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (two_sided.get("brains") or [])],"initial_brains":[{"name":str(b.get("name","")).upper(),"side":b.get("side") or "WAIT","confidence":b.get("confidence",0),"available":bool(b.get("available")),"fresh":bool(b.get("fresh"))} for b in (initial_call.get("brains") or [])],"three_brain_up":snipe_up.get("votes",0),"three_brain_down":snipe_down.get("votes",0),"snipe_flip_risk":float((snipe_up if snipe_up.get("flip_risk",100)<=snipe_down.get("flip_risk",100) else snipe_down).get("flip_risk",100)),"strength":signal_confidence,"signal_confidence":signal_confidence,"up_evidence":up_evidence,"down_evidence":down_evidence,"signal_evidence_side":evidence_side,"evidence_basis":"weighted chart-vote and fresh independent-brain agreement score; not a probability","forecast_record":{"wins":forecast_record["wins"],"flips":forecast_record["flips"],"losses":forecast_record["losses"],"sample":forecast_record["sample"],"win_rate":forecast_record["win_rate"],"current_streak":forecast_record["current_streak"],"best_streak":forecast_record["best_streak"]},"snipe_record":{"wins":snipe_record["wins"],"losses":snipe_record["losses"],"sample":snipe_record["sample"],"win_rate":snipe_record["win_rate"],"current_streak":snipe_record["current_streak"],"best_streak":snipe_record["best_streak"]},"received_ts":time.time()
                 })
                 lr=learning_adjustment(c,asset,tf)
                 wr=(f" · recent {lr['win_rate']:.0f}%/{lr['sample']} · flips {lr['flip_rate']*100:.0f}%"
