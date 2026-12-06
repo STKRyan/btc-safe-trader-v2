@@ -11,6 +11,15 @@ ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT / 'web' / 'index.html'
 
 class DashboardHtmlTests(unittest.TestCase):
+    def test_members_are_prompted_to_refresh_when_a_new_release_is_live(self):
+        source = HTML.read_text(encoding='utf-8')
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        self.assertIn('id="jarvisReleaseNotice"', source)
+        self.assertIn('Refresh your page to load the latest Jarvis updates and calls.', source)
+        self.assertIn("window.location.reload()", source)
+        self.assertIn("setInterval(checkRelease,45000)", source)
+        self.assertIn('@app.get("/api/v1/version")', app)
+        self.assertIn('or path == "/api/v1/version"', app)
     def test_html_ids_and_named_script_modules_are_unique(self):
         source = HTML.read_text(encoding='utf-8')
         class IdCollector(HTMLParser):
