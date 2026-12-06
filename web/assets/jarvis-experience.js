@@ -7,6 +7,7 @@
     '.topbar .brand #menuToggle{display:grid!important;place-items:center!important;flex:0 0 44px!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;position:relative!important;z-index:100!important;border:1px solid #45dfff88!important;border-radius:12px!important;background:linear-gradient(145deg,#13283a,#101522)!important;box-shadow:0 0 18px #45dfff20!important}',
     '.topbar .brand #menuToggle .menu-lines{display:grid!important;gap:5px!important}',
     '.topbar .brand #menuToggle .menu-lines i{display:block!important;width:19px!important;height:2px!important;border-radius:2px!important;background:#c5f7ff!important;box-shadow:0 0 8px #45dfff88!important}',
+    'body.member-owner #quickAdminNav:not([hidden]){display:inline-flex!important;align-items:center!important}',
     '#drawer.drawer{display:flex!important;flex-direction:column!important;overflow-y:auto!important;overscroll-behavior:contain!important}',
     '.jarvis-drawer-label{padding:13px 11px 4px;color:#55dfff;font-size:8px;font-weight:950;letter-spacing:.19em;text-transform:uppercase}',
     '#drawer .nav-item{min-height:46px!important;border-radius:11px!important;font-size:11px!important}',
