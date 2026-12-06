@@ -1849,6 +1849,9 @@ function renderMarket(m){
  };
  const evidence=Math.max(0,Math.min(100,Number(m.signal_confidence??score)||0));
  const strength=Number.isFinite(evidence)?evidence:score;
+ const activeSnipeValue=activeSnipeSide==='UP'?snipeUp:activeSnipeSide==='DOWN'?snipeDown:null;
+ const activeSnipeStatus=String(m.snipe_selected_status||(activeSnipeSide==='UP'?m.snipe_up:activeSnipeSide==='DOWN'?m.snipe_down:'')||'NONE').toUpperCase();
+ const activeSnipeConfirmed=['UP','DOWN'].includes(activeSnipeSide)&&activeSnipeStatus==='CONFIRMED';
  const hasDirectionalCall=['BUY','SELL'].includes(action);
  const opportunityTier=!hasDirectionalCall||strength<50?'NO CONFIRMATION':risk>=65?'VERY HIGH RISK':strength>=70&&risk<=30&&(Boolean(m.scalp_call_qualified)||activeSnipeConfirmed)?'PROMISING':'RISKY';
  const opportunityTierClass=opportunityTier==='PROMISING'?'promising':opportunityTier==='RISKY'?'risky':opportunityTier==='VERY HIGH RISK'?'very-high':'unconfirmed';
@@ -1859,9 +1862,6 @@ function renderMarket(m){
  const positionManagementPanel=hasPosition
   ?'<div class="position-management-note"><div><b>OPEN PAPER '+escapeHtml(m.position_trade_mode||'POSITION')+'</b><strong class="'+(positionRoi!==null&&positionRoi>=0?'up': 'down')+'">'+(positionRoi===null?'MARK UNAVAILABLE':(positionRoi>0?'+':'')+positionRoi.toFixed(2)+'%')+'</strong></div><p>'+escapeHtml(m.position_action||'MONITORING POSITION')+'</p><small>'+escapeHtml(m.position_recovery_status||'RECOVERY CHECK RUNNING')+' · Peak '+(m.position_peak_roi_pct===null||m.position_peak_roi_pct===undefined?'—':Number(m.position_peak_roi_pct).toFixed(2)+'%')+'</small></div>'
   :'';
- const activeSnipeValue=activeSnipeSide==='UP'?snipeUp:activeSnipeSide==='DOWN'?snipeDown:null;
- const activeSnipeStatus=String(m.snipe_selected_status||(activeSnipeSide==='UP'?m.snipe_up:activeSnipeSide==='DOWN'?m.snipe_down:'')||'NONE').toUpperCase();
- const activeSnipeConfirmed=['UP','DOWN'].includes(activeSnipeSide)&&activeSnipeStatus==='CONFIRMED';
  const activeSnipeLabel=activeSnipeConfirmed?'ACTIVE SNIPE · '+activeSnipeSide:'NO CONFIRMED SNIPE';
  const activeSnipeClass=activeSnipeConfirmed?activeSnipeSide.toLowerCase():'waiting';
  const activeSnipeReason=activeSnipeConfirmed?(m.snipe_reason||('Selected '+activeSnipeSide+' snipe has '+(activeSnipeValue===null?'unavailable':activeSnipeValue.toFixed(0)+'%')+' directional evidence.')):'No selected direction has met the confirmation rules. Snipe evidence remains separate from the main market call.';
