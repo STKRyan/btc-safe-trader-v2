@@ -529,8 +529,13 @@ def scalp_strategy_decision(asset, timeframe_minutes=5, conn=None):
 
 
 
-def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None):
-    """Directional fallback only when chart evidence exists but is weaker than normal entry."""
+def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None, min_indicator_votes=2):
+    """Directional fallback only when chart evidence exists but is weaker than normal entry.
+
+    INITIAL may pass one chart indicator plus a matching higher-timeframe trend;
+    specialist fallbacks retain the stricter two-indicator requirement.
+    """
+    min_indicator_votes = max(1, min(2, int(min_indicator_votes or 2)))
     timeframe = int(timeframe_minutes)
     if timeframe not in (5, 15, 60, 240):
         return None
@@ -541,11 +546,15 @@ def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None):
                for key in ("macd", "rsi", "ema_trend", "vwap")]
     up_votes = sum(side == "UP" for side in primary)
     down_votes = sum(side == "DOWN" for side in primary)
-    direction = "UP" if up_votes >= 2 and up_votes > down_votes else (
-        "DOWN" if down_votes >= 2 and down_votes > up_votes else None
+    direction = "UP" if up_votes >= min_indicator_votes and up_votes > down_votes else (
+        "DOWN" if down_votes >= min_indicator_votes and down_votes > up_votes else None
     )
     if not direction or context_side != direction:
-        print(f"OBSIDIAN_HIGH_FLIP_NO_CALL asset={asset} tf={timeframe}m reason=no_two_indicator_alignment_with_higher_timeframe", flush=True)
+        print(
+            f"OBSIDIAN_HIGH_FLIP_NO_CALL asset={asset} tf={timeframe}m "
+            f"reason=needs_{min_indicator_votes}_chart_indicator_votes_and_matching_higher_timeframe",
+            flush=True,
+        )
         return None
 
     market = market_brain(asset, timeframe, allow_abstain=True)
@@ -1328,7 +1337,10 @@ def scan_member_auto_paper_trades(conn):
                                 else:
                                     evidence_cache[evidence_key] = three_brain_decision(asset, timeframe, conn)
                                     if evidence_cache[evidence_key] is None and requested_strategy in ("initial", "hold", "mixed"):
-                                        evidence_cache[evidence_key] = high_flip_fallback_decision(asset, timeframe, conn)
+                                        evidence_cache[evidence_key] = high_flip_fallback_decision(
+                                            asset, timeframe, conn,
+                                            min_indicator_votes=1 if requested_strategy == "initial" else 2,
+                                        )
                                         if evidence_cache[evidence_key] is not None and requested_strategy == "initial":
                                             print(f"OBSIDIAN_INITIAL_HIGH_FLIP_CALL asset={asset} tf={timeframe}m side={evidence_cache[evidence_key]['direction']}", flush=True)
                             except Exception as exc:
