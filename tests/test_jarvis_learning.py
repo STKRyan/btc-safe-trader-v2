@@ -32,6 +32,14 @@ class JarvisLearningTests(unittest.TestCase):
         self.assertIn('strategy="FLIP"', worker)
         self.assertIn('JARVIS_FLIP_ENTRY', worker)
 
+    def test_primary_initial_strategy_is_allowed_on_paper_positions(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        learning = (root / "jarvis_learning.py").read_text()
+        migration = (root / "migrations" / "020_jarvis_flip_positions.sql").read_text()
+        self.assertIn("CHECK (strategy IN ('initial','scalp','snipe','hold','mixed','flip'))", learning)
+        self.assertIn("CHECK (strategy IN ('initial','scalp','snipe','hold','mixed','flip'))", migration)
+
     def test_market_structure_detects_higher_highs_and_lows(self):
         closes = [1, 2, 3, 4, 3, 4, 5, 6]
         highs = [2, 3, 4, 5, 4, 5, 6, 7]
