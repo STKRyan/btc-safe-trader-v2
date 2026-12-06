@@ -1847,6 +1847,8 @@ function renderMarket(m){
   const profit=actualRoi;
   return '<div class="profit-tier '+kind+'"><div><b>'+label+'</b><strong>+'+actualRoi.toFixed(1)+'%</strong></div><small>BUY '+priceLabel(entryAsk)+' · SELL '+(reachable?priceLabel(exitPrice):'0.990 max')+' · ~$'+profit.toFixed(2)+' per $100 paper stake'+(reachable?'':' · target capped by contract payout')+'</small></div>';
  };
+ const evidence=Math.max(0,Math.min(100,Number(m.signal_confidence??score)||0));
+ const strength=Number.isFinite(evidence)?evidence:score;
  const hasDirectionalCall=['BUY','SELL'].includes(action);
  const opportunityTier=!hasDirectionalCall||strength<50?'NO CONFIRMATION':risk>=65?'VERY HIGH RISK':strength>=70&&risk<=30&&(Boolean(m.scalp_call_qualified)||activeSnipeConfirmed)?'PROMISING':'RISKY';
  const opportunityTierClass=opportunityTier==='PROMISING'?'promising':opportunityTier==='RISKY'?'risky':opportunityTier==='VERY HIGH RISK'?'very-high':'unconfirmed';
@@ -1871,8 +1873,6 @@ function renderMarket(m){
  const goldTicker=isGold&&m.contract_id?'<span class="gold-ticker">'+escapeHtml(m.contract_id)+'</span>':'';
  const goldQuotes=isGold?'<div class="gold-quotes"><span>YES <b>'+(m.yes_bid==null?'—':Number(m.yes_bid).toFixed(3))+'</b> / <b>'+(m.yes_ask==null?'—':Number(m.yes_ask).toFixed(3))+'</b></span><span>NO <b>'+(m.no_bid==null?'—':Number(m.no_bid).toFixed(3))+'</b> / <b>'+(m.no_ask==null?'—':Number(m.no_ask).toFixed(3))+'</b></span></div>':'';
 
- const evidence=Math.max(0,Math.min(100,Number(m.signal_confidence??score)||0));
- const strength=Number.isFinite(evidence)?evidence:score;
  const meter=(label,value,kind)=>'<div class="metric"><div class="metric-head"><span>'+label+'</span><b>'+Math.round(value)+'%</b></div><div class="metric-track"><i class="'+kind+'" style="width:'+value+'%"></i></div></div>';
  const scalpValue=m.scalp_direction_confidence??m.scalp_confidence??m.scalp_pct;
  const scalpDirection=String(m.scalp_direction||m.side||'—').toUpperCase();
