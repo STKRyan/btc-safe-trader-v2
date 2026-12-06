@@ -10,6 +10,7 @@ import argparse, json, math, os, re, sqlite3, sys, time, threading, queue
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 import requests
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot, set_live_event_sink
@@ -36,6 +37,7 @@ JARVIS_KNOWLEDGE_TOKEN=os.getenv("JARVIS_KNOWLEDGE_TOKEN","").strip()
 _JARVIS_CACHE={}
 _JARVIS_LAST_PUBLISH={}
 _JARVIS_LAST_ERROR=0.0
+_JARVIS_PUBLISH_POOL=ThreadPoolExecutor(max_workers=6,thread_name_prefix="jarvis-knowledge-publish")
 
 
 def jarvis_peer_context(asset, timeframe):
@@ -90,32 +92,38 @@ def jarvis_peer_context(asset, timeframe):
     _JARVIS_CACHE[key]=(stamp,result);return result
 
 
+def _send_jarvis_knowledge_event(event, stamp):
+    """Perform shared-knowledge HTTP work off the market-analysis thread."""
+    global _JARVIS_LAST_ERROR
+    try:
+        response=requests.post(JARVIS_KNOWLEDGE_URL,json=event,
+            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
+        response.raise_for_status()
+    except Exception:
+        if stamp-_JARVIS_LAST_ERROR>60:
+            print("Jarvis shared knowledge is temporarily unavailable; local learning remains active.",flush=True)
+            _JARVIS_LAST_ERROR=stamp
+
+
 def jarvis_publish(event, force=False):
-    """Share compact, sanitized market snapshots and resolved outcomes across bots."""
+    """Queue compact market snapshots so shared-knowledge HTTP never blocks a scan."""
     if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:return
     key=(str(event.get("asset","")).upper(),int(event.get("timeframe",5)),str(event.get("event_type","market_snapshot")))
     stamp=time.time()
     if not force and stamp-_JARVIS_LAST_PUBLISH.get(key,0)<10:return
     _JARVIS_LAST_PUBLISH[key]=stamp
     try:
-        response=requests.post(JARVIS_KNOWLEDGE_URL,json=event,
-            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
-        response.raise_for_status()
-    except Exception:
-        global _JARVIS_LAST_ERROR
-        if stamp-_JARVIS_LAST_ERROR>60:
-            print("Jarvis shared knowledge is temporarily unavailable; local learning remains active.",flush=True)
-            _JARVIS_LAST_ERROR=stamp
+        _JARVIS_PUBLISH_POOL.submit(_send_jarvis_knowledge_event,dict(event),stamp)
+    except RuntimeError:
+        return
 
 
 def jarvis_publish_batch(events, max_workers=12):
-    """Publish settled market memories concurrently without blocking one-by-one."""
+    """Queue settled market memories on the shared publisher pool."""
     events=list(events or [])
     if not events or not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:return
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=min(max(1,int(max_workers)),len(events)),
-                            thread_name_prefix="jarvis-knowledge-publish") as pool:
-        list(pool.map(lambda event: jarvis_publish(event,force=True),events))
+    for event in events:
+        jarvis_publish(event,force=True)
 
 DAILY_LOSS_LIMIT = max(1.0, float(os.getenv("DAILY_LOSS_LIMIT_USD", str(PAPER_STARTING_BANKROLL * 0.01))))
 MAX_OPEN = min(10, max(1, int(os.getenv("MAX_OPEN_PAPER_TRADES", "5"))))
@@ -3260,6 +3268,7 @@ def cycle(c):
         exchange_cycle=exchange_snapshot(asset,seconds=5)
         coinbase_cycle=coinbase_snapshot(asset,seconds=10)
         for tf in tfs:
+            market_analysis_started=time.monotonic()
             tech=tech_by_timeframe[tf]
             manage_open_calls(c,asset,tech,timeframe=tf,peer_context=peer_by_timeframe[tf])
             try:
@@ -3494,6 +3503,9 @@ def cycle(c):
                 lines.append(f"**{asset} {tf}m** · **{side}** ({decision_tech['score']:+d}/5 net) · {vote_line}{flip_display} · RSI {tech['rsi']:.0f} · 1m {tech['move1']:+.3f}% · 3m {tech['move3']:+.3f}% · RANGE 20m {tech['range_position']:.0f}% · 10m {tech['move10']:+.3f}%\n{action_display}{wr}\n⚡ SCALP: {scalp_display}\n{outlook_line}\nHOLD OUTLOOK: {live_hold_outlook(tech,side,two_sided)[0]}/100 · {live_hold_outlook(tech,side,two_sided)[1]}\n{format_two_sided_snipe(two_sided)}")
             except Exception as e:
                 msg=f"**{asset} {tf}m** · SCAN ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg)
+            market_analysis_elapsed=time.monotonic()-market_analysis_started
+            if market_analysis_elapsed>2:
+                print(f"MARKET ANALYSIS {asset} {tf}m · {market_analysis_elapsed:.2f}s",flush=True)
     asset_scan_elapsed=time.monotonic()-asset_scan_started
     if asset_scan_elapsed>3:print(f"ASSET ANALYSIS · {asset_scan_elapsed:.2f}s · {len(candidate_pool)} preliminary candidates",flush=True)
     if candidate_pool:
