@@ -2409,6 +2409,14 @@ async def stream(websocket: WebSocket):
                 await websocket.send_json(event)
         while True:
             message = await websocket.receive_text()
+            # Browser clients send a lightweight ping every few seconds. Reply
+            # explicitly so an idle-but-healthy stream is not marked offline.
+            if message.strip().lower() == "ping":
+                await websocket.send_json({
+                    "type": "heartbeat",
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                })
+                continue
             try:
                 control = json.loads(message)
             except (TypeError, ValueError):
