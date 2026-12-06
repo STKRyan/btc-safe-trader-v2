@@ -344,10 +344,17 @@ async def _process_strategy_event(event: dict, timeframe: int = 5):
                 action = "BUY" if str(plan.get("direction") or "").upper() == "UP" else "SELL"
                 title = f"{asset} {strategy} {plan.get('direction')} CALL"
                 persistence_note = "Persisted outcome tracking is active." if plan.get("persisted") else "Session-only paper tracking; persistent outcome history is unavailable."
+                quick_exit = plan.get("quick_exit") or plan
+                risk_hold = plan.get("risk_hold") or {}
+                quick_target_pct = quick_exit.get("expected_profit_pct")
+                risk_target_pct = risk_hold.get("expected_profit_pct")
                 reason = (
                     f"Evidence {plan.get('evidence_pct')} / 100; live order book confirmed; "
-                    f"entry {plan.get('entry_price')}; target {plan.get('target_price')}; "
-                    f"stop {plan.get('stop_price')}. This is a paper signal, not an order. {persistence_note}"
+                    f"entry {plan.get('entry_price')}; QUICK TAKE PROFIT target {plan.get('target_price')} "
+                    f"({quick_target_pct}% gross); QUICK stop {plan.get('stop_price')}. "
+                    f"Separate RISK HOLD target {risk_hold.get('target_price')} "
+                    f"({risk_target_pct}% gross), with risk stop {risk_hold.get('stop_price')}. "
+                    f"Quick and risk-hold tracks have separate paper outcomes. This is not an order. {persistence_note}"
                 )
                 source_id = f"{asset}:{strategy}:entry:{plan.get('entry_price')}:{result.get('updated_at')}"
             else:
@@ -363,6 +370,35 @@ async def _process_strategy_event(event: dict, timeframe: int = 5):
                         f"realized gross return {last_exit.get('realized_pct')}%."
                     )
                     source_id = f"{asset}:{strategy}:exit:{last_exit.get('closed_at')}"
+
+            risk_plan = plan.get("risk_hold") or {}
+            prior_risk_plan = (prior.get("risk_hold") or {}) if isinstance(prior, dict) else {}
+            risk_open = risk_plan.get("entry_price") is not None
+            risk_was_open = prior_risk_plan.get("entry_price") is not None
+            if risk_open and not risk_was_open:
+                risk_perf = risk_plan.get("performance") or {}
+                risk_reason = (
+                    f"Independent higher-risk hold call. Entry {risk_plan.get('entry_price')}; "
+                    f"HOLD UNTIL {risk_plan.get('target_price')} for "
+                    f"{risk_plan.get('expected_profit_pct')}% gross target; protective stop "
+                    f"{risk_plan.get('stop_price')}. Hold evidence {risk_plan.get('hold_pct')}/100. "
+                    f"Separate risk-hold record: {risk_perf.get('wins',0)} wins, "
+                    f"{risk_perf.get('losses',0)} losses, streak {risk_perf.get('current_streak',0)}."
+                )
+                await broadcast({
+                    "type": "strategy_alert",
+                    "event_type": "RISK_HOLD_CALL",
+                    "asset": asset, "symbol": asset + "USDT",
+                    "timeframe": result.get("timeframe", 5), "strategy": strategy,
+                    "action": "RISK HOLD", "side": risk_plan.get("direction"),
+                    "price": result.get("price"), "entry": risk_plan.get("entry_price"),
+                    "target": risk_plan.get("target_price"), "stop": risk_plan.get("stop_price"),
+                    "signal_confidence": risk_plan.get("evidence_pct"),
+                    "evidence_fingerprint": f"{asset}:{strategy}:risk-hold:{risk_plan.get('entry_price')}:{result.get('updated_at')}",
+                    "source_event_id": f"{asset}:{strategy}:risk-hold:{risk_plan.get('entry_price')}:{result.get('updated_at')}",
+                    "market_type": "spot_paper", "title": f"{asset} {strategy} · RISK HOLD UNTIL TARGET",
+                    "reason": risk_reason, "confirmed": True,
+                })
 
             if event_type:
                 await broadcast({
