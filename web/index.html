@@ -1823,7 +1823,7 @@ window.safeUiError = function(_value, fallback) {
  }catch(_){}
 })();
 const el=id=>document.getElementById(id);
-let lastEventAt=0,liveSocket=null,retryDelay=1000;
+let lastEventAt=0,lastMarketDataAt=0,liveSocket=null,retryDelay=1000;
 const liveMarkets={},liveSpot={},liveContracts={},contractTokens={},contractBooks={},priceHistory={},contractQuotes={},historyCandles={},tradeTape={},liveStrategies={};
 let liveCoinbaseBTC=null;const liveCoinbaseAlerts=[];
 let candleSeconds=60,chartCrosshair=null,chartHistoryLoading=false;
@@ -2418,9 +2418,12 @@ el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
 function onEvent(event){
  lastEventAt=Date.now();
  const marketDataEvent=['signal_update','spot_trade','spot_book','spot_candle','contract_book','contract_quote','contract_trade','strategy_update','coinbase_btc_intel'].includes(String(event.type||''));
- if(marketDataEvent)setFeed(true,'LIVE MARKET FEED');
- if(event.type==='heartbeat'){if(!marketDataEvent)setFeed(false,'STREAM CONNECTED · WAITING FOR MARKET DATA');return;}
- if(event.type==='connected'){setFeed(false,'STREAM CONNECTED · WAITING FOR MARKET DATA');return;}
+ if(marketDataEvent){lastMarketDataAt=Date.now();setFeed(true,'LIVE MARKET FEED');}
+ // Heartbeats prove the socket is alive; they are not evidence that market data stopped.
+ if(event.type==='heartbeat'||event.type==='connected'){
+  if(!lastMarketDataAt||Date.now()-lastMarketDataAt>30000)setFeed(false,'STREAM CONNECTED · VERIFYING MARKET DATA');
+  return;
+ }
  if(event.type==='strategy_update'){liveStrategies[String(event.asset||'').toUpperCase()+':'+Number(event.timeframe||5)]=event;renderMarkets();return;}
  if(event.type==='coinbase_btc_intel'){liveCoinbaseBTC=event;renderMarkets();return;}
  if(event.type==='coinbase_whale_alert'){const a=event.alert||{};liveCoinbaseAlerts.unshift(a);if(liveCoinbaseAlerts.length>20)liveCoinbaseAlerts.length=20;renderMarkets();return;}
@@ -2473,7 +2476,7 @@ function connectStream(){
  if(liveSocket&&(liveSocket.readyState===WebSocket.CONNECTING||liveSocket.readyState===WebSocket.OPEN))return;
  const protocol=location.protocol==='https:'?'wss:':'ws:';
  liveSocket=new WebSocket(protocol+'//'+location.host+'/api/v1/stream');
- liveSocket.onopen=()=>{retryDelay=1000;setFeed(true,'LIVE STREAM CONNECTED');lastEventAt=Date.now()};
+ liveSocket.onopen=()=>{retryDelay=1000;setFeed(false,'STREAM CONNECTED · VERIFYING MARKET DATA');lastEventAt=Date.now()};
  liveSocket.onmessage=message=>{try{onEvent(JSON.parse(message.data))}catch(e){}};
  liveSocket.onerror=()=>{setFeed(false,'STREAM INTERRUPTED')};
  liveSocket.onclose=event=>{
@@ -2505,10 +2508,12 @@ async function refreshSnapshot(){
   for(const event of (snapshot.contracts||[])){contractTokens[String(event.token_id||'')]=event;if(event.type==='contract_book')contractBooks[String(event.token_id||'')]=event;}for(const event of (snapshot.contract_books||[])){contractBooks[String(event.token_id||'')]=event;}
   renderMarkets();
   const now=Date.now()/1000,spotFresh=(snapshot.spot||[]).some(event=>['spot_trade','spot_book'].includes(event.type)&&now-Number(event.received_ts||0)<=15);
-  if(spotFresh)setFeed(true,'LIVE MARKET FEED');
+  if(spotFresh){lastMarketDataAt=Date.now();setFeed(true,'LIVE MARKET FEED');}
+  else if(lastMarketDataAt&&Date.now()-lastMarketDataAt<=30000){setFeed(true,'LIVE MARKET FEED');}
+  else if(liveSocket&&liveSocket.readyState===WebSocket.OPEN)setFeed(false,'STREAM CONNECTED · MARKET DATA STALE');
   else if((snapshot.signals||[]).length)setFeed(false,'SAVED CALLS · FEED SYNCING');
   else setFeed(false,'WAITING FOR MARKET SIGNALS');
- }catch(e){setFeed(false,'MARKET SNAPSHOT RETRYING');}
+ }catch(e){if(!lastMarketDataAt||Date.now()-lastMarketDataAt>30000)setFeed(false,'MARKET SNAPSHOT RETRYING');}
 }
 window.addEventListener('obsidian-session-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()});
 window.addEventListener('obsidian-membership-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()});
@@ -2553,8 +2558,14 @@ setInterval(()=>{if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){try{live
 setInterval(()=>{
  if(lastEventAt){
    const age=Math.round((Date.now()-lastEventAt)/1000);
-   if(age>8)setFeed(false,'NO RECENT MARKET EVENTS');
    if(el('latency'))el('latency').textContent='LAST EVENT '+age+'s AGO';
+ }
+ if(lastMarketDataAt){
+  const marketAge=Math.round((Date.now()-lastMarketDataAt)/1000);
+  if(marketAge<=30)setFeed(true,'LIVE MARKET FEED');
+  else setFeed(false,liveSocket&&liveSocket.readyState===WebSocket.OPEN?'MARKET DATA STALE · STREAM CONNECTED':'RECONNECTING');
+ }else if(liveSocket&&liveSocket.readyState===WebSocket.OPEN){
+  setFeed(false,'STREAM CONNECTED · VERIFYING MARKET DATA');
  }
 },1000);
 
