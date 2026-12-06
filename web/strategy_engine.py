@@ -195,8 +195,11 @@ class IndependentStrategyEngine:
                             continue
                     return total
                 bid_usd, ask_usd = depth(bids), depth(asks)
+                best_bid = _num(bids[0][0] if bids and isinstance(bids[0], (list, tuple)) else (bids[0].get("price") if bids else None))
+                best_ask = _num(asks[0][0] if asks and isinstance(asks[0], (list, tuple)) else (asks[0].get("price") if asks else None))
+                spread_bps = ((best_ask - best_bid) / ((best_ask + best_bid) / 2) * 10000) if best_bid and best_ask and best_ask >= best_bid else None
                 self.books[asset] = {"at": now, "imbalance": (bid_usd - ask_usd) / max(1.0, bid_usd + ask_usd),
-                                     "bid_usd": bid_usd, "ask_usd": ask_usd}
+                                     "bid_usd": bid_usd, "ask_usd": ask_usd, "spread_bps": spread_bps}
                 price = price or ((_num(event.get("bid")) or 0) + (_num(event.get("ask")) or 0)) / 2 or None
             if not price or price <= 0:
                 return None
@@ -227,7 +230,7 @@ class IndependentStrategyEngine:
             book = self.books.get(asset, {})
             book_fresh = 0 <= now - book.get("at", 0) <= 8
             imbalance = book.get("imbalance", 0.0) if book_fresh else 0.0
-            spread = _num(event.get("spread_bps"))
+            spread = _num(book.get("spread_bps")) if book_fresh else None
             data_fresh = 0 <= time.time() - now <= 15
             if not data_fresh:
                 return None
@@ -249,7 +252,9 @@ class IndependentStrategyEngine:
                 if strategy == "FLIP" and short * medium < 0:
                     direction = "UP" if short > 0 else "DOWN"
                 active = self.active.get((asset, strategy))
-                if not active and score >= spec["threshold"] and (not book_fresh or abs(imbalance) >= 0.08 or strategy == "HOLD"):
+                book_aligned = book_fresh and (imbalance >= 0.08 if direction == "UP" else imbalance <= -0.08)
+                spread_ok = spread is not None and spread <= 18.0
+                if not active and score >= spec["threshold"] and book_aligned and spread_ok:
                     entry = price
                     sign = 1 if direction == "UP" else -1
                     target = entry * (1 + sign * spec["target_pct"] / 100)
@@ -266,7 +271,7 @@ class IndependentStrategyEngine:
                 else:
                     entry = target = stop = None
                     profit = None
-                    action = "NO ENTRY" if score < spec["threshold"] else "WAIT FOR BOOK CONFIRMATION"
+                    action = "NO ENTRY" if score < spec["threshold"] else ("WAIT FOR FRESH ORDER BOOK" if not book_fresh else ("WAIT FOR SPREAD / LIQUIDITY" if not spread_ok else "WAIT FOR DIRECTIONAL DEPTH"))
                     sell_score = 0
                     status = "WATCHING"
                 # No unsupported entry/target/stop values are exposed for a blocked setup.
@@ -277,7 +282,8 @@ class IndependentStrategyEngine:
                     "expected_profit_pct": spec["target_pct"] if active else None,
                     "live_profit_pct": round(profit, 3) if profit is not None else None,
                     "sell_pct": sell_score, "action": action, "status": status,
-                    "book_confirmed": bool(book_fresh and abs(imbalance) >= 0.08),
+                    "book_confirmed": bool(book_aligned),
+                    "spread_bps": round(spread, 2) if spread is not None else None,
                     "book_imbalance_pct": round(imbalance * 100, 1) if book_fresh else None,
                     "performance": self._stats(asset, strategy),
                 })
