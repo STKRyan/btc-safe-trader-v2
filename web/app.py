@@ -2275,6 +2275,18 @@ def runtime_version():
     return {"build_id": _runtime_build_id()}
 
 
+@app.get("/sw.js")
+def jarvis_service_worker():
+    source = ROOT / "sw.js"
+    if not source.is_file():
+        raise HTTPException(status_code=404, detail="Notification worker unavailable")
+    return HTMLResponse(
+        source.read_text(encoding="utf-8"),
+        media_type="application/javascript",
+        headers={"Cache-Control": "no-cache", "Service-Worker-Allowed": "/"},
+    )
+
+
 @app.get("/")
 def dashboard():
     build_id = _runtime_build_id()
