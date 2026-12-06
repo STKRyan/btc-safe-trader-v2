@@ -5182,7 +5182,7 @@ body,.shell{color:var(--obsidian-readable)}
   const grantPlan=action==='grant-premium'?'premium':action==='grant-insane'?'insane':'standard';
   if(!temporaryHours&&!isRevoke&&!isRestrict&&!isRestore&&!window.confirm('Grant FREE '+grantPlan.toUpperCase()+' access to '+email+'? This is an owner grant and will not charge Stripe.'))return;
   if((isRevoke||isRestrict)&&!window.confirm(isRevoke?'Remove the manual membership grant for '+email+'? Any paid Stripe subscription will remain unchanged.':'Restrict '+email+' and revoke all active sign-in sessions?'))return;
-  if(temporaryHours&&!window.confirm('Grant Premium to '+email+' for '+temporaryHours+' hours? Existing paid billing and permanent grants will be preserved.'))return;
+  if(temporaryHours&&!window.confirm('Grant FREE Premium to '+email+' for '+temporaryHours+' hours? No Stripe charge will be made; existing paid billing and permanent grants will be preserved.'))return;
   const endpoint=temporaryHours?'grant-premium-window':isRevoke?'revoke':isRestrict?'restrict':isRestore?'restore':'grant';
   const durationValue=durationSelect.value||'30';
    let durationDays=durationValue==='lifetime'?null:Number(durationValue);
