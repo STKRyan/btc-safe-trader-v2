@@ -303,5 +303,34 @@ class MultiScannerAssetCoverageTests(unittest.TestCase):
 
 
 
+    def test_jarvis_publish_queues_http_off_the_scan_thread(self):
+        from unittest.mock import patch
+        class FakePool:
+            def __init__(self):
+                self.jobs = []
+            def submit(self, fn, *args):
+                self.jobs.append((fn, args))
+        original_pool = scanner._JARVIS_PUBLISH_POOL
+        fake_pool = FakePool()
+        try:
+            scanner._JARVIS_PUBLISH_POOL = fake_pool
+            scanner._JARVIS_LAST_PUBLISH.clear()
+            with patch.object(scanner, "JARVIS_KNOWLEDGE_URL", "https://knowledge.invalid"), \
+                 patch.object(scanner, "JARVIS_KNOWLEDGE_TOKEN", "test-token"), \
+                 patch.object(scanner.requests, "post") as post:
+                scanner.jarvis_publish({"asset": "BTC", "timeframe": 5, "event_type": "market_snapshot"}, force=True)
+                post.assert_not_called()
+            self.assertEqual(len(fake_pool.jobs), 1)
+        finally:
+            scanner._JARVIS_PUBLISH_POOL = original_pool
+            scanner._JARVIS_LAST_PUBLISH.clear()
+
+    def test_cycle_logs_per_market_analysis_time(self):
+        import inspect
+        source = inspect.getsource(scanner.cycle)
+        self.assertIn("market_analysis_started=time.monotonic()", source)
+        self.assertIn("MARKET ANALYSIS {asset} {tf}m", source)
+
+
 if __name__ == "__main__":
     unittest.main()
