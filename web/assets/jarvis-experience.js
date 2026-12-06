@@ -243,7 +243,7 @@
     overlay.setAttribute('role', 'status');
     overlay.setAttribute('aria-live', 'assertive');
     overlay.setAttribute('aria-hidden', 'true');
-    overlay.innerHTML = '<div class="jarvis-jackpot-card"><div class="jarvis-jackpot-kicker">VERIFIED WIN · JARVIS OBSIDIAN</div><div class="jarvis-jackpot-title">BOOOM!! JACKPOT!</div><div class="jarvis-jackpot-sub">CASH IN — WIN CONFIRMED!</div><div class="jarvis-jackpot-prize">💰 💸 💵 🤑 💰</div><div class="jarvis-jackpot-sub">UPDATING YOUR WINS &amp; STREAK…</div></div>';
+    overlay.innerHTML = '<div class="jarvis-jackpot-card"><div class="jarvis-jackpot-kicker">VERIFIED WIN · JARVIS OBSIDIAN</div><div class="jarvis-jackpot-title">BOOM!!! Jackpot Nigga</div><div class="jarvis-jackpot-sub">CASH IN — WIN CONFIRMED!</div><div class="jarvis-jackpot-prize">💰 💸 💵 🤑 💰</div><div class="jarvis-jackpot-sub">UPDATING YOUR WINS &amp; STREAK…</div></div>';
     document.body.appendChild(overlay);
   }
 
