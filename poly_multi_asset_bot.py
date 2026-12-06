@@ -136,7 +136,7 @@ TARGET_PROFIT_ROI = 0.30
 SCALP_MIN_TARGET_ROI = 0.10
 SCALP_MAX_TARGET_ROI = 0.50
 SCALP_PARTIAL_PROFIT_ROI = 0.10
-SCALP_STOP_ROI = -0.14
+SCALP_STOP_ROI = -0.08
 TRAILING_GIVEBACK = 0.04
 MIN_DEPTH = max(1000.00, float(os.getenv("MIN_BOOK_DEPTH_USD", "1000")))
 MAX_SPREAD = min(0.025, float(os.getenv("MAX_SPREAD", "0.025")))
@@ -1242,11 +1242,11 @@ def _scalp_call_uncached(c, asset, tf, market, tech, peer_context=None):
         target_roi = 30 if (abs(int(tech.get("score", 0) or 0)) >= 4
                             and flip_risk_value < 40 and large_value >= 10000) else 20
         tier = "HIGH-CONVICTION GOOD SCALP" if target_roi >= 30 else "GOOD SCALP"
-        stop_roi = 5
+        stop_roi = 8
     elif risky_setup:
         target_roi = 10
         tier = "RISKY SCALP"
-        stop_roi = 5
+        stop_roi = 8
     else:
         return "SCALP: WATCH · confirmation is not strong enough for a classified scalp"
 
