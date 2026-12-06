@@ -1615,8 +1615,10 @@ def evaluate_two_sided_snipes(c, asset, tf, market, tech, exchange=None, coinbas
                         {"score":result[key].get("evidence_score",0),
                          "flip_risk":result[key].get("flip_risk",100)},
                         confidence,tech,side)) if result[key]["status"]=="CONFIRMED" else 0.10)
-        result[key]["target_roi_pct"]=round(target_roi*100,1)
-        result[key]["target_ask"]=min(0.99,ask*(1+target_roi)) if ask>0 else None
+        target_ask=min(0.99,ask*(1+target_roi)) if ask>0 else None
+        actual_target_roi=((target_ask/ask)-1)*100 if ask>0 and target_ask is not None else None
+        result[key]["target_roi_pct"]=round(actual_target_roi,1) if actual_target_roi is not None else None
+        result[key]["target_ask"]=target_ask
         result[key]["stop_ask"]=max(0.01,ask*(1+SCALP_STOP_ROI)) if ask>0 else None
         if result[key]["status"]=="CONFIRMED":
             record_snipe_signal(c,asset,tf,market,side,float(side_stats[side]["ask"]),features={
