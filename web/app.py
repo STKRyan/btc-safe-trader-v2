@@ -260,8 +260,8 @@ async def _process_strategy_event(event: dict):
                 continue
             strategy = str(plan.get("strategy") or "").upper()
             prior = previous_plans.get(strategy, {})
-            is_open = str(plan.get("status") or "").upper() == "OPEN PAPER PLAN"
-            was_open = str(prior.get("status") or "").upper() == "OPEN PAPER PLAN"
+            is_open = str(plan.get("status") or "").upper().startswith("OPEN PAPER PLAN")
+            was_open = str(prior.get("status") or "").upper().startswith("OPEN PAPER PLAN")
             event_type = None
             action = None
             title = None
@@ -292,10 +292,11 @@ async def _process_strategy_event(event: dict):
                 }.get(strategy)
                 action = "BUY" if str(plan.get("direction") or "").upper() == "UP" else "SELL"
                 title = f"{asset} {strategy} {plan.get('direction')} CALL"
+                persistence_note = "Persisted outcome tracking is active." if plan.get("persisted") else "Session-only paper tracking; persistent outcome history is unavailable."
                 reason = (
                     f"Evidence {plan.get('evidence_pct')} / 100; live order book confirmed; "
                     f"entry {plan.get('entry_price')}; target {plan.get('target_price')}; "
-                    f"stop {plan.get('stop_price')}. This is a paper signal, not an order."
+                    f"stop {plan.get('stop_price')}. This is a paper signal, not an order. {persistence_note}"
                 )
                 source_id = f"{asset}:{strategy}:entry:{plan.get('entry_price')}:{result.get('updated_at')}"
             else:
