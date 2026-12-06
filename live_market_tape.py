@@ -23,6 +23,11 @@ _BX_SYMBOLS = set()
 _BX_STARTED = False
 _BX_CONNECTED = False
 _BX_REST_MODE = False
+# REST fallback is deliberately paced and backs off per symbol on provider errors.
+_BX_REST_POLL_INTERVAL = 4.0
+_BX_REST_NEXT_POLL = {}
+_BX_REST_BACKOFF = {}
+_BX_REST_LAST_SUCCESS = {}
 
 # Optional non-blocking event tap used by the standalone live dashboard.
 _EVENT_SINK = None
@@ -377,27 +382,44 @@ def _bx_rest_poll_symbol(symbol):
 
 
 def _bx_rest_poll_cycle():
-    """Poll all assets concurrently when Binance WebSockets are region-blocked."""
+    """Poll due symbols with bounded concurrency and per-symbol backoff."""
     global _BX_CONNECTED
-    with _BX_LOCK: symbols=sorted(_BX_SYMBOLS)
+    now=time.time()
+    with _BX_LOCK:
+        symbols=sorted(_BX_SYMBOLS)
+        due=[symbol for symbol in symbols if now >= _BX_REST_NEXT_POLL.get(symbol,0.0)]
+    if not due:
+        _BX_CONNECTED=any(now-stamp<=20.0 for stamp in _BX_REST_LAST_SUCCESS.values())
+        return 0
+
     successes=0
-    with ThreadPoolExecutor(max_workers=max(1,min(7,len(symbols))),thread_name_prefix="binance-rest") as pool:
-        futures={pool.submit(_bx_rest_poll_symbol,symbol):symbol for symbol in symbols}
+    with ThreadPoolExecutor(max_workers=max(1,min(4,len(due))),thread_name_prefix="binance-rest") as pool:
+        futures={pool.submit(_bx_rest_poll_symbol,symbol):symbol for symbol in due}
         for future in as_completed(futures):
             symbol=futures[future]
+            completed_at=time.time()
             try:
-                future.result(); successes+=1
+                future.result()
+                successes+=1
+                _BX_REST_BACKOFF[symbol]=_BX_REST_POLL_INTERVAL
+                _BX_REST_NEXT_POLL[symbol]=completed_at+_BX_REST_POLL_INTERVAL
+                _BX_REST_LAST_SUCCESS[symbol]=completed_at
             except Exception as exc:
-                if time.time()-getattr(_bx_rest_poll_cycle,"last_error_log",0)>30:
-                    print(f"Binance REST fallback temporarily unavailable ({symbol}): {type(exc).__name__}: {str(exc)[:120]}",flush=True)
-                    _bx_rest_poll_cycle.last_error_log=time.time()
-    _BX_CONNECTED=successes>0
-    if successes:
-        if not getattr(_bx_rest_poll_cycle,"announced",False):
-            print(f"Binance REST market-data fallback active: {successes}/{len(symbols)} assets; concurrent trades + depth + 1m candles",flush=True)
-            _bx_rest_poll_cycle.announced=True
-    return successes
+                code=getattr(exc,"code",None)
+                previous=_BX_REST_BACKOFF.get(symbol,_BX_REST_POLL_INTERVAL)
+                delay=20.0 if code==429 else min(60.0,max(8.0,previous*2.0))
+                _BX_REST_BACKOFF[symbol]=delay
+                _BX_REST_NEXT_POLL[symbol]=completed_at+delay
+                if completed_at-getattr(_bx_rest_poll_cycle,"last_error_log",0)>30:
+                    print(f"Binance REST fallback backing off {symbol} for {int(delay)}s: {type(exc).__name__}: {str(exc)[:120]}",flush=True)
+                    _bx_rest_poll_cycle.last_error_log=completed_at
 
+    now=time.time()
+    _BX_CONNECTED=any(now-stamp<=20.0 for stamp in _BX_REST_LAST_SUCCESS.values())
+    if successes and not getattr(_bx_rest_poll_cycle,"announced",False):
+        print(f"Binance REST market-data fallback active: {successes}/{len(due)} due assets; paced trades + depth + 1m candles",flush=True)
+        _bx_rest_poll_cycle.announced=True
+    return successes
 
 def _bx_loop():
     global _BX_CONNECTED, _BX_REST_MODE
@@ -408,7 +430,7 @@ def _bx_loop():
     while True:
         if _BX_REST_MODE:
             _bx_rest_poll_cycle()
-            time.sleep(2)
+            time.sleep(1)
             continue
         ws=None
         try:
