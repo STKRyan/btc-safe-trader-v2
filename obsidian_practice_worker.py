@@ -21,6 +21,7 @@ from urllib.request import Request, urlopen
 import psycopg
 from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
+from kraken_orderbook import register_kraken_assets, kraken_snapshot
 from cross_market_intel import cross_market_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
@@ -382,6 +383,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     }
     research = market_research_snapshot(asset)
     cross_market = cross_market_snapshot(asset)
+    kraken = kraken_snapshot(asset)
 
     # Every brain receives the same timestamped evidence packet. Each applies
     # a different analysis method; source scores are not win probabilities.
@@ -407,6 +409,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             "sweep": brain2.get("sweep"),
         },
         "coinbase": coinbase,
+        "kraken_orderbook": kraken,
         "okx": okx,
         "existing_bot_consensus": bot_brain,
         "web_research": research,
@@ -1736,6 +1739,8 @@ def main():
         flush=True,
     )
     register_coinbase_assets(MEMBER_COINBASE_ASSETS)
+    register_kraken_assets(MEMBER_ASSETS)
+    print("OBSIDIAN_PUBLIC_ORDERBOOKS_REGISTERED coinbase=enabled kraken=enabled api_keys=none mode=read_only", flush=True)
     with psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=8) as conn:
         # Apply the one-off member promotion independently of the long-running practice lock.
         # A separate session lock makes this safe across Render's multiple worker instances.
