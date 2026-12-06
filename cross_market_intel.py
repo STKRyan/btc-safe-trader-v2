@@ -1,0 +1,205 @@
+"""Read-only cross-venue intelligence for Jarvis Obsidian.
+
+Coinbase is handled by independent_brain_feeds.py. This module adds public
+Polymarket and Kalshi market discovery plus optional CoinGlass derivatives
+context. It never authenticates to member accounts or places orders.
+
+Venue prices are comparable only when event wording, outcome, expiry and
+settlement rules match. Discovery results are context, not executable quotes.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import threading
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timezone
+
+ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
+_CACHE = {}
+_LOCK = threading.RLock()
+_TTL = max(15, int(os.getenv("JARVIS_CROSS_VENUE_CACHE_SECONDS", "30")))
+_TIMEOUT = max(3, min(10, int(os.getenv("JARVIS_CROSS_VENUE_TIMEOUT_SECONDS", "6"))))
+_COINGLASS_KEY = os.getenv("COINGLASS_API_KEY", "").strip()
+
+
+def _get_json(url, headers=None):
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": "Jarvis-Obsidian-Paper-Research/1.0",
+                 "Accept": "application/json", **(headers or {})},
+    )
+    with urllib.request.urlopen(req, timeout=_TIMEOUT) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def _asset_terms(asset):
+    aliases = {"BTC": ("BTC", "BITCOIN"), "ETH": ("ETH", "ETHEREUM"),
+               "SOL": ("SOL", "SOLANA"), "XRP": ("XRP", "RIPPLE"),
+               "DOGE": ("DOGE", "DOGECOIN"), "BNB": ("BNB",),
+               "HYPE": ("HYPE", "HYPERLIQUID")}
+    return aliases.get(str(asset).upper(), (str(asset).upper(),))
+
+
+def _mentions_asset(text, asset):
+    upper = str(text or "").upper()
+    return any(re.search(r"(?<![A-Z0-9])" + re.escape(term) + r"(?![A-Z0-9])", upper)
+               for term in _asset_terms(asset))
+
+
+def _polymarket(asset):
+    url = "https://gamma-api.polymarket.com/markets?" + urllib.parse.urlencode({
+        "active": "true", "closed": "false", "limit": "100",
+        "order": "volume24hr", "ascending": "false",
+    })
+    payload = _get_json(url)
+    rows = payload if isinstance(payload, list) else []
+    matches = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        question = str(row.get("question") or row.get("title") or "")
+        if not _mentions_asset(question, asset):
+            continue
+        try:
+            prices = row.get("outcomePrices", [])
+            if isinstance(prices, str):
+                prices = json.loads(prices)
+            tokens = row.get("clobTokenIds", [])
+            if isinstance(tokens, str):
+                tokens = json.loads(tokens)
+            matches.append({
+                "question": question[:240],
+                "slug": row.get("slug"),
+                "end_date": row.get("endDate"),
+                "outcomes": row.get("outcomes"),
+                "outcome_prices": prices if isinstance(prices, list) else [],
+                "token_ids": tokens if isinstance(tokens, list) else [],
+                "volume_24h": row.get("volume24hr"),
+                "liquidity": row.get("liquidity"),
+                "active": bool(row.get("active", True)),
+                "closed": bool(row.get("closed", False)),
+                "source": "POLYMARKET_GAMMA",
+                "quote_is_executable": False,
+            })
+        except (TypeError, ValueError):
+            continue
+    matches.sort(key=lambda x: float(x.get("volume_24h") or 0), reverse=True)
+    return {"status": "LIVE" if matches else "NO_MATCH",
+            "markets": matches[:12], "market_count": len(matches),
+            "note": "Discovery metadata only; confirm live CLOB bid/ask and depth before paper entry."}
+
+
+def _kalshi(asset):
+    url = "https://api.elections.kalshi.com/trade-api/v2/markets?" + urllib.parse.urlencode({
+        "status": "open", "limit": "1000",
+    })
+    payload = _get_json(url)
+    rows = payload.get("markets", []) if isinstance(payload, dict) else []
+    matches = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        title = str(row.get("title") or row.get("subtitle") or row.get("ticker") or "")
+        ticker = str(row.get("ticker") or "")
+        haystack = title + " " + ticker
+        if not _mentions_asset(haystack, asset):
+            continue
+        matches.append({
+            "ticker": ticker, "title": title[:240],
+            "event_ticker": row.get("event_ticker"),
+            "close_time": row.get("close_time"),
+            "expiration_time": row.get("expiration_time"),
+            "yes_bid": row.get("yes_bid"), "yes_ask": row.get("yes_ask"),
+            "no_bid": row.get("no_bid"), "no_ask": row.get("no_ask"),
+            "volume": row.get("volume"), "open_interest": row.get("open_interest"),
+            "status": row.get("status"), "source": "KALSHI",
+        })
+    matches.sort(key=lambda x: int(x.get("volume") or 0), reverse=True)
+    return {"status": "LIVE" if matches else "NO_MATCH",
+            "markets": matches[:12], "market_count": len(matches),
+            "note": "Public market discovery/quotes; fetch the market order book before comparing executable prices."}
+
+
+def _coinglass(asset):
+    if not _COINGLASS_KEY:
+        return {"status": "NOT_CONFIGURED", "available": False,
+                "note": "COINGLASS_API_KEY is not configured; no fabricated derivatives data."}
+    symbol = str(asset).upper()
+    headers = {"CG-API-KEY": _COINGLASS_KEY}
+    base = "https://open-api-v4.coinglass.com/api"
+    result = {"status": "PARTIAL", "available": False, "symbol": symbol}
+    errors = []
+    endpoints = {
+        "funding": "/futures/funding-rate/exchange-list",
+        "open_interest": "/futures/open-interest/exchange-list",
+        "liquidation": "/futures/liquidation/exchange-list",
+    }
+    for key, path in endpoints.items():
+        try:
+            url = base + path + "?" + urllib.parse.urlencode({"symbol": symbol})
+            data = _get_json(url, headers)
+            result[key] = data.get("data") if isinstance(data, dict) else data
+        except Exception as exc:
+            errors.append(key + ":" + type(exc).__name__)
+    available = any(key in result for key in endpoints)
+    result.update({"available": available,
+                   "status": "LIVE" if available and not errors else ("PARTIAL" if available else "UNAVAILABLE"),
+                   "errors": errors,
+                   "note": "Derivatives context only; not a prediction-contract price."})
+    return result
+
+
+def cross_market_snapshot(asset):
+    """Return cached venue discovery with explicit availability and freshness."""
+    asset = str(asset).upper().strip()
+    if asset not in ASSETS:
+        return {"asset": asset, "available": False, "status": "UNSUPPORTED"}
+    now = time.time()
+    with _LOCK:
+        cached = _CACHE.get(asset)
+        if cached and now - cached[0] <= _TTL:
+            return {**cached[1], "cached": True,
+                    "age_seconds": round(now - cached[0], 2)}
+    providers = {}
+    for name, loader in (("polymarket", lambda: _polymarket(asset)),
+                         ("kalshi", lambda: _kalshi(asset)),
+                         ("coinglass", lambda: _coinglass(asset))):
+        try:
+            providers[name] = loader()
+        except Exception as exc:
+            providers[name] = {"status": "UNAVAILABLE", "available": False,
+                               "error": type(exc).__name__}
+    live = sum(1 for row in providers.values() if row.get("status") == "LIVE")
+    payload = {
+        "type": "cross_market_intelligence",
+        "asset": asset,
+        "providers": providers,
+        "available": live > 0,
+        "status": "LIVE" if live else "PARTIAL_OR_UNAVAILABLE",
+        "observed_at": datetime.now(timezone.utc).isoformat(),
+        "robinhood": {
+            "status": "EXCLUDED_UNLESS_SIDE_BY_SIDE",
+            "eligible": False,
+            "reason": "No verified matching event-contract feed in this runtime. Only include if outcome, expiry, settlement rules and live prices are demonstrably comparable to Polymarket.",
+        },
+        "comparison_policy": {
+            "require_same_outcome": True,
+            "require_matching_expiry": True,
+            "require_matching_resolution_rules": True,
+            "require_fresh_bid_ask_and_depth": True,
+            "discovery_metadata_is_not_executable_quote": True,
+        },
+        "paper_only": True,
+    }
+    with _LOCK:
+        _CACHE[asset] = (now, payload)
+    return {**payload, "cached": False, "age_seconds": 0.0}
+
+
+def clear_cache():
+    with _LOCK:
+        _CACHE.clear()
