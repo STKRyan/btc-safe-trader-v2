@@ -73,6 +73,34 @@ def signal_notification_event(event: Any, previous: Any = None) -> dict | None:
     if action in {"BUY", "SELL"} and previous_action in {"BUY", "SELL"} and action != previous_action:
         return {**event, "event_type": "FLIP_WARNING", "action": "CAUTION",
                 "title": str(event.get("asset") or "MARKET") + " · DIRECTION FLIPPED"}
+    # The multi-asset scanner publishes its four-brain initial direction
+    # separately from its descriptive action text. Alert only on a fresh
+    # 3-of-4-or-better consensus, never on a weak preliminary candidate.
+    current_initial = str(event.get("initial_call") or event.get("initial_side") or "").upper()
+    previous_initial = str(previous.get("initial_call") or previous.get("initial_side") or "").upper()
+    try:
+        initial_votes = int(event.get("initial_votes") or 0)
+    except (TypeError, ValueError):
+        initial_votes = 0
+    if current_initial in {"UP", "DOWN"} and initial_votes >= 3 and current_initial != previous_initial:
+        initial_action = "BUY" if current_initial == "UP" else "SELL"
+        return {
+            **event,
+            "event_type": "BUY_CONFIRMATION" if initial_action == "BUY" else "SELL_CONFIRMATION",
+            "action": initial_action,
+            "side": current_initial,
+            "title": str(event.get("asset") or "MARKET") + " · INITIAL " + initial_action + " CALL",
+        }
+
+    # A later directional change is a flip warning, distinct from the original call.
+    current_side = str(event.get("side") or "").upper()
+    previous_side = str(previous.get("side") or "").upper()
+    if current_side in {"UP", "DOWN"} and previous_side in {"UP", "DOWN"} and current_side != previous_side:
+        return {
+            **event, "event_type": "FLIP_WARNING", "action": "CAUTION",
+            "title": str(event.get("asset") or "MARKET") + " · FORECAST FLIPPED",
+        }
+
     if action in {"BUY", "SELL"} and action != previous_action:
         return {**event, "event_type": "BUY_CONFIRMATION" if action == "BUY" else "SELL_CONFIRMATION"}
     return None
