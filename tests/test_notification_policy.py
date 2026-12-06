@@ -193,6 +193,16 @@ class NotificationPolicyTests(unittest.TestCase):
                 self.assertIsNotNone(classify_notification(alert_event))
 
 
+    def test_strategy_setup_is_informational_and_silent(self):
+        result = classify_notification({
+            "event_type": "STRATEGY_SETUP", "asset": "BTC",
+            "strategy": "SCALP", "action": "CAUTION",
+            "reason": "Waiting for fresh order-book confirmation.",
+            "evidence_fingerprint": "btc-scalp-setup-1",
+        })
+        self.assertEqual(result["importance"], "standard")
+        self.assertEqual(result["sound_profile"], "silent")
+
     def test_low_priority_updates_are_silent(self):
         result = classify_notification({
             "event_type": "HOLD_CONFIRMATION", "asset": "BTC",
