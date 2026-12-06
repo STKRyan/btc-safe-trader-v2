@@ -20,6 +20,21 @@ class StrategySessionFallbackTests(unittest.TestCase):
         self.assertEqual(len({item["horizon"] for item in STRATEGIES.values()}), 4)
         self.assertTrue(all(item["threshold"] >= 65 for item in STRATEGIES.values()))
 
+    def test_five_and_fifteen_minute_engines_have_separate_ledgers(self):
+        five = IndependentStrategyEngine(5)
+        fifteen = IndependentStrategyEngine(15)
+        self.assertEqual(five.timeframe, 5)
+        self.assertEqual(fifteen.timeframe, 15)
+        self.assertNotEqual(five.table, fifteen.table)
+        self.assertEqual(five.table, "jarvis_strategy_trades_5m")
+        self.assertEqual(fifteen.table, "jarvis_strategy_trades_15m")
+
+    def test_strategy_evidence_is_two_sided_not_a_win_probability(self):
+        source = open("web/strategy_engine.py", encoding="utf-8").read()
+        self.assertIn('"up_evidence_pct": up_evidence', source)
+        self.assertIn('"down_evidence_pct": down_evidence', source)
+        self.assertIn('Scores are evidence meters, never win-probability estimates.', source)
+
 
 if __name__ == "__main__":
     unittest.main()
