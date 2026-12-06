@@ -201,6 +201,27 @@ class HighFlipFallbackTests(unittest.TestCase):
                 item.stop()
         self.assertIsNone(result)
 
+    def test_fallback_allows_two_of_three_market_indicators_with_one_opposing_as_high_risk(self):
+        chart = {"decision": "VETO", "evidence_quality": 62,
+                 "checks": {"macd": "UP", "rsi": None, "ema_trend": None,
+                            "vwap": None, "higher_timeframe_trend": "UP"}}
+        market = {"direction": "UP", "price": 90000,
+                  "indicator_checks": {"price_structure": "DOWN",
+                                       "aggressor_flow": "UP",
+                                       "book_pressure": "UP"}}
+        patches = self._patch_fallback(market=market, chart=chart)
+        for item in patches:
+            item.start()
+        try:
+            result = worker.high_flip_fallback_decision("BTC", 5, object(), min_indicator_votes=1)
+        finally:
+            for item in reversed(patches):
+                item.stop()
+        self.assertIsNotNone(result)
+        self.assertEqual(result["direction"], "UP")
+        self.assertEqual(result["risk_tier"], "HIGH_FLIP_RISK")
+        self.assertGreaterEqual(result["flip_risk_meter_pct"], 80)
+
     def test_fallback_rejects_opposing_binance_indicator_even_if_market_abstains(self):
         chart = {"decision": "VETO", "evidence_quality": 80,
                  "checks": {"macd": "UP", "rsi": "UP", "ema_trend": "DOWN",
