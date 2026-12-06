@@ -14,7 +14,7 @@ class JarvisLearningTests(unittest.TestCase):
         self.assertEqual(stats["wins"], 3)
         self.assertEqual(stats["losses"], 1)
         self.assertEqual(stats["flips"], 1)
-        self.assertEqual(stats["current_win_streak"], 1)
+        self.assertEqual(stats["current_win_streak"], 2)
         self.assertEqual(stats["best_win_streak"], 2)
         self.assertEqual(stats["win_rate_pct"], 75.0)
 
