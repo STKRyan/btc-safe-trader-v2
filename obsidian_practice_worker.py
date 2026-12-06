@@ -1186,64 +1186,68 @@ def apply_configured_one_time_premium_grant(conn):
     if not email:
         print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT configured=false", flush=True)
         return
-    print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT configured=true", flush=True)
-    conn.execute("""
-      CREATE TABLE IF NOT EXISTS obsidian_one_time_membership_grants (
-        email TEXT PRIMARY KEY,
-        plan TEXT NOT NULL,
-        granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        expires_at TIMESTAMPTZ NOT NULL,
-        applied_by UUID NOT NULL REFERENCES app_users(id)
-      )
-    """)
-    if conn.execute("SELECT 1 FROM obsidian_one_time_membership_grants WHERE email=%s", (email,)).fetchone():
-        print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT already_applied=true", flush=True)
-        return
-    member = conn.execute(
-        "SELECT id,status,email_verified_at FROM app_users WHERE lower(email)=%s", (email,)
-    ).fetchone()
-    owner = conn.execute(
-        "SELECT id FROM app_users WHERE lower(email)=%s AND status='active'", (owner_email,)
-    ).fetchone() if owner_email else None
-    if not member or member[1] != "active" or member[2] is None or not owner:
-        print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT waiting_for_active_verified_account=true", flush=True)
-        return
-    conn.execute("""
-      CREATE TABLE IF NOT EXISTS app_temporary_membership_grants (
-        user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
-        plan TEXT NOT NULL CHECK (plan='premium'),
-        granted_by UUID NOT NULL REFERENCES app_users(id),
-        granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        expires_at TIMESTAMPTZ NOT NULL,
-        note TEXT
-      )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS app_temporary_membership_grants_expiry_idx ON app_temporary_membership_grants(expires_at)")
-    with conn.transaction():
-        existing = conn.execute("""
-          SELECT b.plan FROM app_billing_accounts b
-          WHERE b.user_id=%s AND b.status IN ('active','trialing')
-        """, (member[0],)).fetchone()
-        if existing and str(existing[0] or "").lower() == "insane":
-            print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT skipped_existing_insane=true", flush=True)
+    conn.execute("SELECT pg_advisory_lock(781204995)")
+    try:
+        print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT configured=true", flush=True)
+        conn.execute("""
+          CREATE TABLE IF NOT EXISTS obsidian_one_time_membership_grants (
+            email TEXT PRIMARY KEY,
+            plan TEXT NOT NULL,
+            granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            expires_at TIMESTAMPTZ NOT NULL,
+            applied_by UUID NOT NULL REFERENCES app_users(id)
+          )
+        """)
+        if conn.execute("SELECT 1 FROM obsidian_one_time_membership_grants WHERE email=%s", (email,)).fetchone():
+            print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT already_applied=true", flush=True)
             return
-        grant = conn.execute("""
-          INSERT INTO app_temporary_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
-          VALUES(%s,'premium',%s,now(),now()+interval '30 days','One-time owner-authorized 30-day Premium access')
-          ON CONFLICT(user_id) DO UPDATE SET plan='premium',granted_by=EXCLUDED.granted_by,
-            granted_at=now(),expires_at=now()+interval '30 days',
-            note='One-time owner-authorized 30-day Premium access'
-          RETURNING expires_at
-        """, (member[0], owner[0])).fetchone()
+        member = conn.execute(
+            "SELECT id,status,email_verified_at FROM app_users WHERE lower(email)=%s", (email,)
+        ).fetchone()
+        owner = conn.execute(
+            "SELECT id FROM app_users WHERE lower(email)=%s AND status='active'", (owner_email,)
+        ).fetchone() if owner_email else None
+        if not member or member[1] != "active" or member[2] is None or not owner:
+            print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT waiting_for_active_verified_account=true", flush=True)
+            return
         conn.execute("""
-          INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
-          VALUES(%s,'membership.premium_month_granted','success',%s::jsonb)
-        """, (member[0], json.dumps({"plan":"premium","duration_days":30,"granted_by":str(owner[0])})))
-        conn.execute("""
-          INSERT INTO obsidian_one_time_membership_grants(email,plan,expires_at,applied_by)
-          VALUES(%s,'premium',%s,%s)
-        """, (email, grant[0], owner[0]))
-    print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT applied=true duration_days=30", flush=True)
+          CREATE TABLE IF NOT EXISTS app_temporary_membership_grants (
+            user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
+            plan TEXT NOT NULL CHECK (plan='premium'),
+            granted_by UUID NOT NULL REFERENCES app_users(id),
+            granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            expires_at TIMESTAMPTZ NOT NULL,
+            note TEXT
+          )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS app_temporary_membership_grants_expiry_idx ON app_temporary_membership_grants(expires_at)")
+        with conn.transaction():
+            existing = conn.execute("""
+              SELECT b.plan FROM app_billing_accounts b
+              WHERE b.user_id=%s AND b.status IN ('active','trialing')
+            """, (member[0],)).fetchone()
+            if existing and str(existing[0] or "").lower() == "insane":
+                print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT skipped_existing_insane=true", flush=True)
+                return
+            grant = conn.execute("""
+              INSERT INTO app_temporary_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
+              VALUES(%s,'premium',%s,now(),now()+interval '30 days','One-time owner-authorized 30-day Premium access')
+              ON CONFLICT(user_id) DO UPDATE SET plan='premium',granted_by=EXCLUDED.granted_by,
+                granted_at=now(),expires_at=now()+interval '30 days',
+                note='One-time owner-authorized 30-day Premium access'
+              RETURNING expires_at
+            """, (member[0], owner[0])).fetchone()
+            conn.execute("""
+              INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
+              VALUES(%s,'membership.premium_month_granted','success',%s::jsonb)
+            """, (member[0], json.dumps({"plan":"premium","duration_days":30,"granted_by":str(owner[0])})))
+            conn.execute("""
+              INSERT INTO obsidian_one_time_membership_grants(email,plan,expires_at,applied_by)
+              VALUES(%s,'premium',%s,%s)
+            """, (email, grant[0], owner[0]))
+        print("OBSIDIAN_ONE_TIME_PREMIUM_GRANT applied=true duration_days=30", flush=True)
+    finally:
+        conn.execute("SELECT pg_advisory_unlock(781204995)")
 
 
 def main():
@@ -1251,13 +1255,15 @@ def main():
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
     register_coinbase_assets(MEMBER_COINBASE_ASSETS)
     with psycopg.connect(DATABASE_URL, autocommit=True, connect_timeout=8) as conn:
+        # Apply the one-off member promotion independently of the long-running practice lock.
+        # A separate session lock makes this safe across Render's multiple worker instances.
+        apply_configured_one_time_premium_grant(conn)
         # A session-level lock prevents two copies from recording the same run.
         # During Render rolling restarts, wait instead of crashing/restart-looping.
         while not conn.execute("SELECT pg_try_advisory_lock(781204993)").fetchone()[0]:
             print("OBSIDIAN_LOCK_WAIT another worker owns the run; retrying in 5s", flush=True)
             time.sleep(5)
         print("OBSIDIAN_LOCK_ACQUIRED", flush=True)
-        apply_configured_one_time_premium_grant(conn)
         # Only the process that owns the global run lock may launch shared
         # research/member background loops. During rolling deploys, standby
         # instances wait here instead of duplicating provider traffic.
