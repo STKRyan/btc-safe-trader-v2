@@ -2009,8 +2009,28 @@ window.addEventListener('obsidian-membership-ready',()=>{practicePerformanceAcce
 if(['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance();
 setInterval(()=>{if(!practicePerformanceAccessDenied&&['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c)))refreshPracticePerformance()},15000);
 
-let jarvisAlertsEnabled=false;
+const JARVIS_ALERTS_STORAGE_KEY='obsidian_jarvis_alerts_enabled_v1';
+let jarvisAlertsEnabled=(()=>{try{return localStorage.getItem(JARVIS_ALERTS_STORAGE_KEY)==='1'}catch(_){return false}})();
 let jarvisAudioContext=null;
+function syncJarvisAlertButton(){
+ const button=el('jarvisAlertsToggle');if(!button)return;
+ button.textContent=jarvisAlertsEnabled?'ALERTS ON':'ALERTS OFF';
+ button.setAttribute('aria-pressed',String(jarvisAlertsEnabled));
+ button.style.borderColor=jarvisAlertsEnabled?'#35efaa':'';
+ button.style.color=jarvisAlertsEnabled?'#35efaa':'';
+}
+function resumeJarvisAudio(){
+ if(!jarvisAlertsEnabled)return;
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  jarvisAudioContext=jarvisAudioContext||new AudioCtx();
+  if(jarvisAudioContext.state==='suspended')jarvisAudioContext.resume();
+ }catch(_){}
+}
+document.addEventListener('pointerdown',resumeJarvisAudio,{once:true});
+document.addEventListener('keydown',resumeJarvisAudio,{once:true});
+syncJarvisAlertButton();
 function playJarvisAlert(level){
  if(!jarvisAlertsEnabled)return;
  try{
@@ -2036,12 +2056,12 @@ function showJarvisNotification(note){
 }
 el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
  jarvisAlertsEnabled=!jarvisAlertsEnabled;
- const button=el('jarvisAlertsToggle');
+ try{localStorage.setItem(JARVIS_ALERTS_STORAGE_KEY,jarvisAlertsEnabled?'1':'0')}catch(_){}
+ syncJarvisAlertButton();
  if(jarvisAlertsEnabled){
-  try{const AudioCtx=window.AudioContext||window.webkitAudioContext;if(AudioCtx){jarvisAudioContext=jarvisAudioContext||new AudioCtx();await jarvisAudioContext.resume()}}catch(e){}
+  resumeJarvisAudio();
   if('Notification' in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
-  button.textContent='ALERTS ON';button.style.borderColor='#35efaa';button.style.color='#35efaa';
- }else{button.textContent='ALERTS OFF';button.style.borderColor='';button.style.color=''}
+ }
 });
 function onEvent(event){
  if(event.type==='jarvis_notification'){showJarvisNotification(event.notification);return;}
