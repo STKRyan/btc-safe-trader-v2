@@ -587,6 +587,9 @@ def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None):
     chart_quality = float((chart or {}).get("evidence_quality") or 0)
     quality = round(min(64.0, max(52.0, 50.0 + 4.0 * max(up_votes, down_votes)
                                   + (2.0 if market and market.get("direction") == direction else 0.0))), 1)
+    # A transparent heuristic risk meter, not a probability or win-rate claim.
+    flip_risk_meter_pct = int(min(85, max(60, 90 - 7 * max(up_votes, down_votes)
+                                  - (8 if market and market.get("direction") == direction else 0))))
     stop_distance = float((market or {}).get("suggested_stop_distance_pct") or 0.35)
     consensus = {
         "confirmed": True, "direction": direction, "votes": 1,
@@ -611,7 +614,8 @@ def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None):
         "coinbase": coinbase, "okx": okx, "bot_brain": bot_brain,
         "venue_confirmations": sum(1 for value in (coinbase.get("decision"), okx.get("direction")) if value == direction),
         "snipe_candidate": False, "risk_tier": "HIGH_FLIP_RISK",
-        "risk_reason": "One chart family confirms direction; reduced paper size and strict stop apply",
+        "flip_risk_meter_pct": flip_risk_meter_pct,
+        "risk_reason": "High heuristic reversal-risk meter; this percentage is a risk score, not a probability",
         "observed_at": utcnow().isoformat(), "evidence_is_probability": False,
     }
 
@@ -1236,7 +1240,7 @@ def scan_member_auto_paper_trades(conn):
                   THEN ARRAY['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE']::text[]
                   ELSE p.assets END AS assets,
              CASE WHEN p.strategies IS NULL OR cardinality(p.strategies)=0
-                  THEN ARRAY['scalp','snipe','hold']::text[]
+                  THEN ARRAY['initial','scalp','snipe','hold']::text[]
                   ELSE p.strategies END AS strategies,
              CASE WHEN p.timeframes IS NULL OR cardinality(p.timeframes)=0
                   THEN ARRAY[5,15,60]::integer[]
@@ -1272,6 +1276,9 @@ def scan_member_auto_paper_trades(conn):
     evidence_cache = {}
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
+            # INITIAL is the primary market call and must not disappear merely
+            # because saved preferences only list specialist strategies.
+            strategies = list(dict.fromkeys(["initial"] + list(strategies or [])))
             open_count = int(open_count or 0)
             max_open = 5
             # Keep evaluating every configured asset even at the open-position
@@ -1320,8 +1327,10 @@ def scan_member_auto_paper_trades(conn):
                                         evidence_cache[evidence_key] = high_flip_fallback_decision(asset, timeframe, conn)
                                 else:
                                     evidence_cache[evidence_key] = three_brain_decision(asset, timeframe, conn)
-                                    if evidence_cache[evidence_key] is None and requested_strategy in ("hold", "mixed"):
+                                    if evidence_cache[evidence_key] is None and requested_strategy in ("initial", "hold", "mixed"):
                                         evidence_cache[evidence_key] = high_flip_fallback_decision(asset, timeframe, conn)
+                                        if evidence_cache[evidence_key] is not None and requested_strategy == "initial":
+                                            print(f"OBSIDIAN_INITIAL_HIGH_FLIP_CALL asset={asset} tf={timeframe}m side={evidence_cache[evidence_key]['direction']}", flush=True)
                             except Exception as exc:
                                 print(f"MEMBER_STRATEGY_EVIDENCE_RETRY asset={asset} strategy={requested_strategy} tf={timeframe}m error={type(exc).__name__}", flush=True)
                                 evidence_cache[evidence_key] = None
@@ -1411,6 +1420,7 @@ def scan_member_auto_paper_trades(conn):
                         "strategy": strategy, "brain_votes": votes,
                         "evidence_score": score, "required_score": 50 if high_flip else 65,
                         "risk_tier": "HIGH_FLIP_RISK" if high_flip else "STANDARD",
+                        "flip_risk_meter_pct": evidence.get("flip_risk_meter_pct"),
                         "risk_reason": evidence.get("risk_reason"),
                         "explanation": (
                             "High-flip-risk fallback: two chart indicators align with the completed higher-timeframe trend; reduced paper size and strict stop apply."
