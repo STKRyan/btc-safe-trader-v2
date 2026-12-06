@@ -240,14 +240,16 @@ class IndependentStrategyEngine:
                 elif now - trade.get("opened_at", now) >= STRATEGIES[key[1]]["max_hold_seconds"]:
                     signed_return = (price / trade["entry"] - 1) * (1 if direction == "UP" else -1)
                     self._close_trade(key, price, "WIN" if signed_return > 0.0002 else ("FLIP" if abs(signed_return) <= 0.0002 else "LOSS"))
-            if len(history) < 8:
+            if len(history) < 8 or now - history[0][0] < 15:
                 return None
-            vals = [x[1] for x in history]
-            def move(steps):
-                if len(vals) <= steps:
+            def move(seconds):
+                cutoff = now - seconds
+                prior_price = next((value for stamp, value in reversed(history) if stamp <= cutoff), None)
+                if not prior_price or prior_price <= 0:
                     return 0.0
-                return (vals[-1] / vals[-1-steps] - 1) * 100
-            short, medium, long = move(4), move(12), move(40)
+                return (price / prior_price - 1) * 100
+            # Use elapsed time, not an arbitrary number of exchange ticks.
+            short, medium, long = move(5), move(15), move(60)
             book = self.books.get(asset, {})
             book_fresh = 0 <= now - book.get("at", 0) <= 8
             imbalance = book.get("imbalance", 0.0) if book_fresh else 0.0
@@ -291,14 +293,29 @@ class IndependentStrategyEngine:
                     direction = active["direction"]
                     entry, target, stop = active["entry"], active["target"], active["stop"]
                     profit = (price / entry - 1) * 100 * (1 if direction == "UP" else -1)
-                    action = "HOLD" if profit > -spec["stop_pct"] * 0.5 else "WATCH RISK"
-                    sell_score = clamp(50 + max(0, profit / max(0.01, spec["target_pct"])) * 45)
+                    target_progress = clamp(max(0.0, profit / max(0.01, spec["target_pct"]) * 100))
+                    direction_sign = 1 if direction == "UP" else -1
+                    adverse_short = max(0.0, -direction_sign * short)
+                    adverse_medium = max(0.0, -direction_sign * medium)
+                    adverse_book = max(0.0, -direction_sign * imbalance) if book_fresh else 0.0
+                    adverse_flow = max(0.0, -direction_sign * flow_pct)
+                    stop_pressure = clamp(max(0.0, -profit / max(0.01, spec["stop_pct"]) * 100))
+                    sell_score = clamp(
+                        8 + target_progress * 0.45
+                        + min(25, adverse_short * 180)
+                        + min(20, adverse_medium * 100)
+                        + min(20, adverse_book * 20)
+                        + min(15, adverse_flow * 0.15)
+                        + stop_pressure * 0.35
+                    )
+                    action = "SELL / EXIT" if sell_score >= 75 else ("PROTECT PROFIT" if sell_score >= 55 else "HOLD")
                     status = "OPEN PAPER PLAN"
                 else:
                     entry = target = stop = None
                     profit = None
                     action = "COOLDOWN AFTER EXIT" if cooldown_active else ("NO ENTRY" if score < required_score else ("WAIT FOR DATABASE TRACKING" if not self.db_url else ("WAIT FOR FRESH ORDER BOOK" if not book_fresh else ("WAIT FOR SPREAD / LIQUIDITY" if not spread_ok else "WAIT FOR DIRECTIONAL DEPTH"))))
                     sell_score = 0
+                    target_progress = 0
                     status = "WATCHING"
                 # No unsupported entry/target/stop values are exposed for a blocked setup.
                 plans.append({
@@ -307,7 +324,8 @@ class IndependentStrategyEngine:
                     "entry_price": entry, "target_price": target, "stop_price": stop,
                     "expected_profit_pct": spec["target_pct"] if active else None,
                     "live_profit_pct": round(profit, 3) if profit is not None else None,
-                    "sell_pct": sell_score, "action": action, "status": status,
+                    "sell_pct": sell_score, "exit_pressure_pct": sell_score,
+                    "target_progress_pct": target_progress, "action": action, "status": status,
                     "book_confirmed": bool(book_aligned),
                     "spread_bps": round(spread, 2) if spread is not None else None,
                     "book_imbalance_pct": round(imbalance * 100, 1) if book_fresh else None,
