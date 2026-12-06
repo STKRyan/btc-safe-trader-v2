@@ -1393,6 +1393,7 @@ def scan_member_auto_paper_trades(conn):
             # All six columns run as independent paper strategies; saved preference
             # arrays cannot silently omit a requested specialist brain.
             strategies = list(JARVIS_STRATEGIES)
+            timeframes = list(dict.fromkeys(list(timeframes or []) + [240]))
             open_count = int(open_count or 0)
             max_open = 18  # Up to three concurrent paper positions per each of six strategy accounts.
             # Keep evaluating every configured asset even at the open-position
