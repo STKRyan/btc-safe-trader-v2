@@ -914,7 +914,8 @@ def settle_member_paper_positions(conn):
 
             # A verified opposite three-brain decision is an independent SELL/EXIT
             # instruction even before the preset stop, target, or time horizon.
-            if exit_reason is None and now < expires_at:
+            flip_evidence = None
+            if exit_reason is None and now < expires_at and str(strategy).lower() != "flip":
                 key = (asset, int(timeframe))
                 if key not in reversal_cache:
                     try:
@@ -930,6 +931,7 @@ def settle_member_paper_positions(conn):
                     exit_price = live_price
                     gross = ((exit_price / entry - 1.0) * 100.0 if direction == "UP"
                              else (entry - exit_price) / entry * 100.0)
+                    flip_evidence = reversal
 
             if exit_reason is None and now >= expires_at:
                 exit_reason = "TIME_HORIZON"
@@ -939,12 +941,13 @@ def settle_member_paper_positions(conn):
             pnl = float(notional) * net / 100.0
             outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
             with conn.transaction():
-                conn.execute("""
+                closed = conn.execute("""
                   UPDATE obsidian_member_paper_positions
                   SET status='CLOSED',exit_price=%s,realized_pnl=%s,
                       net_return_pct=%s,outcome=%s,exit_reason=%s,closed_at=now()
                   WHERE id=%s AND status='OPEN'
-                """, (exit_price, pnl, net, outcome, exit_reason, position_id))
+                  RETURNING id
+                """, (exit_price, pnl, net, outcome, exit_reason, position_id)).fetchone()
                 journal_outcome = jarvis_record_exit(
                     conn, user_id=user_id, position_id=position_id,
                     exit_price=exit_price, net_return_pct=net,
@@ -952,6 +955,74 @@ def settle_member_paper_positions(conn):
                 )
                 if journal_outcome is None:
                     print(f"JARVIS_JOURNAL_EXIT_MISSING id={position_id} legacy_or_missing_entry=true", flush=True)
+
+                # A confirmed reversal closes the original call as FLIP, then
+                # opens a separately journaled opposite-direction paper trade.
+                # Flip positions cannot recursively spawn another flip.
+                if closed and flip_evidence:
+                    flip_direction = flip_evidence["direction"]
+                    flip_exists = conn.execute("""
+                      SELECT 1 FROM obsidian_member_paper_positions
+                      WHERE user_id=%s AND asset=%s AND strategy='flip'
+                        AND (status='OPEN' OR (status='CLOSED' AND closed_at > now() - (%s * interval '1 minute')))
+                      LIMIT 1
+                    """, (user_id, asset, int(timeframe))).fetchone()
+                    open_total, today_pnl = conn.execute("""
+                      SELECT count(*) FILTER (WHERE status='OPEN'),
+                             COALESCE(sum(realized_pnl) FILTER (WHERE status='CLOSED' AND closed_at >= date_trunc('day',now())),0)
+                      FROM obsidian_member_paper_positions WHERE user_id=%s
+                    """, (user_id,)).fetchone()
+                    flip_ok, flip_sample, flip_rate = jarvis_strategy_learning_gate(
+                        conn, user_id, asset, timeframe, "FLIP"
+                    )
+                    if (not flip_exists and int(open_total or 0) < 5
+                            and float(today_pnl or 0) > -300.0 and flip_ok):
+                        flip_entry = live_price
+                        flip_stop_pct = min(2.0, max(0.25, abs(entry - stop) / entry * 100.0))
+                        flip_target_pct = flip_stop_pct * 1.5
+                        flip_sign = 1 if flip_direction == "UP" else -1
+                        flip_stop = flip_entry * (1 - flip_sign * flip_stop_pct / 100.0)
+                        flip_target = flip_entry * (1 + flip_sign * flip_target_pct / 100.0)
+                        flip_notional = min(50.0, max(10.0, (10000.0 + float(today_pnl or 0)) * 0.005))
+                        flip_id = str(uuid.uuid4())
+                        flip_opened = now
+                        flip_expires = now.timestamp() + int(timeframe) * 60
+                        flip_reason = {
+                            **flip_evidence,
+                            "member_auto_entry": {
+                                "strategy": "flip", "parent_position_id": str(position_id),
+                                "original_direction": direction, "flip_direction": flip_direction,
+                                "brain_votes": int((flip_evidence.get("brain_consensus") or {}).get("votes", 0) or 0),
+                                "evidence_score": float(flip_evidence.get("evidence_score") or 0),
+                                "learning_sample": flip_sample, "learning_win_rate_pct": flip_rate,
+                                "max_allocation_pct": 0.5, "estimated_cost_pct": 0.30,
+                            },
+                        }
+                        conn.execute("""
+                          INSERT INTO obsidian_member_paper_positions
+                            (id,user_id,asset,symbol,direction,strategy,timeframe_minutes,
+                             entry_price,notional,stop_price,target_price,opened_at,expires_at,reasoning)
+                          VALUES(%s,%s,%s,%s,%s,'flip',%s,%s,%s,%s,%s,%s,to_timestamp(%s),%s)
+                        """, (flip_id, user_id, asset, symbol, flip_direction, timeframe,
+                              flip_entry, flip_notional, flip_stop, flip_target,
+                              flip_opened, flip_expires, Jsonb(flip_reason)))
+                        jarvis_record_entry(
+                            conn, user_id=user_id, position_id=flip_id, asset=asset,
+                            timeframe=timeframe, strategy="FLIP", direction=flip_direction,
+                            entry_price=flip_entry, evidence=flip_reason, entry_at=flip_opened,
+                        )
+                        print(
+                            f"JARVIS_FLIP_ENTRY user={user_id} asset={asset} from={direction} "
+                            f"to={flip_direction} tf={timeframe}m evidence={flip_evidence.get('evidence_score')} "
+                            f"learning_sample={flip_sample}", flush=True
+                        )
+                    else:
+                        print(
+                            f"JARVIS_FLIP_VETO asset={asset} tf={timeframe}m "
+                            f"open={open_total} daily_pnl={float(today_pnl or 0):.2f} "
+                            f"duplicate_or_cooldown={bool(flip_exists)} learning_ok={flip_ok}",
+                            flush=True
+                        )
             print(
                 f"MEMBER_PAPER_SELL_EXIT id={position_id} asset={asset} "
                 f"reason={exit_reason} exit={exit_price:.8f} outcome={outcome} "
