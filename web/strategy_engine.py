@@ -141,24 +141,26 @@ class IndependentStrategyEngine:
     def _open_trade(self, asset, strategy, direction, entry, target, stop, score):
         key = (asset, strategy)
         if key in self.active:
-            return
-        row_id = None
-        if self.db_url:
-            try:
-                self._ensure_db()
-                with self._connect() as conn:
-                    row = conn.execute("""
-                        INSERT INTO jarvis_strategy_trades
-                        (asset,strategy,direction,entry_price,target_price,stop_price,entry_score)
-                        VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id
-                    """, (asset, strategy, direction, entry, target, stop, score)).fetchone()
-                    row_id = row[0]
-                    conn.commit()
-            except Exception:
-                row_id = None
+            return True
+        # Never advertise a trackable paper entry unless its lifecycle can be persisted.
+        if not self.db_url:
+            return False
+        try:
+            self._ensure_db()
+            with self._connect() as conn:
+                row = conn.execute("""
+                    INSERT INTO jarvis_strategy_trades
+                    (asset,strategy,direction,entry_price,target_price,stop_price,entry_score)
+                    VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id
+                """, (asset, strategy, direction, entry, target, stop, score)).fetchone()
+                row_id = row[0]
+                conn.commit()
+        except Exception:
+            return False
         self.active[key] = {"id": row_id, "asset": asset, "strategy": strategy,
                             "direction": direction, "entry": entry, "target": target,
                             "stop": stop, "score": score}
+        return True
 
     def _close_trade(self, key, price, outcome):
         trade = self.active.pop(key, None)
@@ -279,7 +281,7 @@ class IndependentStrategyEngine:
                 else:
                     entry = target = stop = None
                     profit = None
-                    action = "NO ENTRY" if score < spec["threshold"] else ("WAIT FOR FRESH ORDER BOOK" if not book_fresh else ("WAIT FOR SPREAD / LIQUIDITY" if not spread_ok else "WAIT FOR DIRECTIONAL DEPTH"))
+                    action = "NO ENTRY" if score < spec["threshold"] else ("WAIT FOR DATABASE TRACKING" if not self.db_url else ("WAIT FOR FRESH ORDER BOOK" if not book_fresh else ("WAIT FOR SPREAD / LIQUIDITY" if not spread_ok else "WAIT FOR DIRECTIONAL DEPTH")))
                     sell_score = 0
                     status = "WATCHING"
                 # No unsupported entry/target/stop values are exposed for a blocked setup.
