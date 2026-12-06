@@ -427,7 +427,7 @@ def admin_members(request: FastAPIRequest, search: str = ""):
     owner = _current_user(request)
     _require_owner(owner)
     term = (search or "").strip().lower()[:320]
-    pattern = "%" + term.replace("%", "\\%").replace("_", "\\_") + "%"
+    pattern = "%" + term + "%"
     with _db() as conn:
         _ensure_temporary_grants(conn)
         rows = conn.execute(
@@ -446,7 +446,7 @@ def admin_members(request: FastAPIRequest, search: str = ""):
                LEFT JOIN app_membership_grants g ON g.user_id=u.id
                     AND (g.expires_at IS NULL OR g.expires_at > now())
                LEFT JOIN app_billing_accounts b ON b.user_id=u.id
-               WHERE (%s='' OR lower(u.email)=%s OR lower(u.email) LIKE %s ESCAPE '\\\\')
+               WHERE (%s='' OR lower(u.email)=%s OR lower(u.email) LIKE %s)
                ORDER BY CASE WHEN lower(u.email)=%s THEN 0 ELSE 1 END, u.created_at DESC
                LIMIT 50""",
             (term, term, pattern, term),
