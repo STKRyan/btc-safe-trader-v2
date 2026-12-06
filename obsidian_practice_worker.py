@@ -872,7 +872,7 @@ def scan_member_auto_paper_trades(conn):
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
             open_count = int(open_count or 0)
-            max_open = 9
+            max_open = 5
             if open_count >= max_open:
                 continue
             equity = max(0.0, 10000.0 + float(realized_pnl or 0))
