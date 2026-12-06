@@ -1236,7 +1236,7 @@ def _scalp_call_uncached(c, asset, tf, market, tech, peer_context=None):
                   and strong_flow)
     risky_setup = (flip_risk_value < 75 and flow_net >= 10
                    and ex_net >= 8 and ex_imb >= 0.02
-                   and aligned_contract_move >= 0.05)
+                   and aligned_contract_move >= 1.0)
 
     if good_setup:
         target_roi = 30 if (abs(int(tech.get("score", 0) or 0)) >= 4
@@ -1826,7 +1826,8 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False, peer_context=None, sni
         risk_flow_ok=(bool(flow.get("stream_connected")) and flow_age is not None
                       and float(flow_age)<=3 and quote_age is not None and float(quote_age)<=5
                       and int(flow.get("trade_count",0) or 0)>=2
-                      and float(flow.get("net_flow_pct",0) or 0)*(1 if side=="UP" else -1)>=10)
+                      and float(flow.get("net_flow_pct",0) or 0)*(1 if side=="UP" else -1)>=10
+                      and float(flow.get("trade_move_pct",0) or 0)*(1 if side=="UP" else -1)>=1.0)
         risk_exchange_ok=(bool(exchange.get("stream_connected")) and exchange_age is not None
                           and float(exchange_age)<=3 and book_age is not None and float(book_age)<=3
                           and float(exchange.get("depth_usd",0) or 0)>=5000)
