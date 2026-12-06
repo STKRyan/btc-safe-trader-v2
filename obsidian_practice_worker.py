@@ -1161,12 +1161,17 @@ def scan_member_auto_paper_trades(conn):
                           stop, target, opened, expires, Jsonb(reason)))
                     try:
                         journal_strategy = {"snipe": "SNIPE", "scalp": "SCALP", "hold": "HOLD", "flip": "FLIP"}.get(strategy, "INITIAL")
-                        jarvis_record_entry(
-                            conn, user_id=user_id, position_id=position_id,
-                            asset=asset, timeframe=timeframe, strategy=journal_strategy,
-                            direction=evidence["direction"], entry_price=price,
-                            evidence=reason, entry_at=opened,
-                        )
+                        journal_args = {
+                            "user_id": user_id, "position_id": position_id,
+                            "asset": asset, "timeframe": timeframe,
+                            "direction": evidence["direction"], "entry_price": price,
+                            "evidence": reason, "entry_at": opened,
+                        }
+                        # Keep the primary/initial call immutable alongside its
+                        # specialist strategy record; both share the real exit.
+                        jarvis_record_entry(conn, strategy="INITIAL", **journal_args)
+                        if journal_strategy != "INITIAL":
+                            jarvis_record_entry(conn, strategy=journal_strategy, **journal_args)
                     except Exception as journal_exc:
                         print(f"JARVIS_JOURNAL_ENTRY_RETRY id={position_id} error={type(journal_exc).__name__}", flush=True)
                     open_count += 1
