@@ -10,6 +10,8 @@ from typing import Optional
 
 PAPER_STARTING_BALANCE = 100.0
 MAX_ALLOCATION_FRACTION = 0.10
+MIN_TRADE_NOTIONAL_USD = 10.0
+MAX_TRADE_NOTIONAL_USD = 50.0
 NORMAL_RISK_FRACTION = 0.01
 SCALP_RISK_FRACTION = 0.005
 DAILY_LOSS_FRACTION = 0.03
@@ -67,8 +69,10 @@ def position_plan(
     risk_budget = equity * risk_fraction
     allocation_cap = equity * MAX_ALLOCATION_FRACTION
     total_stop_fraction = (stop_pct + fee) / 100.0
-    notional = min(allocation_cap, risk_budget / total_stop_fraction)
-    if notional <= 0:
+    # Keep accepted paper entries inside the requested $10–$50 band while
+    # respecting both the account allocation cap and the calculated risk budget.
+    notional = min(MAX_TRADE_NOTIONAL_USD, allocation_cap, risk_budget / total_stop_fraction)
+    if notional < MIN_TRADE_NOTIONAL_USD:
         return None
     quantity = notional / entry
     target_pct = TARGET_R_MULTIPLE * stop_pct + (TARGET_R_MULTIPLE + 1.0) * fee
