@@ -23,6 +23,11 @@ ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 _CACHE = {}
 _LOCK = threading.RLock()
 _TTL = max(15, int(os.getenv("JARVIS_CROSS_VENUE_CACHE_SECONDS", "30")))
+# CoinGlass Hobbyist plans allow 30 requests/minute; 3 endpoints x 7 assets
+# need a separate slower cache so a full scan stays comfortably under quota.
+_COINGLASS_TTL = max(90, int(os.getenv("JARVIS_COINGLASS_CACHE_SECONDS", "120")))
+_COINGLASS_CACHE = {}
+_COINGLASS_CACHE_LOCK = threading.RLock()
 _TIMEOUT = max(3, min(10, int(os.getenv("JARVIS_CROSS_VENUE_TIMEOUT_SECONDS", "6"))))
 _COINGLASS_KEY = os.getenv("COINGLASS_API_KEY", "").strip()
 
@@ -165,10 +170,17 @@ def _coinglass(asset):
         return {"status": "NOT_CONFIGURED", "available": False,
                 "note": "COINGLASS_API_KEY is not configured; no fabricated derivatives data."}
     symbol = str(asset).upper()
+    now = time.time()
+    with _COINGLASS_CACHE_LOCK:
+        cached = _COINGLASS_CACHE.get(symbol)
+        if cached and now - cached[0] <= _COINGLASS_TTL:
+            return {**cached[1], "cached": True,
+                    "age_seconds": round(now - cached[0], 2)}
     headers = {"CG-API-KEY": _COINGLASS_KEY}
     base = "https://open-api-v4.coinglass.com/api"
-    result = {"status": "PARTIAL", "available": False, "symbol": symbol}
+    result = {"status": "UNAVAILABLE", "available": False, "symbol": symbol}
     errors = []
+    valid = []
     endpoints = {
         "funding": "/futures/funding-rate/exchange-list",
         "open_interest": "/futures/open-interest/exchange-list",
@@ -177,16 +189,30 @@ def _coinglass(asset):
     for key, path in endpoints.items():
         try:
             url = base + path + "?" + urllib.parse.urlencode({"symbol": symbol})
-            data = _get_json(url, headers)
-            result[key] = data.get("data") if isinstance(data, dict) else data
+            payload = _get_json(url, headers)
+            # CoinGlass can return HTTP 200 for authentication, permission and
+            # quota failures. Only business code 0 is a successful response.
+            if not isinstance(payload, dict) or str(payload.get("code")) != "0":
+                code = str(payload.get("code", "UNKNOWN")) if isinstance(payload, dict) else "INVALID_RESPONSE"
+                errors.append(key + ":CG_CODE_" + code)
+                continue
+            result[key] = payload.get("data")
+            valid.append(key)
         except Exception as exc:
             errors.append(key + ":" + type(exc).__name__)
-    available = any(key in result for key in endpoints)
-    result.update({"available": available,
-                   "status": "LIVE" if available and not errors else ("PARTIAL" if available else "UNAVAILABLE"),
-                   "errors": errors,
-                   "note": "Derivatives context only; not a prediction-contract price."})
-    return result
+    result.update({
+        "available": bool(valid),
+        "status": "LIVE" if len(valid) == len(endpoints) else ("PARTIAL" if valid else "UNAVAILABLE"),
+        "valid_endpoints": valid,
+        "errors": errors,
+        "note": "Derivatives context only; not a prediction-contract price.",
+    })
+    with _COINGLASS_CACHE_LOCK:
+        _COINGLASS_CACHE[symbol] = (now, result)
+    print("COINGLASS_FEED_STATUS asset={} status={} endpoints={} errors={}".format(
+        symbol, result["status"], ",".join(valid) or "none", ",".join(errors) or "none"
+    ), flush=True)
+    return {**result, "cached": False, "age_seconds": 0.0}
 
 
 def cross_market_snapshot(asset):
