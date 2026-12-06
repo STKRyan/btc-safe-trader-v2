@@ -40,6 +40,8 @@ class IndependentStrategyEngine:
         self.active = {}
         self.last_emit = {}
         self.stats_cache = {}
+        self.cooldowns = {}
+        self.last_exits = {}
         self.lock = threading.RLock()
         self.loaded = False
         self.db_url = os.getenv("DATABASE_URL", "").strip()
@@ -173,6 +175,8 @@ class IndependentStrategyEngine:
             return
         sign = 1 if trade["direction"] == "UP" else -1
         realized = (price / trade["entry"] - 1) * 100 * sign
+        self.cooldowns[key] = time.time() + 20
+        self.last_exits[key] = {"outcome": outcome, "exit_price": price, "realized_pct": round(realized, 3), "closed_at": time.time()}
         if trade["id"] is not None and self.db_url:
             try:
                 with self._connect() as conn:
@@ -272,9 +276,11 @@ class IndependentStrategyEngine:
                 if strategy == "FLIP" and short * medium < 0:
                     direction = "UP" if short > 0 else "DOWN"
                 active = self.active.get((asset, strategy))
+                key = (asset, strategy)
+                cooldown_active = time.time() < self.cooldowns.get(key, 0)
                 book_aligned = book_fresh and (imbalance >= 0.08 if direction == "UP" else imbalance <= -0.08)
                 spread_ok = spread is not None and spread <= 18.0
-                if not active and score >= required_score and book_aligned and spread_ok:
+                if not active and not cooldown_active and score >= required_score and book_aligned and spread_ok:
                     entry = price
                     sign = 1 if direction == "UP" else -1
                     target = entry * (1 + sign * spec["target_pct"] / 100)
@@ -291,7 +297,7 @@ class IndependentStrategyEngine:
                 else:
                     entry = target = stop = None
                     profit = None
-                    action = "NO ENTRY" if score < required_score else ("WAIT FOR DATABASE TRACKING" if not self.db_url else ("WAIT FOR FRESH ORDER BOOK" if not book_fresh else ("WAIT FOR SPREAD / LIQUIDITY" if not spread_ok else "WAIT FOR DIRECTIONAL DEPTH")))
+                    action = "COOLDOWN AFTER EXIT" if cooldown_active else ("NO ENTRY" if score < required_score else ("WAIT FOR DATABASE TRACKING" if not self.db_url else ("WAIT FOR FRESH ORDER BOOK" if not book_fresh else ("WAIT FOR SPREAD / LIQUIDITY" if not spread_ok else "WAIT FOR DIRECTIONAL DEPTH"))))
                     sell_score = 0
                     status = "WATCHING"
                 # No unsupported entry/target/stop values are exposed for a blocked setup.
@@ -305,7 +311,7 @@ class IndependentStrategyEngine:
                     "book_confirmed": bool(book_aligned),
                     "spread_bps": round(spread, 2) if spread is not None else None,
                     "book_imbalance_pct": round(imbalance * 100, 1) if book_fresh else None,
-                    "performance": self._stats(asset, strategy),
+                    "performance": self._stats(asset, strategy), "last_exit": self.last_exits.get(key),
                 })
             emit_key = (asset, "STRATEGIES")
             if now - self.last_emit.get(emit_key, 0) < 2:
