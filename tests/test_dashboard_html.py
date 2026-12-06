@@ -247,6 +247,11 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("NOT REACHABLE", source)
         self.assertIn("will not present this target as achievable", source)
 
+    def test_independent_strategy_panel_appears_once_in_five_minute_asset_columns(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn("isPremium&&Number(m.timeframe)===5?renderIndependentStrategyPanel(m):''", source)
+        self.assertNotIn("premiumIntelHtml+(isPremium?renderIndependentStrategyPanel(m):'')", source)
+
     def test_strategy_alert_events_are_tier_restricted(self):
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
         self.assertIn('kind in {"strategy_update", "strategy_alert"} and plan not in ("premium", "insane")', app)
