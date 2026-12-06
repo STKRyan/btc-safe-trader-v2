@@ -12,7 +12,7 @@ from datetime import datetime, timezone, date
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request as FastAPIRequest, HTTPException
 from research_auth import internal_research_authorized
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
@@ -98,7 +98,7 @@ async def require_member_for_market_data(request, call_next):
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health" or path == "/api/v1/billing/health"
         or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/") or path == "/api/v1/market/overview"
-        or path == "/api/v1/market/history" or path == "/api/v1/jarvis/knowledge" or internal_research
+        or path == "/api/v1/market/history" or path == "/api/v1/jarvis/knowledge" or path == "/api/v1/version" or internal_research
     ):
         if not _valid_member_session(request.cookies.get("obsidian_session", "")):
             from fastapi.responses import JSONResponse
@@ -2259,9 +2259,28 @@ async def stream(websocket: WebSocket):
         viewer_plans.pop(websocket, None)
         viewer_notification_preferences.pop(websocket, None)
 
+def _runtime_build_id() -> str:
+    """Stable identifier for the running release, safe to expose to browsers."""
+    commit = (os.getenv("RENDER_GIT_COMMIT") or "").strip()
+    if commit:
+        return re.sub(r"[^a-zA-Z0-9._-]", "", commit)[:80]
+    try:
+        return str(max((ROOT / "app.py").stat().st_mtime_ns, (ROOT / "index.html").stat().st_mtime_ns))
+    except OSError:
+        return "local"
+
+
+@app.get("/api/v1/version")
+def runtime_version():
+    return {"build_id": _runtime_build_id()}
+
+
 @app.get("/")
 def dashboard():
-    return FileResponse(ROOT / "index.html")
+    build_id = _runtime_build_id()
+    source = (ROOT / "index.html").read_text(encoding="utf-8")
+    source = source.replace('content="no-blank-wait-v5"', f'content="{build_id}"', 1)
+    return HTMLResponse(source, headers={"Cache-Control": "no-store, no-cache, must-revalidate, private"})
 
 app.mount("/assets", StaticFiles(directory=str(ROOT / "assets"), check_dir=False), name="assets")
 
