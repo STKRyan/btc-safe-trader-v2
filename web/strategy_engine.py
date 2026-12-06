@@ -37,7 +37,7 @@ class IndependentStrategyEngine:
     def __init__(self, timeframe=5, profile="QUICK"):
         self.timeframe = 15 if int(timeframe) == 15 else 5
         self.profile = "RISK_HOLD" if str(profile).upper() in ("RISK_HOLD", "HOLD", "RISK") else "QUICK"
-        self.table = f"jarvis_strategy_trades_{self.timeframe}m_{self.profile.lower()}"
+        self.table = f"jarvis_strategy_trades_{self.timeframe}m" if self.profile == "QUICK" else f"jarvis_strategy_trades_{self.timeframe}m_risk_hold"
         self.specs = {name: dict(spec) for name, spec in STRATEGIES.items()}
         if self.profile == "RISK_HOLD":
             for spec in self.specs.values():
