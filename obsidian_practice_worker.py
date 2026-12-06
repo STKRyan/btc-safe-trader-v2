@@ -332,8 +332,13 @@ def bot_brain_snapshot(conn, asset, timeframe):
     return adjudicate_bot_signals(rows, timeframe, max_age_seconds=90.0)
 
 
-def three_brain_decision(asset, timeframe_minutes=15, conn=None):
-    """Three decision brains share one evidence packet for a supported horizon."""
+def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial=False):
+    """Three decision brains share one evidence packet for a supported horizon.
+
+    INITIAL uses the live 2-of-3 majority as its directional call. Brain 3's
+    veto/risk review remains visible as a dissent and raises flip risk; it does
+    not erase a valid majority. Specialist strategies keep the strict gate.
+    """
     try:
         timeframe = int(timeframe_minutes)
     except (TypeError, ValueError):
@@ -409,9 +414,11 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
     }
     brain3_report = build_context_brain(coinbase, okx, bot_brain, research)
     brain3_report["shared_evidence"] = shared_evidence
-    if brain3_report.get("high_impact_news_risk"):
+    high_impact_news_risk = bool(brain3_report.get("high_impact_news_risk"))
+    if high_impact_news_risk:
         print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=high-impact web research risk flags={brain3_report.get('research', {}).get('risk_flags', [])}", flush=True)
-        return None
+        if not primary_initial:
+            return None
 
     consensus = adjudicate_three_brains(brain1_report, brain2_report, brain3_report)
     if not consensus["confirmed"]:
@@ -425,13 +432,35 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         return None
 
     expected = consensus["direction"]
-    if bot_brain.get("conflict"):
+    if bot_brain.get("conflict") and not primary_initial:
         print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=existing bot sources conflict", flush=True)
         return None
     quality = float(consensus["evidence_score"])
-    if quality < 80.0:
-        print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=majority_quality_below_80 score={quality}", flush=True)
+    minimum_quality = 65.0 if primary_initial else 80.0
+    if quality < minimum_quality:
+        print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=majority_quality_below_{minimum_quality:g} score={quality}", flush=True)
         return None
+    active_brains = int(consensus.get("active_brains", 0) or 0)
+    dissent = max(0, active_brains - int(consensus.get("votes", 0) or 0))
+    opposing_venue = any(
+        str((venue or {}).get("decision") or (venue or {}).get("direction") or "").upper()
+        in ("UP", "DOWN") and
+        str((venue or {}).get("decision") or (venue or {}).get("direction") or "").upper() != expected
+        for venue in (coinbase, okx)
+    )
+    # This meter describes imbalance/reversal exposure, not probability.
+    flip_risk_meter_pct = min(95, 15 + dissent * 25
+                              + (25 if high_impact_news_risk else 0)
+                              + (15 if bot_brain.get("conflict") else 0)
+                              + (15 if opposing_venue else 0))
+    high_flip_risk = bool(primary_initial and flip_risk_meter_pct >= 60)
+    if primary_initial:
+        print(
+            f"OBSIDIAN_INITIAL_MAJORITY_CALL asset={asset} tf={timeframe}m side={expected} "
+            f"votes={consensus.get('votes')}/{active_brains} flip_risk={flip_risk_meter_pct}% "
+            f"secondary_veto={'YES' if high_flip_risk or high_impact_news_risk or bot_brain.get('conflict') or opposing_venue else 'NO'}",
+            flush=True,
+        )
 
     venue_confirmations = sum(
         1 for value in (coinbase.get("decision"), okx.get("direction"))
@@ -454,6 +483,21 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None):
         "bot_brain": bot_brain,
         "venue_confirmations": venue_confirmations,
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
+        "flip_risk_meter_pct": flip_risk_meter_pct if primary_initial else None,
+        "risk_tier": "HIGH_FLIP_RISK" if high_flip_risk else "STANDARD",
+        "risk_reason": (
+            "INITIAL majority call retained; secondary veto/dissent increases reversal risk. Meter is a risk score, not a probability."
+            if primary_initial and (high_flip_risk or high_impact_news_risk or bot_brain.get("conflict") or opposing_venue)
+            else ("INITIAL majority call; secondary review found no major opposing evidence."
+                  if primary_initial else None)
+        ),
+        "secondary_veto": {
+            "high_impact_news_risk": high_impact_news_risk,
+            "bot_conflict": bool(bot_brain.get("conflict")),
+            "opposing_venue": opposing_venue,
+            "dissenting_brains": dissent,
+            "reason": brain3_report.get("reason"),
+        } if primary_initial else None,
         "observed_at": utcnow().isoformat(),
         "evidence_is_probability": False,
     }
@@ -1342,10 +1386,10 @@ def scan_member_auto_paper_trades(conn):
                                     if evidence_cache[evidence_key] is None:
                                         evidence_cache[evidence_key] = high_flip_fallback_decision(asset, timeframe, conn)
                                 else:
-                                    evidence_cache[evidence_key] = three_brain_decision(asset, timeframe, conn)
-                                    # INITIAL is always its own primary three-brain call.
-                                    # Flip risk is assessed independently and never manufactures
-                                    # or replaces an INITIAL direction.
+                                    evidence_cache[evidence_key] = three_brain_decision(
+                                        asset, timeframe, conn,
+                                        primary_initial=(requested_strategy == "initial"),
+                                    )
                                     if evidence_cache[evidence_key] is None and requested_strategy in ("hold", "mixed"):
                                         evidence_cache[evidence_key] = high_flip_fallback_decision(
                                             asset, timeframe, conn, min_indicator_votes=2,
@@ -1359,7 +1403,12 @@ def scan_member_auto_paper_trades(conn):
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
                         score = float(evidence.get("evidence_score") or 0)
                         high_flip = evidence.get("risk_tier") == "HIGH_FLIP_RISK"
-                        if (high_flip and (votes < 1 or score < 50)) or (not high_flip and (votes < 2 or score < 65)):
+                        if requested_strategy == "initial":
+                            if votes < 2 or score < 65:
+                                continue
+                        elif high_flip and (votes < 1 or score < 50):
+                            continue
+                        elif not high_flip and (votes < 2 or score < 65):
                             continue
 
                         selected_strategy = requested_strategy
@@ -1373,16 +1422,21 @@ def scan_member_auto_paper_trades(conn):
                         ):
                             continue
 
-                        learning_ok, strategy_sample, strategy_rate = jarvis_strategy_learning_gate(
-                            conn, user_id, asset, timeframe, selected_strategy
-                        )
-                        if not learning_ok:
-                            print(
-                                f"JARVIS_STRATEGY_LEARNING_VETO asset={asset} strategy={selected_strategy} "
-                                f"tf={timeframe}m sample={strategy_sample} recent_win_rate={strategy_rate}% "
-                                f"threshold=50%", flush=True
+                        if selected_strategy == "initial":
+                            # Always publish the live majority call; learning still
+                            # records outcomes but cannot silence the primary read.
+                            learning_ok, strategy_sample, strategy_rate = True, 0, None
+                        else:
+                            learning_ok, strategy_sample, strategy_rate = jarvis_strategy_learning_gate(
+                                conn, user_id, asset, timeframe, selected_strategy
                             )
-                            continue
+                            if not learning_ok:
+                                print(
+                                    f"JARVIS_STRATEGY_LEARNING_VETO asset={asset} strategy={selected_strategy} "
+                                    f"tf={timeframe}m sample={strategy_sample} recent_win_rate={strategy_rate}% "
+                                    f"threshold=50%", flush=True
+                                )
+                                continue
 
                         # Cooldown and duplicate protection are strategy-specific.
                         if conn.execute("""
@@ -1399,11 +1453,14 @@ def scan_member_auto_paper_trades(conn):
                         """, (user_id, asset, selected_strategy, timeframe)).fetchone():
                             continue
 
-                        allowed, sample, prior_rate = learned_pattern_gate(
-                            conn, asset, timeframe, evidence["direction"]
-                        )
-                        if not allowed:
-                            continue
+                        if selected_strategy == "initial":
+                            allowed, sample, prior_rate = True, 0, None
+                        else:
+                            allowed, sample, prior_rate = learned_pattern_gate(
+                                conn, asset, timeframe, evidence["direction"]
+                            )
+                            if not allowed:
+                                continue
                         chosen = (selected_strategy, timeframe, evidence, votes, score)
                         break
 
