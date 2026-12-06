@@ -29,6 +29,7 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         self.assertIn('requested_strategy in ("initial", "hold", "mixed")', source)
         self.assertIn('selected_strategy == "initial" and high_flip', source)
         self.assertIn('flip_risk_meter_pct', source)
+        self.assertIn('min_indicator_votes=1 if requested_strategy == "initial" else 2', source)
         self.assertIn("ARRAY[5,15,60]::integer[]", source)
 
 
@@ -167,6 +168,23 @@ class HighFlipFallbackTests(unittest.TestCase):
         self.assertGreaterEqual(result["flip_risk_meter_pct"], 60)
         self.assertLessEqual(result["flip_risk_meter_pct"], 85)
         self.assertIn("not a probability", result["risk_reason"])
+
+    def test_initial_fallback_can_use_one_indicator_with_matching_higher_timeframe(self):
+        chart = {"decision": "VETO", "evidence_quality": 62,
+                 "checks": {"macd": "UP", "rsi": None, "ema_trend": "DOWN",
+                            "vwap": None, "higher_timeframe_trend": "UP"}}
+        patches = self._patch_fallback(chart=chart)
+        for item in patches:
+            item.start()
+        try:
+            result = worker.high_flip_fallback_decision("BTC", 5, object(), min_indicator_votes=1)
+        finally:
+            for item in reversed(patches):
+                item.stop()
+        self.assertIsNotNone(result)
+        self.assertEqual(result["direction"], "UP")
+        self.assertEqual(result["risk_tier"], "HIGH_FLIP_RISK")
+        self.assertGreaterEqual(result["flip_risk_meter_pct"], 80)
 
     def test_fallback_rejects_opposing_market_evidence(self):
         chart = {"decision": "VETO", "evidence_quality": 80,
