@@ -2099,9 +2099,10 @@ def manage_open_calls(c, asset, tech, timeframe=None, peer_context=None):
             elif trade_type=="SCALP":
                 scalp_action,exit_fraction=scalp_profit_action(roi,target_roi,peak,bid,partial,recovery_confirmed=recovery_confirmed)
                 if exit_fraction>0:
-                    action=("SCALP TARGET PARTIAL · SELL 50% AT +10% / TRAIL RUNNER"
+                    runner_target_roi=min(SCALP_MAX_TARGET_ROI,max(TARGET_PROFIT_ROI,target_roi*1.5))
+                    action=(f"SCALP TARGET PARTIAL · SELL 50% AT +{target_roi*100:.0f}% / TRAIL RUNNER"
                             if scalp_action=="SCALP_TARGET_PARTIAL" else
-                            "SCALP TARGET EXIT · CLOSE RUNNER AT ROI TARGET"
+                            f"SCALP TARGET EXIT · CLOSE RUNNER AT +{runner_target_roi*100:.0f}% ROI"
                             if scalp_action=="SCALP_TARGET_EXIT" else
                             "SCALP TRAILING EXIT · PROFIT GIVEBACK")
                     exit_qty=rem*exit_fraction
