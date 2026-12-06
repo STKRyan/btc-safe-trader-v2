@@ -1911,7 +1911,8 @@ function renderPremiumMarketIntel(m){
  const usd=v=>v>=1e6?'$'+(v/1e6).toFixed(2)+'m':v>=1000?'$'+(v/1000).toFixed(1)+'k':'$'+v.toFixed(0);
  const upLiquidityPct=bookTotal?up.total/bookTotal*100:0,downLiquidityPct=bookTotal?down.total/bookTotal*100:0;
  const flowTotal=buyUsd+sellUsd,buyFlowPct=flowTotal?buyUsd/flowTotal*100:0,sellFlowPct=flowTotal?sellUsd/flowTotal*100:0;
- const spotBuyPct=spotTotal?spotBidUsd/spotTotal*100:0,spotSellPct=spotTotal?spotAskUsd/spotTotal*100:0;\n const depthText=bookTotal===null?'Waiting for fresh UP/DOWN contract books':('UP '+upLiquidityPct.toFixed(0)+'% · DOWN '+downLiquidityPct.toFixed(0)+'%');
+ const spotBuyPct=spotTotal?spotBidUsd/spotTotal*100:0,spotSellPct=spotTotal?spotAskUsd/spotTotal*100:0;
+ const depthText=bookTotal===null?'Waiting for fresh UP/DOWN contract books':('UP '+upLiquidityPct.toFixed(0)+'% · DOWN '+downLiquidityPct.toFixed(0)+'%');
  const whaleText=whaleBuys.length||whaleSells.length?whaleBuys.length+' BUY · '+whaleSells.length+' SELL':'No $100K+ executed prints in 60s';
  return '<details class="premium-intel"><summary><span>◈ MORE MARKET INTELLIGENCE</span><b>PREMIUM</b></summary><div class="premium-intel-grid">'+
  '<div><small>BIG WHALE PRINTS · $100K+</small><strong>'+escapeHtml(whaleText)+'</strong><em>Only confirmed executed orders of at least $100K are counted</em></div>'+
