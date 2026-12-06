@@ -194,7 +194,12 @@ def _coinglass(asset):
             # quota failures. Only business code 0 is a successful response.
             if not isinstance(payload, dict) or str(payload.get("code")) != "0":
                 code = str(payload.get("code", "UNKNOWN")) if isinstance(payload, dict) else "INVALID_RESPONSE"
-                errors.append(key + ":CG_CODE_" + code)
+                # Preserve CoinGlass's own diagnostic text (never the secret key).
+                # A 401 may mean endpoint/plan permission, not necessarily a bad key.
+                message = str(payload.get("msg") or "")[:160] if isinstance(payload, dict) else ""
+                details = str(payload.get("details") or "")[:160] if isinstance(payload, dict) else ""
+                diagnostic = " ".join(x for x in (message, details) if x)
+                errors.append(key + ":CG_CODE_" + code + (":" + diagnostic if diagnostic else ""))
                 continue
             result[key] = payload.get("data")
             valid.append(key)
