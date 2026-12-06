@@ -27,6 +27,8 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         self.assertIn("ARRAY['initial','scalp','snipe','hold']::text[]", source)
         self.assertIn('strategies = list(dict.fromkeys(["initial"] + list(strategies or [])))', source)
         self.assertIn('requested_strategy in ("initial", "hold", "mixed")', source)
+        self.assertIn('selected_strategy == "initial" and high_flip', source)
+        self.assertIn('flip_risk_meter_pct', source)
         self.assertIn("ARRAY[5,15,60]::integer[]", source)
 
 
