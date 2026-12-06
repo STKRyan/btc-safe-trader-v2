@@ -25,6 +25,7 @@
     '.jarvis-jackpot{position:fixed;inset:0;z-index:100500;display:grid;place-items:center;padding:18px;background:radial-gradient(circle at center,#183c2bf0 0,#07100df5 58%,#020605fa 100%);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .22s ease,visibility .22s ease;overflow:hidden}',
     '.jarvis-jackpot.active{opacity:1;visibility:visible;pointer-events:auto}',
     '.jarvis-jackpot-card{position:relative;z-index:2;width:min(620px,94vw);padding:clamp(22px,5vw,42px);text-align:center;border:2px solid #f3d36a;border-radius:26px;background:linear-gradient(145deg,#193b2b,#0b1713 72%);box-shadow:0 0 35px #f5d65b66,0 0 120px #3cff9b33,inset 0 0 35px #fff1}',
+    '.jarvis-jackpot-art{display:block;width:100%;height:auto;max-height:68vh;object-fit:contain;border-radius:18px;filter:drop-shadow(0 0 26px #ffbf35aa)}',
     '.jarvis-jackpot-kicker{color:#ffe89a;font-size:clamp(10px,2vw,14px);font-weight:950;letter-spacing:.24em}',
     '.jarvis-jackpot-title{margin:12px 0 6px;color:#fff5c7;font-size:clamp(34px,9vw,76px);font-weight:1000;line-height:.98;letter-spacing:-.055em;text-shadow:0 0 24px #ffda5eaa;animation:jarvisBoomPulse .55s ease-in-out infinite alternate}',
     '@keyframes jarvisBoomPulse{from{transform:scale(1);filter:drop-shadow(0 0 8px #ffdb58)}to{transform:scale(1.09);filter:drop-shadow(0 0 28px #ffdb58)}}',
@@ -243,7 +244,7 @@
     overlay.setAttribute('role', 'status');
     overlay.setAttribute('aria-live', 'assertive');
     overlay.setAttribute('aria-hidden', 'true');
-    overlay.innerHTML = '<div class="jarvis-jackpot-card"><div class="jarvis-jackpot-kicker">VERIFIED WIN · JARVIS OBSIDIAN</div><div class="jarvis-jackpot-title">BOOM!!! Jackpot Nigga</div><div class="jarvis-jackpot-sub">CASH IN — WIN CONFIRMED!</div><div class="jarvis-jackpot-prize">💰 💸 💵 🤑 💰</div><div class="jarvis-jackpot-sub">UPDATING YOUR WINS &amp; STREAK…</div></div>';
+    overlay.innerHTML = '<div class="jarvis-jackpot-card"><div class="jarvis-jackpot-kicker">VERIFIED WIN · JARVIS OBSIDIAN</div><img class="jarvis-jackpot-art" src="/assets/jarvis-boom-jackpot.svg" alt="BOOM!!! JACKPOT NIGGA"><div class="jarvis-jackpot-sub">CASH IN — WIN CONFIRMED!</div><div class="jarvis-jackpot-sub">UPDATING YOUR WINS &amp; STREAK…</div></div>';
     document.body.appendChild(overlay);
   }
 
