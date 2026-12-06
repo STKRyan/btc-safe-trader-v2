@@ -99,21 +99,44 @@ def refresh_market_research_cache():
         if index:
             time.sleep(2.0)
         results.append(_fetch_market_research(asset))
+    retained = 0
+    usable_results = []
     with _RESEARCH_LOCK:
         for asset, result in zip(MEMBER_ASSETS, results):
-            _RESEARCH_CACHE[asset] = result
-    available = sum(bool(result.get("available")) for result in results)
-    markets = sum(bool(result.get("market")) for result in results)
-    headlines = sum(len(result.get("articles") or []) for result in results)
+            if result.get("available"):
+                result["cached"] = False
+                result["updated_at"] = utcnow().isoformat()
+                _RESEARCH_CACHE[asset] = result
+            else:
+                # A temporary provider timeout/rate limit must not erase the
+                # last successful research snapshot. Keep it marked cached;
+                # downstream headline-age checks still reject old articles.
+                previous = _RESEARCH_CACHE.get(asset)
+                if previous and previous.get("available"):
+                    retained_result = dict(previous)
+                    retained_result["cached"] = True
+                    retained_result["refresh_error"] = str(
+                        (result.get("errors") or ["refresh unavailable"])[0]
+                    )[:120]
+                    _RESEARCH_CACHE[asset] = retained_result
+                    result = retained_result
+                    retained += 1
+                else:
+                    _RESEARCH_CACHE[asset] = result
+            usable_results.append(result)
+    available = sum(bool(result.get("available")) for result in usable_results)
+    fresh = sum(bool(result.get("available")) and not bool(result.get("cached")) for result in usable_results)
+    markets = sum(bool(result.get("market")) for result in usable_results)
+    headlines = sum(len(result.get("articles") or []) for result in usable_results)
     errors = [
-        f"{asset}:{str((result.get('errors') or [''])[0])[:100]}"
+        f"{asset}:{str((result.get('errors') or [result.get('refresh_error') or ''])[0])[:100]}"
         for asset, result in zip(MEMBER_ASSETS, results)
-        if result.get("errors")
+        if result.get("errors") or result.get("refresh_error")
     ][:3]
     print(
         f"OBSIDIAN_WEB_RESEARCH_REFRESH available={available}/{len(MEMBER_ASSETS)} "
-        f"markets={markets} headlines={headlines} errors={errors} "
-        f"refresh_seconds={RESEARCH_REFRESH_SECONDS}",
+        f"fresh={fresh} retained_last_good={retained} markets={markets} "
+        f"headlines={headlines} errors={errors} refresh_seconds={RESEARCH_REFRESH_SECONDS}",
         flush=True,
     )
 
@@ -1557,7 +1580,15 @@ def scan_member_auto_paper_trades(conn):
             print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
             raise
         except Exception as exc:
-            print(f"MEMBER_PAPER_SCAN_RETRY user={user_id} error={type(exc).__name__}", flush=True)
+            diag = getattr(exc, "diag", None)
+            sqlstate = getattr(exc, "sqlstate", None)
+            constraint = getattr(diag, "constraint_name", None) if diag else None
+            detail = getattr(diag, "message_detail", None) if diag else None
+            print(
+                f"MEMBER_PAPER_SCAN_RETRY user={user_id} error={type(exc).__name__} "
+                f"sqlstate={sqlstate} constraint={constraint} detail={str(detail or '')[:180]}",
+                flush=True,
+            )
 
 
 def member_paper_background_loop():
@@ -1574,15 +1605,36 @@ def member_paper_background_loop():
                 ensure_jarvis_schema(member_conn)
                 print("JARVIS_CONTINUOUS_LEARNING_READY journal=persistent strategies=INITIAL,SNIPE,SCALP,FLIP,HOLD assets=7 timeframes=5,15,60,240 mode=paper", flush=True)
                 print("OBSIDIAN_MEMBER_PAPER_ENGINE_STARTED independent_lock=true", flush=True)
+                last_heartbeat = time.monotonic()
                 while not STOP:
                     try:
                         settle_member_paper_positions(member_conn)
                         scan_member_auto_paper_trades(member_conn)
+                        if time.monotonic() - last_heartbeat >= 60:
+                            open_positions, closed_positions = member_conn.execute("""
+                              SELECT count(*) FILTER (WHERE status='OPEN'),
+                                     count(*) FILTER (WHERE status='CLOSED')
+                              FROM obsidian_member_paper_positions
+                            """).fetchone()
+                            print(
+                                f"JARVIS_HEARTBEAT mode=paper open_positions={int(open_positions or 0)} "
+                                f"closed_positions={int(closed_positions or 0)} "
+                                f"scanned_at={utcnow().isoformat()}",
+                                flush=True,
+                            )
+                            last_heartbeat = time.monotonic()
                     except psycopg.OperationalError as exc:
                         print(f"MEMBER_PAPER_ENGINE_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)} detail={str(exc)[:240]}", flush=True)
                         raise
                     except Exception as exc:
-                        print(f"MEMBER_PAPER_ENGINE_RETRY error={type(exc).__name__} detail={str(exc)[:300]}", flush=True)
+                        diag = getattr(exc, "diag", None)
+                        constraint = getattr(diag, "constraint_name", None) if diag else None
+                        print(
+                            f"MEMBER_PAPER_ENGINE_RETRY error={type(exc).__name__} "
+                            f"sqlstate={getattr(exc, 'sqlstate', None)} constraint={constraint} "
+                            f"detail={str(exc)[:240]}",
+                            flush=True,
+                        )
                     time.sleep(SCAN_SECONDS)
         except Exception as exc:
             print(f"MEMBER_PAPER_ENGINE_CONNECT_RETRY error={type(exc).__name__}", flush=True)
