@@ -76,19 +76,25 @@
   }
 
   function soundAllowed() {
-    try {
-      return localStorage.getItem('obsidian_jarvis_alerts_enabled_v1') !== 'false';
-    } catch (_) { return true; }
+    try { if (typeof jarvisAlertsEnabled !== 'undefined') return !!jarvisAlertsEnabled; } catch (_) {}
+    try { return localStorage.getItem('obsidian_jarvis_alerts_enabled_v1') !== 'false'; }
+    catch (_) { return true; }
   }
 
   let audioContext = null;
+  function getJackpotAudioContext() {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    try { if (!audioContext && typeof jarvisAudioContext !== 'undefined') audioContext = jarvisAudioContext; } catch (_) {}
+    audioContext = audioContext || new AudioContextClass();
+    try { if (typeof jarvisAudioContext !== 'undefined') jarvisAudioContext = audioContext; } catch (_) {}
+    return audioContext;
+  }
   function unlockJackpotAudio() {
     if (!soundAllowed()) return;
     try {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      audioContext = audioContext || new AudioContextClass();
-      if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
+      const context = getJackpotAudioContext();
+      if (context && context.state === 'suspended') context.resume().catch(() => {});
     } catch (_) {}
   }
   document.addEventListener('pointerdown', unlockJackpotAudio, {passive:true});
@@ -97,12 +103,11 @@
   function playCashJackpot() {
     if (!soundAllowed()) return;
     try {
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) return;
-      audioContext = audioContext || new AudioContextClass();
-      if (audioContext.state === 'suspended') {
-        audioContext.resume().catch(() => {});
-        if (audioContext.state !== 'running') return;
+      const context = getJackpotAudioContext();
+      if (!context) return;
+      if (context.state === 'suspended') {
+        context.resume().catch(() => {});
+        if (context.state !== 'running') return;
       }
       const now = audioContext.currentTime;
       const notes = [784, 988, 1175, 1568, 1318, 1568, 1760, 2093];
