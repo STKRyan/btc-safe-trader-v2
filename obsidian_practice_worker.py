@@ -1389,7 +1389,9 @@ def scan_member_auto_paper_trades(conn):
         try:
             # INITIAL is the primary market call and must not disappear merely
             # because saved preferences only list specialist strategies.
-            strategies = list(dict.fromkeys(list(JARVIS_STRATEGIES) + list(strategies or [])))
+            # All six columns run as independent paper strategies; saved preference
+            # arrays cannot silently omit a requested specialist brain.
+            strategies = list(JARVIS_STRATEGIES)
             open_count = int(open_count or 0)
             max_open = 5
             # Keep evaluating every configured asset even at the open-position
