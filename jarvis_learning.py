@@ -61,7 +61,7 @@ def ensure_schema(conn):
         outcome TEXT CHECK (outcome IN ('WIN','LOSS','FLIP','TIE')),
         exit_reason TEXT,
         settled_at TIMESTAMPTZ,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )
     """)
     conn.execute("ALTER TABLE jarvis_strategy_journal DROP CONSTRAINT IF EXISTS jarvis_strategy_journal_user_id_position_id_key")
