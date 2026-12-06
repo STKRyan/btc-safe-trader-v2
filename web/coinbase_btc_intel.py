@@ -72,6 +72,9 @@ class CoinbaseBTCMonitor:
         trades=_get("/products/"+PRODUCT+"/trades?limit=100")
         trades=sorted(trades,key=lambda x:int(x.get("trade_id",0)))
         fresh=[]
+        if self.last_trade_id == 0 and trades:
+            self.last_trade_id=max(int(x.get("trade_id",0)) for x in trades)
+            trades=[]  # Establish a baseline; never alert on historical prints at startup.
         for trade in trades:
             tid=int(trade.get("trade_id",0))
             if tid<=self.last_trade_id:
