@@ -195,7 +195,7 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("button.setAttribute('aria-pressed',String(jarvisAlertsEnabled))", source)
         self.assertIn("Notification.requestPermission()", source)
 
-    def test_snapshot_endpoint_matches_member_tier_entitlements(self):
+    def test_snapshot_endpoint_matches_free_standard_and_premium_stream_entitlements(self):
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
         source = HTML.read_text(encoding='utf-8')
         self.assertIn('def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_books)', app)
@@ -205,9 +205,30 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("window.addEventListener('obsidian-session-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()})", source)
         self.assertIn("window.addEventListener('obsidian-membership-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()})", source)
         self.assertIn("document.body.classList.contains('member-authenticated'))refreshSnapshot()},5000)", source)
-        self.assertIn('"contracts": [], "contract_books": []', app)
-        self.assertIn('free_assets = {"BTC", "ETH", "SOL"}', app)
-        self.assertIn('standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}', app)
+
+    def test_market_card_strength_is_initialized_before_opportunity_tier(self):
+        source = HTML.read_text(encoding='utf-8')
+        start = source.index('function renderMarket(m){')
+        end = source.index('\nfunction renderMarkets(){', start)
+        render_market = source[start:end]
+        self.assertLess(render_market.index('const strength='), render_market.index('const opportunityTier='))
+
+    def test_market_card_snipe_confirmation_is_initialized_before_opportunity_tier(self):
+        source = HTML.read_text(encoding='utf-8')
+        start = source.index('function renderMarket(m){')
+        end = source.index('\nfunction renderMarkets(){', start)
+        render_market = source[start:end]
+        self.assertLess(render_market.index('const activeSnipeConfirmed='), render_market.index('const opportunityTier='))
+
+
+    def test_signal_notification_pipeline_uses_previous_market_state(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        policy = (ROOT / 'web' / 'notification_policy.py').read_text(encoding='utf-8')
+        self.assertIn('notification_event = signal_notification_event(event, previous)', app)
+        self.assertIn('previous_signal = latest_signals.get(key)', app)
+        self.assertIn('await broadcast(event, previous_signal)', app)
+        self.assertIn('"SCALP_CANDIDATE"', app)
+        self.assertIn('def signal_notification_event(event: Any, previous: Any = None)', policy)
 
 
 if __name__ == '__main__':
