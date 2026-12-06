@@ -211,8 +211,8 @@ const { chromium } = require('playwright');
       return result;
     });
     if (tierMarketAccess.free.intel || tierMarketAccess.free.snipe || tierMarketAccess.free.scalp) throw new Error('Free market card exposed a paid scalp, snipe, or premium intelligence panel.');
-    if (tierMarketAccess.standard.intel || tierMarketAccess.insane.intel) throw new Error('Premium-only whale intelligence leaked into a non-Premium tier.');
-    if (!tierMarketAccess.premium.intel || !tierMarketAccess.owner.intel) throw new Error('Premium or owner market intelligence panel is missing.');
+    if (tierMarketAccess.standard.intel) throw new Error('Premium-only whale intelligence leaked into Standard.');
+    if (!tierMarketAccess.premium.intel || !tierMarketAccess.insane.intel || !tierMarketAccess.owner.intel) throw new Error('Premium, Insane, or owner market intelligence panel is missing.');
 
     const missingMarket = await page.evaluate(() => {
       const holder = document.createElement('div');
