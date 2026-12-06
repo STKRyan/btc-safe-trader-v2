@@ -572,7 +572,7 @@ def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
     kind = str(note.get("event_type") or "").upper()
     # Core safety and whale alerts cannot be globally muted by a preference toggle.
     mandatory_types = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK",
-                       "MEGA_WHALE_BUY", "MEGA_WHALE_SELL"}
+                       "WHALE_BUY", "WHALE_SELL", "MEGA_WHALE_BUY", "MEGA_WHALE_SELL"}
     if kind in mandatory_types:
         return True
     timeframe = note.get("timeframe")
