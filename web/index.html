@@ -1280,7 +1280,8 @@ body.member-free #view-radar .asset-foot .micro:nth-child(n+3){display:none!impo
 .premium-intel-grid small,.premium-intel-grid em{display:block;font-size:8px;line-height:1.4;color:#91a0b5;font-style:normal}.premium-intel-grid strong{display:block;margin:4px 0;font-size:10px;line-height:1.35;color:#e9efff;overflow-wrap:anywhere}.premium-intel-grid em{color:#9eacc0}
 .premium-intel .intel-good{color:#49e0a1}.premium-intel .intel-danger{color:#ff7189}.premium-intel .intel-warn{color:#ffc56a}.premium-intel .intel-muted{color:#9eacc0}.premium-intel-foot{margin:0;padding:0 10px 10px;font-size:8px;line-height:1.45;color:#8292a8}
 .free-market-card{padding:12px!important}.free-call-line{display:flex;justify-content:space-between;align-items:center;padding:12px 0 8px}.free-call-line b{font-size:21px}.free-call-line span,.free-flip-note{font-size:9px;letter-spacing:.08em;color:#91a0b5}.free-flip-note{padding-top:7px}
-.jarvis-alert-toast{position:fixed;z-index:2500;right:16px;top:16px;width:min(360px,calc(100vw - 32px));padding:14px 16px;border:1px solid #9b7bff;border-radius:14px;background:#111020;color:#f4edff;box-shadow:0 12px 40px #000b;display:none}.jarvis-alert-toast.show{display:block;animation:jarvisAlertIn .2s ease-out}.jarvis-alert-toast[data-level="critical"]{border-color:#ff526f;box-shadow:0 0 24px #ff526f55}.jarvis-alert-toast[data-level="high"]{border-color:#eac36e}.jarvis-alert-toast b{display:block;font-size:12px;letter-spacing:.08em}.jarvis-alert-toast span{display:block;margin-top:5px;color:#c4bdd7;font-size:11px;line-height:1.5}.alert-toggle{border:1px solid #67558d;background:#17132a;color:#d9caff;border-radius:999px;padding:8px 10px;font-size:9px;font-weight:900;cursor:pointer}@keyframes jarvisAlertIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}\n </style></head><body class="member-free"><main class="shell">
+.jarvis-alert-toast{position:fixed;z-index:2500;right:16px;top:16px;width:min(360px,calc(100vw - 32px));padding:14px 16px;border:1px solid #9b7bff;border-radius:14px;background:#111020;color:#f4edff;box-shadow:0 12px 40px #000b;display:none}.jarvis-alert-toast.show{display:block;animation:jarvisAlertIn .2s ease-out}.jarvis-alert-toast[data-level="critical"]{border-color:#ff526f;box-shadow:0 0 24px #ff526f55}.jarvis-alert-toast[data-level="high"]{border-color:#eac36e}.jarvis-alert-toast b{display:block;font-size:12px;letter-spacing:.08em}.jarvis-alert-toast span{display:block;margin-top:5px;color:#c4bdd7;font-size:11px;line-height:1.5}.alert-toggle{border:1px solid #67558d;background:#17132a;color:#d9caff;border-radius:999px;padding:8px 10px;font-size:9px;font-weight:900;cursor:pointer}@keyframes jarvisAlertIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}\n </style><style id="premium-alert-access">body.member-free #jarvisAlertsToggle,body.member-standard #jarvisAlertsToggle,body.member-free #jarvisAlertToast,body.member-standard #jarvisAlertToast{display:none!important}</style>
+</head><body class="member-free"><main class="shell">
 <div class="jarvis-alert-toast" id="jarvisAlertToast" role="status" aria-live="polite"><b id="jarvisAlertTitle">JARVIS ALERT</b><span id="jarvisAlertBody"></span></div><header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="alert-toggle" id="jarvisAlertsToggle" type="button">ALERTS OFF</button><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
  <button type="button" class="quick-nav-btn active" data-view="radar">◉ RADAR</button>
@@ -2100,15 +2101,23 @@ document.addEventListener('pointerdown',resumeJarvisAudio,{once:true});
 document.addEventListener('keydown',resumeJarvisAudio,{once:true});
 syncJarvisAlertButton();
 function playJarvisAlert(level){
- if(!jarvisAlertsEnabled)return;
+ if(!jarvisAlertsEnabled||level==='silent')return;
  try{
   const AudioCtx=window.AudioContext||window.webkitAudioContext;
   if(!AudioCtx)return;
   jarvisAudioContext=jarvisAudioContext||new AudioCtx();
   if(jarvisAudioContext.state==='suspended')jarvisAudioContext.resume();
-  const now=jarvisAudioContext.currentTime;
-  const tones=level==='critical'?[880,660,880]:level==='high'?[740,880]:level==='buy'?[680,940]:level==='sell'?[940,620]:[520];
-  tones.forEach((hz,i)=>{const osc=jarvisAudioContext.createOscillator(),gain=jarvisAudioContext.createGain();osc.type='sine';osc.frequency.value=hz;gain.gain.setValueAtTime(.0001,now+i*.13);gain.gain.exponentialRampToValueAtTime(.12,now+i*.13+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+i*.13+.11);osc.connect(gain);gain.connect(jarvisAudioContext.destination);osc.start(now+i*.13);osc.stop(now+i*.13+.12);});
+  const patterns={
+   soft:{tones:[392,330],gap:.22,volume:.025,duration:.24},
+   buy:{tones:[523,659],gap:.16,volume:.055,duration:.14},
+   sell:{tones:[659,494],gap:.16,volume:.055,duration:.14},
+   high:{tones:[587,784,988],gap:.14,volume:.075,duration:.15},
+   whale:{tones:[392,587,784,988],gap:.19,volume:.09,duration:.2},
+   critical:{tones:[784,659,784,988],gap:.12,volume:.11,duration:.17}
+  };
+  const pattern=patterns[level]||patterns.soft,now=jarvisAudioContext.currentTime;
+  pattern.tones.forEach((hz,i)=>{const start=now+i*pattern.gap,osc=jarvisAudioContext.createOscillator(),gain=jarvisAudioContext.createGain();osc.type='sine';osc.frequency.setValueAtTime(hz,start);gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(pattern.volume,start+.035);gain.gain.exponentialRampToValueAtTime(.0001,start+pattern.duration);osc.connect(gain);gain.connect(jarvisAudioContext.destination);osc.start(start);osc.stop(start+pattern.duration+.01);});
+  if(level==='critical'||level==='whale'){try{if(navigator.vibrate)navigator.vibrate(level==='critical'?[120,70,180]:[70,50,100]);}catch(_){}}
  }catch(e){}
 }
 function showJarvisNotification(note){
@@ -2119,7 +2128,7 @@ function showJarvisNotification(note){
  const detail=[note.body,note.action?'ACTION: '+note.action:'',note.entry!==null&&note.entry!==undefined?'ENTRY: '+note.entry:'',note.target!==null&&note.target!==undefined?'TARGET: '+note.target:'',note.stop!==null&&note.stop!==undefined?'STOP: '+note.stop:''].filter(Boolean).join(' · ');
  el('jarvisAlertBody').textContent=detail.slice(0,420);
  toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
- playJarvisAlert(['buy','sell'].includes(note.sound_profile)?note.sound_profile:note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':'standard');
+ playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':note.sound_profile||'soft');
  if('Notification' in window&&Notification.permission==='granted'&&document.hidden){try{new Notification(String(note.title||'Jarvis alert'),{body:detail.slice(0,220),tag:String(note.id||'jarvis')})}catch(e){}}
 }
 el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
