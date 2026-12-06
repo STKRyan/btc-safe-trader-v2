@@ -187,5 +187,39 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertNotIn("localStorage.getItem(PRACTICE_KEY_BASE)||'[]'", source)
 
 
+    def test_jarvis_alert_toggle_persists_across_dashboard_reload(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn("const JARVIS_ALERTS_STORAGE_KEY='obsidian_jarvis_alerts_enabled_v1'", source)
+        self.assertIn("localStorage.getItem(JARVIS_ALERTS_STORAGE_KEY)==='1'", source)
+        self.assertIn("localStorage.setItem(JARVIS_ALERTS_STORAGE_KEY,jarvisAlertsEnabled?'1':'0')", source)
+        self.assertIn("button.setAttribute('aria-pressed',String(jarvisAlertsEnabled))", source)
+        self.assertIn("Notification.requestPermission()", source)
+
+    def test_snapshot_endpoint_matches_free_standard_and_premium_stream_entitlements(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_books)', app)
+        self.assertIn('def snapshot(request: FastAPIRequest):', app)
+        self.assertIn('"/api/v1/snapshot", "/api/v1/sports/catalog"', app)
+        self.assertNotIn('path in ("/api/v1/snapshot", "/api/v1/market/research"', app)
+        self.assertIn("window.addEventListener('obsidian-session-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()})", source)
+        self.assertIn("window.addEventListener('obsidian-membership-ready',()=>{snapshotAccessDenied=false;refreshSnapshot()})", source)
+        self.assertIn("document.body.classList.contains('member-authenticated'))refreshSnapshot()},5000)", source)
+
+    def test_market_card_strength_is_initialized_before_opportunity_tier(self):
+        source = HTML.read_text(encoding='utf-8')
+        start = source.index('function renderMarket(m){')
+        end = source.index('\nfunction renderMarkets(){', start)
+        render_market = source[start:end]
+        self.assertLess(render_market.index('const strength='), render_market.index('const opportunityTier='))
+
+    def test_market_card_snipe_confirmation_is_initialized_before_opportunity_tier(self):
+        source = HTML.read_text(encoding='utf-8')
+        start = source.index('function renderMarket(m){')
+        end = source.index('\nfunction renderMarkets(){', start)
+        render_market = source[start:end]
+        self.assertLess(render_market.index('const activeSnipeConfirmed='), render_market.index('const opportunityTier='))
+
+
 if __name__ == '__main__':
     unittest.main()
