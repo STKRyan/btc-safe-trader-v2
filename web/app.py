@@ -2279,7 +2279,11 @@ def runtime_version():
 def dashboard():
     build_id = _runtime_build_id()
     source = (ROOT / "index.html").read_text(encoding="utf-8")
-    source = source.replace('content="no-blank-wait-v5"', f'content="{build_id}"', 1)
+    source = source.replace(
+        "</head>",
+        f'<meta name="jarvis-runtime-build" content="{build_id}"></head>',
+        1,
+    )
     return HTMLResponse(source, headers={"Cache-Control": "no-store, no-cache, must-revalidate, private"})
 
 app.mount("/assets", StaticFiles(directory=str(ROOT / "assets"), check_dir=False), name="assets")
