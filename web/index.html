@@ -1705,8 +1705,8 @@ body.member-premium #jarvisPremiumAlertsUpgrade,body.member-insane #jarvisPremiu
  <div class="view-heading"><div><div class="eyebrow">OWNER CONTROL · MEMBERSHIP ACCESS</div><h2>MEMBER ACCESS</h2><p>Grant or revoke Free, Standard, Premium, and Insane access without charging a member.</p></div><span class="master-chip">OWNER ONLY</span></div>
  <article class="master-panel admin-members-panel">
   <div class="master-panel-head"><div><small>MEMBER LOOKUP</small><h3>Manage a member's tier</h3></div><span class="master-chip">NO STRIPE CHARGE</span></div>
-  <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="email" maxlength="320" autocomplete="off" placeholder="Enter the email used to register"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
-<div class="admin-member-note">Temporary Premium access · grants expire automatically and never change a member’s Stripe subscription or permanent owner grant.</div>
+  <div class="admin-search-row"><label for="adminMemberSearch">Member email address</label><input id="adminMemberSearch" type="text" inputmode="email" maxlength="320" autocomplete="off" placeholder="Type all or part of their registration email"><button type="button" class="account-submit" id="adminSearchButton">Find member</button></div>
+<div class="admin-member-note">Search by full email or just part of it. The latest registered accounts appear automatically below. Standard, Premium, and Insane owner grants are FREE to the member and do not create a Stripe charge. Temporary Premium grants never change a paid subscription.</div>
 <div class="admin-grant-settings" id="adminPremiumWindowTools">
  <label for="adminPremiumWindowHours">TEMPORARY PREMIUM ACCESS</label>
  <select id="adminPremiumWindowHours"><option value="6">6 hours</option><option value="12">12 hours</option><option value="24" selected>24 hours</option></select>
@@ -5078,29 +5078,28 @@ body,.shell{color:var(--obsidian-readable)}
  durationSelect.addEventListener('change',()=>{customDays.hidden=durationSelect.value!=='custom';if(!customDays.hidden)customDays.focus();});
  const esc=value=>String(value??'—').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
  const csrfToken=()=>decodeURIComponent(document.cookie.split('; ').find(x=>x.startsWith('obsidian_csrf='))?.split('=').slice(1).join('=')||'');
+ let activeSearchController=null,searchTimer=null,searchGeneration=0;
  async function loadMembers(){
   const term=search.value.trim();
-  if(!term){
-   status.textContent='Enter an email address to search for a member.';
-   results.innerHTML='<div class="empty">Enter a member email, then tap Find member.</div>';
-   search.focus();return;
-  }
-  status.textContent='Searching registered members…';
-  results.innerHTML='<div class="empty">Searching…</div>';
+  const generation=++searchGeneration;
+  if(activeSearchController)activeSearchController.abort();
+  const controller=new AbortController();activeSearchController=controller;
+  status.textContent=term?'Searching for '+term+'…':'Loading the latest member accounts…';
+  results.innerHTML='<div class="empty">'+(term?'Searching member accounts…':'Loading recent members…')+'</div>';
   searchButton.disabled=true;searchButton.textContent='Searching…';
-  const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),10000);
+  const timeout=setTimeout(()=>controller.abort(),15000);
   try{
    const response=await fetch('/api/v1/billing/admin/members?search='+encodeURIComponent(term),{credentials:'same-origin',cache:'no-store',signal:controller.signal});
    let data={};try{data=await response.json()}catch(_){}
+   if(generation!==searchGeneration)return;
    if(!response.ok)throw new Error(response.status===401||response.status===403?'Owner access is required. Please sign in again.':(data.detail||'Member lookup failed.'));
    const members=Array.isArray(data.members)?data.members:[];
    if(!members.length){
-    status.textContent='NO USER FOUND · No registered account matches '+term+'.';
-    results.innerHTML='<div class="empty"><b>NO USER FOUND</b><br>No registered account matches that email. Check the spelling or ask the person to create an account first.</div>';
+    status.textContent=term?'NO USER FOUND · No registered account matches '+term+'.':'No member accounts have registered yet.';
+    results.innerHTML='<div class="empty"><b>'+(term?'NO USER FOUND':'NO MEMBERS YET')+'</b><br>'+(term?'No registered account matches that email. Check the spelling or ask the person to create an account first.':'New registrations will appear here automatically.')+'</div>';
     return;
    }
-   status.textContent=members.length+' member'+(members.length===1?'':'s')+' found · grants do not charge the member.';
+   status.textContent=term?members.length+' match'+(members.length===1?'':'es')+' for '+term+'.':'Showing the latest '+members.length+' registered accounts. Type part or all of an email to narrow the list.';
    results.innerHTML=members.map(m=>{
     const email=String(m.email||'');
     const accountStatus=String(m.account_status||'unknown');
@@ -5111,11 +5110,13 @@ body,.shell{color:var(--obsidian-readable)}
     return '<div class="admin-member-row"><div><b>'+escapeHtml(email)+'</b><span class="admin-access-badge '+badgeKind+'">'+escapeHtml(badgeText)+'</span><small>'+escapeHtml(accountStatus.toUpperCase())+' · '+escapeHtml(String(m.plan||'free').toUpperCase())+' · '+escapeHtml(source)+' · '+escapeHtml(billing)+(m.expires_at?' · expires '+escapeHtml(new Date(m.expires_at).toLocaleDateString()):'')+'</small></div><div class="admin-member-actions"><button type="button" data-admin-action="grant-standard" data-email="'+escapeHtml(email)+'">Give Standard</button><button type="button" data-admin-action="grant-premium" data-email="'+escapeHtml(email)+'">Give Premium</button><button type="button" data-admin-action="grant-premium-window-6" data-email="'+escapeHtml(email)+'">Premium 6h</button><button type="button" data-admin-action="grant-premium-window-12" data-email="'+escapeHtml(email)+'">Premium 12h</button><button type="button" data-admin-action="grant-premium-window-24" data-email="'+escapeHtml(email)+'">Premium 24h</button><button type="button" data-admin-action="grant-insane" data-email="'+escapeHtml(email)+'">Give Insane</button><button type="button" data-admin-action="revoke" data-email="'+escapeHtml(email)+'">Revoke grant</button><button type="button" data-admin-action="'+(accountStatus==='locked'?'restore':'restrict')+'" data-email="'+escapeHtml(email)+'">'+(accountStatus==='locked'?'Restore account':'Restrict account')+'</button></div></div>';
    }).join('');
   }catch(error){
+   if(generation!==searchGeneration)return;
    const timedOut=error&&error.name==='AbortError';
-   status.textContent=timedOut?'SEARCH TIMED OUT · Please try again.':safeUiError(error,'Could not search members. Please try again.');
-   results.innerHTML='<div class="empty">'+(timedOut?'The search took too long. Please try again.':'Member search is temporarily unavailable. Please try again.')+'</div>';
+   status.textContent=timedOut?'SEARCH TIMED OUT · Check your connection and try again.':safeUiError(error,'Could not search members. Please try again.');
+   results.innerHTML='<div class="empty">'+(timedOut?'The search took longer than 15 seconds. Tap Find member to retry.':'Member search is temporarily unavailable. Please try again.')+'</div>';
   }finally{
-   clearTimeout(timeout);searchButton.disabled=false;searchButton.textContent='Find member';
+   clearTimeout(timeout);
+   if(generation===searchGeneration){activeSearchController=null;searchButton.disabled=false;searchButton.textContent='Find member';}
   }
  }
  async function mutate(action,email){
@@ -5161,6 +5162,11 @@ body,.shell{color:var(--obsidian-readable)}
   finally{if(refresh){refresh.disabled=false;refresh.textContent='Refresh purchases';}}
  }
  searchButton.addEventListener('click',loadMembers);
+ search.addEventListener('input',()=>{
+  clearTimeout(searchTimer);
+  if(activeSearchController)activeSearchController.abort();
+  searchTimer=setTimeout(loadMembers,250);
+ });
  bulkPremiumButton?.addEventListener('click',async()=>{
   const hours=Number(document.getElementById('adminPremiumWindowHours')?.value||24);
   if(![6,12,24].includes(hours))return;
@@ -5184,6 +5190,8 @@ body,.shell{color:var(--obsidian-readable)}
   mutate(button.dataset.adminAction,button.dataset.email||'');
  });
  document.querySelectorAll('[data-view="admin"]').forEach(button=>button.addEventListener('click',()=>{loadMembers();loadPayments();}));
+ // Populate the owner list immediately; no email is required to see registered accounts.
+ loadMembers();
 })();
 </script>
 <style id="obsidian-mobile-and-checkout-fixes">
