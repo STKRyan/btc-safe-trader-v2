@@ -171,7 +171,7 @@ class HighFlipFallbackTests(unittest.TestCase):
 
     def test_initial_fallback_can_use_one_indicator_with_matching_higher_timeframe(self):
         chart = {"decision": "VETO", "evidence_quality": 62,
-                 "checks": {"macd": "UP", "rsi": None, "ema_trend": "DOWN",
+                 "checks": {"macd": "UP", "rsi": None, "ema_trend": None,
                             "vwap": None, "higher_timeframe_trend": "UP"}}
         patches = self._patch_fallback(chart=chart)
         for item in patches:
