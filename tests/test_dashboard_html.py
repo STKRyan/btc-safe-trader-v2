@@ -42,6 +42,8 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('data-admin-action="grant-premium"', source)
         self.assertIn('grant-premium-window-24', source)
         self.assertIn('grant-premium-window-48', source)
+        self.assertNotIn('grant-premium-window-6"', source)
+        self.assertNotIn('grant-premium-window-12"', source)
         self.assertIn('<option value="48">48 hours</option>', source)
         self.assertIn('@router.post("/admin/grant")', billing)
         self.assertIn('if body.hours not in (24, 48):', billing)
