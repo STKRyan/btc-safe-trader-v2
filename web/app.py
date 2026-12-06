@@ -1970,6 +1970,8 @@ async def ingest(websocket: WebSocket):
                     if len(latest_contracts) > 400:
                         latest_contracts.pop(next(iter(latest_contracts)))
             await broadcast(event, previous_signal)
+            if kind in ("spot_trade", "spot_book"):
+                await _process_strategy_event(event)
     except WebSocketDisconnect:
         pass
     except Exception:
