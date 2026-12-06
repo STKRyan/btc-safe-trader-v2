@@ -519,6 +519,88 @@ def scalp_strategy_decision(asset, timeframe_minutes=5, conn=None):
     }
 
 
+
+def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None):
+    """Directional fallback only when chart evidence exists but is weaker than normal entry."""
+    timeframe = int(timeframe_minutes)
+    if timeframe not in (5, 15, 60, 240):
+        return None
+    chart = chart_brain(asset, timeframe)
+    checks = (chart or {}).get("checks") or {}
+    context_side = str(checks.get("higher_timeframe_trend") or "").upper()
+    primary = [str(checks.get(key) or "").upper()
+               for key in ("macd", "rsi", "ema_trend", "vwap")]
+    up_votes = sum(side == "UP" for side in primary)
+    down_votes = sum(side == "DOWN" for side in primary)
+    direction = "UP" if up_votes >= 2 and up_votes > down_votes else (
+        "DOWN" if down_votes >= 2 and down_votes > up_votes else None
+    )
+    if not direction or context_side != direction:
+        print(f"OBSIDIAN_HIGH_FLIP_NO_CALL asset={asset} tf={timeframe}m reason=no_two_indicator_alignment_with_higher_timeframe", flush=True)
+        return None
+
+    market = market_brain(asset, timeframe)
+    if market and market.get("direction") in ("UP", "DOWN") and market["direction"] != direction:
+        print(f"OBSIDIAN_HIGH_FLIP_VETO asset={asset} tf={timeframe}m reason=market_flow_opposes_chart side={market['direction']}", flush=True)
+        return None
+    price = float((market or {}).get("price") or 0)
+    if price <= 0:
+        try:
+            price = float(fetch_json("ticker/price", {"symbol": asset.upper() + "USDT"}).get("price") or 0)
+        except Exception:
+            price = 0.0
+    if price <= 0:
+        print(f"OBSIDIAN_HIGH_FLIP_NO_CALL asset={asset} tf={timeframe}m reason=live_price_unavailable", flush=True)
+        return None
+
+    coinbase = challenge_brain(asset, {"price": price})
+    okx = okx_flow_snapshot(asset, price)
+    bot_brain = bot_brain_snapshot(conn, asset, timeframe) if conn is not None else {
+        "available": False, "side": None, "source_count": 0
+    }
+    research = market_research_snapshot(asset)
+    context = build_context_brain(coinbase, okx, bot_brain, research)
+    if context.get("high_impact_news_risk") or bot_brain.get("conflict"):
+        print(f"OBSIDIAN_HIGH_FLIP_VETO asset={asset} tf={timeframe}m reason=news_or_existing_bot_conflict", flush=True)
+        return None
+    for venue_name, venue in (("COINBASE", coinbase), ("OKX", okx)):
+        venue_side = str((venue or {}).get("decision") or (venue or {}).get("direction") or "").upper()
+        if venue_side in ("UP", "DOWN") and venue_side != direction:
+            print(f"OBSIDIAN_HIGH_FLIP_VETO asset={asset} tf={timeframe}m reason={venue_name}_opposes_chart side={venue_side}", flush=True)
+            return None
+
+    chart_quality = float((chart or {}).get("evidence_quality") or 0)
+    quality = round(min(64.0, max(52.0, 50.0 + 4.0 * max(up_votes, down_votes)
+                                  + (2.0 if market and market.get("direction") == direction else 0.0))), 1)
+    stop_distance = float((market or {}).get("suggested_stop_distance_pct") or 0.35)
+    consensus = {
+        "confirmed": True, "direction": direction, "votes": 1,
+        "active_brains": 1, "up_votes": 1 if direction == "UP" else 0,
+        "down_votes": 1 if direction == "DOWN" else 0,
+        "evidence_score": quality,
+        "reason": "Two chart indicators align with completed higher-timeframe trend; elevated reversal risk",
+        "evidence_is_probability": False,
+    }
+    print(f"OBSIDIAN_HIGH_FLIP_CALL asset={asset} tf={timeframe}m side={direction} risk=HIGH_FLIP_RISK indicators={max(up_votes, down_votes)}/4", flush=True)
+    return {
+        "symbol": asset.upper() + "USDT", "price": price,
+        "suggested_stop_distance_pct": stop_distance,
+        "atr_pct": (market or {}).get("atr_pct"),
+        "timeframe_minutes": timeframe, "direction": direction,
+        "evidence_score": quality,
+        "brain1": {"name": "CHART INDICATORS", "available": True, "fresh": True,
+                   "side": direction, "confidence": chart_quality},
+        "brain2": {"name": "HIGHER-TIMEFRAME TREND", "available": True, "fresh": True,
+                   "side": context_side, "confidence": chart_quality},
+        "brain3": context, "brain_consensus": consensus,
+        "coinbase": coinbase, "okx": okx, "bot_brain": bot_brain,
+        "venue_confirmations": sum(1 for value in (coinbase.get("decision"), okx.get("direction")) if value == direction),
+        "snipe_candidate": False, "risk_tier": "HIGH_FLIP_RISK",
+        "risk_reason": "One chart family confirms direction; reduced paper size and strict stop apply",
+        "observed_at": utcnow().isoformat(), "evidence_is_probability": False,
+    }
+
+
 def snipe_strategy_decision(asset, timeframe_minutes=5, conn=None):
     """Independent snipe path: market microstructure + sweep/chart trigger."""
     timeframe = int(timeframe_minutes)
@@ -1219,8 +1301,12 @@ def scan_member_auto_paper_trades(conn):
                                     evidence_cache[evidence_key] = snipe_strategy_decision(asset, timeframe, conn)
                                 elif requested_strategy == "scalp":
                                     evidence_cache[evidence_key] = scalp_strategy_decision(asset, timeframe, conn)
+                                    if evidence_cache[evidence_key] is None:
+                                        evidence_cache[evidence_key] = high_flip_fallback_decision(asset, timeframe, conn)
                                 else:
                                     evidence_cache[evidence_key] = three_brain_decision(asset, timeframe, conn)
+                                    if evidence_cache[evidence_key] is None and requested_strategy in ("hold", "mixed"):
+                                        evidence_cache[evidence_key] = high_flip_fallback_decision(asset, timeframe, conn)
                             except Exception as exc:
                                 print(f"MEMBER_STRATEGY_EVIDENCE_RETRY asset={asset} strategy={requested_strategy} tf={timeframe}m error={type(exc).__name__}", flush=True)
                                 evidence_cache[evidence_key] = None
@@ -1229,7 +1315,8 @@ def scan_member_auto_paper_trades(conn):
                             continue
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
                         score = float(evidence.get("evidence_score") or 0)
-                        if votes < 2 or score < 65:
+                        high_flip = evidence.get("risk_tier") == "HIGH_FLIP_RISK"
+                        if (high_flip and (votes < 1 or score < 50)) or (not high_flip and (votes < 2 or score < 65)):
                             continue
 
                         selected_strategy = requested_strategy
@@ -1287,10 +1374,12 @@ def scan_member_auto_paper_trades(conn):
                     )))
                     if price <= 0:
                         continue
-                    notional = min(50.0, max(10.0, equity * 0.005))
+                    high_flip = evidence.get("risk_tier") == "HIGH_FLIP_RISK"
+                    notional = (min(15.0, max(5.0, equity * 0.0015)) if high_flip
+                                else min(50.0, max(10.0, equity * 0.005)))
                     if notional > equity:
                         notional = equity
-                    if notional < 10:
+                    if notional < (5 if high_flip else 10):
                         continue
                     reward_multiple = {"snipe": 1.8, "scalp": 1.25, "hold": 2.0}.get(strategy, 1.5)
                     target_pct = stop_pct * reward_multiple
@@ -1302,17 +1391,18 @@ def scan_member_auto_paper_trades(conn):
                     reason = dict(evidence)
                     reason["member_auto_entry"] = {
                         "strategy": strategy, "brain_votes": votes,
-                        "evidence_score": score, "required_score": 65,
+                        "evidence_score": score, "required_score": 50 if high_flip else 65,
+                        "risk_tier": "HIGH_FLIP_RISK" if high_flip else "STANDARD",
+                        "risk_reason": evidence.get("risk_reason"),
                         "explanation": (
-                            "Independent opt-in paper strategy: this strategy passed its own "
-                            + ("two-source flow and sweep/RSI/MACD checks, venue conflict, learning, cooldown and risk checks."
-                               if strategy == "snipe" else
-                               "fresh three-brain, liquidity, learning, cooldown and risk checks.")
+                            "High-flip-risk fallback: two chart indicators align with the completed higher-timeframe trend; reduced paper size and strict stop apply."
+                            if high_flip else
+                            "Independent opt-in paper strategy: this strategy passed its own flow/chart, venue-conflict, learning, cooldown and risk checks."
                         ),
                         "risk": {
                             "stop_pct": stop_pct, "target_pct": target_pct,
                             "reward_multiple": reward_multiple,
-                            "max_allocation_pct": 0.5, "estimated_cost_pct": 0.30,
+                            "max_allocation_pct": 0.15 if high_flip else 0.5, "estimated_cost_pct": 0.30,
                         },
                     }
                     position_id = str(uuid.uuid4())
@@ -1341,8 +1431,8 @@ def scan_member_auto_paper_trades(conn):
                     print(
                         f"MEMBER_PAPER_AUTO_ENTRY user={user_id} asset={asset} "
                         f"strategy={strategy} tf={timeframe} side={evidence['direction']} "
-                        f"score={score:.1f} votes={votes}/3 entry={price:.8f} "
-                        f"target={target:.8f} stop={stop:.8f}",
+                        f"score={score:.1f} votes={votes}/3 risk={evidence.get('risk_tier', 'STANDARD')} "
+                        f"entry={price:.8f} target={target:.8f} stop={stop:.8f}",
                         flush=True,
                     )
         except psycopg.OperationalError as exc:
