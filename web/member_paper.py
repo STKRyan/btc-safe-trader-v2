@@ -101,6 +101,9 @@ def _ensure_preferences(conn, user_id, plan):
     assets = [x for x in (row[0] or []) if x in limits["assets"]]
     strategies = [x for x in (row[1] or []) if x in limits["strategies"]]
     timeframes = sorted({int(x) for x in (row[2] or []) if int(x) in limits["timeframes"]})
+    if plan == "insane":
+        strategies = list(dict.fromkeys(strategies + ["scalp", "snipe", "hold"]))
+        timeframes = sorted(set(timeframes + [5, 15, 60]))
     if not assets:
         assets = list(limits["assets"])
     if not strategies:
