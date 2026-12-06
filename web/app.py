@@ -20,6 +20,7 @@ from urllib.parse import urlencode, urlsplit, parse_qsl, quote
 from parlay_markets import annotate_odds_events, odds_validation_summary
 from sports_catalog import normalize_sports_catalog
 from notification_policy import classify_notification, signal_notification_event
+from strategy_engine import IndependentStrategyEngine
 
 ROOT = Path(__file__).resolve().parent
 import sys
@@ -194,6 +195,18 @@ notification_seen_order: list[str] = []
 viewer_plans: dict[WebSocket, str] = {}
 viewer_notification_preferences: dict[WebSocket, dict] = {}
 latest_signals: dict[str, dict] = {}
+latest_strategy_updates: dict[str, dict] = {}
+strategy_engine = IndependentStrategyEngine()
+
+async def _process_strategy_event(event: dict):
+    try:
+        result = await asyncio.to_thread(strategy_engine.update, event)
+        if result:
+            latest_strategy_updates[str(result.get('asset') or '').upper()] = result
+            await broadcast(result)
+    except Exception:
+        # Strategy add-ons must never interrupt the primary market feed.
+        return
 latest_spot: dict[str, dict] = {}
 latest_contracts: dict[str, dict] = {}
 latest_contract_books: dict[str, dict] = {}
@@ -235,6 +248,8 @@ async def _publish_live_tape_event(event: dict):
         except Exception:
             pass
     await broadcast(event)
+    if kind in {"spot_trade", "spot_book"}:
+        await _process_strategy_event(event)
 
 
 def _live_tape_event_sink(event: dict):
@@ -472,6 +487,8 @@ async def broadcast(event: dict, previous: dict | None = None):
                 notification_seen_ids.discard(expired_id)
     for client in tuple(viewers):
         plan = viewer_plans.get(client, "premium")
+        if kind == "strategy_update" and plan not in ("premium", "insane"):
+            continue
         if plan == "free":
             if kind == "signal_update":
                 if asset not in {"BTC", "ETH", "SOL"} or timeframe not in (5, 15):
@@ -2011,6 +2028,9 @@ async def stream(websocket: WebSocket):
                 if visible_standard_signal(event):
                     await websocket.send_json(event)
             else:
+                await websocket.send_json(event)
+        if plan in ("premium", "insane"):
+            for event in latest_strategy_updates.values():
                 await websocket.send_json(event)
         for event in latest_spot.values():
             if plan == "free":
