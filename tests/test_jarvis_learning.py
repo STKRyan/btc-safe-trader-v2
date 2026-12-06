@@ -1,0 +1,34 @@
+import unittest
+
+from jarvis_learning import classify_outcome, market_structure, strategy_stats
+
+
+class JarvisLearningTests(unittest.TestCase):
+    def test_flip_is_not_rewritten_as_win_or_loss(self):
+        self.assertEqual(classify_outcome(-0.8, "CONFIRMED_REVERSAL_EXIT"), "FLIP")
+        self.assertEqual(classify_outcome(0.7, "TAKE_PROFIT"), "WIN")
+        self.assertEqual(classify_outcome(-0.4, "STOP_LOSS"), "LOSS")
+
+    def test_strategy_streaks_use_only_decisive_outcomes(self):
+        stats = strategy_stats([("WIN",), ("FLIP",), ("WIN",), ("LOSS",), ("WIN",)])
+        self.assertEqual(stats["wins"], 3)
+        self.assertEqual(stats["losses"], 1)
+        self.assertEqual(stats["flips"], 1)
+        self.assertEqual(stats["current_win_streak"], 1)
+        self.assertEqual(stats["best_win_streak"], 2)
+        self.assertEqual(stats["win_rate_pct"], 75.0)
+
+    def test_market_structure_detects_higher_highs_and_lows(self):
+        closes = [1, 2, 3, 4, 3, 4, 5, 6]
+        highs = [2, 3, 4, 5, 4, 5, 6, 7]
+        lows = [0, 1, 2, 3, 2, 3, 4, 5]
+        result = market_structure(closes, highs, lows)
+        self.assertEqual(result["structure"], "HH_HL")
+        self.assertEqual(result["trend"], "UP")
+
+    def test_market_structure_requires_enough_data(self):
+        self.assertEqual(market_structure([1, 2, 3])["structure"], "INSUFFICIENT_DATA")
+
+
+if __name__ == "__main__":
+    unittest.main()
