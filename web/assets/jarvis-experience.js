@@ -11,6 +11,12 @@
     '#drawer.drawer{display:flex!important;flex-direction:column!important;overflow-y:auto!important;overscroll-behavior:contain!important}',
     '.jarvis-drawer-label{padding:13px 11px 4px;color:#55dfff;font-size:8px;font-weight:950;letter-spacing:.19em;text-transform:uppercase}',
     '#drawer .nav-item{min-height:46px!important;border-radius:11px!important;font-size:11px!important}',
+        '.topbar{position:relative!important;z-index:100!important}',
+        '#menuToggle.menu-trigger{display:grid!important;place-items:center!important;flex:0 0 44px!important;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;position:relative!important;z-index:1002!important}',
+        '#drawer.drawer{display:flex!important;visibility:visible!important;pointer-events:auto!important;position:fixed!important;inset:0 auto 0 0!important;width:min(360px,88vw)!important;max-height:100dvh!important;overflow-y:auto!important;flex-direction:column!important;gap:7px!important;padding:18px 14px 28px!important;transform:translateX(-110%)!important;transition:transform .24s ease!important;z-index:1001!important;background:linear-gradient(180deg,#151d31 0%,#0b101b 48%,#090c14 100%)!important;border-right:1px solid #45dfff44!important;box-shadow:20px 0 60px #0009!important}',
+        'body.menu-open #drawer.drawer{transform:translateX(0)!important}',
+        '#drawerShade.drawer-shade{display:block!important;visibility:hidden!important;pointer-events:none!important;position:fixed!important;inset:0!important;z-index:1000!important;background:#02050bd9!important;backdrop-filter:blur(5px)!important;opacity:0!important;transition:opacity .2s ease!important}',
+        'body.menu-open #drawerShade.drawer-shade{visibility:visible!important;pointer-events:auto!important;opacity:1!important}'
     '.jarvis-money-atmosphere{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;opacity:.34}',
     'body:before{opacity:.07!important}body:after{opacity:.035!important}',
     '.jarvis-money-float{position:absolute;left:var(--x);top:var(--y);font-size:var(--size);opacity:.68;filter:drop-shadow(0 4px 12px #0008);animation:jarvisMoneyDrift var(--duration) ease-in-out var(--delay) infinite alternate}',
