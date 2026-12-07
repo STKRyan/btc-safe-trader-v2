@@ -156,8 +156,7 @@ def strategy_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sa
 
 
 def load_strategy_stats(conn, user_id, asset=None):
-    # Reset only the displayed record for Scalp/Snipe/Flip. Keep every journal
-    # row intact so the full history remains available to the learning system.
+    # Score every strategy from its complete preserved journal history, including rows before legacy scoreboard markers.
     from jarvis_strategy_accounts import ensure_accounts
     ensure_accounts(conn, [user_id])
     result = {}
