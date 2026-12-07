@@ -30,7 +30,7 @@
   const launcher = document.createElement("button");
   launcher.id = "jarvisAssistantLauncher"; launcher.type = "button";
   launcher.setAttribute("aria-label", "Ask Jarvis"); launcher.setAttribute("aria-expanded", "false");
-  launcher.innerHTML = '<span class="ja-orb" aria-hidden="true">✳</span><span class="ja-copy"><b>ASK JARVIS</b><small>YOUR PERSONAL ASSISTANT</small></span>';
+  launcher.innerHTML = '<span class="ja-orb" aria-hidden="true"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 0 1 10.5 7h2A7.5 7.5 0 0 1 20 14.5z" transform="translate(0 -2)"/><path d="M8 10h.01M12 10h.01M16 10h.01"/></svg></span><span class="ja-copy"><b>ASK JARVIS</b><small>YOUR PERSONAL ASSISTANT</small></span>';
 
   const panel = document.createElement("section");
   panel.id = "jarvisAssistantPanel"; panel.setAttribute("role", "dialog");
