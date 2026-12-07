@@ -57,7 +57,8 @@ async def _start_legacy_jarvis_history_restore():
                     print("Jarvis legacy performance history restore: " + json.dumps({
                         "imported": result.get("imported", {}),
                         "verified_scoreboards": result.get("verified", {}),
-                        "already_imported": bool(result.get("already_imported"))
+                        "already_imported": bool(result.get("already_imported")),
+                        "specialist_reset_applied": bool(result.get("specialist_reset_applied"))
                     }), flush=True)
                 return
             except Exception as exc:
