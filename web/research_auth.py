@@ -1,23 +1,46 @@
-"""Private service-to-service authentication for the background research worker."""
+"""Private service-to-service authentication for Jarvis worker routes."""
 
+import hashlib
 import hmac
 import os
 
 RESEARCH_PATH = "/api/v1/market/research"
+INITIAL_CALL_PATH = "/api/v1/jarvis/initial-call"
 RESEARCH_HEADER = "X-Obsidian-Research-Token"
 
 
+def _shared_token():
+    return (
+        os.getenv("JARVIS_WORKER_SHARED_TOKEN", "").strip()
+        or os.getenv("OBSIDIAN_RESEARCH_TOKEN", "").strip()
+    )
+
+
+def _fingerprint(token):
+    return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()[:12] if token else "missing"
+
+
 def internal_research_headers():
-    token = os.getenv("OBSIDIAN_RESEARCH_TOKEN", "").strip()
+    token = _shared_token()
+    if token and not getattr(internal_research_headers, "_logged", False):
+        print("OBSIDIAN_RESEARCH_AUTH_CLIENT fingerprint=" + _fingerprint(token), flush=True)
+        internal_research_headers._logged = True
     return {RESEARCH_HEADER: token} if token else {}
 
 
 def internal_research_authorized(path, supplied_token):
-    expected = os.getenv("OBSIDIAN_RESEARCH_TOKEN", "").strip()
+    expected = _shared_token()
     supplied = str(supplied_token or "").strip()
-    return bool(
-        path == RESEARCH_PATH
-        and expected
-        and supplied
-        and hmac.compare_digest(supplied, expected)
-    )
+    if expected and not getattr(internal_research_authorized, "_logged", False):
+        print("OBSIDIAN_RESEARCH_AUTH_SERVER fingerprint=" + _fingerprint(expected), flush=True)
+        internal_research_authorized._logged = True
+    allowed_path = path in (RESEARCH_PATH, INITIAL_CALL_PATH)
+    matched = bool(allowed_path and expected and supplied and hmac.compare_digest(supplied, expected))
+    if allowed_path and expected and supplied and not matched:
+        print(
+            "OBSIDIAN_RESEARCH_AUTH_MISMATCH path=" + str(path)
+            + " expected_fp=" + _fingerprint(expected)
+            + " supplied_fp=" + _fingerprint(supplied),
+            flush=True,
+        )
+    return matched
