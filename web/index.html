@@ -2069,6 +2069,7 @@ function renderMarket(m){
  const side=String(m.side||'WAIT').toUpperCase();
  const initialStandpoint=String(m.initial_standpoint||'').toUpperCase();
  const initialSide=String(m.initial_side||m.initial_call||(['UP','DOWN'].includes(initialStandpoint)?initialStandpoint:side)).toUpperCase();
+ const btcSpecialistMarket=String(m.asset||'').toUpperCase()==='BTC'&&[5,15].includes(marketTimeframeMinutes(m.timeframe??m.timeframe_minutes));
 
   const hasInitialWatch=initialSide==='WATCH'||String(m.initial_action||m.initial_status||'').toUpperCase().includes('WATCH');
  const rawAction=String(m.action||'WAIT').toUpperCase();
@@ -2126,8 +2127,8 @@ function renderMarket(m){
  const strength=Number.isFinite(evidence)?evidence:score;
  const activeSnipeValue=activeSnipeSide==='UP'?snipeUp:activeSnipeSide==='DOWN'?snipeDown:null;
  const activeSnipeStatus=String(m.snipe_selected_status||(activeSnipeSide==='UP'?m.snipe_up:activeSnipeSide==='DOWN'?m.snipe_down:'')||'NONE').toUpperCase();
- const activeSnipeConfirmed=['UP','DOWN'].includes(activeSnipeSide)&&activeSnipeStatus==='CONFIRMED';
- const activeSnipeRisky=['UP','DOWN'].includes(activeSnipeSide)&&activeSnipeStatus==='RISKY';
+ const activeSnipeConfirmed=btcSpecialistMarket&&['UP','DOWN'].includes(activeSnipeSide)&&activeSnipeStatus==='CONFIRMED';
+ const activeSnipeRisky=btcSpecialistMarket&&['UP','DOWN'].includes(activeSnipeSide)&&activeSnipeStatus==='RISKY';
  const activeSnipeTarget=m.snipe_selected_target_roi_pct!==null&&m.snipe_selected_target_roi_pct!==undefined?Number(m.snipe_selected_target_roi_pct):null;
  const hasDirectionalCall=['BUY','SELL'].includes(action);
  const initialVotes=Number(m.initial_votes||0);
@@ -2167,8 +2168,8 @@ function renderMarket(m){
  const scalpGate=m.scalp_call_qualified?'ENTRY CHECK PASSED':'ENTRY CHECK BLOCKED · DIRECTION STILL SHOWN';
  const scalpMoveNote=Number.isFinite(scalpMove)?'<small class="metric-note">'+scalpGate+' · 3M MARKET MOMENTUM '+(scalpMove>=0?'+':'')+scalpMove.toFixed(3)+'% · NO THREE-MINUTE CALL DELAY · CHECKS PASSED, NOT WIN ODDS</small>':'<small class="metric-note">'+scalpGate+' · CHECKS PASSED, NOT WIN ODDS</small>';
  const scalpMetric=scalpValue!==null&&scalpValue!==undefined&&Number.isFinite(Number(scalpValue))?meter('SCALP '+scalpDirection+' · '+scalpTier+scalpTargetLabel+' · '+Number(m.timeframe||5)+'M',Math.max(0,Math.min(100,Number(scalpValue))),'scalp-fill')+scalpMoveNote:'<div class="metric"><div class="metric-head"><span>SCALP '+scalpDirection+' · '+scalpTier+scalpTargetLabel+'</span><b>—</b></div><div class="metric-track"><i class="scalp-fill" style="width:0%"></i></div>'+scalpMoveNote+'</div>';
- const scalpQualified=Boolean(m.scalp_call_qualified)&&['UP','DOWN'].includes(scalpDirection);
- const flipQualified=Boolean(m.flip_call_qualified)||rawAction.includes('FLIP')||String(m.position_strategy||'').toUpperCase()==='FLIP';
+ const scalpQualified=btcSpecialistMarket&&Boolean(m.scalp_call_qualified)&&['UP','DOWN'].includes(scalpDirection);
+ const flipQualified=btcSpecialistMarket&&(Boolean(m.flip_call_qualified)||rawAction.includes('FLIP')||String(m.position_strategy||'').toUpperCase()==='FLIP');
 
  const snipeQualified=(activeSnipeConfirmed||activeSnipeRisky)&&['UP','DOWN'].includes(activeSnipeSide);
  const positionStrategy=String(m.position_strategy||m.position_trade_mode||'').toUpperCase();
