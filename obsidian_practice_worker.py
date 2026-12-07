@@ -1525,6 +1525,23 @@ def publish_initial_market_call(asset, timeframe, evidence):
     votes = int(consensus.get("votes", 0) or 0)
     active = int(consensus.get("active_brains", 0) or 0)
     score = float(evidence.get("evidence_score") or 0)
+    secondary = evidence.get("secondary_veto") or {}
+    flip_risk = float(evidence.get("flip_risk_meter_pct") or 0)
+    veto_reasons = [
+        name for name, active_veto in (
+            ("high_impact_news_risk", secondary.get("high_impact_news_risk")),
+            ("existing_bot_conflict", secondary.get("bot_conflict")),
+            ("opposing_venue", secondary.get("opposing_venue")),
+            ("high_flip_risk", flip_risk >= 60),
+        ) if active_veto
+    ]
+    if veto_reasons:
+        print(
+            f"JARVIS_INITIAL_VETO asset={asset} tf={timeframe}m "
+            f"reason={','.join(veto_reasons)}",
+            flush=True,
+        )
+        return False
     if votes < 2 or active < 2 or score < 65:
         return False
     def compact_brain(report):
@@ -1831,7 +1848,19 @@ def scan_member_auto_paper_trades(conn):
                             requested_strategy, evidence, previous_direction=previous_direction
                         )
                         minimum_score = {"initial": 65, "scalp": 80, "snipe": 75, "flip": 80}.get(requested_strategy, 65)
-                        display_qualified = bool(strategy_ok and votes >= 2 and score >= minimum_score)
+                        secondary_veto = evidence.get("secondary_veto") or {}
+                        initial_safety_veto = (
+                            requested_strategy == "initial" and (
+                                bool(secondary_veto.get("high_impact_news_risk"))
+                                or bool(secondary_veto.get("bot_conflict"))
+                                or bool(secondary_veto.get("opposing_venue"))
+                                or float(evidence.get("flip_risk_meter_pct") or 0) >= 60
+                            )
+                        )
+                        display_qualified = bool(
+                            strategy_ok and votes >= 2 and score >= minimum_score
+                            and not initial_safety_veto
+                        )
                         if displayable:
                             if requested_strategy not in strategy_performance_cache:
                                 perf_snapshot = strategy_account_snapshot(conn, user_id, requested_strategy)
@@ -1869,7 +1898,19 @@ def scan_member_auto_paper_trades(conn):
                                 "entry_price": None, "target_price": None, "stop_price": None,
                                 "safe_exit_price": None, "safe_exit_roi_pct": None,
                                 "performance": strategy_performance_cache[requested_strategy],
-                                "entry_block_reason": "" if display_qualified else str(strategy_reason or "Independent strategy confirmation is not complete."),
+                                "entry_block_reason": (
+                                    "Second Brain safety veto: " + ", ".join(
+                                        key for key, active_veto in (
+                                            ("high-impact news risk", secondary_veto.get("high_impact_news_risk")),
+                                            ("existing bot disagreement", secondary_veto.get("bot_conflict")),
+                                            ("opposing venue", secondary_veto.get("opposing_venue")),
+                                            ("high reversal risk", float(evidence.get("flip_risk_meter_pct") or 0) >= 60),
+                                        ) if active_veto
+                                    )
+                                    if initial_safety_veto else (
+                                        "" if display_qualified else str(strategy_reason or "Independent strategy confirmation is not complete.")
+                                    )
+                                ),
                             }
                         if not strategy_ok:
                             continue
