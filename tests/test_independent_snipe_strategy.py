@@ -35,6 +35,19 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         self.assertIn("ARRAY[5,15,60,240]::integer[]", source)
 
 
+    def test_scalp_does_not_relabel_high_flip_fallback_as_scalp(self):
+        source = Path(worker.__file__).read_text(encoding="utf-8")
+        start = source.index('elif requested_strategy == "scalp":')
+        end = source.index('elif requested_strategy in ("risky", "flip", "hold"):', start)
+        scalp_branch = source[start:end]
+        self.assertIn("scalp_strategy_decision(asset, timeframe, conn)", scalp_branch)
+        self.assertNotIn("high_flip_fallback_decision", scalp_branch)
+
+    def test_specialist_strategy_scans_are_btc_only_on_five_and_fifteen(self):
+        source = Path(worker.__file__).read_text(encoding="utf-8")
+        self.assertIn('if requested_strategy in ("scalp", "snipe", "flip") and asset != "BTC":', source)
+        self.assertIn('if requested_strategy in ("scalp", "snipe", "flip") and (asset != "BTC" or timeframe not in (5, 15)):', source)
+
 
 class InitialMajorityCallTests(unittest.TestCase):
     @patch.object(worker, "market_research_snapshot", return_value={"available": False})
