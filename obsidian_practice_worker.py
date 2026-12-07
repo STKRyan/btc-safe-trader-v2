@@ -624,8 +624,10 @@ def scalp_strategy_decision(asset, timeframe_minutes=5, conn=None):
     entry. Fresh opposing venue evidence, bot conflicts, and high-impact news
     remain vetoes; position sizing and loss limits are unchanged.
     """
+    asset = str(asset or "").strip().upper()
     timeframe = int(timeframe_minutes)
-    if timeframe not in (5, 15):
+    if asset != "BTC" or timeframe not in (5, 15):
+        print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason=BTC_5M_15M_ONLY", flush=True)
         return None
     brain1 = market_brain(asset, timeframe)
     if not brain1:
@@ -796,8 +798,10 @@ def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None, min_indic
 
 def snipe_strategy_decision(asset, timeframe_minutes=5, conn=None):
     """Independent snipe path: market microstructure + sweep/chart trigger."""
+    asset = str(asset or "").strip().upper()
     timeframe = int(timeframe_minutes)
-    if timeframe not in (5, 15):
+    if asset != "BTC" or timeframe not in (5, 15):
+        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=BTC_5M_15M_ONLY", flush=True)
         return None
     brain1 = market_brain(asset, timeframe)
     if not brain1:
