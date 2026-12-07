@@ -380,17 +380,22 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     def initial_fallback(brain1=None, brain2=None, brain3=None, consensus=None, reason="Independent confirmation is pending.", allow_lean=True):
         b1_side = str((brain1 or {}).get("direction") or "").upper()
         b2_side = str((brain2 or {}).get("decision") or "").upper()
-        sides = [side for side in (b1_side, b2_side) if side in ("UP", "DOWN")]
+        b3_side = str((brain3 or {}).get("side") or (brain3 or {}).get("direction") or "").upper()
+        sides = [side for side in (b1_side, b2_side, b3_side) if side in ("UP", "DOWN")]
         conflict = len(set(sides)) > 1
         candidate = None if conflict or not sides else sides[0]
         b1_quality = float((brain1 or {}).get("evidence_quality") or 0)
         b2_quality = float((brain2 or {}).get("evidence_quality") or 0)
-        quality = max(b1_quality if b1_side == candidate else 0,
-                      b2_quality if b2_side == candidate else 0)
-        lean = bool(allow_lean and candidate and quality >= 55)
+        b3_quality = float((brain3 or {}).get("confidence") or (brain3 or {}).get("evidence_quality") or 0)
+        supporting_quality = [
+            quality for side, quality in (
+                (b1_side, b1_quality), (b2_side, b2_quality), (b3_side, b3_quality)
+            ) if side == candidate and quality > 0
+        ]
+        quality = sum(supporting_quality) / len(supporting_quality) if supporting_quality else 0.0
         b1_report = {
             "name": "BINANCE ORDER FLOW", "available": b1_side in ("UP", "DOWN"),
-            "fresh": bool(brain1), "side": b1_side or None,
+            "fresh": bool((brain1 or {}).get("observed_at")), "side": b1_side or None,
             "confidence": b1_quality,
             "reason": "Order-flow confirmation unavailable" if not brain1 else "",
         }
@@ -404,24 +409,57 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             "fresh": False, "side": None, "confidence": 0,
             "reason": "Independent context confirmation pending",
         }
-        active = sum(bool(x.get("available")) for x in (b1_report, b2_report, b3_report))
-        vote_count = 1 if lean else 0
+        reports = (b1_report, b2_report, b3_report)
+        active_reports = [
+            report for report in reports
+            if report.get("available") and report.get("fresh", True)
+            and str(report.get("side") or "").upper() in ("UP", "DOWN")
+        ]
+        active = len(active_reports)
+        vote_count = sum(str(report.get("side") or "").upper() == candidate for report in active_reports)
+        high_impact = bool(
+            (b3_report or {}).get("high_impact_news_risk")
+            or ((b3_report or {}).get("research") or {}).get("high_impact_news_risk")
+        )
+        bot_conflict = bool((bot_brain or {}).get("conflict"))
+        opposing_venue = any(
+            str((venue or {}).get("decision") or (venue or {}).get("direction") or "").upper()
+            in ("UP", "DOWN")
+            and str((venue or {}).get("decision") or (venue or {}).get("direction") or "").upper() != candidate
+            for venue in (coinbase, okx, kraken_context)
+        ) if candidate else False
+        # A single fresh, high-quality brain may publish a LEAN forecast, never a
+        # confirmed majority or an entry. Conflicting evidence still blocks it.
+        lean = bool(
+            allow_lean and candidate and not conflict and vote_count >= 1
+            and quality >= 70 and not high_impact and not bot_conflict and not opposing_venue
+        )
         consensus_data = dict(consensus or {})
         consensus_data.update({
             "confirmed": False, "direction": candidate if lean else None,
-            "votes": vote_count, "active_brains": max(1, active) if lean else 0,
+            "votes": vote_count if lean else 0,
+            "active_brains": active if lean else 0,
             "reason": str(reason)[:220],
         })
+        secondary_veto = {
+            "high_impact_news_risk": high_impact,
+            "bot_conflict": bot_conflict,
+            "opposing_venue": opposing_venue,
+            "dissenting_brains": max(0, active - vote_count),
+            "reason": str(reason)[:220],
+        }
         return {
             "symbol": (brain1 or {}).get("symbol") or (brain2 or {}).get("symbol") or f"{asset}USDT",
-            "price": (brain1 or {}).get("price") or (brain2 or {}).get("price"),
+            "price": (brain1 or {}).get("price") or (brain2 or {}).get("price") or (kraken or {}).get("last_price"),
             "timeframe_minutes": timeframe,
             "direction": candidate if lean else "WATCH",
             "evidence_score": round(quality, 1) if lean else 0,
             "brain1": b1_report, "brain2": b2_report, "brain3": b3_report,
             "brain_consensus": consensus_data,
             "initial_lean": lean, "initial_watch": not lean,
-            "flip_risk_meter_pct": None, "risk_tier": "WATCH",
+            "secondary_veto": secondary_veto,
+            "flip_risk_meter_pct": 55 if lean else None,
+            "risk_tier": "LEAN" if lean else "WATCH",
             "risk_reason": str(reason)[:240],
             "observed_at": (brain2 or {}).get("observed_at") or (brain1 or {}).get("observed_at") or utcnow().isoformat(),
             "evidence_is_probability": False,
@@ -1575,8 +1613,8 @@ def publish_initial_market_call(asset, timeframe, evidence):
     if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
         return False
     consensus = evidence.get("brain_consensus") or {}
-    is_watch = False
-    is_lean = False
+    is_watch = bool(evidence.get("initial_watch")) or str(evidence.get("direction") or "").upper() == "WATCH"
+    is_lean = bool(evidence.get("initial_lean")) and not is_watch
     votes = int(consensus.get("votes", 0) or 0)
     active = int(consensus.get("active_brains", 0) or 0)
     score = float(evidence.get("evidence_score") or 0)
@@ -1597,7 +1635,12 @@ def publish_initial_market_call(asset, timeframe, evidence):
             flush=True,
         )
         return False
-    if votes < 2 or active < 2 or score < 65:
+    if is_watch:
+        return False
+    if is_lean:
+        if votes < 1 or active < 1 or votes > active or score < 70:
+            return False
+    elif votes < 2 or active < 2 or votes <= active / 2 or score < 65:
         return False
     def compact_brain(report):
         report = report or {}
@@ -1654,7 +1697,7 @@ def publish_initial_market_call(asset, timeframe, evidence):
         "initial_status": ("WATCH · BRAIN CONFIRMATION PENDING" if is_watch else
                            "INITIAL OUTLOOK · LEAN · ENTRY WAITING" if is_lean else
                            "CONFIRMED DIRECTION · ENTRY WAITING"),
-        "initial_reason": str(evidence.get("risk_reason") or "Two or more fresh directional brains agree; entry remains a separate check.")[:240],
+        "initial_reason": str(evidence.get("risk_reason") or ("One fresh high-quality brain supports this lean; entry remains separately gated." if is_lean else "Two or more fresh directional brains agree; entry remains a separate check."))[:240],
         "reason": ("Waiting for fresh independent chart, order-flow and context confirmation." if is_watch else
                    "Early chart/order-flow lean only. Wait for independent confirmation before entry." if is_lean else
                    "Initial direction confirmed by the live majority. This spot-market read is not a Polymarket contract entry."),
