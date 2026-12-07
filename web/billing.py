@@ -108,28 +108,31 @@ def _ensure_temporary_grants(conn) -> None:
         expires_at TIMESTAMPTZ NOT NULL,
         note TEXT
     )""")
-    conn.execute("""
-      DO $$
-      BEGIN
-        IF EXISTS (
-          SELECT 1 FROM pg_constraint
-          WHERE conname='app_temporary_membership_grants_plan_check'
-            AND conrelid='app_temporary_membership_grants'::regclass
-        ) THEN
-          ALTER TABLE app_temporary_membership_grants
-            DROP CONSTRAINT app_temporary_membership_grants_plan_check;
-        END IF;
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_constraint
-          WHERE conname='app_temporary_membership_grants_plan_allowed_check'
-            AND conrelid='app_temporary_membership_grants'::regclass
-        ) THEN
-          ALTER TABLE app_temporary_membership_grants
-            ADD CONSTRAINT app_temporary_membership_grants_plan_allowed_check
-            CHECK (plan IN ('standard','premium','insane'));
-        END IF;
-      END $$;
-    """)
+    # Keep this migration in ordinary SQL statements. Dollar-quoted DO blocks
+    # were failing in the production database's prepared-query path.
+    old_constraint = conn.execute(
+        """SELECT 1 FROM pg_constraint
+           WHERE conname=%s
+             AND conrelid='app_temporary_membership_grants'::regclass""",
+        ("app_temporary_membership_grants_plan_check",),
+    ).fetchone()
+    if old_constraint:
+        conn.execute(
+            "ALTER TABLE app_temporary_membership_grants "
+            "DROP CONSTRAINT IF EXISTS app_temporary_membership_grants_plan_check"
+        )
+    new_constraint = conn.execute(
+        """SELECT 1 FROM pg_constraint
+           WHERE conname=%s
+             AND conrelid='app_temporary_membership_grants'::regclass""",
+        ("app_temporary_membership_grants_plan_allowed_check",),
+    ).fetchone()
+    if not new_constraint:
+        conn.execute(
+            """ALTER TABLE app_temporary_membership_grants
+               ADD CONSTRAINT app_temporary_membership_grants_plan_allowed_check
+               CHECK (plan IN ('standard','premium','insane'))"""
+        )
     conn.execute("CREATE INDEX IF NOT EXISTS app_temporary_membership_grants_expiry_idx ON app_temporary_membership_grants(expires_at)")
 
 
