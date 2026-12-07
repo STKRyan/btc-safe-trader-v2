@@ -210,6 +210,7 @@
     const count = Math.max(1, Math.floor(Number(delta) || 1));
     // Browser notification delivery is independent of the in-page celebration.
     showWinNotification(count);
+    showJackpotOverlay(count);
     const toast = ensureWinToast();
     if (!toast) return Promise.resolve();
     toast.querySelector('.jarvis-win-toast__title').textContent =
@@ -227,6 +228,27 @@
         resolve();
       }, 3200);
     });
+  }
+
+  function showJackpotOverlay(delta) {
+    const overlay = document.getElementById('jarvisJackpot');
+    if (!overlay) return;
+    const count = Math.max(1, Math.floor(Number(delta) || 1));
+    const detail = overlay.querySelector('[data-jackpot-count]');
+    if (detail) {
+      detail.textContent = count > 1
+        ? count + ' VERIFIED WINS · SCOREBOARD UPDATED'
+        : 'WIN VERIFIED · SCOREBOARD UPDATED';
+    }
+    overlay.classList.remove('active');
+    void overlay.offsetWidth;
+    overlay.classList.add('active');
+    overlay.setAttribute('aria-hidden', 'false');
+    if (window.__jarvisJackpotTimer) window.clearTimeout(window.__jarvisJackpotTimer);
+    window.__jarvisJackpotTimer = window.setTimeout(() => {
+      overlay.classList.remove('active');
+      overlay.setAttribute('aria-hidden', 'true');
+    }, 2600);
   }
 
   function installWinGate() {
@@ -280,7 +302,7 @@
     overlay.setAttribute('role', 'status');
     overlay.setAttribute('aria-live', 'assertive');
     overlay.setAttribute('aria-hidden', 'true');
-    overlay.innerHTML = '<div class="jarvis-jackpot-card"><div class="jarvis-jackpot-kicker">VERIFIED WIN · JARVIS OBSIDIAN</div><img class="jarvis-jackpot-art" src="/assets/jarvis-boom-jackpot.svg" alt="BOOM!!! JACKPOT NIGGA"><div class="jarvis-jackpot-sub">CASH IN — WIN CONFIRMED!</div><div class="jarvis-jackpot-sub">UPDATING YOUR WINS &amp; STREAK…</div></div>';
+    overlay.innerHTML = '<div class="jarvis-jackpot-card"><div class="jarvis-jackpot-kicker">SETTLED · VERIFIED PAPER WIN</div><img class="jarvis-jackpot-art" src="/assets/jarvis-boom-jackpot.svg" alt="BOOM · JACKPOT · VERIFIED WIN"><div class="jarvis-jackpot-sub" data-jackpot-count>WIN VERIFIED · SCOREBOARD UPDATED</div><div class="jarvis-jackpot-sub">ACCURACY BEFORE ACTIVITY · EVIDENCE BEFORE CONFIDENCE</div></div>';
     document.body.appendChild(overlay);
   }
 
