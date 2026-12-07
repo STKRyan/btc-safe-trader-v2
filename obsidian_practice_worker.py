@@ -1896,7 +1896,9 @@ def scan_member_auto_paper_trades(conn):
             for asset in MEMBER_ASSETS:
                 if STOP:
                     break
-                for requested_strategy in list(strategies or []):
+                # Initial is the core end-window forecast for every paid member;
+                # member specialist preferences must never switch it off.
+                for requested_strategy in list(dict.fromkeys(["initial"] + list(strategies or []))):
                     if STOP:
                         break
                     # Scalp, Snipe and Flip are BTC-only specialist systems,
