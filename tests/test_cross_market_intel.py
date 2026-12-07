@@ -8,11 +8,14 @@ import cross_market_intel as intel
 class CoinGlassEndpointContractTests(unittest.TestCase):
     def setUp(self):
         self.old_key = intel._COINGLASS_KEY
+        self.old_probe = intel._COINGLASS_AUTH_PROBE
         intel._COINGLASS_KEY = "unit-test-secret"
+        intel._COINGLASS_AUTH_PROBE = None
         intel._COINGLASS_CACHE.clear()
 
     def tearDown(self):
         intel._COINGLASS_KEY = self.old_key
+        intel._COINGLASS_AUTH_PROBE = self.old_probe
         intel._COINGLASS_CACHE.clear()
 
     def test_exchange_list_endpoints_use_their_documented_query_contracts(self):
