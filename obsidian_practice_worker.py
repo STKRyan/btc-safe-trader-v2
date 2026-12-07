@@ -1478,9 +1478,9 @@ def publish_worker_notification(notification):
         return False
 
 
-def publish_worker_strategy_updates(updates, recipient_user_id):
+def publish_worker_strategy_updates(updates, recipient_user_id=None, global_update=False):
     """Publish a member's complete market/strategy board in one request."""
-    if not updates or not str(recipient_user_id or "").strip():
+    if not updates or (not global_update and not str(recipient_user_id or "").strip()):
         return False
     url = os.getenv(
         "OBSIDIAN_STRATEGY_PUBLISH_URL",
@@ -1491,7 +1491,10 @@ def publish_worker_strategy_updates(updates, recipient_user_id):
     headers.update(internal_research_headers())
     if "X-Obsidian-Research-Token" not in headers:
         return False
-    payload = {"recipient_user_id": str(recipient_user_id), "updates": updates}
+    payload = {
+        "recipient_user_id": str(recipient_user_id or ""),
+        "global_update": bool(global_update), "updates": updates,
+    }
     try:
         req = Request(url, data=json.dumps(payload).encode("utf-8"),
                       headers=headers, method="POST")
@@ -1656,6 +1659,12 @@ def scan_member_auto_paper_trades(conn):
         scan_member_auto_paper_trades._startup_summary_logged = True
     ensure_strategy_accounts(conn, [row[0] for row in members])
     sync_strategy_account_events(conn)
+    owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
+    owner_row = conn.execute(
+        "SELECT id FROM app_users WHERE lower(email)=lower(%s) LIMIT 1",
+        (owner_email,),
+    ).fetchone() if owner_email else None
+    owner_user_id = str(owner_row[0]) if owner_row else ""
     evidence_cache = {}
     # Publish the primary outlook for every market first, BTC first. Specialist
     # scans must never delay the dashboard's Initial column for other assets.
@@ -2055,6 +2064,22 @@ def scan_member_auto_paper_trades(conn):
                     "asset": display_asset, "timeframe": display_tf, "strategies": plans,
                 })
             publish_worker_strategy_updates(market_updates, user_id)
+            if owner_user_id and str(user_id) == owner_user_id:
+                # Share only strategy decisions globally; member performance
+                # remains private and is delivered in the per-member overlay.
+                public_updates = []
+                for market_update in market_updates:
+                    public_plans = []
+                    for plan in market_update["strategies"]:
+                        public_plan = dict(plan)
+                        public_plan["performance"] = {}
+                        public_plans.append(public_plan)
+                    public_updates.append({
+                        "asset": market_update["asset"],
+                        "timeframe": market_update["timeframe"],
+                        "strategies": public_plans,
+                    })
+                publish_worker_strategy_updates(public_updates, global_update=True)
         except psycopg.OperationalError as exc:
             print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
             raise
