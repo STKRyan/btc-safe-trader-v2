@@ -180,7 +180,10 @@ def apply_database_migrations():
 @app.middleware("http")
 async def enforce_auth_same_origin(request, call_next):
     # Reject cross-site browser POSTs to account endpoints, including login CSRF.
-    if request.url.path.startswith(("/api/v1/auth/", "/api/v1/push/")) and request.method == "POST":
+    if (
+        (request.url.path.startswith("/api/v1/auth/") and request.method == "POST")
+        or (request.url.path.startswith("/api/v1/push/") and request.method in ("POST", "DELETE"))
+    ):
         origin = request.headers.get("origin", "")
         host = request.headers.get("host", "").lower()
         parsed = urlsplit(origin)
@@ -2212,7 +2215,7 @@ async def jarvis_push_subscribe(request: FastAPIRequest):
                  p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,
                  session_token_hash=EXCLUDED.session_token_hash,updated_at=now()""",
             (access["user_id"], endpoint, p256dh, auth,
-             __import__("auth")._digest(request.cookies.get("obsidian_session", ""))),
+             __import__("auth", fromlist=["_digest"])._digest(request.cookies.get("obsidian_session", ""))),
         )
     return {"ok": True, "registered": True}
 
