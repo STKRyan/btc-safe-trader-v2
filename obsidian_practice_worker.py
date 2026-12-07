@@ -1716,7 +1716,8 @@ def scan_member_auto_paper_trades(conn):
       LEFT JOIN app_membership_grants g ON g.user_id=u.id
         AND (g.expires_at IS NULL OR g.expires_at>now())
       LEFT JOIN app_billing_accounts b ON b.user_id=u.id
-      WHERE (g.plan IN ('standard','premium','insane')
+      WHERE u.status='active'
+        AND (g.plan IN ('standard','premium','insane')
              OR (b.plan IN ('standard','premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
       ORDER BY COALESCE(p.updated_at,u.created_at) DESC LIMIT 250
