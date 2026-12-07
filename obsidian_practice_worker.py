@@ -1040,6 +1040,21 @@ def settle_due(conn, run_id):
               WHERE id=%s AND outcome IS NULL
             """, (exit_price, gross, net, outcome, peak, exit_reason, pnl, call_id))
             print(f"OBSIDIAN_PAPER_EXIT id={call_id} {symbol} {direction} {exit_reason} {outcome} net_pct={net:.4f} pnl={pnl:.4f}", flush=True)
+            if outcome == "WIN":
+                asset_name = str(symbol).upper().replace("USDT", "")
+                publish_worker_notification({
+                    "id": f"jarvis-win-global-{call_id}",
+                    "event_type": "WIN",
+                    "importance": "high",
+                    "title": f"JARVIS WIN CONFIRMED · {asset_name}",
+                    "body": f"INITIAL paper call settled positive. Net result: +${pnl:.2f}.",
+                    "asset": asset_name,
+                    "strategy": "INITIAL",
+                    "timeframe": f"{int((settle_at - utcnow()).total_seconds() // 60) if False else 0}m",
+                    "outcome": "WIN",
+                    "pnl": round(float(pnl), 2),
+                    "settled_at": utcnow().isoformat(),
+                })
         except Exception as exc:
             print(f"SETTLEMENT_RETRY id={call_id} error={type(exc).__name__}", flush=True)
 
