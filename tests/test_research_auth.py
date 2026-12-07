@@ -1,3 +1,4 @@
+import hashlib
 import os
 import unittest
 from unittest.mock import patch
@@ -42,6 +43,22 @@ class InternalResearchAuthTests(unittest.TestCase):
             )
         with patch.dict(os.environ, {}, clear=True):
             self.assertEqual(internal_research_headers(), {})
+
+    def test_worker_fingerprint_allowlist_accepts_only_full_sha256_on_internal_routes(self):
+        digest = hashlib.sha256(b"worker-secret").hexdigest()
+        with patch.dict(os.environ, {
+            "JARVIS_WORKER_SHARED_TOKEN": "web-secret",
+            "OBSIDIAN_WORKER_TOKEN_SHA256_ALLOWLIST": digest,
+        }, clear=True):
+            self.assertTrue(internal_research_authorized(
+                "/api/v1/jarvis/initial-call", "worker-secret"
+            ))
+            self.assertFalse(internal_research_authorized(
+                "/api/v1/parlays/games", "worker-secret"
+            ))
+            self.assertFalse(internal_research_authorized(
+                "/api/v1/jarvis/initial-call", "wrong-secret"
+            ))
 
 
 if __name__ == "__main__":
