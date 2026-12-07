@@ -1998,6 +1998,7 @@ def _jarvis_gemini_interaction(prompt: str) -> dict:
     payload = {
         "model": JARVIS_CHAT_MODEL or "gemini-3.8-flash",
         "input": prompt,
+        "system_instruction": _JARVIS_CHAT_SYSTEM,
         "tools": [{"type": "google_search"}],
         "store": False,
     }
