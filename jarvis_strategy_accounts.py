@@ -49,6 +49,14 @@ def ensure_accounts(conn, user_ids):
               VALUES(%s,%s) ON CONFLICT(user_id,strategy) DO NOTHING
             """, (user_id, strategy))
 
+    # Apply the requested independent $500 profit target to every existing and new strategy ledger.
+    # This changes only each ledger's target; it does not reset balances, PnL, trades, wins, losses, or streak history.
+    conn.execute("""
+      UPDATE jarvis_strategy_accounts
+      SET profit_goal=%s
+      WHERE profit_goal IS DISTINCT FROM %s
+    """, (PROFIT_GOAL_USD, PROFIT_GOAL_USD))
+
     # Start fresh win/loss and streak scoreboards for Scalp, Snipe and Flip only.
     # Keep all event rows and PnL intact; Initial, Risky and Hold retain their full history.
     conn.execute("""
