@@ -163,7 +163,7 @@ def load_strategy_stats(conn, user_id, asset=None):
     for strategy in STRATEGIES:
         params = [user_id, strategy]
         where = "j.user_id=%s AND j.settled_at IS NOT NULL AND j.strategy=%s"
-        if strategy in ("scalp", "snipe", "flip"):
+        if strategy in ("SCALP", "SNIPE", "FLIP"):
             where += " AND j.settled_at >= a.display_reset_v2_at"
         if asset:
             where += " AND j.asset=%s"
