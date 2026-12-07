@@ -244,7 +244,7 @@ class DashboardHtmlTests(unittest.TestCase):
     def test_member_paper_engine_records_independent_entries_and_sell_exits(self):
         worker = (ROOT / 'obsidian_practice_worker.py').read_text(encoding='utf-8')
         paper = (ROOT / 'web' / 'member_paper.py').read_text(encoding='utf-8')
-        self.assertIn('for requested_strategy in list(strategies or [])', worker)
+        self.assertIn('for requested_strategy in list(dict.fromkeys(["initial"] + list(strategies or [])))', worker)
         self.assertIn('WHERE user_id=%s AND asset=%s AND strategy=%s AND status=\'OPEN\'', worker)
         self.assertIn('CONFIRMED_REVERSAL_EXIT', worker)
         self.assertIn('TAKE_PROFIT', worker)
