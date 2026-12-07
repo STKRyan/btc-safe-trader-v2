@@ -57,8 +57,13 @@ def ensure_accounts(conn, user_ids):
       WHERE profit_goal IS DISTINCT FROM %s
     """, (PROFIT_GOAL_USD, PROFIT_GOAL_USD))
 
-    # performance_reset_at remains for backward compatibility and audit only.
-    # Scoreboards and streaks use all preserved settled outcomes across every strategy.
+    # One-time fresh scoreboard baseline for Scalp, Snipe, and Flip only.
+    # The immutable journal remains untouched and continues training the brains.
+    conn.execute("""
+      UPDATE jarvis_strategy_accounts
+      SET performance_reset_at=now()
+      WHERE strategy IN ('scalp','snipe','flip') AND performance_reset_at IS NULL
+    """)
 
 
 def sync_closed_positions(conn):
@@ -98,6 +103,8 @@ def account_snapshot(conn, user_id, strategy):
       FROM jarvis_strategy_accounts a
       LEFT JOIN jarvis_strategy_account_events e
         ON e.user_id=a.user_id AND e.strategy=a.strategy
+       AND (a.strategy NOT IN ('scalp','snipe','flip')
+            OR e.recorded_at >= a.performance_reset_at)
       WHERE a.user_id=%s AND a.strategy=%s
       GROUP BY a.user_id,a.strategy
     """, (user_id, strategy)).fetchone()
@@ -141,6 +148,10 @@ def load_all_accounts(conn, user_id):
           SELECT e.outcome FROM jarvis_strategy_account_events e
           JOIN jarvis_strategy_accounts a ON a.user_id=e.user_id AND a.strategy=e.strategy
           WHERE e.user_id=%s AND e.strategy=%s
+            AND (e.strategy NOT IN ('scalp','snipe','flip') OR e.recorded_at >= (
+              SELECT performance_reset_at FROM jarvis_strategy_accounts
+              WHERE user_id=%s AND strategy=%s
+            ))
             ORDER BY e.recorded_at DESC,e.id DESC LIMIT 500
         """, (user_id, strategy)).fetchall()
         snapshot.update(streak_review([row[0] for row in rows]))
