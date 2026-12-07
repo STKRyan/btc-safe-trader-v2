@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hmac
+import json
 import os
 from urllib.request import Request, urlopen
 
@@ -254,6 +255,16 @@ def export_history(request: FastAPIRequest):
             "engine_15m": _rows(conn, "jarvis_strategy_trades_15m", "status='CLOSED'"),
             "engine_5m_risk": _rows(conn, "jarvis_strategy_trades_5m_risk_hold", "status='CLOSED'"),
             "engine_15m_risk": _rows(conn, "jarvis_strategy_trades_15m_risk_hold", "status='CLOSED'"),
+            "engine_generic": _rows(conn, "jarvis_strategy_trades"),
+            "engine_5m_quick": _rows(conn, "jarvis_strategy_trades_5m_quick"),
+            "engine_15m_quick": _rows(conn, "jarvis_strategy_trades_15m_quick"),
+            "knowledge_event_summary": [dict(bot=row[0],event_type=row[1],outcome=row[2],count=int(row[3] or 0))
+                for row in conn.execute("""
+                  SELECT bot,event_type,outcome,count(*)
+                  FROM jarvis_knowledge_events
+                  GROUP BY bot,event_type,outcome
+                  ORDER BY count(*) DESC LIMIT 60
+                """).fetchall()] if _table_exists(conn, "jarvis_knowledge_events") else [],
             "practice_runs": _rows(conn, "obsidian_practice_runs"),
             "practice_calls": _rows(conn, "obsidian_practice_calls", "outcome IS NOT NULL"),
             "table_inventory": [row[0] for row in conn.execute("""
@@ -368,6 +379,110 @@ def _insert_engine(conn, rows, table):
     return count
 
 
+def _import_extended_engine_history(conn, payload):
+    prior = conn.execute(
+        "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_extended_engines_v1'"
+    ).fetchone()
+    if prior:
+        return prior[0]
+    counts = {
+        "generic": _insert_engine(conn, payload.get("engine_generic", []), "jarvis_strategy_trades"),
+        "5m_quick": _insert_engine(conn, payload.get("engine_5m_quick", []), "jarvis_strategy_trades_5m_quick"),
+        "15m_quick": _insert_engine(conn, payload.get("engine_15m_quick", []), "jarvis_strategy_trades_15m_quick"),
+    }
+    conn.execute(
+        "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_extended_engines_v1',%s)",
+        (Jsonb(counts),),
+    )
+    return counts
+
+
+def _ensure_legacy_knowledge_events(conn):
+    conn.execute("""
+      CREATE TABLE IF NOT EXISTS jarvis_legacy_knowledge_events (
+        source_id TEXT PRIMARY KEY,
+        received_at TIMESTAMPTZ,
+        bot TEXT,
+        asset TEXT,
+        timeframe TEXT,
+        event_type TEXT,
+        side TEXT,
+        initial_side TEXT,
+        score DOUBLE PRECISION,
+        market_score DOUBLE PRECISION,
+        flip_risk DOUBLE PRECISION,
+        outcome TEXT,
+        features JSONB NOT NULL DEFAULT '{}'::jsonb
+      )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_asset_idx ON jarvis_legacy_knowledge_events(asset,timeframe,received_at DESC)")
+    conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_outcome_idx ON jarvis_legacy_knowledge_events(event_type,outcome)")
+
+
+def _import_legacy_knowledge_events(conn, source, token):
+    prior = conn.execute(
+        "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_knowledge_events_v1'"
+    ).fetchone()
+    if prior:
+        return prior[0]
+    _ensure_legacy_knowledge_events(conn)
+    after_id = int(conn.execute(
+        "SELECT COALESCE(MAX(source_id::bigint),0) FROM jarvis_legacy_knowledge_events"
+    ).fetchone()[0] or 0)
+    endpoint = source.rstrip("/").rsplit("/", 1)[0] + "/history-knowledge-events"
+    imported = 0
+    total = None
+    pages = 0
+    while True:
+        req = Request(
+            endpoint + f"?after_id={after_id}&limit=2500",
+            headers={"x-jarvis-history-token": token},
+            method="GET",
+        )
+        with urlopen(req, timeout=45) as response:
+            page = json.loads(response.read().decode("utf-8"))
+        rows = page.get("rows") or []
+        total = int(page.get("total") or 0)
+        if not rows:
+            break
+        values = []
+        for r in rows:
+            features = r.get("features") or {}
+            if isinstance(features, str):
+                try:
+                    features = json.loads(features)
+                except Exception:
+                    features = {"raw": features}
+            values.append((
+                str(r.get("id")), r.get("received_at"), r.get("bot"),
+                r.get("asset"), r.get("timeframe"), r.get("event_type"),
+                r.get("side"), r.get("initial_side"), r.get("score"),
+                r.get("market_score"), r.get("flip_risk"), r.get("outcome"),
+                Jsonb(features),
+            ))
+        cur = conn.cursor()
+        cur.executemany("""
+          INSERT INTO jarvis_legacy_knowledge_events
+            (source_id,received_at,bot,asset,timeframe,event_type,side,initial_side,
+             score,market_score,flip_risk,outcome,features)
+          VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+          ON CONFLICT(source_id) DO NOTHING
+        """, values)
+        imported += max(0, int(cur.rowcount or 0))
+        after_id = max(int(r.get("id") or 0) for r in rows)
+        pages += 1
+        conn.commit()
+        print(f"Jarvis legacy knowledge import progress: {after_id}/{total} source_id; page={pages}", flush=True)
+        if not page.get("has_more"):
+            break
+    counts = {"inserted": imported, "source_total": total or 0, "pages": pages, "last_source_id": after_id}
+    conn.execute(
+        "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_knowledge_events_v1',%s)",
+        (Jsonb(counts),),
+    )
+    return counts
+
+
 def _restore_full_strategy_history(conn, user_id):
     """Undo the old specialist display cutoff without deleting or rewriting any trade."""
     prior = conn.execute(
@@ -423,6 +538,9 @@ def _verified_scoreboards(conn, user_id):
         """, (user_id, strategy)).fetchall()
         journal_strategies[strategy] = strategy_stats(rows)
     engine_tables = (
+        "jarvis_strategy_trades",
+        "jarvis_strategy_trades_5m_quick",
+        "jarvis_strategy_trades_15m_quick",
         "jarvis_strategy_trades_5m",
         "jarvis_strategy_trades_15m",
         "jarvis_strategy_trades_5m_risk_hold",
@@ -453,6 +571,27 @@ def _verified_scoreboards(conn, user_id):
             "strategies": {name: strategy_stats(values) for name, values in by_strategy.items()},
             "markets": {name: strategy_stats(values) for name, values in by_asset.items()},
         }
+    knowledge = {}
+    if _table_exists(conn, "jarvis_legacy_knowledge_events"):
+        row = conn.execute("""
+          SELECT count(*),
+                 count(*) FILTER (WHERE upper(COALESCE(outcome,''))='WIN'),
+                 count(*) FILTER (WHERE upper(COALESCE(outcome,''))='LOSS'),
+                 count(*) FILTER (WHERE upper(COALESCE(outcome,''))='FLIP'),
+                 count(*) FILTER (WHERE upper(COALESCE(outcome,''))='TIE')
+          FROM jarvis_legacy_knowledge_events
+        """).fetchone()
+        total,kwins,klosses,kflips,kties = [int(v or 0) for v in row]
+        knowledge = {
+            "total_events": total, "wins": kwins, "losses": klosses,
+            "flips": kflips, "ties": kties,
+            "win_rate_pct": round(100 * kwins / (kwins + klosses), 1) if kwins + klosses else None,
+            "event_types": [dict(event_type=r[0],outcome=r[1],count=int(r[2] or 0))
+                for r in conn.execute("""
+                  SELECT event_type,outcome,count(*) FROM jarvis_legacy_knowledge_events
+                  GROUP BY event_type,outcome ORDER BY count(*) DESC LIMIT 50
+                """).fetchall()],
+        }
     return {
         "accounts": {name: {key: account.get(key) for key in fields}
                      for name, account in accounts.items()},
@@ -460,7 +599,25 @@ def _verified_scoreboards(conn, user_id):
         "markets": {asset: load_strategy_stats(conn, user_id, asset=asset)
                     for asset in ASSETS},
         "engines": engines,
+        "knowledge": knowledge,
     }
+
+
+@router.get("/api/v1/internal/history-knowledge-events")
+def export_knowledge_events(request: FastAPIRequest, after_id: int = 0, limit: int = 2500):
+    """Page the legacy learning-event ledger without loading 55k rows in one response."""
+    _authorized(request)
+    limit = max(1, min(int(limit or 2500), 5000))
+    with _connect() as conn:
+        if not _table_exists(conn, "jarvis_knowledge_events"):
+            return {"rows": [], "next_after_id": int(after_id or 0), "total": 0, "has_more": False}
+        rows = [row[0] for row in conn.execute("""
+          SELECT to_jsonb(t) FROM jarvis_knowledge_events t
+          WHERE id > %s ORDER BY id ASC LIMIT %s
+        """, (int(after_id or 0), limit)).fetchall()]
+        total = int(conn.execute("SELECT count(*) FROM jarvis_knowledge_events").fetchone()[0] or 0)
+    next_id = max([int(row.get("id") or 0) for row in rows], default=int(after_id or 0))
+    return {"rows": rows, "next_after_id": next_id, "total": total, "has_more": len(rows) == limit}
 
 
 def restore_from_legacy():
@@ -477,7 +634,8 @@ def restore_from_legacy():
         raise RuntimeError("Could not read the legacy history source") from exc
     if payload.get("format") != "jarvis-history-v1":
         raise RuntimeError("Legacy history format did not match")
-    print("Jarvis legacy source row counts: " + str({k: len(payload.get(k, [])) for k in ("journal","account_events","positions","engine_5m","engine_15m","engine_5m_risk","engine_15m_risk","practice_runs","practice_calls")}), flush=True)
+    print("Jarvis legacy source row counts: " + str({k: len(payload.get(k, [])) for k in ("journal","account_events","positions","engine_5m","engine_15m","engine_5m_risk","engine_15m_risk","engine_generic","engine_5m_quick","engine_15m_quick","practice_runs","practice_calls")}), flush=True)
+    print("Jarvis legacy knowledge event summary: " + json.dumps(payload.get("knowledge_event_summary", [])), flush=True)
     print("Jarvis legacy table inventory: " + json.dumps(payload.get("table_inventory", [])), flush=True)
     print("Jarvis legacy additional table schemas: " + json.dumps(payload.get("table_columns", {})), flush=True)
     print("Jarvis legacy additional table row counts: " + json.dumps(payload.get("table_row_counts", {})), flush=True)
@@ -511,14 +669,18 @@ def restore_from_legacy():
               INSERT INTO jarvis_strategy_engine_scoreboard_resets(strategy)
               VALUES ('SCALP'),('SNIPE'),('FLIP') ON CONFLICT(strategy) DO NOTHING
             """)
+            extended_engines_imported = _import_extended_engine_history(conn, payload)
+            knowledge_events_imported = _import_legacy_knowledge_events(conn, source, token)
             full_history_restored = _restore_full_strategy_history(conn, user_id)
             verified = _verified_scoreboards(conn, user_id)
             practice_imported = _import_practice_history(conn, payload)
             verified_practice = _verified_practice_stats(conn)
             conn.commit()
             return {"ok": True, "already_imported": True, "full_history_restored": full_history_restored,
-                    "imported": prior[0], "verified": verified,
-                    "practice_imported": practice_imported, "verified_practice": verified_practice}
+                    "imported": prior[0], "extended_engines_imported": extended_engines_imported,
+                    "knowledge_events_imported": knowledge_events_imported,
+                    "verified": verified, "practice_imported": practice_imported,
+                    "verified_practice": verified_practice}
         from jarvis_learning import ensure_schema
         from jarvis_strategy_accounts import ensure_accounts
         ensure_schema(conn)
@@ -546,11 +708,15 @@ def restore_from_legacy():
             (Jsonb(counts),),
         )
         practice_imported = _import_practice_history(conn, payload)
+        extended_engines_imported = _import_extended_engine_history(conn, payload)
+        knowledge_events_imported = _import_legacy_knowledge_events(conn, source, token)
         full_history_restored = _restore_full_strategy_history(conn, user_id)
         verified = _verified_scoreboards(conn, user_id)
         verified_practice = _verified_practice_stats(conn)
         conn.commit()
     return {"ok": True, "imported": counts, "full_history_restored": full_history_restored,
+            "extended_engines_imported": extended_engines_imported,
+            "knowledge_events_imported": knowledge_events_imported,
             "verified": verified, "practice_imported": practice_imported,
             "verified_practice": verified_practice,
             "note": "Historical performance cutoffs were cleared; original Scalp, Snipe and Flip records and streaks are included."}
