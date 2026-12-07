@@ -69,6 +69,12 @@ class InternalResearchAuthTests(unittest.TestCase):
                 ))
                 logger.assert_not_called()
 
+    def test_root_and_web_auth_modules_stay_identical(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1] / "research_auth.py"
+        web = Path(__file__).resolve().parents[1] / "web" / "research_auth.py"
+        self.assertEqual(root.read_text(encoding="utf-8"), web.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()
