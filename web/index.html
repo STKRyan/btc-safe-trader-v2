@@ -2334,61 +2334,60 @@ async function refreshPracticePerformance(){
  if(!status||!kpis||!history)return;
  const paid=['member-standard','member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c));
  if(!paid||practicePerformanceAccessDenied)return;
+ const breakdown=el('practicePerformanceBreakdown');
  if(!document.body.classList.contains('member-authenticated')){
   status.textContent='Sign in to view your private paper-trading performance.';
   kpis.innerHTML='<div class="empty">Your wins, losses, flips and streaks appear here after sign-in.</div>';
   history.innerHTML='<tr><td colspan="7">Sign in to load your private trade history.</td></tr>';
-  const breakdown=el('practicePerformanceBreakdown');
   if(breakdown)breakdown.innerHTML='<div class="empty">Private performance data is available after sign-in.</div>';
   return;
  }
- const isOwner=document.body.classList.contains('member-owner');
  try{
-  const endpoint=isOwner?'/api/v1/practice/performance':'/api/v1/paper/dashboard';
-  const response=await fetch(endpoint,{credentials:'same-origin',cache:'no-store'});
+  // Owners and members use the same private account ledger. The shared owner
+  // practice-run summary is not a substitute for the member's six strategy records.
+  const response=await fetch('/api/v1/paper/dashboard',{credentials:'same-origin',cache:'no-store'});
   const data=await response.json();
-  if(!response.ok){if(response.status===401||response.status===403){practicePerformanceAccessDenied=true;status.textContent=response.status===401?'Your session expired. Sign in again to load private performance.':'This paper-trading view is not included in your current membership.';kpis.innerHTML='<div class="empty">Private performance is unavailable for this account tier.</div>';history.innerHTML='<tr><td colspan="7">No account data is exposed for this tier.</td></tr>';return;}throw new Error(data.detail||'Performance data unavailable');}
-  if(!isOwner){
-   const a=data.account||{},wins=Number(a.wins||0),losses=Number(a.losses||0),flips=Number(a.flips||0);
-   const settled=Number(a.closed||0),rate=a.win_rate==null?'—':Number(a.win_rate).toFixed(1)+'%';
-   const streak=a.current_streak?Number(a.current_streak)+' '+(a.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';
-   kpis.innerHTML='<article class="master-kpi"><small>SETTLED</small><b>'+settled+'</b></article><article class="master-kpi"><small>WIN RATE</small><b>'+rate+'</b></article><article class="master-kpi"><small>WINS / LOSSES / FLIPS</small><b>'+wins+' / '+losses+' / '+flips+'</b></article><article class="master-kpi"><small>CURRENT / BEST WIN STREAK</small><b>'+streak+' · '+Number(a.best_win_streak||0)+'</b></article>';
-   status.textContent='PERSONAL PAPER ACCOUNT · '+Number(a.open||0)+' OPEN · '+settled+' SETTLED · '+Number(a.ties||0)+' TIES · SIMULATED ONLY';
-   const breakdown=el('practicePerformanceBreakdown'),stats=a.strategy_stats||{};
-   if(breakdown){
-    const cards=[['INITIAL',stats.initial],['RISKY',stats.risky],['SCALP',stats.scalp],['SNIPE',stats.snipe],['FLIP',stats.flip],['HOLD',stats.hold],['LEGACY MIXED',stats.mixed]];
-    breakdown.innerHTML=cards.map(([label,x])=>{x=x||{};const pct=x.win_rate==null?'—':Number(x.win_rate).toFixed(1)+'%';return '<article class="master-kpi"><small>'+label+'</small><b>'+pct+'</b><span>'+Number(x.wins||0)+'W · '+Number(x.losses||0)+'L · '+Number(x.flips||0)+' FLIPS · '+Number(x.open||0)+' OPEN · '+Number(x.settled||0)+' SETTLED</span></article>';}).join('');
+  if(!response.ok){
+   if(response.status===401||response.status===403){
+    practicePerformanceAccessDenied=true;
+    status.textContent=response.status===401?'Your session expired. Sign in again to load private performance.':'This paper-trading view is not included in your current membership.';
+    kpis.innerHTML='<div class="empty">Private performance is unavailable for this account tier.</div>';
+    history.innerHTML='<tr><td colspan="7">No account data is exposed for this tier.</td></tr>';
+    if(breakdown)breakdown.innerHTML='<div class="empty">Private strategy results are unavailable for this tier.</div>';
+    return;
    }
-   const fmt=v=>v===null||v===undefined?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
-   history.innerHTML=(Array.isArray(a.history)?a.history:[]).map(c=>{
-    const outcome=String(c.outcome||c.status||'OPEN').toUpperCase(),color=outcome==='WIN'?'up':outcome==='LOSS'?'down':outcome==='FLIP'?'amber':'';
-    return '<tr><td><strong>'+escapeHtml(c.asset||'—')+'</strong></td><td>'+escapeHtml(c.timeframe)+'m</td><td>'+escapeHtml(c.direction||'—')+'</td><td>'+fmt(c.entry)+'</td><td>'+fmt(c.exit)+'</td><td>'+fmt(c.net_pct)+'</td><td class="'+color+'">'+escapeHtml(outcome)+'</td></tr>';
-   }).join('')||'<tr><td colspan="7">No paper trades yet.</td></tr>';
-   return;
+   throw new Error(data.detail||'Performance data unavailable');
   }
-  const run=data.run;
-  if(!run){
-   status.textContent='No Obsidian owner practice run has been recorded yet.';
-   kpis.innerHTML='<div class="empty">No owner practice run is currently recorded.</div>';
-   history.innerHTML='<tr><td colspan="7">No paper trades yet.</td></tr>';
-   const breakdown=el('practicePerformanceBreakdown');if(breakdown)breakdown.innerHTML='<div class="empty">No settled timeframe results yet.</div>';
-   return;
-  }
-  const rate=run.win_rate===null?'—':run.win_rate+'%';
-  const streak=run.current_streak?run.current_streak+' '+(run.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';
-  kpis.innerHTML='<article class="master-kpi"><small>SETTLED / TARGET</small><b>'+run.settled+' / '+run.target_settled+'</b></article><article class="master-kpi"><small>WIN RATE</small><b>'+rate+'</b></article><article class="master-kpi"><small>WINS / LOSSES / TIES</small><b>'+run.wins+' / '+run.losses+' / '+run.ties+'</b></article><article class="master-kpi"><small>CURRENT / BEST WIN STREAK</small><b>'+streak+' · '+run.best_win_streak+'</b></article>';
-  status.textContent='PAPER ONLY · '+String(run.status).toUpperCase()+' · '+run.open+' OPEN · BEST WIN STREAK '+run.best_win_streak;
-  const breakdown=el('practicePerformanceBreakdown');
+  const a=data.account||{},wins=Number(a.wins||0),losses=Number(a.losses||0),flips=Number(a.flips||0);
+  const ties=Number(a.ties||0),settled=Number(a.closed||0),directional=wins+losses;
+  const rate=a.win_rate==null?(directional?wins/directional*100:null):Number(a.win_rate);
+  const lossRate=directional?losses/directional*100:null;
+  const flipRate=settled?flips/settled*100:null;
+  const pct=v=>v==null?'—':Number(v).toFixed(1)+'%';
+  const streak=a.current_streak?Number(a.current_streak)+' '+(a.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';
+  kpis.innerHTML=
+   '<article class="master-kpi"><small>WIN RATE · DIRECTIONAL</small><b>'+pct(rate)+'</b></article>'+
+   '<article class="master-kpi"><small>LOSS RATE · DIRECTIONAL</small><b>'+pct(lossRate)+'</b></article>'+
+   '<article class="master-kpi"><small>FLIP RATE · SETTLED</small><b>'+pct(flipRate)+'</b></article>'+
+   '<article class="master-kpi"><small>WINS / LOSSES / FLIPS</small><b>'+wins+' / '+losses+' / '+flips+'</b></article>'+
+   '<article class="master-kpi"><small>CURRENT / BEST WIN STREAK</small><b>'+streak+' · '+Number(a.best_win_streak||0)+'</b></article>';
+  status.textContent='PERSONAL PAPER ACCOUNT · '+Number(a.open||0)+' OPEN · '+settled+' SETTLED · '+ties+' TIES · '+flips+' FLIPS · SIMULATED ONLY';
+  const stats=a.strategy_stats||{};
   if(breakdown){
-   const horizons=data.timeframes||{};
-   const cards=[['5-MINUTE',horizons['5']],['15-MINUTE',horizons['15']],['1-HOUR',horizons['60']],['4-HOUR',horizons['240']],['12-HOUR',horizons['720']],['24-HOUR',horizons['1440']]];
-   breakdown.innerHTML=cards.map(([label,x])=>{x=x||{settled:0,wins:0,losses:0,open:0,win_rate:null,current_streak:0,best_win_streak:0};const streak=x.current_streak?x.current_streak+' '+(x.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';return '<article class="master-kpi"><small>'+label+'</small><b>'+(x.win_rate===null?'—':x.win_rate+'%')+'</b><span>'+x.wins+'W · '+x.losses+'L · '+x.open+' OPEN · '+x.settled+' SETTLED · STREAK '+streak+' · BEST '+x.best_win_streak+'</span></article>';}).join('');
+   const cards=[['INITIAL',stats.initial],['RISKY',stats.risky],['SCALP',stats.scalp],['SNIPE',stats.snipe],['FLIP',stats.flip],['HOLD',stats.hold],['LEGACY MIXED',stats.mixed]];
+   breakdown.innerHTML=cards.map(([label,x])=>{
+    x=x||{};
+    const sw=Number(x.wins||0),sl=Number(x.losses||0),sf=Number(x.flips||0),ss=Number(x.settled||0),sd=sw+sl;
+    const wr=x.win_rate==null?(sd?sw/sd*100:null):Number(x.win_rate);
+    const lr=sd?sl/sd*100:null,fr=ss?sf/ss*100:null;
+    return '<article class="master-kpi"><small>'+label+'</small><b>'+pct(wr)+' WIN</b><span>'+pct(lr)+' LOSS · '+pct(fr)+' FLIP</span><span>'+sw+'W · '+sl+'L · '+sf+' FLIPS · '+Number(x.open||0)+' OPEN · '+ss+' SETTLED</span></article>';
+   }).join('');
   }
-  history.innerHTML=(data.calls||[]).map(c=>{
-   const fmt=v=>v===null||v===undefined?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
-   const outcome=c.outcome||'OPEN';
-   const color=outcome==='WIN'?'up':outcome==='LOSS'?'down':'';
-   return '<tr><td><strong>'+escapeHtml(c.asset)+'</strong></td><td>'+c.timeframe+'m</td><td>'+c.direction+'</td><td>'+fmt(c.entry)+'</td><td>'+fmt(c.exit)+'</td><td>'+fmt(c.net_pct)+'</td><td class="'+color+'">'+outcome+'</td></tr>';
+  const fmt=v=>v===null||v===undefined?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
+  history.innerHTML=(Array.isArray(a.history)?a.history:[]).map(item=>{
+   const outcome=String(item.outcome||item.status||'OPEN').toUpperCase();
+   const color=outcome==='WIN'?'up':outcome==='LOSS'?'down':outcome==='FLIP'?'amber':'';
+   return '<tr><td><strong>'+escapeHtml(item.asset||'—')+'</strong></td><td>'+escapeHtml(item.timeframe)+'m</td><td>'+escapeHtml(item.direction||'—')+'</td><td>'+fmt(item.entry)+'</td><td>'+fmt(item.exit)+'</td><td>'+fmt(item.net_pct)+'</td><td class="'+color+'">'+escapeHtml(outcome)+'</td></tr>';
   }).join('')||'<tr><td colspan="7">No paper trades yet.</td></tr>';
  }catch(err){
   status.textContent=safeUiError(err,'Practice performance is temporarily unavailable.');
