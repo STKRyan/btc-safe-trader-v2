@@ -1780,6 +1780,13 @@ def scan_member_auto_paper_trades(conn):
                                 print(f"MEMBER_STRATEGY_EVIDENCE_RETRY asset={asset} strategy={requested_strategy} tf={timeframe}m error={type(exc).__name__}", flush=True)
                                 evidence_cache[evidence_key] = None
                         evidence = evidence_cache[evidence_key]
+                        if requested_strategy == "hold" and timeframe in (60, 240):
+                            hold_evidence = float((evidence or {}).get("evidence_score") or 0)
+                            hold_available = bool(evidence and evidence.get("direction") in ("UP", "DOWN"))
+                            for display_tf in (5, 15):
+                                for display_plan in strategy_display.setdefault((asset, display_tf), {}).values():
+                                    if hold_available:
+                                        display_plan["hold_pct"] = max(0, min(100, hold_evidence))
                         displayable = (
                             timeframe in (5, 15)
                             and requested_strategy in ("initial", "scalp", "snipe", "flip")
