@@ -1498,7 +1498,7 @@ def publish_initial_market_call(asset, timeframe, evidence):
         return False
     try:
         req = Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-        with urlopen(req, timeout=5) as response:
+        with urlopen(req, timeout=15) as response:
             result = json.loads(response.read().decode("utf-8"))
         if result.get("ok"):
             last_sent[cooldown_key] = time.time()
