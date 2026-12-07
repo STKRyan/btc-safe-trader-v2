@@ -2061,6 +2061,7 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
             "type": "strategy_update",
             "source": "JARVIS_GLOBAL_STRATEGY" if global_update else "JARVIS_PRACTICE_WORKER",
             "asset": asset, "timeframe": timeframe, "strategies": safe_plans,
+            "market_window_start": int(time.time() // (timeframe * 60) * (timeframe * 60)),
             "received_ts": time.time(),
         }
         key = f"{asset}:{timeframe}" if global_update else f"{recipient_user_id}:{asset}:{timeframe}"
