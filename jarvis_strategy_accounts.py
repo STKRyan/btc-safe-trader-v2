@@ -8,8 +8,8 @@ from __future__ import annotations
 STRATEGIES = ("initial", "risky", "scalp", "snipe", "flip", "hold")
 STARTING_BALANCE_USD = 100.0
 PROFIT_GOAL_USD = 500.0
-MIN_STAKE_USD = 10.0
-MAX_STAKE_USD = 50.0
+MIN_STAKE_USD = 1.0
+MAX_STAKE_USD = 10.0
 
 
 def ensure_accounts(conn, user_ids):
@@ -122,7 +122,7 @@ def account_snapshot(conn, user_id, strategy):
 
 
 def stake_for_account(snapshot):
-    """10-50 USD, limited to 10% of that strategy's current paper balance."""
+    """1-10 USD, limited to 10% of that strategy's current paper balance."""
     if not snapshot:
         return None
     balance = float(snapshot["balance"])
