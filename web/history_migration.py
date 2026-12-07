@@ -155,6 +155,36 @@ def _insert_engine(conn, rows, table):
     return count
 
 
+def _apply_specialist_scoreboard_reset(conn, user_id):
+    conn.execute("""
+      ALTER TABLE jarvis_history_migration_runs
+      ADD COLUMN IF NOT EXISTS specialist_reset_applied_at TIMESTAMPTZ
+    """)
+    row = conn.execute("""
+      SELECT specialist_reset_applied_at
+      FROM jarvis_history_migration_runs
+      WHERE migration_key='legacy_owner_history_v1'
+    """).fetchone()
+    if row and row[0] is not None:
+        return False
+    conn.execute("""
+      UPDATE jarvis_strategy_accounts
+      SET display_reset_v2_at=now(), performance_reset_at=now()
+      WHERE user_id=%s AND strategy IN ('scalp','snipe','flip')
+    """, (user_id,))
+    conn.execute("""
+      UPDATE jarvis_strategy_engine_scoreboard_resets
+      SET reset_at=now()
+      WHERE strategy IN ('SCALP','SNIPE','FLIP')
+    """)
+    conn.execute("""
+      UPDATE jarvis_history_migration_runs
+      SET specialist_reset_applied_at=now()
+      WHERE migration_key='legacy_owner_history_v1'
+    """)
+    return True
+
+
 def _verified_scoreboards(conn, user_id):
     from jarvis_strategy_accounts import load_all_accounts
     from jarvis_learning import load_strategy_stats, ASSETS
@@ -190,8 +220,13 @@ def restore_from_legacy():
           CREATE TABLE IF NOT EXISTS jarvis_history_migration_runs (
             migration_key TEXT PRIMARY KEY,
             completed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-            imported_counts JSONB NOT NULL DEFAULT '{}'::jsonb
+            imported_counts JSONB NOT NULL DEFAULT '{}'::jsonb,
+            specialist_reset_applied_at TIMESTAMPTZ
           )
+        """)
+        conn.execute("""
+          ALTER TABLE jarvis_history_migration_runs
+          ADD COLUMN IF NOT EXISTS specialist_reset_applied_at TIMESTAMPTZ
         """)
         prior = conn.execute(
             "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_history_v1'"
@@ -200,8 +235,20 @@ def restore_from_legacy():
         if prior:
             from jarvis_strategy_accounts import ensure_accounts
             ensure_accounts(conn, [user_id])
+            conn.execute("""
+              CREATE TABLE IF NOT EXISTS jarvis_strategy_engine_scoreboard_resets (
+                strategy TEXT PRIMARY KEY, reset_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              )
+            """)
+            conn.execute("""
+              INSERT INTO jarvis_strategy_engine_scoreboard_resets(strategy)
+              VALUES ('SCALP'),('SNIPE'),('FLIP') ON CONFLICT(strategy) DO NOTHING
+            """)
+            reset_applied = _apply_specialist_scoreboard_reset(conn, user_id)
             verified = _verified_scoreboards(conn, user_id)
-            return {"ok": True, "already_imported": True, "imported": prior[0], "verified": verified}
+            conn.commit()
+            return {"ok": True, "already_imported": True, "specialist_reset_applied": reset_applied,
+                    "imported": prior[0], "verified": verified}
         from jarvis_learning import ensure_schema
         from jarvis_strategy_accounts import ensure_accounts
         ensure_schema(conn)
@@ -228,9 +275,10 @@ def restore_from_legacy():
             "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_history_v1',%s)",
             (Jsonb(counts),),
         )
+        reset_applied = _apply_specialist_scoreboard_reset(conn, user_id)
         verified = _verified_scoreboards(conn, user_id)
         conn.commit()
-    return {"ok": True, "imported": counts, "verified": verified,
+    return {"ok": True, "imported": counts, "specialist_reset_applied": reset_applied, "verified": verified,
             "note": "Scalp, Snipe and Flip display reset markers were preserved; their older journal rows remain available for learning."}
 
 
