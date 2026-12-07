@@ -43,6 +43,18 @@ class JarvisLearningTests(unittest.TestCase):
         self.assertIn("CHECK (strategy IN ('initial','scalp','snipe','hold','mixed','flip'))", migration)
         self.assertIn("DROP CONSTRAINT IF EXISTS obsidian_member_paper_positions_strategy_check", migration)
 
+    def test_scoreboard_reset_keeps_historical_learning_journal(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "jarvis_learning.py").read_text()
+        accounts = (root / "jarvis_strategy_accounts.py").read_text()
+        migration = (root / "migrations" / "023_jarvis_strategy_performance_reset.sql").read_text()
+        self.assertIn("jarvis_strategy_journal", source)
+        self.assertIn("performance_reset_at", source)
+        self.assertIn("baseline_at", accounts)
+        self.assertNotIn("DELETE FROM jarvis_strategy_journal", migration)
+        self.assertNotIn("TRUNCATE", migration)
+
     def test_market_structure_detects_higher_highs_and_lows(self):
         closes = [1, 2, 3, 4, 3, 4, 5, 6]
         highs = [2, 3, 4, 5, 4, 5, 6, 7]
