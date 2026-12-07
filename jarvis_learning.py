@@ -167,8 +167,6 @@ def load_strategy_stats(conn, user_id, asset=None):
         if asset:
             where += " AND j.asset=%s"
             params.append(str(asset).upper())
-        if str(strategy).upper() in ("SCALP", "SNIPE", "FLIP"):
-            where += " AND j.settled_at >= COALESCE(a.performance_reset_at,a.baseline_at)"
         rows = conn.execute(
             f"SELECT j.outcome FROM jarvis_strategy_journal j "
             f"JOIN jarvis_strategy_accounts a ON a.user_id=j.user_id AND a.strategy=lower(j.strategy) "
@@ -176,8 +174,4 @@ def load_strategy_stats(conn, user_id, asset=None):
             tuple(params),
         ).fetchall()
         result[strategy] = strategy_stats(rows)
-        if str(strategy).upper() in ("SCALP", "SNIPE", "FLIP") and not (
-            result[strategy]["wins"] + result[strategy]["losses"]
-        ):
-            result[strategy]["win_rate_pct"] = 0.0
     return result
