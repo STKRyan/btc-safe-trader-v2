@@ -37,6 +37,22 @@ class StrategySessionFallbackTests(unittest.TestCase):
         self.assertEqual(five.table, "jarvis_strategy_trades_5m")
         self.assertEqual(fifteen.table, "jarvis_strategy_trades_15m")
 
+    def test_live_strategy_scoreboard_starts_at_zero_without_deleting_old_rows(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parents[1] / "web" / "strategy_engine.py").read_text()
+        migration = (Path(__file__).resolve().parents[1] / "migrations" / "024_jarvis_strategy_engine_scoreboard_reset.sql").read_text()
+        self.assertIn("jarvis_strategy_engine_scoreboard_resets", source)
+        self.assertIn("t.closed_at >= r.reset_at", source)
+        self.assertIn("VALUES ('SCALP'),('SNIPE'),('FLIP')", source)
+        self.assertIn("VALUES ('SCALP'), ('SNIPE'), ('FLIP')", migration)
+        self.assertNotIn("DELETE FROM", migration)
+        self.assertNotIn("TRUNCATE", migration)
+
+    def test_empty_live_strategy_record_reports_zero_percent(self):
+        engine = IndependentStrategyEngine()
+        engine.db_url = ""
+        self.assertEqual(engine._stats("BTC", "SCALP")["win_rate"], 0.0)
+
     def test_strategy_evidence_is_two_sided_not_a_win_probability(self):
         source = open("web/strategy_engine.py", encoding="utf-8").read()
         self.assertIn('"up_evidence_pct": up_evidence', source)
