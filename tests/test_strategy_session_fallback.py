@@ -59,6 +59,24 @@ class StrategySessionFallbackTests(unittest.TestCase):
         self.assertIn('"down_evidence_pct": down_evidence', source)
         self.assertIn('Scores are evidence meters, never win-probability estimates.', source)
 
+    def test_specialist_engines_ignore_non_btc_assets(self):
+        engine = IndependentStrategyEngine(5)
+        engine.db_url = ""
+        self.assertIsNone(engine.update({
+            "type": "spot_trade", "symbol": "ETHUSDT",
+            "price": 3000.0, "received_ts": 1000.0,
+        }))
+        self.assertEqual(len(engine.prices), 0)
+        self.assertEqual(len(engine.active), 0)
+
+    def test_specialist_engines_accept_btc_for_both_supported_horizons(self):
+        five = IndependentStrategyEngine(5)
+        fifteen = IndependentStrategyEngine(15)
+        self.assertEqual(five.timeframe, 5)
+        self.assertEqual(fifteen.timeframe, 15)
+        self.assertEqual(five.table, "jarvis_strategy_trades_5m")
+        self.assertEqual(fifteen.table, "jarvis_strategy_trades_15m")
+
 
 if __name__ == "__main__":
     unittest.main()
