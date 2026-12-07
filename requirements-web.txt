@@ -2,8 +2,8 @@ fastapi>=0.115,<1
 uvicorn[standard]>=0.30,<1
 psycopg[binary]>=3.2,<4
 argon2-cffi>=23.1,<26
-cryptography>=44,<46
+cryptography>=47,<48
 polymarket-us==2.4.1
 google-auth>=2.35,<3
 websocket-client>=1.8,<2
-pywebpush>=2.0,<3
+pywebpush>=2.5,<3
