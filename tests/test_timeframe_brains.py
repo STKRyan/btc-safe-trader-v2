@@ -1,6 +1,9 @@
+import os
 import unittest
 from unittest.mock import patch
 
+os.environ.setdefault("DATABASE_URL", "postgresql://localhost/jarvis_test")
+import obsidian_practice_worker as worker
 import obsidian_signal_brains as brains
 
 
@@ -81,6 +84,37 @@ class TimeframeBrainTests(unittest.TestCase):
         result = brains.adjudicate_bot_signals(rows, 15)
         self.assertTrue(result["available"])
         self.assertEqual(result["side"], "UP")
+
+
+    def test_initial_forecast_does_not_reverse_on_a_non_unanimous_majority(self):
+        evidence = {
+            "direction": "DOWN",
+            "brain_consensus": {"votes": 2, "active_brains": 3},
+            "evidence_score": 90,
+            "flip_risk_meter_pct": 25,
+            "secondary_veto": {},
+        }
+        self.assertFalse(worker.initial_reversal_is_confirmed("UP", evidence))
+
+    def test_initial_forecast_reverses_only_after_unanimous_high_quality_confirmation(self):
+        evidence = {
+            "direction": "DOWN",
+            "brain_consensus": {"votes": 3, "active_brains": 3},
+            "evidence_score": 82,
+            "flip_risk_meter_pct": 35,
+            "secondary_veto": {},
+        }
+        self.assertTrue(worker.initial_reversal_is_confirmed("UP", evidence))
+
+    def test_initial_forecast_reversal_stays_blocked_by_opposing_venue(self):
+        evidence = {
+            "direction": "DOWN",
+            "brain_consensus": {"votes": 3, "active_brains": 3},
+            "evidence_score": 92,
+            "flip_risk_meter_pct": 20,
+            "secondary_veto": {"opposing_venue": True},
+        }
+        self.assertFalse(worker.initial_reversal_is_confirmed("UP", evidence))
 
 
 if __name__ == "__main__":
