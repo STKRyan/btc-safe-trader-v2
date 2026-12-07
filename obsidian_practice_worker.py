@@ -2227,7 +2227,13 @@ def scan_member_auto_paper_trades(conn):
                     public_plans = []
                     for plan in market_update["strategies"]:
                         public_plan = dict(plan)
+                        public_plan["direction"] = plan.get("global_direction", plan.get("direction", "WATCH"))
+                        public_plan["action"] = plan.get("global_action", plan.get("action", "WAIT"))
+                        public_plan["status"] = plan.get("global_status", plan.get("status", "WATCHING"))
+                        public_plan["entry_block_reason"] = plan.get("global_entry_block_reason", plan.get("entry_block_reason", ""))
                         public_plan["performance"] = {}
+                        for private_key in ("global_direction", "global_action", "global_status", "global_entry_block_reason"):
+                            public_plan.pop(private_key, None)
                         public_plans.append(public_plan)
                     public_updates.append({
                         "asset": market_update["asset"],
