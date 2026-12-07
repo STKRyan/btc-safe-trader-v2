@@ -180,7 +180,7 @@ def apply_database_migrations():
 @app.middleware("http")
 async def enforce_auth_same_origin(request, call_next):
     # Reject cross-site browser POSTs to account endpoints, including login CSRF.
-    if request.url.path.startswith("/api/v1/auth/") and request.method == "POST":
+    if request.url.path.startswith(("/api/v1/auth/", "/api/v1/push/")) and request.method == "POST":
         origin = request.headers.get("origin", "")
         host = request.headers.get("host", "").lower()
         parsed = urlsplit(origin)
@@ -2096,6 +2096,143 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
     return {"ok": True, "markets": len(results), "delivered": delivered}
 
 
+
+
+
+def _send_user_web_push(user_id: str, note: dict) -> int:
+    """Send a settled Jarvis win to every browser subscription owned by one member."""
+    private_key = os.getenv("VAPID_PRIVATE_KEY", "").strip()
+    public_key = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+    if not private_key or not public_key or not DATABASE_URL:
+        return 0
+    try:
+        from pywebpush import webpush, WebPushException
+        import psycopg
+        with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
+            subscriptions = conn.execute(
+                """SELECT endpoint,p256dh,auth FROM jarvis_web_push_subscriptions
+                   WHERE user_id=%s ORDER BY updated_at DESC""",
+                (user_id,),
+            ).fetchall()
+        sent = 0
+        for endpoint, p256dh, auth in subscriptions:
+            try:
+                webpush(
+                    subscription_info={
+                        "endpoint": str(endpoint),
+                        "keys": {"p256dh": str(p256dh), "auth": str(auth)},
+                    },
+                    data=json.dumps({
+                        "id": str(note.get("id") or ""),
+                        "event_type": "WIN",
+                        "title": str(note.get("title") or "JARVIS WIN CONFIRMED"),
+                        "body": str(note.get("body") or "A Jarvis paper position settled as a win."),
+                        "asset": str(note.get("asset") or ""),
+                        "strategy": str(note.get("strategy") or ""),
+                        "timeframe": str(note.get("timeframe") or ""),
+                        "pnl": round(float(note.get("pnl") or 0), 2),
+                    }),
+                    vapid_private_key=private_key,
+                    vapid_claims={"sub": os.getenv("VAPID_CLAIMS_EMAIL", "mailto:admin@localhost")},
+                    ttl=86400,
+                )
+                sent += 1
+            except WebPushException as exc:
+                status = getattr(getattr(exc, "response", None), "status_code", None)
+                if status in (404, 410):
+                    try:
+                        with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
+                            conn.execute(
+                                "DELETE FROM jarvis_web_push_subscriptions WHERE endpoint=%s",
+                                (endpoint,),
+                            )
+                    except Exception:
+                        pass
+                print("JARVIS_WEB_PUSH_FAILED status={} error={}".format(
+                    status if status is not None else "unknown", type(exc).__name__
+                ), flush=True)
+            except Exception as exc:
+                print("JARVIS_WEB_PUSH_FAILED error={}".format(type(exc).__name__), flush=True)
+        return sent
+    except Exception as exc:
+        print("JARVIS_WEB_PUSH_UNAVAILABLE error={}".format(type(exc).__name__), flush=True)
+        return 0
+
+
+@app.get("/api/v1/push/public-key")
+async def jarvis_push_public_key(request: FastAPIRequest):
+    access = await asyncio.to_thread(
+        _member_access, request.cookies.get("obsidian_session", "")
+    )
+    if not access["valid"]:
+        from fastapi import HTTPException as FastAPIHTTPException
+        raise FastAPIHTTPException(status_code=401, detail="Sign in to enable Jarvis notifications")
+    public_key = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+    if not public_key:
+        from fastapi import HTTPException as FastAPIHTTPException
+        raise FastAPIHTTPException(status_code=503, detail="Browser push is not configured")
+    return {"ok": True, "public_key": public_key}
+
+
+@app.post("/api/v1/push/subscribe")
+async def jarvis_push_subscribe(request: FastAPIRequest):
+    access = await asyncio.to_thread(
+        _member_access, request.cookies.get("obsidian_session", "")
+    )
+    if not access["valid"]:
+        from fastapi import HTTPException as FastAPIHTTPException
+        raise FastAPIHTTPException(status_code=401, detail="Sign in to enable Jarvis notifications")
+    if not os.getenv("VAPID_PUBLIC_KEY", "").strip():
+        from fastapi import HTTPException as FastAPIHTTPException
+        raise FastAPIHTTPException(status_code=503, detail="Browser push is not configured")
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    if not isinstance(body, dict):
+        from fastapi import HTTPException as FastAPIHTTPException
+        raise FastAPIHTTPException(status_code=400, detail="Invalid browser subscription")
+    endpoint = str(body.get("endpoint") or "").strip()
+    keys = body.get("keys") if isinstance(body.get("keys"), dict) else {}
+    p256dh, auth = str(keys.get("p256dh") or "").strip(), str(keys.get("auth") or "").strip()
+    if not endpoint.startswith("https://") or len(endpoint) > 4096 or not p256dh or not auth:
+        from fastapi import HTTPException as FastAPIHTTPException
+        raise FastAPIHTTPException(status_code=400, detail="Browser subscription is incomplete")
+    import psycopg
+    with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
+        conn.execute(
+            """INSERT INTO jarvis_web_push_subscriptions(user_id,endpoint,p256dh,auth,updated_at)
+               VALUES(%s,%s,%s,%s,now())
+               ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,
+                 p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,updated_at=now()""",
+            (access["user_id"], endpoint, p256dh, auth),
+        )
+    return {"ok": True, "registered": True}
+
+
+@app.delete("/api/v1/push/subscribe")
+async def jarvis_push_unsubscribe(request: FastAPIRequest):
+    access = await asyncio.to_thread(
+        _member_access, request.cookies.get("obsidian_session", "")
+    )
+    if not access["valid"]:
+        from fastapi import HTTPException as FastAPIHTTPException
+        raise FastAPIHTTPException(status_code=401, detail="Sign in to manage Jarvis notifications")
+    try:
+        body = await request.json()
+    except Exception:
+        body = None
+    endpoint = str(body.get("endpoint") or "").strip() if isinstance(body, dict) else ""
+    if endpoint:
+        import psycopg
+        with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
+            conn.execute(
+                "DELETE FROM jarvis_web_push_subscriptions WHERE user_id=%s AND endpoint=%s",
+                (access["user_id"], endpoint),
+            )
+    return {"ok": True, "removed": True}
+
+
 @app.post("/api/v1/jarvis/worker-notification")
 async def ingest_jarvis_worker_notification(request: FastAPIRequest):
     """Broadcast an authenticated, settled paper-win alert to connected members."""
@@ -2144,7 +2281,8 @@ async def ingest_jarvis_worker_notification(request: FastAPIRequest):
         viewer_plans.pop(client, None)
         viewer_notification_preferences.pop(client, None)
         viewer_user_ids.pop(client, None)
-    return {"ok": True, "delivered": delivered}
+    pushed = await asyncio.to_thread(_send_user_web_push, recipient_user_id, safe_note)
+    return {"ok": True, "delivered": delivered, "pushed": pushed}
 
 
 @app.get("/api/v1/practice/performance")
