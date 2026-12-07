@@ -107,6 +107,7 @@ const { chromium } = require('playwright');
           ask: 0.56,
           spot_price: 95000,
           received_ts: Date.now() / 1000,
+          market_window_start: Math.floor(Date.now() / 300000) * 300,
           three_brains: [
             { name: 'FLOW', side: 'UP', confidence: 75, available: true, fresh: true },
             { name: 'CHART', side: 'UP', confidence: 70, available: true, fresh: true },
