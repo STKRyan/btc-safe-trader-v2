@@ -6232,34 +6232,33 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
  if(!ids.every(id=>document.getElementById(id)))return;
  const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
  async function load(){
-  if(!document.body.classList.contains('member-owner')){
-   put("siteSettledCount","PRIVATE");put("siteWinRate","PRIVATE");put("siteCurrentStreak","PRIVATE");put("siteBestStreak","PRIVATE");put("siteOpenPaper","PRIVATE");
-   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Owner-only practice-run statistics";return;
-  }
   try{
-   const response=await fetch("/api/v1/practice/performance",{credentials:"same-origin",cache:"no-store"});
+   const response=await fetch("/api/v1/paper/dashboard",{credentials:"same-origin",cache:"no-store"});
    const data=await response.json().catch(()=>({}));
-   if(response.status===403){
-    put("siteSettledCount","PRIVATE");put("siteWinRate","PRIVATE");put("siteCurrentStreak","PRIVATE");put("siteBestStreak","PRIVATE");put("siteOpenPaper","PRIVATE");
-    const note=document.getElementById("siteSettledNote");if(note)note.textContent="Owner-only practice-run statistics";return;
+   if(response.status===401){
+    put("siteSettledCount","SIGN IN");put("siteWinRate","—");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
+    const note=document.getElementById("siteSettledNote");if(note)note.textContent="Sign in to view your private verified paper record";return;
    }
-   if(!response.ok)throw new Error(data.detail||"Performance feed unavailable");
-   if(!data.run){
-    put("siteSettledCount","NO RUN");put("siteWinRate","NO SAMPLE");put("siteCurrentStreak","0");put("siteBestStreak","0");put("siteOpenPaper","0");
-    const note=document.getElementById("siteSettledNote");if(note)note.textContent="No completed practice run yet";return;
-   }
-   const r=data.run;put("siteSettledCount",String(Number(r.settled||0)));
-   put("siteWinRate",r.win_rate==null?"NO SAMPLE":Number(r.win_rate).toFixed(1)+"%");
-   const streak=Number(r.current_streak||0),kind=String(r.current_streak_type||"").toUpperCase();
+   if(!response.ok)throw new Error(data.detail||"Personal performance feed unavailable");
+   const a=data.account||{};
+   const wins=Number(a.wins||0),losses=Number(a.losses||0),flips=Number(a.flips||0),ties=Number(a.ties||0);
+   put("siteSettledCount",String(Number(a.closed||0)));
+   put("siteWinRate",a.win_rate==null?"NO SAMPLE":Number(a.win_rate).toFixed(1)+"%");
+   const streak=Number(a.current_streak||0),kind=String(a.current_streak_type||"").toUpperCase();
    put("siteCurrentStreak",streak?(streak+" "+(kind==="LOSS"?"LOSSES":"WINS")):"0");
-   put("siteBestStreak",String(Number(r.best_win_streak||0)));put("siteOpenPaper",String(Number(r.open||0)));
-   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Latest verified paper run · "+String(r.status||"active").replaceAll("_"," ");
+   put("siteBestStreak",String(Number(a.best_win_streak||0)));
+   put("siteOpenPaper",String(Number(a.open||0)));
+   const note=document.getElementById("siteSettledNote");
+   if(note)note.textContent=wins+"W · "+losses+"L · "+flips+" FLIPS · "+ties+" TIES · "+String(data.plan||"").toUpperCase()+" PRIVATE PAPER ACCOUNT";
   }catch(_){
    put("siteSettledCount","UNAVAILABLE");put("siteWinRate","UNAVAILABLE");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
-   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Could not load verified results · retrying";
+   const note=document.getElementById("siteSettledNote");if(note)note.textContent="Could not load verified personal results · retrying";
   }
  }
- load();window.addEventListener("obsidian-membership-ready",()=>{if(document.body.classList.contains("member-owner"))load()});document.addEventListener("visibilitychange",()=>{if(!document.hidden&&document.body.classList.contains("member-owner"))load()});setInterval(()=>{if(document.body.classList.contains("member-owner"))load()},30000);
+ load();
+ window.addEventListener("obsidian-membership-ready",load);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)load()});
+ setInterval(load,30000);
 })();
 </script>
 <style id="obsidian-real-data-overview-style">
