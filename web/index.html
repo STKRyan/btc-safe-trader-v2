@@ -2058,7 +2058,7 @@ function marketWindowClockHTML(m){
 let jarvisServerClockOffsetMs=0;
 async function syncJarvisServerClock(){
  try{
-  const response=await fetch('/api/v1/health',{credentials:'same-origin',cache:'no-store'});
+  const response=await fetch('/api/v1/version',{credentials:'same-origin',cache:'no-store'});
   const serverDate=Date.parse(response.headers.get('date')||'');
   if(response.ok&&Number.isFinite(serverDate))jarvisServerClockOffsetMs=serverDate-Date.now();
  }catch(_){}
