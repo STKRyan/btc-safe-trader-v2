@@ -48,17 +48,16 @@ class JarvisIndependentAccountTests(unittest.TestCase):
         self.assertTrue(callable(account_learning_gate))
         self.assertTrue(callable(learning_review))
 
-    def test_scoreboard_reset_is_separate_from_learning_baseline(self):
+    def test_scoreboard_uses_preserved_history_without_reset_filter(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         source = (root / "jarvis_strategy_accounts.py").read_text()
         migration = (root / "migrations" / "023_jarvis_strategy_performance_reset.sql").read_text()
         self.assertIn("performance_reset_at", source)
-        self.assertIn("COALESCE(a.performance_reset_at,a.baseline_at)", source)
-        self.assertIn("0.0 if strategy in (\"scalp\", \"snipe\", \"flip\")", source)
-        self.assertIn("baseline_at", source)
+        self.assertIn("WHERE p.status='CLOSED'", source)
+        self.assertNotIn("p.closed_at >= a.baseline_at", source)
+        self.assertIn('"win_rate_pct": round(100 * int(wins or 0) / decisive, 1) if decisive else None', source)
         self.assertIn("'scalp','snipe','flip'", migration)
-        self.assertIn("performance_reset_at = now()", migration)
         self.assertNotIn("DELETE FROM", migration)
         self.assertNotIn("TRUNCATE", migration)
 
