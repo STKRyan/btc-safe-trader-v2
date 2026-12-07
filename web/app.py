@@ -214,6 +214,25 @@ notification_seen_ids: set[str] = set()
 notification_seen_order: list[str] = []
 viewer_plans: dict[WebSocket, str] = {}
 viewer_notification_preferences: dict[WebSocket, dict] = {}
+viewer_user_ids: dict[WebSocket, str] = {}
+def _viewer_user_id_for_session(raw_session: str) -> str:
+    if not DATABASE_URL or not raw_session:
+        return ""
+    try:
+        import psycopg
+        from auth import _digest
+        with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+            row = conn.execute(
+                """SELECT u.id FROM app_sessions s JOIN app_users u ON u.id=s.user_id
+                   WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at>now()
+                     AND u.status='active' LIMIT 1""",
+                (_digest(raw_session),),
+            ).fetchone()
+            return str(row[0]) if row else ""
+    except Exception:
+        return ""
+
+
 latest_signals: dict[str, dict] = {}
 latest_strategy_updates: dict[str, dict] = {}
 latest_strategy_profiles: dict[str, dict] = {}
@@ -2036,8 +2055,12 @@ async def ingest_jarvis_worker_notification(request: FastAPIRequest):
         raise FastAPIHTTPException(status_code=400, detail="Notification payload is invalid") from None
     if not isinstance(note, dict) or str(note.get("event_type") or "").upper() != "WIN":
         raise FastAPIHTTPException(status_code=400, detail="Only settled WIN notifications are accepted")
+    recipient_user_id = str(note.get("recipient_user_id") or "").strip()
+    if not recipient_user_id:
+        raise FastAPIHTTPException(status_code=400, detail="Notification recipient is required")
     safe_note = {
         "id": str(note.get("id") or "")[:160],
+        "recipient_user_id": recipient_user_id,
         "event_type": "WIN",
         "importance": "high",
         "title": str(note.get("title") or "JARVIS WIN CONFIRMED")[:140],
@@ -2051,6 +2074,8 @@ async def ingest_jarvis_worker_notification(request: FastAPIRequest):
     delivered = 0
     stale = []
     for client in tuple(viewers):
+        if viewer_user_ids.get(client) != recipient_user_id:
+            continue
         try:
             await client.send_json({"type": "jarvis_notification", "notification": safe_note})
             delivered += 1
@@ -2060,6 +2085,8 @@ async def ingest_jarvis_worker_notification(request: FastAPIRequest):
         viewers.discard(client)
         viewer_plans.pop(client, None)
         viewer_notification_preferences.pop(client, None)
+        viewer_user_ids.pop(client, None)
+        viewer_user_ids.pop(client, None)
     return {"ok": True, "delivered": delivered}
 
 
@@ -2600,6 +2627,7 @@ async def stream(websocket: WebSocket):
     viewers.add(websocket)
     viewer_plans[websocket] = plan
     viewer_notification_preferences[websocket] = await asyncio.to_thread(_notification_preferences_for_session, raw_session)
+    viewer_user_ids[websocket] = await asyncio.to_thread(_viewer_user_id_for_session, raw_session)
     free_assets = {"BTC", "ETH", "SOL"}
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
@@ -2690,6 +2718,7 @@ async def stream(websocket: WebSocket):
         viewers.discard(websocket)
         viewer_plans.pop(websocket, None)
         viewer_notification_preferences.pop(websocket, None)
+        viewer_user_ids.pop(websocket, None)
 
 def _runtime_build_id() -> str:
     """Stable identifier for the running release, safe to expose to browsers."""
