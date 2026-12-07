@@ -50,6 +50,140 @@ def _rows(conn, table: str, where: str = "", params=()):
     return [row[0] for row in conn.execute(sql, params).fetchall()]
 
 
+def _ensure_practice_history_tables(conn):
+    """Ensure the destination can safely retain archived paper-run history."""
+    conn.execute("""
+      CREATE TABLE IF NOT EXISTS obsidian_practice_runs (
+        run_id TEXT PRIMARY KEY,
+        status TEXT NOT NULL,
+        mode TEXT NOT NULL CHECK (mode = 'paper'),
+        target_settled INTEGER NOT NULL,
+        max_calls INTEGER NOT NULL,
+        started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        finished_at TIMESTAMPTZ,
+        last_scan_at TIMESTAMPTZ,
+        error_count INTEGER NOT NULL DEFAULT 0,
+        legacy_source_status TEXT
+      )
+    """)
+    conn.execute("ALTER TABLE obsidian_practice_runs ADD COLUMN IF NOT EXISTS legacy_source_status TEXT")
+    conn.execute("""
+      CREATE TABLE IF NOT EXISTS obsidian_practice_calls (
+        id BIGSERIAL PRIMARY KEY,
+        run_id TEXT NOT NULL REFERENCES obsidian_practice_runs(run_id),
+        asset TEXT NOT NULL,
+        symbol TEXT NOT NULL,
+        timeframe_minutes INTEGER NOT NULL,
+        strategy TEXT NOT NULL,
+        tier TEXT NOT NULL,
+        direction TEXT NOT NULL CHECK (direction IN ('UP','DOWN')),
+        evidence_score NUMERIC(5,1) NOT NULL,
+        entry_price NUMERIC(24,10) NOT NULL,
+        entry_at TIMESTAMPTZ NOT NULL,
+        settle_at TIMESTAMPTZ NOT NULL,
+        exit_price NUMERIC(24,10),
+        gross_return_pct NUMERIC(12,6),
+        net_return_pct NUMERIC(12,6),
+        outcome TEXT,
+        evidence JSONB NOT NULL,
+        settled_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        position_notional NUMERIC(24,10),
+        quantity NUMERIC(30,14),
+        stop_price NUMERIC(24,10),
+        target_price NUMERIC(24,10),
+        stop_distance_pct NUMERIC(12,6),
+        target_distance_pct NUMERIC(12,6),
+        peak_return_pct NUMERIC(12,6) NOT NULL DEFAULT 0,
+        exit_reason TEXT,
+        realized_pnl NUMERIC(16,8) NOT NULL DEFAULT 0
+      )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_alltime_idx ON obsidian_practice_calls(settled_at DESC, outcome)")
+    conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_run_idx ON obsidian_practice_calls(run_id, outcome)")
+
+
+def _import_practice_history(conn, payload):
+    """Import settled legacy practice calls once, without reviving an old worker run."""
+    prior = conn.execute(
+        "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_practice_v1'"
+    ).fetchone()
+    if prior:
+        return prior[0]
+    _ensure_practice_history_tables(conn)
+    run_map = {}
+    runs_imported = 0
+    calls_imported = 0
+    for r in payload.get("practice_runs", []):
+        source_run_id = str(r.get("run_id") or "").strip()
+        if not source_run_id:
+            continue
+        target_run_id = "legacy:" + source_run_id
+        run_map[source_run_id] = target_run_id
+        cur = conn.execute("""
+          INSERT INTO obsidian_practice_runs
+            (run_id,status,mode,target_settled,max_calls,started_at,finished_at,
+             last_scan_at,error_count,legacy_source_status)
+          VALUES(%s,'legacy_archived','paper',%s,%s,%s,%s,%s,%s,%s)
+          ON CONFLICT(run_id) DO NOTHING
+        """, (target_run_id, int(r.get("target_settled") or 200),
+              int(r.get("max_calls") or 400), r.get("started_at"),
+              r.get("finished_at"), r.get("last_scan_at"),
+              int(r.get("error_count") or 0), str(r.get("status") or "unknown")))
+        runs_imported += cur.rowcount
+    for r in payload.get("practice_calls", []):
+        source_run_id = str(r.get("run_id") or "").strip()
+        target_run_id = run_map.get(source_run_id, "legacy:" + source_run_id)
+        if not source_run_id:
+            continue
+        if not conn.execute("SELECT 1 FROM obsidian_practice_runs WHERE run_id=%s", (target_run_id,)).fetchone():
+            continue
+        cur = conn.execute("""
+          INSERT INTO obsidian_practice_calls
+            (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
+             evidence_score,entry_price,entry_at,settle_at,exit_price,gross_return_pct,
+             net_return_pct,outcome,evidence,settled_at,created_at,position_notional,
+             quantity,stop_price,target_price,stop_distance_pct,target_distance_pct,
+             peak_return_pct,exit_reason,realized_pnl)
+          VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """, (target_run_id, r["asset"], r["symbol"], int(r["timeframe_minutes"]),
+              r.get("strategy") or "primary", r.get("tier") or "Legacy",
+              r["direction"], float(r.get("evidence_score") or 0),
+              float(r.get("entry_price") or 0), r["entry_at"],
+              r.get("settle_at") or r["entry_at"], r.get("exit_price"),
+              r.get("gross_return_pct"), r.get("net_return_pct"), r.get("outcome"),
+              Jsonb(r.get("evidence") or {}), r.get("settled_at"),
+              r.get("created_at") or r["entry_at"], r.get("position_notional"),
+              r.get("quantity"), r.get("stop_price"), r.get("target_price"),
+              r.get("stop_distance_pct"), r.get("target_distance_pct"),
+              float(r.get("peak_return_pct") or 0), r.get("exit_reason"),
+              float(r.get("realized_pnl") or 0)))
+        calls_imported += cur.rowcount
+    counts = {"runs": runs_imported, "calls": calls_imported}
+    conn.execute(
+        "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_practice_v1',%s)",
+        (Jsonb(counts),),
+    )
+    return counts
+
+
+def _verified_practice_stats(conn):
+    row = conn.execute("""
+      SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
+             count(*) FILTER (WHERE outcome='WIN'),
+             count(*) FILTER (WHERE outcome='LOSS'),
+             count(*) FILTER (WHERE outcome='FLIP'),
+             count(*) FILTER (WHERE outcome='TIE')
+      FROM obsidian_practice_calls
+    """).fetchone()
+    settled, wins, losses, flips, ties = [int(v or 0) for v in row]
+    return {
+        "settled": settled, "wins": wins, "losses": losses,
+        "flips": flips, "ties": ties,
+        "win_rate_pct": round(100 * wins / (wins + losses), 1) if wins + losses else None,
+    }
+
+
 @router.get("/api/v1/internal/history-export")
 def export_history(request: FastAPIRequest):
     """Export only the owner’s settled history; never expose credentials or account secrets."""
@@ -65,6 +199,8 @@ def export_history(request: FastAPIRequest):
             "engine_15m": _rows(conn, "jarvis_strategy_trades_15m", "status='CLOSED'"),
             "engine_5m_risk": _rows(conn, "jarvis_strategy_trades_5m_risk_hold", "status='CLOSED'"),
             "engine_15m_risk": _rows(conn, "jarvis_strategy_trades_15m_risk_hold", "status='CLOSED'"),
+            "practice_runs": _rows(conn, "obsidian_practice_runs"),
+            "practice_calls": _rows(conn, "obsidian_practice_calls", "outcome IS NOT NULL"),
         }
     return payload
 
@@ -213,7 +349,7 @@ def restore_from_legacy():
         raise RuntimeError("Could not read the legacy history source") from exc
     if payload.get("format") != "jarvis-history-v1":
         raise RuntimeError("Legacy history format did not match")
-    print("Jarvis legacy source row counts: " + str({k: len(payload.get(k, [])) for k in ("journal","account_events","positions","engine_5m","engine_15m","engine_5m_risk","engine_15m_risk")}), flush=True)
+    print("Jarvis legacy source row counts: " + str({k: len(payload.get(k, [])) for k in ("journal","account_events","positions","engine_5m","engine_15m","engine_5m_risk","engine_15m_risk","practice_runs","practice_calls")}), flush=True)
 
     with _connect() as conn:
         conn.execute("""
@@ -246,9 +382,12 @@ def restore_from_legacy():
             """)
             reset_applied = _apply_specialist_scoreboard_reset(conn, user_id)
             verified = _verified_scoreboards(conn, user_id)
+            practice_imported = _import_practice_history(conn, payload)
+            verified_practice = _verified_practice_stats(conn)
             conn.commit()
             return {"ok": True, "already_imported": True, "specialist_reset_applied": reset_applied,
-                    "imported": prior[0], "verified": verified}
+                    "imported": prior[0], "verified": verified,
+                    "practice_imported": practice_imported, "verified_practice": verified_practice}
         from jarvis_learning import ensure_schema
         from jarvis_strategy_accounts import ensure_accounts
         ensure_schema(conn)
@@ -275,10 +414,14 @@ def restore_from_legacy():
             "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_history_v1',%s)",
             (Jsonb(counts),),
         )
+        practice_imported = _import_practice_history(conn, payload)
         reset_applied = _apply_specialist_scoreboard_reset(conn, user_id)
         verified = _verified_scoreboards(conn, user_id)
+        verified_practice = _verified_practice_stats(conn)
         conn.commit()
-    return {"ok": True, "imported": counts, "specialist_reset_applied": reset_applied, "verified": verified,
+    return {"ok": True, "imported": counts, "specialist_reset_applied": reset_applied,
+            "verified": verified, "practice_imported": practice_imported,
+            "verified_practice": verified_practice,
             "note": "Scalp, Snipe and Flip display reset markers were preserved; their older journal rows remain available for learning."}
 
 

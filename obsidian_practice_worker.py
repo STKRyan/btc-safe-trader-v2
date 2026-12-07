@@ -1043,7 +1043,7 @@ def active_run(conn):
       INSERT INTO obsidian_practice_runs(run_id,status,mode,target_settled,max_calls)
       VALUES(%s,'running','paper',%s,%s)
     """, (run_id, TARGET_SETTLED, MAX_CALLS))
-    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=3 horizons=5,15m assets=BTC,ETH,SOL shared_web_research=90s target_equity=${TARGET_EQUITY_USD:.2f} settled_checkpoint={TARGET_SETTLED} emergency_max={MAX_CALLS}", flush=True)
+    print(f"OBSIDIAN_PRACTICE_STARTED run_id={run_id} mode=paper brains=3 horizons={','.join(str(x) for x in SCAN_TIMEFRAMES)}m assets={','.join(ASSETS)} shared_web_research=90s target_equity=${TARGET_EQUITY_USD:.2f} settled_checkpoint={TARGET_SETTLED} emergency_max={MAX_CALLS}", flush=True)
     return run_id
 
 def paper_equity(conn, run_id):

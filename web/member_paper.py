@@ -126,7 +126,19 @@ def _ensure_preferences(conn, user_id, plan):
 
 def _account(conn, user_id, plan="free"):
     _ensure_preferences(conn, user_id, plan)
-    ensure_jarvis_strategy_accounts(conn, [user_id])
+    # Avoid schema DDL and whole-ledger UPDATEs on every dashboard read.
+    # The worker/migration creates these ledgers; only repair a genuinely missing account set.
+    has_strategy_table = conn.execute(
+        "SELECT to_regclass('public.jarvis_strategy_accounts')"
+    ).fetchone()[0]
+    if not has_strategy_table:
+        ensure_jarvis_strategy_accounts(conn, [user_id])
+    else:
+        existing_accounts = conn.execute(
+            "SELECT count(*) FROM jarvis_strategy_accounts WHERE user_id=%s", (user_id,)
+        ).fetchone()[0]
+        if int(existing_accounts or 0) < 6:
+            ensure_jarvis_strategy_accounts(conn, [user_id])
     row = conn.execute(
         """SELECT assets,strategies,timeframes,auto_trade
            FROM obsidian_member_paper_preferences WHERE user_id=%s""", (user_id,)

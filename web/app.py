@@ -57,6 +57,8 @@ async def _start_legacy_jarvis_history_restore():
                     print("Jarvis legacy performance history restore: " + json.dumps({
                         "imported": result.get("imported", {}),
                         "verified_scoreboards": result.get("verified", {}),
+                        "practice_imported": result.get("practice_imported", {}),
+                        "verified_practice": result.get("verified_practice", {}),
                         "already_imported": bool(result.get("already_imported")),
                         "specialist_reset_applied": bool(result.get("specialist_reset_applied"))
                     }), flush=True)
@@ -2607,8 +2609,15 @@ def practice_performance(request: FastAPIRequest):
             run = conn.execute("""
                 SELECT run_id,status,mode,target_settled,started_at,finished_at
                 FROM obsidian_practice_runs
+                WHERE status='running'
                 ORDER BY started_at DESC LIMIT 1
             """).fetchone()
+            if not run:
+                run = conn.execute("""
+                    SELECT run_id,status,mode,target_settled,started_at,finished_at
+                    FROM obsidian_practice_runs
+                    ORDER BY started_at DESC LIMIT 1
+                """).fetchone()
             if not run:
                 return {"ok": True, "run": None, "calls": []}
             run_id,status,mode,target,started_at,finished_at = run
@@ -2616,11 +2625,12 @@ def practice_performance(request: FastAPIRequest):
                 SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
                        count(*) FILTER (WHERE outcome='WIN'),
                        count(*) FILTER (WHERE outcome='LOSS'),
+                       count(*) FILTER (WHERE outcome='FLIP'),
                        count(*) FILTER (WHERE outcome='TIE'),
                        count(*) FILTER (WHERE outcome IS NULL)
                 FROM obsidian_practice_calls WHERE run_id=%s
             """, (run_id,)).fetchone()
-            settled,wins,losses,ties,open_calls = [int(v or 0) for v in stats]
+            settled,wins,losses,flips,ties,open_calls = [int(v or 0) for v in stats]
             # Read-only account snapshot for the owner paper command center.
             pnl_row = conn.execute("""
                 SELECT COALESCE(sum(realized_pnl),0),
@@ -2665,31 +2675,33 @@ def practice_performance(request: FastAPIRequest):
                        count(*) FILTER (WHERE outcome IS NOT NULL) AS settled,
                        count(*) FILTER (WHERE outcome='WIN') AS wins,
                        count(*) FILTER (WHERE outcome='LOSS') AS losses,
+                       count(*) FILTER (WHERE outcome='FLIP') AS flips,
                        count(*) FILTER (WHERE outcome='TIE') AS ties,
                        count(*) FILTER (WHERE outcome IS NULL) AS open_calls
                 FROM obsidian_practice_calls
-                WHERE run_id=%s
                 GROUP BY market
                 ORDER BY market
-            """, (run_id,)).fetchall()
+            """).fetchall()
             breakdown = [{
                 "market": row[0], "settled": int(row[1] or 0),
                 "wins": int(row[2] or 0), "losses": int(row[3] or 0),
-                "ties": int(row[4] or 0), "open": int(row[5] or 0),
-                "win_rate": round((int(row[2] or 0) / (int(row[1] or 0) - int(row[4] or 0))) * 100, 1)
-                    if (int(row[1] or 0) - int(row[4] or 0)) > 0 else None,
+                "flips": int(row[4] or 0), "ties": int(row[5] or 0),
+                "open": int(row[6] or 0),
+                "win_rate": round((int(row[2] or 0) / (int(row[2] or 0) + int(row[3] or 0))) * 100, 1)
+                    if (int(row[2] or 0) + int(row[3] or 0)) > 0 else None,
             } for row in breakdown_rows]
             timeframe_outcomes = conn.execute("""
                 SELECT timeframe_minutes,outcome
                 FROM obsidian_practice_calls
-                WHERE run_id=%s AND outcome IS NOT NULL
+                WHERE outcome IS NOT NULL
                 ORDER BY settled_at DESC,id DESC
-            """, (run_id,)).fetchall()
+            """).fetchall()
             timeframes = {}
             for timeframe in (5, 15, 60, 240, 720, 1440):
                 outcomes = [outcome for tf, outcome in timeframe_outcomes if int(tf) == timeframe]
                 tf_wins = outcomes.count("WIN")
                 tf_losses = outcomes.count("LOSS")
+                tf_flips = outcomes.count("FLIP")
                 tf_ties = outcomes.count("TIE")
                 # FLIP/TIE are neutral corrections, not wins or losses; do not break a streak.
                 decisive = [value for value in outcomes if value in ("WIN", "LOSS")]
@@ -2714,8 +2726,9 @@ def practice_performance(request: FastAPIRequest):
                     "wins": tf_wins, "losses": tf_losses, "ties": tf_ties,
                     "open": int(conn.execute("""
                         SELECT count(*) FROM obsidian_practice_calls
-                        WHERE run_id=%s AND timeframe_minutes=%s AND outcome IS NULL
-                    """, (run_id, timeframe)).fetchone()[0] or 0),
+                        WHERE timeframe_minutes=%s AND outcome IS NULL
+                    """, (timeframe,)).fetchone()[0] or 0),
+                    "flips": tf_flips,
                     "win_rate": round(tf_wins / (tf_wins + tf_losses) * 100, 1)
                         if tf_wins + tf_losses else None,
                     "current_streak": tf_current,
@@ -2725,9 +2738,9 @@ def practice_performance(request: FastAPIRequest):
             rows = conn.execute("""
                 SELECT asset,timeframe_minutes,direction,entry_price,exit_price,
                        net_return_pct,outcome,created_at,settled_at
-                FROM obsidian_practice_calls WHERE run_id=%s
+                FROM obsidian_practice_calls
                 ORDER BY created_at DESC LIMIT 30
-            """, (run_id,)).fetchall()
+            """).fetchall()
             history = []
             for row in rows:
                 history.append({
@@ -2739,11 +2752,22 @@ def practice_performance(request: FastAPIRequest):
                     "created_at": row[7].isoformat() if row[7] else None,
                     "settled_at": row[8].isoformat() if row[8] else None,
                 })
+            all_stats = conn.execute("""
+                SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
+                       count(*) FILTER (WHERE outcome='WIN'),
+                       count(*) FILTER (WHERE outcome='LOSS'),
+                       count(*) FILTER (WHERE outcome='FLIP'),
+                       count(*) FILTER (WHERE outcome='TIE'),
+                       count(*) FILTER (WHERE outcome IS NULL),
+                       COALESCE(sum(realized_pnl),0)
+                FROM obsidian_practice_calls
+            """).fetchone()
+            all_settled,all_wins,all_losses,all_flips,all_ties,all_open,all_pnl = [float(v or 0) for v in all_stats]
             settled_rows = conn.execute("""
                 SELECT outcome FROM obsidian_practice_calls
-                WHERE run_id=%s AND outcome IS NOT NULL
+                WHERE outcome IS NOT NULL
                 ORDER BY settled_at DESC, id DESC
-            """, (run_id,)).fetchall()
+            """).fetchall()
             # Neutral FLIP/TIE outcomes neither inflate nor interrupt directional streaks.
             decisive_rows = [row[0] for row in settled_rows if row[0] in ("WIN", "LOSS")]
             current_streak_type = decisive_rows[0] if decisive_rows else None
@@ -2767,7 +2791,7 @@ def practice_performance(request: FastAPIRequest):
                 "run": {
                     "run_id": str(run_id), "status": status, "mode": mode,
                     "target_settled": int(target), "settled": settled,
-                    "wins": wins, "losses": losses, "ties": ties,
+                    "wins": wins, "losses": losses, "flips": flips, "ties": ties,
                     "open": open_calls,
                     "win_rate": round((wins / (wins + losses)) * 100, 1) if wins + losses else None,
                     "current_streak": current_streak,
@@ -2790,6 +2814,17 @@ def practice_performance(request: FastAPIRequest):
                     },
                     "started_at": started_at.isoformat() if started_at else None,
                     "finished_at": finished_at.isoformat() if finished_at else None,
+                },
+                "all_time": {
+                    "settled": int(all_settled), "wins": int(all_wins),
+                    "losses": int(all_losses), "flips": int(all_flips),
+                    "ties": int(all_ties), "open": int(all_open),
+                    "realized_pnl": round(float(all_pnl), 4),
+                    "win_rate": round(all_wins / (all_wins + all_losses) * 100, 1)
+                        if all_wins + all_losses else None,
+                    "current_streak": current_streak,
+                    "current_streak_type": current_streak_type,
+                    "best_win_streak": best_win_streak,
                 },
                 "breakdown": breakdown,
                 "timeframes": timeframes,

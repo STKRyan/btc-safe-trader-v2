@@ -3883,11 +3883,11 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
    if(!r.ok)throw new Error(j.detail||'Practice status is unavailable.');
    const run=j.run;
    if(!run){box.dataset.state='idle';document.getElementById('ownerTestStatusTitle').textContent='NO PAPER TEST RUN';document.getElementById('ownerTestStatusDetail').textContent='Live market signals can still be viewed. No paper entries are currently being recorded.';document.getElementById('ownerTestStatusBadge').textContent='IDLE';return;}
-   const decisive=Number(run.wins||0)+Number(run.losses||0),rate=decisive?((Number(run.wins||0)/decisive)*100).toFixed(1):'—';
+   const all=j.all_time||run,wins=Number(all.wins||0),losses=Number(all.losses||0),flips=Number(all.flips||0),decisive=wins+losses,rate=decisive?Number(all.win_rate??(wins/decisive*100)).toFixed(1):'—';
    const state=String(run.status||'unknown').toLowerCase();
    box.dataset.state=state==='paused'?'paused':(state==='running'?'running':'idle');
    document.getElementById('ownerTestStatusTitle').textContent=state==='paused'?'PAPER TEST PAUSED FOR REVIEW':state==='running'?'PAPER TEST ACTIVE':state==='completed'?'PAPER TEST COMPLETED':'PAPER TEST · '+state.toUpperCase();
-   document.getElementById('ownerTestStatusDetail').textContent=Number(run.wins||0)+' wins · '+Number(run.losses||0)+' losses · '+rate+'% of '+decisive+' decisive results. '+(state==='paused'?'New entries are held for manual review; the run will not auto-resume.':'Only simulated paper results are recorded.');
+   document.getElementById('ownerTestStatusDetail').textContent=wins+' wins · '+losses+' losses · '+flips+' flips · '+rate+'% of '+decisive+' decisive results. '+(state==='paused'?'New entries are held for manual review; the run will not auto-resume.':'Only simulated paper results are recorded.');
    document.getElementById('ownerTestStatusBadge').textContent=state.toUpperCase();
   }catch(err){box.dataset.state='idle';document.getElementById('ownerTestStatusTitle').textContent='STATUS UNAVAILABLE';document.getElementById('ownerTestStatusDetail').textContent=err.message;document.getElementById('ownerTestStatusBadge').textContent='CHECK';}
  }
@@ -3904,32 +3904,35 @@ setInterval(()=>{if(el('view-book').classList.contains('active'))renderBook();if
   const response=await fetch('/api/v1/practice/performance',{credentials:'same-origin',cache:'no-store'});
   const data=await response.json();
   if(!response.ok)throw new Error(data.detail||'Paper account data is temporarily unavailable.');
-  const run=data.run;
+  const run=data.run,all=data.all_time||run||{};
   const state=String(run?.status||'idle').toLowerCase();
   const stateNode=document.querySelector('.pcc-state');
   if(stateNode)stateNode.dataset.state=state;
   put('pccRunState',run?(state==='running'?'PAPER ENGINE RUNNING':state.toUpperCase()):'NO ACTIVE PAPER RUN');
   put('pccUpdated','Updated '+new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'}));
   if(!run){
+   const wins=Number(all.wins||0),losses=Number(all.losses||0),flips=Number(all.flips||0),ties=Number(all.ties||0),settled=Number(all.settled||0),decisive=wins+losses;
    put('pccBalance',money(100));put('masterPaperBalance',money(100));
    put('pccOpen','0');put('masterPaperOpen','0');put('pccOpenNote','No open simulated positions');
-   put('pccSettled','0');put('masterPaperSettled','0');put('pccOutcomeCounts','0 wins · 0 losses · 0 ties');put('masterPaperOutcomes','0 wins · 0 losses · 0 ties');
-   put('pccWinRate','—');put('pccPnl',money(0));put('pccDailyPnl','Today: '+money(0));put('pccStreak','—');put('pccStreakNote','No settled streak recorded yet');
+   put('pccSettled',String(settled));put('masterPaperSettled',String(settled));put('pccOutcomeCounts',wins+' wins · '+losses+' losses · '+flips+' flips · '+ties+' ties');put('masterPaperOutcomes',wins+' wins · '+losses+' losses · '+flips+' flips · '+ties+' ties');
+   put('pccWinRate',decisive?Number(all.win_rate??(wins/decisive*100)).toFixed(1)+'%':'—');put('pccPnl',money(0));put('pccDailyPnl','Today: '+money(0));
+   const current=Number(all.current_streak||0),streakType=String(all.current_streak_type||'').toLowerCase();
+   put('pccStreak',current?current+' '+streakType:'—');put('pccStreakNote','Best win streak: '+Number(all.best_win_streak||0));
    put('pccRiskState','PROTECTED');put('pccRiskNote','3% daily loss lock is configured');put('masterPaperRisk','PROTECTED');put('masterPaperRiskNote','3% daily loss circuit breaker active');
    put('pccRunId','No paper run recorded');
    document.getElementById('pccPositions').innerHTML='<div class="pcc-empty">No paper positions are open. Verified entries will appear here when the engine qualifies a setup.</div>';
    document.getElementById('pccHorizons').innerHTML=[5,15,60,240,720,1440].map(tf=>'<article class="pcc-horizon"><small>'+tfLabel(tf)+'</small><b>—</b><span>0 settled · 0 open<br>Waiting for results</span></article>').join('');
    return;
   }
-  const wins=Number(run.wins||0),losses=Number(run.losses||0),ties=Number(run.ties||0),decisive=wins+losses;
+  const wins=Number(all.wins??run.wins??0),losses=Number(all.losses??run.losses??0),flips=Number(all.flips??run.flips??0),ties=Number(all.ties??run.ties??0),decisive=wins+losses;
   const positions=Array.isArray(run.positions)?run.positions:[];
   put('pccBalance',money(run.paper_balance??100));put('masterPaperBalance',money(run.paper_balance??100));
   put('pccOpen',String(Number(run.open??positions.length)));put('masterPaperOpen',String(Number(run.open??positions.length)));
   put('pccOpenNote',positions.length?positions.length+' simulated position'+(positions.length===1?'':'s')+' being managed':'No simulated exposure right now');
-  put('pccSettled',String(Number(run.settled||0)));put('masterPaperSettled',String(Number(run.settled||0)));
-  put('pccOutcomeCounts',wins+' wins · '+losses+' losses · '+ties+' ties');put('masterPaperOutcomes',wins+' wins · '+losses+' losses · '+ties+' ties');
-  put('pccWinRate',decisive?Number(run.win_rate).toFixed(1)+'%':'—');
-  const current=Number(run.current_streak||0),best=Number(run.best_win_streak||0),streakType=String(run.current_streak_type||'').toLowerCase();
+  put('pccSettled',String(Number(all.settled??run.settled??0)));put('masterPaperSettled',String(Number(all.settled??run.settled??0)));
+  put('pccOutcomeCounts',wins+' wins · '+losses+' losses · '+flips+' flips · '+ties+' ties');put('masterPaperOutcomes',wins+' wins · '+losses+' losses · '+flips+' flips · '+ties+' ties');
+  put('pccWinRate',decisive?Number(all.win_rate??(wins/decisive*100)).toFixed(1)+'%':'—');
+  const current=Number(all.current_streak??run.current_streak??0),best=Number(all.best_win_streak??run.best_win_streak??0),streakType=String(all.current_streak_type??run.current_streak_type??'').toLowerCase();
   put('pccStreak',current?current+' '+streakType:'—');
   put('pccStreakNote','Best win streak: '+best);
   const pnl=Number(run.realized_pnl||0);put('pccPnl',(pnl>=0?'+':'')+money(pnl));
