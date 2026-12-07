@@ -2497,9 +2497,21 @@ def main():
         apply_configured_one_time_premium_grant(conn)
         # A session-level lock prevents two copies from recording the same run.
         # During Render rolling restarts, wait instead of crashing/restart-looping.
-        while not conn.execute("SELECT pg_try_advisory_lock(781204993)").fetchone()[0]:
+        lock_acquired = False
+        while not STOP:
+            lock_acquired = bool(
+                conn.execute("SELECT pg_try_advisory_lock(781204993)").fetchone()[0]
+            )
+            if lock_acquired:
+                break
             print("OBSIDIAN_LOCK_WAIT another worker owns the run; retrying in 5s", flush=True)
-            time.sleep(5)
+            for _ in range(5):
+                if STOP:
+                    break
+                time.sleep(1)
+        if STOP or not lock_acquired:
+            print("OBSIDIAN_WORKER_STOPPED during_lock_wait=true", flush=True)
+            return
         print("OBSIDIAN_LOCK_ACQUIRED", flush=True)
         # Only the process that owns the global run lock may launch shared
         # research/member background loops. During rolling deploys, standby
