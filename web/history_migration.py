@@ -256,6 +256,12 @@ def export_history(request: FastAPIRequest):
             "engine_15m_risk": _rows(conn, "jarvis_strategy_trades_15m_risk_hold", "status='CLOSED'"),
             "practice_runs": _rows(conn, "obsidian_practice_runs"),
             "practice_calls": _rows(conn, "obsidian_practice_calls", "outcome IS NOT NULL"),
+            "table_inventory": [row[0] for row in conn.execute("""
+              SELECT table_name FROM information_schema.tables
+              WHERE table_schema='public' AND table_type='BASE TABLE'
+                AND (left(table_name,7)='jarvis_' OR left(table_name,8)='obsidian_')
+              ORDER BY table_name
+            """).fetchall()],
         }
     return payload
 
@@ -456,6 +462,7 @@ def restore_from_legacy():
     if payload.get("format") != "jarvis-history-v1":
         raise RuntimeError("Legacy history format did not match")
     print("Jarvis legacy source row counts: " + str({k: len(payload.get(k, [])) for k in ("journal","account_events","positions","engine_5m","engine_15m","engine_5m_risk","engine_15m_risk","practice_runs","practice_calls")}), flush=True)
+    print("Jarvis legacy table inventory: " + json.dumps(payload.get("table_inventory", [])), flush=True)
 
     with _connect() as conn:
         conn.execute("""
