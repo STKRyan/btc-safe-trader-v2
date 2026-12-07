@@ -34,7 +34,7 @@ from jarvis_strategy_accounts import (
     STRATEGIES as JARVIS_STRATEGIES, ensure_accounts as ensure_strategy_accounts,
     sync_closed_positions as sync_strategy_account_events,
     account_snapshot as strategy_account_snapshot, stake_for_account, strategy_gate as jarvis_strategy_gate,
-    account_learning_gate,
+    account_learning_gate, streak_review,
 )
 
 DATABASE_URL = os.environ["DATABASE_URL"]
@@ -1657,6 +1657,7 @@ def scan_member_auto_paper_trades(conn):
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
             strategy_display = {}
+            strategy_performance_cache = {}
             # INITIAL is the primary market call and must not disappear merely
             # because saved preferences only list specialist strategies.
             # All six columns run as independent paper strategies; saved preference
@@ -1768,7 +1769,25 @@ def scan_member_auto_paper_trades(conn):
                         minimum_score = {"initial": 65, "scalp": 80, "snipe": 75, "flip": 80}.get(requested_strategy, 65)
                         display_qualified = bool(strategy_ok and votes >= 2 and score >= minimum_score)
                         if displayable:
-                            perf_snapshot = strategy_account_snapshot(conn, user_id, requested_strategy)
+                            if requested_strategy not in strategy_performance_cache:
+                                perf_snapshot = strategy_account_snapshot(conn, user_id, requested_strategy)
+                                outcome_rows = conn.execute("""
+                                  SELECT e.outcome FROM jarvis_strategy_account_events e
+                                  JOIN jarvis_strategy_accounts a
+                                    ON a.user_id=e.user_id AND a.strategy=e.strategy
+                                  WHERE e.user_id=%s AND e.strategy=%s
+                                    AND (e.strategy NOT IN ('scalp','snipe','flip')
+                                         OR e.recorded_at >= a.display_reset_v2_at)
+                                  ORDER BY e.recorded_at DESC,e.id DESC LIMIT 500
+                                """, (user_id, requested_strategy)).fetchall()
+                                streaks = streak_review([row[0] for row in outcome_rows])
+                                strategy_performance_cache[requested_strategy] = {
+                                    "wins": int(perf_snapshot.get("wins") or 0),
+                                    "losses": int(perf_snapshot.get("losses") or 0),
+                                    "win_rate": perf_snapshot.get("win_rate_pct"),
+                                    "current_streak": int(streaks.get("current_win_streak") or 0),
+                                    "best_streak": int(streaks.get("best_win_streak") or 0),
+                                }
                             strategy_display.setdefault((asset, timeframe), {})[requested_strategy.upper()] = {
                                 "strategy": requested_strategy.upper(),
                                 "direction": evidence["direction"] if display_qualified else "WATCH",
@@ -1782,12 +1801,7 @@ def scan_member_auto_paper_trades(conn):
                                 "flip_risk_pct": evidence.get("flip_risk_meter_pct"),
                                 "entry_price": None, "target_price": None, "stop_price": None,
                                 "safe_exit_price": None, "safe_exit_roi_pct": None,
-                                "performance": {
-                                    "wins": int(perf_snapshot.get("wins") or 0),
-                                    "losses": int(perf_snapshot.get("losses") or 0),
-                                    "win_rate": perf_snapshot.get("win_rate_pct"),
-                                    "current_streak": 0, "best_streak": 0,
-                                },
+                                "performance": strategy_performance_cache[requested_strategy],
                                 "entry_block_reason": "" if display_qualified else str(strategy_reason or "Independent strategy confirmation is not complete."),
                             }
                         if not strategy_ok:
