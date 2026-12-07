@@ -375,6 +375,8 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('apple-mobile-web-app-capable', source)
         self.assertIn('self.addEventListener(\'push\'', sw)
         self.assertIn('jarvis-app-icon-180.png', sw)
+        requirements = (ROOT / 'requirements.txt').read_text(encoding='utf-8')
+        self.assertIn('pywebpush>=2.5,<3', requirements)
         self.assertIn('id="jarvisJackpot"', source)
         self.assertIn('jarvis-boom-jackpot.svg', source)
         self.assertIn('siteOutcomeMix{display:block!important;', source)
