@@ -38,6 +38,7 @@ def internal_research_authorized(path, supplied_token):
         RESEARCH_PATH,
         "/api/v1/jarvis/initial-call",
         "/api/v1/jarvis/worker-notification",
+        "/api/v1/jarvis/worker-strategy-update",
     )
     matched = bool(allowed_path and expected and supplied and hmac.compare_digest(supplied, expected))
     if allowed_path and expected and supplied and not matched:
