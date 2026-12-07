@@ -64,7 +64,7 @@ async def _start_legacy_jarvis_history_restore():
                     }), flush=True)
                 return
             except Exception as exc:
-                print("Jarvis legacy performance restore attempt " + str(attempt + 1) + " failed: " + type(exc).__name__, flush=True)
+                print("Jarvis legacy performance restore attempt " + str(attempt + 1) + " failed: " + type(exc).__name__ + ": " + str(exc)[:500], flush=True)
                 if attempt == 7:
                     return
                 await asyncio.sleep(15)

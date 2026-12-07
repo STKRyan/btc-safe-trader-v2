@@ -169,14 +169,16 @@ def _import_practice_history(conn, payload):
 
 def _verified_practice_stats(conn):
     def aggregate(where="", params=()):
-        row = conn.execute(f"""
+        query = f"""
           SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
                  count(*) FILTER (WHERE outcome='WIN'),
                  count(*) FILTER (WHERE outcome='LOSS'),
                  count(*) FILTER (WHERE outcome='FLIP'),
                  count(*) FILTER (WHERE outcome='TIE')
           FROM obsidian_practice_calls {where}
-        """, params).fetchone()
+        """
+        row = (conn.execute(query, params).fetchone() if params
+               else conn.execute(query).fetchone())
         settled, wins, losses, flips, ties = [int(v or 0) for v in row]
         return {
             "settled": settled, "wins": wins, "losses": losses,
@@ -230,8 +232,8 @@ def _verified_practice_stats(conn):
         })
     return {
         "all_time": aggregate(),
-        "legacy_only": aggregate("WHERE run_id LIKE 'legacy:%'"),
-        "current_account_runs": aggregate("WHERE run_id NOT LIKE 'legacy:%'"),
+        "legacy_only": aggregate("WHERE left(run_id,7)='legacy:'"),
+        "current_account_runs": aggregate("WHERE left(run_id,7)<>'legacy:'"),
         "runs": runs, "latest_legacy_run": latest_run,
         "best_legacy_run": best_run, "legacy_asset_timeframes": by_asset_timeframe,
     }
