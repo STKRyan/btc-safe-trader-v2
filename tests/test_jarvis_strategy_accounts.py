@@ -12,9 +12,11 @@ class JarvisIndependentAccountTests(unittest.TestCase):
         self.assertEqual(STARTING_BALANCE_USD, 100.0)
         self.assertEqual(PROFIT_GOAL_USD, 500.0)
 
-    def test_stakes_stay_inside_ten_to_fifty_dollar_range(self):
+    def test_stakes_stay_inside_one_to_ten_dollar_range(self):
         self.assertEqual(stake_for_account({"balance": 100}), 10.0)
-        self.assertEqual(stake_for_account({"balance": 500}), 50.0)
+        self.assertEqual(stake_for_account({"balance": 500}), 10.0)
+        self.assertEqual(stake_for_account({"balance": 50}), 5.0)
+        self.assertEqual(stake_for_account({"balance": 10}), 1.0)
         self.assertIsNone(stake_for_account({"balance": 9.99}))
 
     def test_risky_strategy_requires_three_brain_high_quality_agreement(self):
