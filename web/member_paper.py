@@ -241,7 +241,7 @@ def _account(conn, user_id, plan="free"):
             "ties": ties_for_strategy, "current_streak": current_run,
             "current_streak_type": current_type, "best_win_streak": best_run,
             "win_rate": round(100 * wins_for_strategy / (wins_for_strategy + losses_for_strategy), 1)
-                if wins_for_strategy + losses_for_strategy else None,
+                if wins_for_strategy + losses_for_strategy else (0.0 if strategy in ("scalp", "snipe", "flip") else None),
         }
     unrealized = sum(float(p.get("unrealized_pnl") or 0) for p in positions)
     return {
