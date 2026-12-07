@@ -29,6 +29,8 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('position:fixed', assistant)
         self.assertIn('bottom:calc(70px + env(safe-area-inset-bottom))', assistant)
         self.assertIn('@media(max-width:650px)', assistant)
+        self.assertIn('body.menu-open #jarvisAssistantLauncher', assistant)
+        self.assertIn('body.menu-open .obsidian-discord-link', assistant)
         self.assertIn('/api/v1/jarvis/chat', assistant)
         self.assertIn('obsidian-discord-link', HTML.read_text(encoding='utf-8'))
 
