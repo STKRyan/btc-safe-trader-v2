@@ -169,6 +169,7 @@ def restore_from_legacy():
         raise RuntimeError("Could not read the legacy history source") from exc
     if payload.get("format") != "jarvis-history-v1":
         raise RuntimeError("Legacy history format did not match")
+    print("Jarvis legacy source row counts: " + str({k: len(payload.get(k, [])) for k in ("journal","account_events","positions","engine_5m","engine_15m","engine_5m_risk","engine_15m_risk")}), flush=True)
 
     with _connect() as conn:
         conn.execute("""
