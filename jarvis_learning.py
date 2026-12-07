@@ -156,16 +156,24 @@ def strategy_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sa
 
 
 def load_strategy_stats(conn, user_id, asset=None):
-    params = [user_id]
-    where = "user_id=%s AND settled_at IS NOT NULL"
-    if asset:
-        where += " AND asset=%s"
-        params.append(str(asset).upper())
+    # Reset only the displayed record for Scalp/Snipe/Flip. Keep every journal
+    # row intact so the full history remains available to the learning system.
+    from jarvis_strategy_accounts import ensure_accounts
+    ensure_accounts(conn, [user_id])
     result = {}
     for strategy in STRATEGIES:
+        params = [user_id, strategy]
+        where = "j.user_id=%s AND j.settled_at IS NOT NULL AND j.strategy=%s"
+        if asset:
+            where += " AND j.asset=%s"
+            params.append(str(asset).upper())
+        if str(strategy).upper() in ("SCALP", "SNIPE", "FLIP"):
+            where += " AND j.settled_at >= COALESCE(a.performance_reset_at,a.baseline_at)"
         rows = conn.execute(
-            f"SELECT outcome FROM jarvis_strategy_journal WHERE {where} AND strategy=%s ORDER BY settled_at DESC LIMIT 500",
-            tuple(params + [strategy]),
+            f"SELECT j.outcome FROM jarvis_strategy_journal j "
+            f"JOIN jarvis_strategy_accounts a ON a.user_id=j.user_id AND a.strategy=lower(j.strategy) "
+            f"WHERE {where} ORDER BY j.settled_at DESC LIMIT 500",
+            tuple(params),
         ).fetchall()
         result[strategy] = strategy_stats(rows)
     return result
