@@ -54,13 +54,20 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('if body.hours not in (24, 48):', billing)
         self.assertIn('_require_owner(owner)', billing)
 
-    def test_strategy_cards_separate_quick_profit_from_risk_hold(self):
+    def test_hold_guidance_is_inside_each_strategy_column_not_a_separate_strategy(self):
         source = HTML.read_text(encoding='utf-8')
-        self.assertIn('QUICK TAKE PROFIT', source)
-        self.assertIn('RISK HOLD · HOLD UNTIL', source)
-        self.assertIn('strategy-exit-grid', source)
-        self.assertIn('quick_exit', (ROOT / 'web' / 'app.py').read_text(encoding='utf-8'))
-        self.assertIn('risk_hold', (ROOT / 'web' / 'app.py').read_text(encoding='utf-8'))
+        engine = (ROOT / 'web' / 'strategy_engine.py').read_text(encoding='utf-8')
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        self.assertIn("const names=['INITIAL','SCALP','SNIPE','FLIP']", source)
+        self.assertIn('SAFE HOLD · PROFIT PROTECTION', source)
+        self.assertIn('CALL CONFIDENCE · EVIDENCE', source)
+        self.assertIn('HOLD CONFIDENCE · EVIDENCE', source)
+        self.assertIn('safe_exit_price', engine)
+        self.assertIn('safe_exit_action', engine)
+        self.assertIn('safe_exit_price', app)
+        self.assertNotIn('"HOLD": {"horizon"', engine)
+        self.assertIn('quick_exit', app)
+        self.assertIn('risk_hold', app)
         self.assertIn('obsidianAtmosphere', source)
         self.assertIn('prefers-reduced-motion:reduce', source)
 
