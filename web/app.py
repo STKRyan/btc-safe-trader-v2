@@ -54,9 +54,11 @@ async def _start_legacy_jarvis_history_restore():
                 from history_migration import startup_restore_if_configured
                 result = await asyncio.to_thread(startup_restore_if_configured)
                 if result and result.get("ok"):
-                    print("Jarvis legacy performance history restore: " + json.dumps(result.get("imported", {})), flush=True)
-                elif result and result.get("already_imported"):
-                    print("Jarvis legacy performance history already restored", flush=True)
+                    print("Jarvis legacy performance history restore: " + json.dumps({
+                        "imported": result.get("imported", {}),
+                        "verified_scoreboards": result.get("verified", {}),
+                        "already_imported": bool(result.get("already_imported"))
+                    }), flush=True)
                 return
             except Exception as exc:
                 print("Jarvis legacy performance restore attempt " + str(attempt + 1) + " failed: " + type(exc).__name__, flush=True)
