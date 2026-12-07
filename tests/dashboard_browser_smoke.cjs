@@ -194,7 +194,7 @@ const { chromium } = require('playwright');
 
     // Seed the separate specialist ledger. Snipe must not replace the Initial forecast.
     await page.evaluate(() => {
-      const windowStart = Math.floor((Date.now() + jarvisServerClockOffsetMs) / 300000) * 300;
+      const windowStart = Math.floor((Date.now() + Number(window.jarvisServerClockOffsetMs || 0)) / 300000) * 300;
       const market = liveMarkets['BTC:5'];
       if (market) market.market_window_start = windowStart;
       liveStrategies['BTC:5'] = {
