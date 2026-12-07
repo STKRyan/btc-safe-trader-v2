@@ -1991,8 +1991,9 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
         raise FastAPIHTTPException(status_code=400, detail="Strategy update payload is invalid") from None
     if not isinstance(event, dict):
         raise FastAPIHTTPException(status_code=400, detail="Strategy update must be an object")
+    global_update = bool(event.get("global_update"))
     recipient_user_id = str(event.get("recipient_user_id") or "").strip()
-    if not recipient_user_id:
+    if not global_update and not recipient_user_id:
         raise FastAPIHTTPException(status_code=400, detail="Strategy update recipient is required")
     updates = event.get("updates")
     if not isinstance(updates, list) or not updates or len(updates) > 14:
@@ -2049,20 +2050,27 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
                 "entry_block_reason": str(plan.get("entry_block_reason") or "")[:240],
             })
         result = {
-            "type": "strategy_update", "source": "JARVIS_PRACTICE_WORKER",
+            "type": "strategy_update",
+            "source": "JARVIS_GLOBAL_STRATEGY" if global_update else "JARVIS_PRACTICE_WORKER",
             "asset": asset, "timeframe": timeframe, "strategies": safe_plans,
             "received_ts": time.time(),
         }
-        key = f"{recipient_user_id}:{asset}:{timeframe}"
+        key = f"{asset}:{timeframe}" if global_update else f"{recipient_user_id}:{asset}:{timeframe}"
+        previous = latest_strategy_updates.get(key)
         latest_strategy_updates[key] = result
-        results.append(result)
+        results.append((result, previous))
+    if global_update:
+        delivered = 0
+        for result, previous in results:
+            await broadcast(result, previous)
+        return {"ok": True, "markets": len(results), "delivered": delivered}
     delivered = 0
     stale = []
     for client in tuple(viewers):
         if viewer_user_ids.get(client) != recipient_user_id:
             continue
         try:
-            for result in results:
+            for result, _previous in results:
                 await client.send_json(result)
             delivered += 1
         except Exception:
