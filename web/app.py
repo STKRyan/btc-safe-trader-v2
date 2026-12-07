@@ -314,8 +314,9 @@ async def _process_strategy_event(event: dict, timeframe: int = 5):
                 return {key: plan.get(key) for key in (
                     "direction", "entry_price", "target_price", "stop_price",
                     "expected_profit_pct", "live_profit_pct", "sell_pct",
-                    "hold_pct", "evidence_pct", "action", "status", "persisted", "performance",
-                    "setup_ready", "entry_block_reason", "last_exit"
+                    "hold_pct", "hold_confidence_pct", "safe_exit_price", "safe_exit_roi_pct",
+                    "safe_exit_action", "evidence_pct", "call_confidence_pct", "action", "status",
+                    "persisted", "performance", "setup_ready", "entry_block_reason", "last_exit"
                 )}
             merged = dict(quick_plan)
             merged["quick_exit"] = exit_view(quick_plan)
