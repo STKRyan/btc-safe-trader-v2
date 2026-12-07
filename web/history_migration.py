@@ -157,11 +157,16 @@ def _insert_engine(conn, rows, table):
 
 def _verified_scoreboards(conn, user_id):
     from jarvis_strategy_accounts import load_all_accounts
+    from jarvis_learning import load_strategy_stats, ASSETS
     accounts = load_all_accounts(conn, user_id)
     fields = ("wins", "losses", "flips", "ties", "win_rate_pct",
               "current_win_streak", "best_win_streak", "settled_trades")
-    return {name: {key: account.get(key) for key in fields}
-            for name, account in accounts.items()}
+    return {
+        "accounts": {name: {key: account.get(key) for key in fields}
+                     for name, account in accounts.items()},
+        "markets": {asset: load_strategy_stats(conn, user_id, asset=asset)
+                    for asset in ASSETS},
+    }
 
 
 def restore_from_legacy():
