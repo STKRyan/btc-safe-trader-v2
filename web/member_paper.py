@@ -288,6 +288,10 @@ def save_preferences(body: PreferencesBody, request: FastAPIRequest,
             raise HTTPException(status_code=403, detail="One or more selected currencies are not included in your plan")
         if not strategies or any(x not in limits["strategies"] for x in strategies):
             raise HTTPException(status_code=403, detail="One or more trading styles require an upgrade")
+        if any(x in {"scalp", "snipe", "flip"} for x in strategies):
+            # Specialist strategies are restricted to BTC's 5m and 15m markets.
+            if "BTC" not in assets or any(x not in (5, 15) for x in timeframes):
+                raise HTTPException(status_code=400, detail="Scalp, Snipe and Flip are available only on BTC 5-minute and 15-minute markets")
         if not timeframes or any(x not in limits["timeframes"] for x in timeframes):
             raise HTTPException(status_code=403, detail="One or more timeframes require an upgrade")
         if body.auto_trade and not limits["auto_trade"]:
@@ -316,6 +320,8 @@ def open_paper_position(body: OpenPositionBody, request: FastAPIRequest,
         limits = _limits(plan)
         if asset not in limits["assets"] or body.strategy not in limits["strategies"] or body.timeframe_minutes not in limits["timeframes"]:
             raise HTTPException(status_code=403, detail="This market or strategy is not included in your plan")
+        if body.strategy in {"scalp", "snipe", "flip"} and (asset != "BTC" or body.timeframe_minutes not in (5, 15)):
+            raise HTTPException(status_code=400, detail="Scalp, Snipe and Flip are available only on BTC 5-minute and 15-minute markets")
         _ensure_preferences(conn, user["id"], plan)
         selected = conn.execute(
             "SELECT assets,strategies,timeframes FROM obsidian_member_paper_preferences WHERE user_id=%s",
