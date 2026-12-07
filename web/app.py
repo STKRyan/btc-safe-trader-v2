@@ -21,6 +21,7 @@ from parlay_markets import annotate_odds_events, odds_validation_summary
 from sports_catalog import normalize_sports_catalog
 from notification_policy import classify_notification, signal_notification_event
 from strategy_engine import IndependentStrategyEngine
+from history_migration import router as history_migration_router
 from coinbase_btc_intel import CoinbaseBTCMonitor
 
 ROOT = Path(__file__).resolve().parent
@@ -39,6 +40,7 @@ JARVIS_CHAT_MODEL = os.getenv("JARVIS_CHAT_MODEL", "gemini-3.8-flash").strip()
 _JARVIS_CHAT_RATE = {}
 _JARVIS_CHAT_RATE_LOCK = threading.Lock()
 app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None)
+app.include_router(history_migration_router)
 
 _MEMBER_ACCESS_CACHE = {}
 _MEMBER_ACCESS_CACHE_LOCK = threading.Lock()
