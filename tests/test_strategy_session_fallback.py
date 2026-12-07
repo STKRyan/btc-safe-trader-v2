@@ -24,8 +24,8 @@ class StrategySessionFallbackTests(unittest.TestCase):
 
     def test_each_strategy_has_an_independent_horizon_and_threshold(self):
         from web.strategy_engine import STRATEGIES
-        self.assertEqual(set(STRATEGIES), {"SCALP", "SNIPE", "FLIP", "HOLD"})
-        self.assertEqual(len({item["horizon"] for item in STRATEGIES.values()}), 4)
+        self.assertEqual(set(STRATEGIES), {"SCALP", "SNIPE", "FLIP"})
+        self.assertEqual(len({item["horizon"] for item in STRATEGIES.values()}), 3)
         self.assertTrue(all(item["threshold"] >= 65 for item in STRATEGIES.values()))
 
     def test_five_and_fifteen_minute_engines_have_separate_ledgers(self):
