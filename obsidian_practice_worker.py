@@ -583,7 +583,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         str((venue or {}).get("decision") or (venue or {}).get("direction") or "").upper()
         in ("UP", "DOWN") and
         str((venue or {}).get("decision") or (venue or {}).get("direction") or "").upper() != expected
-        for venue in (coinbase, okx)
+        for venue in (coinbase, okx, kraken_context)
     )
     # This meter describes imbalance/reversal exposure, not probability.
     # Include swing structure so resistance/support rejection can raise risk
@@ -607,7 +607,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         )
 
     venue_confirmations = sum(
-        1 for value in (coinbase.get("decision"), okx.get("direction"))
+        1 for value in (coinbase.get("decision"), okx.get("direction"), kraken_context.get("direction"))
         if value == expected
     )
     return {
