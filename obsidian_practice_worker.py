@@ -2052,7 +2052,7 @@ def member_paper_background_loop():
                 member_ids = [row[0] for row in member_conn.execute("SELECT id FROM app_users WHERE status='active'").fetchall()]
                 ensure_strategy_accounts(member_conn, member_ids)
                 sync_strategy_account_events(member_conn)
-                print("JARVIS_SIX_STRATEGY_ACCOUNTS_READY accounts=6 starting_balance=100 goal_profit=500 stake_range=10-50 baseline=reset_without_deleting_history", flush=True)
+                print("JARVIS_SIX_STRATEGY_ACCOUNTS_READY accounts=6 starting_balance=100 goal_profit=500 stake_range=1-10 baseline=reset_without_deleting_history", flush=True)
                 print("OBSIDIAN_MEMBER_PAPER_ENGINE_STARTED independent_lock=true", flush=True)
                 last_heartbeat = time.monotonic()
                 while not STOP:
