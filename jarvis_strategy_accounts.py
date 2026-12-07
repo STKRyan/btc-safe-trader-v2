@@ -108,7 +108,7 @@ def account_snapshot(conn, user_id, strategy):
         "goal_reached": pnl >= goal, "settled_trades": int(trades or 0),
         "wins": int(wins or 0), "losses": int(losses or 0),
         "flips": int(flips or 0), "ties": int(ties or 0),
-        "win_rate_pct": round(100 * int(wins or 0) / decisive, 1) if decisive else None,
+        "win_rate_pct": round(100 * int(wins or 0) / decisive, 1) if decisive else (0.0 if strategy in ("scalp", "snipe", "flip") else None),
     }
 
 
