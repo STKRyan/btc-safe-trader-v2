@@ -1997,7 +1997,9 @@ function renderIndependentStrategyPanel(m){
  const cards=names.map(name=>{
   const p=byName[name]||{},quick=p.quick_exit||p,risk=p.risk_hold||{};
   const score=Number(p.evidence_pct??p.call_confidence_pct??0)||0;
-  const holdScore=Number(risk.hold_confidence_pct??risk.hold_pct??p.hold_confidence_pct??p.hold_pct??0)||0;
+  const holdRaw=risk.hold_confidence_pct??risk.hold_pct??p.hold_confidence_pct??p.hold_pct;
+  const holdAvailable=holdRaw!==null&&holdRaw!==undefined&&holdRaw!=='';
+  const holdScore=holdAvailable?Math.max(0,Math.min(100,Number(holdRaw)||0)):0;
   const direction=String(p.direction||'WAIT'),action=String(p.action||'WAITING FOR LIVE DATA');
   const perf=quick.performance||p.performance||{},wr=perf.win_rate==null?'—':Number(perf.win_rate).toFixed(1)+'%';
   const active=quick.entry_price!==null&&quick.entry_price!==undefined&&Number.isFinite(Number(quick.entry_price));
@@ -2015,7 +2017,7 @@ function renderIndependentStrategyPanel(m){
    '<div class="strategy-call-levels"><span>'+entryLabel+' <b>'+fmtPrice(entry)+'</b></span><span>'+exitLabel+' <b>'+fmtPrice(target)+'</b></span><span>STOP <b>'+fmtPrice(stop)+'</b></span><span>FLIP RISK <b>'+(p.flip_risk_pct==null?'—':Math.round(Number(p.flip_risk_pct))+'%')+'</b></span></div>'+
    bar('CALL CONFIDENCE · EVIDENCE',score,'buy')+
    bar('SAFE HOLD / EXIT LEVEL',safeRoi,'profit',safeExit!==null&&safeExit!==undefined?fmtPrice(safeExit)+(safeRoi!==null&&safeRoi!==undefined?' · '+(Number(safeRoi)>=0?'+':'')+Number(safeRoi).toFixed(2)+'%':''):'WAIT')+
-   bar('HOLD CONFIDENCE · EVIDENCE',holdScore,'profit')+
+   bar('HOLD CONFIDENCE · EVIDENCE',holdScore,'profit',holdAvailable?Math.round(holdScore)+'%':'WAIT')+
    bar('EXIT PRESSURE',Number(quick.sell_pct??p.sell_pct??0),'sell')+
    '<div class="strategy-exit-grid"><div class="strategy-exit quick"><div class="strategy-exit-head"><b>QUICK TAKE PROFIT</b><span>'+(active?'ENTRY ACTIVE':'WATCH ONLY')+'</span></div><div class="strategy-exit-levels"><span>ENTRY '+fmtPrice(entry)+'</span><strong>'+exitLabel+' '+fmtPrice(target)+'</strong><span>STOP '+fmtPrice(stop)+'</span></div></div>'+
    '<div class="strategy-exit risk"><div class="strategy-exit-head"><b>SAFE HOLD · PROFIT PROTECTION</b><span>'+exitState+'</span></div><div class="strategy-exit-levels"><span>HOLD CONFIDENCE '+Math.round(pct(holdScore))+'%</span><strong>EXIT AT '+fmtPrice(safeExit)+'</strong><span>'+(safeRoi===null||safeRoi===undefined?'EXIT RETURN NOT VERIFIED':(Number(safeRoi)>=0?'+':'')+Number(safeRoi).toFixed(2)+'% EST. RETURN')+'</span></div></div></div>'+
