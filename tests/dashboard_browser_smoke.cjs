@@ -92,15 +92,30 @@ const { chromium } = require('playwright');
           type: 'signal_update',
           asset: 'BTC',
           timeframe: 5,
+          market_window_start: Math.floor(Date.now() / 300000) * 300,
           side: 'UP',
-          action: 'BUY',
+          initial_side: 'UP',
+          initial_call: 'UP',
+          initial_standpoint: 'UP',
+          initial_votes: 3,
+          initial_active_brains: 3,
+          initial_lean: false,
+          initial_watch: false,
+          initial_action: 'DIRECTION CONFIRMED · ENTRY WAITING',
+          action: 'WAIT / INITIAL DIRECTION',
           strength: 72,
           signal_confidence: 72,
+          initial_confidence_pct: 72,
           flip_risk: 28,
           snipe_up_evidence: 22,
           snipe_down_evidence: 68,
           snipe_selected_side: 'DOWN',
           snipe_selected_status: 'CONFIRMED',
+          snipe_selected_entry_price: 0.56,
+          snipe_selected_target_price: 0.728,
+          snipe_selected_stop_price: 0.6384,
+          snipe_selected_target_roi_pct: 30,
+          snipe_selected_flip_risk: 28,
           snipe_up: 'RISKY',
           snipe_down: 'CONFIRMED',
           bid: 0.54,
@@ -175,23 +190,52 @@ const { chromium } = require('playwright');
     const mobileWidth = await page.evaluate(() => ({ viewport: window.innerWidth, page: document.documentElement.scrollWidth }));
     if (mobileWidth.page > mobileWidth.viewport + 2) throw new Error('Mobile page has horizontal overflow: ' + JSON.stringify(mobileWidth));
 
-    // The worded market display must show exactly one selected direction and its actionable trade plan.
+    // Initial remains the primary forecast; a contrary specialist Snipe stays in its own column.
+
+    // Seed the separate specialist ledger. Snipe must not replace the Initial forecast.
+    await page.evaluate(() => {
+      const windowStart = Math.floor((Date.now() + jarvisServerClockOffsetMs) / 300000) * 300;
+      const market = liveMarkets['BTC:5'];
+      if (market) market.market_window_start = windowStart;
+      liveStrategies['BTC:5'] = {
+        type: 'strategy_update',
+        asset: 'BTC',
+        timeframe: 5,
+        market_window_start: windowStart,
+        strategies: [
+          { strategy: 'INITIAL', direction: 'UP', action: 'DIRECTION CONFIRMED · ENTRY WAITING', status: 'CONFIRMED', evidence_pct: 72, flip_risk_pct: 28, entry_block_reason: 'Initial direction confirmed; entry waiting' },
+          { strategy: 'SCALP', direction: 'WAIT', action: 'WAITING FOR QUALIFIED ENTRY', status: 'WATCHING', evidence_pct: 22 },
+          { strategy: 'SNIPE', direction: 'DOWN', action: 'SELL / SHORT', status: 'CONFIRMED', evidence_pct: 68, flip_risk_pct: 28, entry_price: 0.56, target_price: 0.728, stop_price: 0.6384, quick_exit: { entry_price: 0.56, target_price: 0.728, stop_price: 0.6384 } },
+          { strategy: 'FLIP', direction: 'WAIT', action: 'WAITING FOR QUALIFIED REVERSAL', status: 'WATCHING', evidence_pct: 18 }
+        ]
+      };
+      renderMarkets();
+    });
+
     try {
-      await page.waitForFunction(() => document.querySelector('#markets5 .asset')?.textContent.includes('▼ DOWN SNIPE'), null, { timeout: 8000 });
+      await page.waitForFunction(() => {
+        const card = document.querySelector('#markets5 .asset');
+        const mainDirection = card?.querySelector('.asset-top .direction')?.textContent || '';
+        const snipe = Array.from(card?.querySelectorAll('.independent-strategies .strategy-mini') || []).find(node => node.textContent.includes('SNIPE'));
+        return mainDirection.includes('UP INITIAL') && snipe?.textContent.includes('DOWN');
+      }, null, { timeout: 8000 });
     } catch (error) {
       const debug = await page.evaluate(() => { let renderHtml = ''; let renderError = ''; try { renderHtml = renderMarket(liveMarkets['BTC:5']).slice(0, 500); } catch (e) { renderError = String(e?.stack || e); } let manualText = ''; try { renderMarkets(); manualText = document.querySelector('#markets5 .asset')?.textContent?.slice(0, 300) || ''; } catch (e) { manualText = 'RENDER ERROR: ' + String(e?.stack || e); } return { classes: document.body.className, membership: document.body.dataset.membership, marketText: document.querySelector('#markets5 .asset')?.textContent?.slice(0, 500), liveKeys: Object.keys(liveMarkets || {}), btcFive: liveMarkets?.['BTC:5'] || null, renderHtml, renderError, manualText }; });
       throw new Error('Market snapshot did not render: ' + JSON.stringify({ snapshotApiCalls, membershipStatusCalls, debug, cause: error.message }));
     }
     const marketCard = page.locator('#markets5 .asset').first();
     const marketText = await marketCard.textContent();
-    for (const label of ['▼ DOWN', 'QUICK READ', 'MARKET DIRECTION', 'ENTRY STATUS', 'EVIDENCE SUPPORT', 'NOT A WIN PROBABILITY', 'CHANCE OF A SIGNAL CHANGE', 'DOWN SNIPE', 'BUY IN', 'SELL AT · TAKE PROFIT', 'PROTECTIVE STOP', 'SNIPE CONFIDENCE']) {
+    for (const label of ['UP INITIAL', 'QUICK READ', 'MARKET DIRECTION', 'ENTRY STATUS', 'EVIDENCE SUPPORT', 'NOT A WIN PROBABILITY', 'CHANCE OF A SIGNAL CHANGE', 'ACTIVE SNIPE', 'DOWN', 'SNIPE', 'SELL / SHORT', 'COVER / TAKE PROFIT', 'PROTECTIVE STOP', 'INITIAL CONFIDENCE']) {
       if (!marketText.includes(label)) throw new Error('Market display is missing required wording: ' + label);
     }
     if (/undefined|NaN/.test(marketText)) throw new Error('Market display contains an invalid placeholder.');
-    if (marketText.includes('UP SNIPE') || marketText.includes('SNIPE EVIDENCE')) throw new Error('Two-sided snipe call display should not appear beside the selected DOWN call.');
+    const mainDirection = await marketCard.locator('.asset-top .direction').first().textContent();
+    if (!mainDirection.includes('UP INITIAL') || mainDirection.includes('SNIPE')) throw new Error('The main market card must preserve the Initial forecast and never be overwritten by Snipe.');
+    const snipeColumn = marketCard.locator('.independent-strategies .strategy-mini').filter({ hasText: 'SNIPE' }).first();
+    if (!(await snipeColumn.textContent()).includes('DOWN')) throw new Error('The DOWN Snipe must remain visible in its own specialist column.');
     if (await marketCard.locator('.snipe-chip').count()) throw new Error('Duplicate snipe chip should not replace the single active snipe display.');
     if (!marketText.includes('68%')) throw new Error('Active DOWN snipe confidence was not displayed.');
-    if (!marketText.includes('0.560') || !marketText.includes('0.728')) throw new Error('The DOWN snipe buy-in and +30% take-profit prices were not displayed.');
+    if (!marketText.includes('0.56') || !marketText.includes('0.728')) throw new Error('The DOWN Snipe entry and +30% take-profit prices were not displayed in its own column.');
     // Confirm tier-specific market content: Free gets no scalp/snipe; whale intelligence is Premium-only.
     const tierMarketAccess = await page.evaluate(() => {
       const body = document.body, original = body.className;

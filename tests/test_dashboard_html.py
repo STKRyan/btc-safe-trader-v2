@@ -382,5 +382,14 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('setInterval(updateMarketWindowClocks,1000)', source)
 
 
+
+    def test_initial_forecast_cannot_be_overwritten_by_snipe_or_flip(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn("const chosenType='INITIAL';", source)
+        self.assertIn("const chosenSide=hasInitialConsensus?initialSide:'WAIT';", source)
+        self.assertIn("const callTypeLabel='INITIAL';", source)
+        self.assertIn("JARVIS · INITIAL MARKET CALL", source)
+
+
 if __name__ == '__main__':
     unittest.main()
