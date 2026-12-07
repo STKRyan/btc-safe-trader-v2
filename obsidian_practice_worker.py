@@ -446,6 +446,23 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     research = market_research_snapshot(asset)
     cross_market = cross_market_snapshot(asset)
     kraken = kraken_snapshot(asset)
+    try:
+        kraken_imbalance = float(kraken.get("imbalance_top10")) if kraken.get("imbalance_top10") is not None else None
+    except (TypeError, ValueError):
+        kraken_imbalance = None
+    kraken_direction = (
+        "UP" if kraken_imbalance is not None and kraken_imbalance >= 0.10
+        else "DOWN" if kraken_imbalance is not None and kraken_imbalance <= -0.10
+        else None
+    )
+    kraken_context = {
+        "available": bool(kraken.get("available") and kraken_direction),
+        "fresh": bool(kraken.get("fresh")),
+        "direction": kraken_direction,
+        "confidence": round(min(92.0, 60.0 + abs(kraken_imbalance or 0.0) * 100.0), 1),
+        "imbalance": kraken_imbalance,
+        "reason": kraken.get("reason"),
+    }
 
     # Every brain receives the same timestamped evidence packet. Each applies
     # a different analysis method; source scores are not win probabilities.
@@ -504,7 +521,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         },
         "shared_evidence": shared_evidence,
     }
-    brain3_report = build_context_brain(coinbase, okx, bot_brain, research)
+    brain3_report = build_context_brain(
+        coinbase, okx, bot_brain, research, kraken=kraken_context
+    )
     brain3_report["shared_evidence"] = shared_evidence
     high_impact_news_risk = bool(brain3_report.get("high_impact_news_risk"))
     if high_impact_news_risk:
