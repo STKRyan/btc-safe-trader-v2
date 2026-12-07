@@ -1987,6 +1987,9 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
         timeframe = 0
     if asset not in {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"} or timeframe not in (5, 15):
         raise FastAPIHTTPException(status_code=400, detail="Unsupported strategy market")
+    recipient_user_id = str(event.get("recipient_user_id") or "").strip()
+    if not recipient_user_id:
+        raise FastAPIHTTPException(status_code=400, detail="Strategy update recipient is required")
     plans = event.get("strategies")
     if not isinstance(plans, list) or len(plans) > 6:
         raise FastAPIHTTPException(status_code=400, detail="Strategy columns are invalid")
@@ -2031,11 +2034,25 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
         "asset": asset, "timeframe": timeframe, "strategies": safe_plans,
         "received_ts": time.time(),
     }
-    key = f"{asset}:{timeframe}"
-    previous = latest_strategy_updates.get(key)
+    key = f"{recipient_user_id}:{asset}:{timeframe}"
     latest_strategy_updates[key] = result
-    await broadcast(result, previous)
-    return {"ok": True, "asset": asset, "timeframe": timeframe, "strategies": len(safe_plans)}
+    delivered = 0
+    stale = []
+    for client in tuple(viewers):
+        if viewer_user_ids.get(client) != recipient_user_id:
+            continue
+        try:
+            await client.send_json(result)
+            delivered += 1
+        except Exception:
+            stale.append(client)
+    for client in stale:
+        viewers.discard(client)
+        viewer_plans.pop(client, None)
+        viewer_notification_preferences.pop(client, None)
+        viewer_user_ids.pop(client, None)
+    return {"ok": True, "asset": asset, "timeframe": timeframe,
+            "strategies": len(safe_plans), "delivered": delivered}
 
 
 @app.post("/api/v1/jarvis/worker-notification")
@@ -2668,8 +2685,14 @@ async def stream(websocket: WebSocket):
             else:
                 await websocket.send_json(event)
         if plan in ("premium", "insane"):
+            # Global exchange-fed strategy profiles first, then this member's
+            # own paper-performance overlay for the same asset/timeframe.
             for event in latest_strategy_updates.values():
-                await websocket.send_json(event)
+                if not event.get("source") == "JARVIS_PRACTICE_WORKER":
+                    await websocket.send_json(event)
+            for event in latest_strategy_updates.values():
+                if event.get("source") == "JARVIS_PRACTICE_WORKER" and event.get("recipient_user_id") == viewer_user_ids.get(websocket):
+                    await websocket.send_json(event)
             if latest_coinbase_btc_intel:
                 await websocket.send_json(latest_coinbase_btc_intel)
         for event in latest_spot.values():
