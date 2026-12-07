@@ -60,6 +60,15 @@ class InternalResearchAuthTests(unittest.TestCase):
                 "/api/v1/jarvis/initial-call", "wrong-secret"
             ))
 
+    def test_normal_member_routes_do_not_emit_worker_auth_denial_noise(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"JARVIS_WORKER_SHARED_TOKEN": "web-secret"}, clear=True):
+            with patch("builtins.print") as logger:
+                self.assertFalse(internal_research_authorized(
+                    "/api/v1/paper/dashboard", ""
+                ))
+                logger.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
