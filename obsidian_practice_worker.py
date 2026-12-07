@@ -2041,6 +2041,13 @@ def scan_member_auto_paper_trades(conn):
                             f"strategy={strategy} reason=account_protection_lock",
                             flush=True,
                         )
+                        locked_plan = strategy_display.get((asset, timeframe), {}).get(strategy.upper())
+                        if locked_plan and locked_plan.get("status") == "CONFIRMED":
+                            locked_plan.update({
+                                "status": "ENTRY LOCKED",
+                                "action": "DIRECTION CONFIRMED · ACCOUNT LOSS LIMIT",
+                                "entry_block_reason": "Account daily-loss protection is active. Jarvis continues monitoring; new paper entries are paused.",
+                            })
                         continue
                     if float(today_strategy_pnl or 0) <= -(strategy_snapshot["starting_balance"] * 0.03):
                         print(f"JARVIS_STRATEGY_DAILY_LOCK strategy={strategy} pnl={float(today_strategy_pnl or 0):.2f} analysis_continues=true", flush=True)
