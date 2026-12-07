@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 
 from auth import _current_user, _require_csrf, _db
 from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry as jarvis_record_entry, record_exit as jarvis_record_exit
+from jarvis_strategy_accounts import ensure_accounts as ensure_jarvis_strategy_accounts
 
 router = APIRouter(prefix="/api/v1/paper", tags=["member-paper"])
 
@@ -125,6 +126,7 @@ def _ensure_preferences(conn, user_id, plan):
 
 def _account(conn, user_id, plan="free"):
     _ensure_preferences(conn, user_id, plan)
+    ensure_jarvis_strategy_accounts(conn, [user_id])
     row = conn.execute(
         """SELECT assets,strategies,timeframes,auto_trade
            FROM obsidian_member_paper_preferences WHERE user_id=%s""", (user_id,)
@@ -200,9 +202,13 @@ def _account(conn, user_id, plan="free"):
         best = max(best, run)
 
     strategy_rows = conn.execute(
-        """SELECT strategy,outcome FROM obsidian_member_paper_positions
-           WHERE user_id=%s AND status='CLOSED' AND outcome IS NOT NULL
-           ORDER BY closed_at DESC,id DESC LIMIT 1000""", (user_id,)
+        """SELECT p.strategy,p.outcome FROM obsidian_member_paper_positions p
+           LEFT JOIN jarvis_strategy_accounts a
+             ON a.user_id=p.user_id AND a.strategy=lower(p.strategy)
+           WHERE p.user_id=%s AND p.status='CLOSED' AND p.outcome IS NOT NULL
+             AND (lower(p.strategy) NOT IN ('scalp','snipe','flip')
+                  OR p.closed_at >= COALESCE(a.performance_reset_at,a.baseline_at))
+           ORDER BY p.closed_at DESC,p.id DESC LIMIT 1000""", (user_id,)
     ).fetchall()
     open_strategy_rows = conn.execute(
         """SELECT strategy,count(*) FROM obsidian_member_paper_positions
