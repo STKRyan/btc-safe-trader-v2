@@ -1042,8 +1042,14 @@ def settle_due(conn, run_id):
             print(f"OBSIDIAN_PAPER_EXIT id={call_id} {symbol} {direction} {exit_reason} {outcome} net_pct={net:.4f} pnl={pnl:.4f}", flush=True)
             if outcome == "WIN":
                 asset_name = str(symbol).upper().replace("USDT", "")
+                owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
+                owner_row = conn.execute(
+                    "SELECT id FROM app_users WHERE lower(email)=lower(%s) LIMIT 1",
+                    (owner_email,),
+                ).fetchone() if owner_email else None
                 publish_worker_notification({
                     "id": f"jarvis-win-global-{call_id}",
+                    "recipient_user_id": str(owner_row[0]) if owner_row else "",
                     "event_type": "WIN",
                     "importance": "high",
                     "title": f"JARVIS WIN CONFIRMED · {asset_name}",
@@ -1426,6 +1432,7 @@ def settle_member_paper_positions(conn):
             if outcome == "WIN":
                 publish_worker_notification({
                     "id": f"jarvis-win-{position_id}",
+                    "recipient_user_id": str(user_id),
                     "event_type": "WIN",
                     "importance": "high",
                     "title": f"JARVIS WIN CONFIRMED · {str(asset).upper()}",
@@ -1448,7 +1455,7 @@ def settle_member_paper_positions(conn):
 
 def publish_worker_notification(notification):
     """Send a settled paper outcome to connected desktop/mobile Jarvis clients."""
-    if not isinstance(notification, dict):
+    if not isinstance(notification, dict) or not str(notification.get("recipient_user_id") or "").strip():
         return False
     url = os.getenv(
         "OBSIDIAN_WORKER_NOTIFICATION_URL",
