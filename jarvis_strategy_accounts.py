@@ -83,7 +83,7 @@ def sync_closed_positions(conn):
       FROM obsidian_member_paper_positions p
       JOIN jarvis_strategy_accounts a
         ON a.user_id=p.user_id AND a.strategy=lower(p.strategy)
-      WHERE p.status='CLOSED' AND p.closed_at >= a.baseline_at
+      WHERE p.status='CLOSED'
         AND lower(p.strategy)=ANY(%s)
       ON CONFLICT(user_id,strategy,position_id) DO NOTHING
     """, (list(STRATEGIES),))
@@ -96,16 +96,11 @@ def account_snapshot(conn, user_id, strategy):
     row = conn.execute("""
       SELECT a.starting_balance,a.profit_goal,
              COALESCE(sum(e.pnl),0),
-             count(e.id) FILTER (WHERE a.strategy NOT IN ('scalp','snipe','flip')
-               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at)),
-             count(e.id) FILTER (WHERE e.outcome='WIN' AND (a.strategy NOT IN ('scalp','snipe','flip')
-               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))),
-             count(e.id) FILTER (WHERE e.outcome='LOSS' AND (a.strategy NOT IN ('scalp','snipe','flip')
-               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))),
-             count(e.id) FILTER (WHERE e.outcome='FLIP' AND (a.strategy NOT IN ('scalp','snipe','flip')
-               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))),
-             count(e.id) FILTER (WHERE e.outcome='TIE' AND (a.strategy NOT IN ('scalp','snipe','flip')
-               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at)))
+             count(e.id),
+             count(e.id) FILTER (WHERE e.outcome='WIN'),
+             count(e.id) FILTER (WHERE e.outcome='LOSS'),
+             count(e.id) FILTER (WHERE e.outcome='FLIP'),
+             count(e.id) FILTER (WHERE e.outcome='TIE')
       FROM jarvis_strategy_accounts a
       LEFT JOIN jarvis_strategy_account_events e
         ON e.user_id=a.user_id AND e.strategy=a.strategy
@@ -125,7 +120,7 @@ def account_snapshot(conn, user_id, strategy):
         "goal_reached": pnl >= goal, "settled_trades": int(trades or 0),
         "wins": int(wins or 0), "losses": int(losses or 0),
         "flips": int(flips or 0), "ties": int(ties or 0),
-        "win_rate_pct": round(100 * int(wins or 0) / decisive, 1) if decisive else (0.0 if strategy in ("scalp", "snipe", "flip") else None),
+        "win_rate_pct": round(100 * int(wins or 0) / decisive, 1) if decisive else None,
     }
 
 
@@ -152,9 +147,7 @@ def load_all_accounts(conn, user_id):
           SELECT e.outcome FROM jarvis_strategy_account_events e
           JOIN jarvis_strategy_accounts a ON a.user_id=e.user_id AND a.strategy=e.strategy
           WHERE e.user_id=%s AND e.strategy=%s
-            AND (a.strategy NOT IN ('scalp','snipe','flip')
-                 OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))
-          ORDER BY e.recorded_at DESC,e.id DESC LIMIT 500
+            ORDER BY e.recorded_at DESC,e.id DESC LIMIT 500
         """, (user_id, strategy)).fetchall()
         snapshot.update(streak_review([row[0] for row in rows]))
         snapshot["learning"] = learning_review(conn, user_id, strategy)
