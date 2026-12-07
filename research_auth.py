@@ -34,13 +34,23 @@ def internal_research_authorized(path, supplied_token):
     if expected and not getattr(internal_research_authorized, "_logged", False):
         print("OBSIDIAN_RESEARCH_AUTH_SERVER fingerprint=" + _fingerprint(expected), flush=True)
         internal_research_authorized._logged = True
-    allowed_path = path in (
+    normalized_path = str(path or "").rstrip("/")
+    allowed_paths = {
         RESEARCH_PATH,
         "/api/v1/jarvis/initial-call",
         "/api/v1/jarvis/worker-notification",
         "/api/v1/jarvis/worker-strategy-update",
-    )
+    }
+    allowed_path = normalized_path in allowed_paths
     matched = bool(allowed_path and expected and supplied and hmac.compare_digest(supplied, expected))
+    if not matched:
+        print(
+            "OBSIDIAN_RESEARCH_AUTH_DENIED path=" + normalized_path
+            + " allowed=" + str(allowed_path).lower()
+            + " token_present=" + str(bool(supplied)).lower()
+            + " expected_present=" + str(bool(expected)).lower(),
+            flush=True,
+        )
     if allowed_path and expected and supplied and not matched:
         print(
             "OBSIDIAN_RESEARCH_AUTH_MISMATCH path=" + str(path)
