@@ -1512,6 +1512,22 @@ def publish_worker_strategy_updates(updates, recipient_user_id=None, global_upda
     return False
 
 
+def latest_initial_direction(conn, asset, timeframe):
+    """Read the last accepted Initial call so an unconfirmed reversal stays anchored."""
+    try:
+        row = conn.execute("""
+          SELECT COALESCE(payload->>'initial_side',payload->>'side',payload->>'initial_call')
+          FROM website_signal_events
+          WHERE upper(asset)=upper(%s) AND timeframe=%s
+            AND payload->>'source'='JARVIS_INITIAL_THREE_BRAIN'
+          ORDER BY received_at DESC LIMIT 1
+        """, (str(asset).upper(), int(timeframe))).fetchone()
+        side = str(row[0] or "").upper() if row else ""
+        return side if side in ("UP", "DOWN") else None
+    except Exception:
+        return None
+
+
 def publish_initial_market_call(asset, timeframe, evidence):
     """Publish the worker's qualified Initial majority to the live Jarvis dashboard."""
     # Initial is the independent end-of-window outlook, not an early lean.
@@ -1683,6 +1699,10 @@ def scan_member_auto_paper_trades(conn):
     ).fetchone() if owner_email else None
     owner_user_id = str(owner_row[0]) if owner_row else ""
     evidence_cache = {}
+    initial_direction_cache = {
+        (asset, timeframe): latest_initial_direction(conn, asset, timeframe)
+        for asset in MEMBER_ASSETS for timeframe in SCAN_TIMEFRAMES
+    }
     # Publish the primary outlook for every market first, BTC first. Specialist
     # scans must never delay the dashboard's Initial column for other assets.
     initial_scan_order = ("BTC",) + tuple(a for a in MEMBER_ASSETS if a != "BTC")
@@ -1857,9 +1877,15 @@ def scan_member_auto_paper_trades(conn):
                                 or float(evidence.get("flip_risk_meter_pct") or 0) >= 60
                             )
                         )
+                        previous_initial = initial_direction_cache.get((asset, timeframe)) if requested_strategy == "initial" else None
+                        initial_reversal_pending = bool(
+                            requested_strategy == "initial" and previous_initial
+                            and evidence["direction"] != previous_initial
+                            and (votes != active or active < 2 or score < 80)
+                        )
                         display_qualified = bool(
                             strategy_ok and votes >= 2 and score >= minimum_score
-                            and not initial_safety_veto
+                            and not initial_safety_veto and not initial_reversal_pending
                         )
                         if displayable:
                             if requested_strategy not in strategy_performance_cache:
@@ -1908,7 +1934,10 @@ def scan_member_auto_paper_trades(conn):
                                         ) if active_veto
                                     )
                                     if initial_safety_veto else (
-                                        "" if display_qualified else str(strategy_reason or "Independent strategy confirmation is not complete.")
+                                        "Initial direction remains anchored; reversal requires unanimous available brains and 80 evidence."
+                                        if initial_reversal_pending else (
+                                            "" if display_qualified else str(strategy_reason or "Independent strategy confirmation is not complete.")
+                                        )
                                     )
                                 ),
                             }
