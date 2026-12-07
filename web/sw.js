@@ -8,6 +8,27 @@ self.addEventListener('activate', event => {
   event.waitUntil(self.clients.claim());
 });
 
+self.addEventListener('push', event => {
+  let note = {};
+  try { note = event.data ? event.data.json() : {}; }
+  catch (_) { note = { body: event.data ? event.data.text() : '' }; }
+  const title = String(note.title || 'JARVIS WIN CONFIRMED').slice(0, 140);
+  const body = String(note.body || 'A Jarvis paper position settled as a verified win.').slice(0, 900);
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clients => {
+    // A visible dashboard already renders the premium in-page win toast.
+    // Native notifications are reserved for background or closed clients.
+    if (clients.some(client => client.visibilityState === 'visible')) return;
+    return self.registration.showNotification(title, {
+      body,
+      tag: String(note.id || ('jarvis-win-' + Date.now())),
+      renotify: true,
+      requireInteraction: true,
+      vibrate: [90, 55, 140, 55, 220],
+      data: { url: '/', event_type: 'WIN', asset: String(note.asset || '') }
+    });
+  }));
+});
+
 self.addEventListener('message', event => {
   const data = event.data || {};
   if (data.type !== 'JARVIS_SHOW_NOTIFICATION' || !data.note) return;
