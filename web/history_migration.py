@@ -145,15 +145,13 @@ def _insert_engine(conn, rows, table):
     for r in rows:
         cur = conn.execute(f"""
           INSERT INTO {table}
-            (id,asset,strategy,direction,entry_price,target_price,stop_price,
+            (asset,strategy,direction,entry_price,target_price,stop_price,
              entry_score,status,outcome,realized_pct,opened_at,closed_at)
-          VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-          ON CONFLICT(id) DO NOTHING
-        """, (r["id"], r["asset"], r["strategy"], r["direction"], r["entry_price"],
+          VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        """, (r["asset"], r["strategy"], r["direction"], r["entry_price"],
               r["target_price"], r["stop_price"], r["entry_score"], r["status"],
               r.get("outcome"), r.get("realized_pct"), r["opened_at"], r.get("closed_at")))
         count += cur.rowcount
-    conn.execute(f"SELECT setval(pg_get_serial_sequence('{table}','id'), GREATEST(COALESCE((SELECT max(id) FROM {table}),1),1), true)")
     return count
 
 
