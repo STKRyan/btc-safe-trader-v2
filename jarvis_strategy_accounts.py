@@ -87,6 +87,16 @@ def sync_closed_positions(conn):
         AND lower(p.strategy)=ANY(%s)
       ON CONFLICT(user_id,strategy,position_id) DO NOTHING
     """, (list(STRATEGIES),))
+    # Preserve the actual settlement timestamp for legacy rows that were synced
+    # before the scoreboard restart marker existed; never treat a backfill as new.
+    conn.execute("""
+      UPDATE jarvis_strategy_account_events e
+      SET recorded_at=p.closed_at
+      FROM obsidian_member_paper_positions p
+      WHERE e.user_id=p.user_id AND e.position_id=p.id
+        AND p.status='CLOSED' AND p.closed_at IS NOT NULL
+        AND e.recorded_at IS DISTINCT FROM p.closed_at
+    """)
 
 
 def account_snapshot(conn, user_id, strategy):
