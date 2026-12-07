@@ -1957,8 +1957,11 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
     key = f"{asset}:{timeframe}"
     previous_signal = latest_signals.get(key)
     previous_side = str((previous_signal or {}).get("initial_side") or (previous_signal or {}).get("side") or "").upper()
+    market_window_start = int(time.time() // (timeframe * 60) * (timeframe * 60))
+    previous_window_start = int((previous_signal or {}).get("market_window_start") or 0)
+    event["market_window_start"] = market_window_start
     score = float(event.get("evidence_score") or event.get("signal_confidence") or 0)
-    if previous_side in {"UP", "DOWN"} and side != previous_side:
+    if previous_window_start == market_window_start and previous_side in {"UP", "DOWN"} and side != previous_side:
         # Initial is the end-of-window forecast. A reversal needs unanimous
         # available brains and stronger evidence than the first directional call.
         if active < 2 or votes != active or score < 80:
