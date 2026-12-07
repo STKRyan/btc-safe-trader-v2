@@ -58,13 +58,7 @@ def ensure_accounts(conn, user_ids):
       WHERE profit_goal IS DISTINCT FROM %s
     """, (PROFIT_GOAL_USD, PROFIT_GOAL_USD))
 
-    # One-time fresh scoreboard baseline for Scalp, Snipe, and Flip only.
-    # The immutable journal remains untouched and continues training the brains.
-    conn.execute("""
-      UPDATE jarvis_strategy_accounts
-      SET display_reset_v2_at=now()
-      WHERE strategy IN ('scalp','snipe','flip') AND display_reset_v2_at IS NULL
-    """)
+    # Historical strategy performance is cumulative. Never create a new display baseline.
 
 
 def sync_closed_positions(conn):
@@ -114,8 +108,6 @@ def account_snapshot(conn, user_id, strategy):
       FROM jarvis_strategy_accounts a
       LEFT JOIN jarvis_strategy_account_events e
         ON e.user_id=a.user_id AND e.strategy=a.strategy
-       AND (a.strategy NOT IN ('scalp','snipe','flip')
-            OR e.recorded_at >= a.display_reset_v2_at)
       WHERE a.user_id=%s AND a.strategy=%s
       GROUP BY a.user_id,a.strategy
     """, (user_id, strategy)).fetchone()

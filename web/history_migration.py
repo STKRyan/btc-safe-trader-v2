@@ -168,19 +168,72 @@ def _import_practice_history(conn, payload):
 
 
 def _verified_practice_stats(conn):
-    row = conn.execute("""
-      SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
+    def aggregate(where="", params=()):
+        row = conn.execute(f"""
+          SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
+                 count(*) FILTER (WHERE outcome='WIN'),
+                 count(*) FILTER (WHERE outcome='LOSS'),
+                 count(*) FILTER (WHERE outcome='FLIP'),
+                 count(*) FILTER (WHERE outcome='TIE')
+          FROM obsidian_practice_calls {where}
+        """, params).fetchone()
+        settled, wins, losses, flips, ties = [int(v or 0) for v in row]
+        return {
+            "settled": settled, "wins": wins, "losses": losses,
+            "flips": flips, "ties": ties,
+            "win_rate_pct": round(100 * wins / (wins + losses), 1) if wins + losses else None,
+        }
+    runs = []
+    for row in conn.execute("""
+      SELECT r.run_id,r.legacy_source_status,r.started_at,
+             count(c.id) FILTER (WHERE c.outcome IS NOT NULL),
+             count(c.id) FILTER (WHERE c.outcome='WIN'),
+             count(c.id) FILTER (WHERE c.outcome='LOSS'),
+             count(c.id) FILTER (WHERE c.outcome='FLIP'),
+             count(c.id) FILTER (WHERE c.outcome='TIE')
+      FROM obsidian_practice_runs r
+      LEFT JOIN obsidian_practice_calls c ON c.run_id=r.run_id
+      WHERE r.run_id LIKE 'legacy:%'
+      GROUP BY r.run_id,r.legacy_source_status,r.started_at
+      ORDER BY r.started_at DESC
+    """).fetchall():
+        settled,wins,losses,flips,ties = [int(v or 0) for v in row[3:]]
+        runs.append({
+            "run_id": row[0], "source_status": row[1],
+            "started_at": row[2].isoformat() if hasattr(row[2], "isoformat") else str(row[2]),
+            "settled": settled, "wins": wins, "losses": losses,
+            "flips": flips, "ties": ties,
+            "win_rate_pct": round(100 * wins / (wins + losses), 1) if wins + losses else None,
+        })
+    best_run = max((r for r in runs if r["win_rate_pct"] is not None),
+                   key=lambda r: r["win_rate_pct"], default=None)
+    latest_run = runs[0] if runs else None
+    by_asset_timeframe = []
+    for row in conn.execute("""
+      SELECT asset,timeframe_minutes,
+             count(*) FILTER (WHERE outcome IS NOT NULL),
              count(*) FILTER (WHERE outcome='WIN'),
              count(*) FILTER (WHERE outcome='LOSS'),
              count(*) FILTER (WHERE outcome='FLIP'),
              count(*) FILTER (WHERE outcome='TIE')
       FROM obsidian_practice_calls
-    """).fetchone()
-    settled, wins, losses, flips, ties = [int(v or 0) for v in row]
+      WHERE run_id LIKE 'legacy:%'
+      GROUP BY asset,timeframe_minutes
+      ORDER BY asset,timeframe_minutes
+    """).fetchall():
+        settled,wins,losses,flips,ties = [int(v or 0) for v in row[2:]]
+        by_asset_timeframe.append({
+            "asset": row[0], "timeframe_minutes": int(row[1]),
+            "settled": settled, "wins": wins, "losses": losses,
+            "flips": flips, "ties": ties,
+            "win_rate_pct": round(100 * wins / (wins + losses), 1) if wins + losses else None,
+        })
     return {
-        "settled": settled, "wins": wins, "losses": losses,
-        "flips": flips, "ties": ties,
-        "win_rate_pct": round(100 * wins / (wins + losses), 1) if wins + losses else None,
+        "all_time": aggregate(),
+        "legacy_only": aggregate("WHERE run_id LIKE 'legacy:%'"),
+        "current_account_runs": aggregate("WHERE run_id NOT LIKE 'legacy:%'"),
+        "runs": runs, "latest_legacy_run": latest_run,
+        "best_legacy_run": best_run, "legacy_asset_timeframes": by_asset_timeframe,
     }
 
 
@@ -291,6 +344,35 @@ def _insert_engine(conn, rows, table):
     return count
 
 
+def _restore_full_strategy_history(conn, user_id):
+    """Undo the old specialist display cutoff without deleting or rewriting any trade."""
+    prior = conn.execute(
+        "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_full_strategy_history_v1'"
+    ).fetchone()
+    if prior:
+        return prior[0]
+    cur = conn.execute("""
+      UPDATE jarvis_strategy_accounts
+      SET display_reset_v2_at=NULL, performance_reset_at=NULL
+      WHERE user_id=%s
+    """, (user_id,))
+    account_rows = int(cur.rowcount or 0)
+    engine_reset_rows = 0
+    if _table_exists(conn, "jarvis_strategy_engine_scoreboard_resets"):
+        reset = conn.execute("""
+          UPDATE jarvis_strategy_engine_scoreboard_resets
+          SET reset_at='1970-01-01 00:00:00+00'
+          WHERE upper(strategy) IN ('SCALP','SNIPE','FLIP')
+        """)
+        engine_reset_rows = int(reset.rowcount or 0)
+    counts = {"strategy_accounts": account_rows, "engine_reset_markers_cleared": engine_reset_rows}
+    conn.execute(
+        "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_full_strategy_history_v1',%s)",
+        (Jsonb(counts),),
+    )
+    return counts
+
+
 def _apply_specialist_scoreboard_reset(conn, user_id):
     conn.execute("""
       ALTER TABLE jarvis_history_migration_runs
@@ -323,15 +405,61 @@ def _apply_specialist_scoreboard_reset(conn, user_id):
 
 def _verified_scoreboards(conn, user_id):
     from jarvis_strategy_accounts import load_all_accounts
-    from jarvis_learning import load_strategy_stats, ASSETS
+    from jarvis_learning import load_strategy_stats, ASSETS, STRATEGIES, strategy_stats
     accounts = load_all_accounts(conn, user_id)
     fields = ("wins", "losses", "flips", "ties", "win_rate_pct",
               "current_win_streak", "best_win_streak", "settled_trades")
+    journal_overall = strategy_stats(conn.execute("""
+      SELECT outcome FROM jarvis_strategy_journal
+      WHERE user_id=%s AND settled_at IS NOT NULL
+      ORDER BY settled_at DESC
+    """, (user_id,)).fetchall())
+    journal_strategies = {}
+    for strategy in STRATEGIES:
+        rows = conn.execute("""
+          SELECT outcome FROM jarvis_strategy_journal
+          WHERE user_id=%s AND strategy=%s AND settled_at IS NOT NULL
+          ORDER BY settled_at DESC
+        """, (user_id, strategy)).fetchall()
+        journal_strategies[strategy] = strategy_stats(rows)
+    engine_tables = (
+        "jarvis_strategy_trades_5m",
+        "jarvis_strategy_trades_15m",
+        "jarvis_strategy_trades_5m_risk_hold",
+        "jarvis_strategy_trades_15m_risk_hold",
+    )
+    engines = {}
+    for table in engine_tables:
+        if not _table_exists(conn, table):
+            continue
+        rows = conn.execute(
+            f"SELECT asset,strategy,outcome,realized_pct FROM {table} WHERE status='CLOSED' ORDER BY closed_at DESC"
+        ).fetchall()
+        normalized = []
+        by_strategy = {}
+        by_asset = {}
+        for asset, strategy, raw_outcome, realized_pct in rows:
+            outcome = str(raw_outcome or "").upper()
+            if outcome not in ("WIN","LOSS","FLIP","TIE"):
+                if realized_pct is None:
+                    continue
+                outcome = "WIN" if float(realized_pct) > 0 else ("LOSS" if float(realized_pct) < 0 else "TIE")
+            normalized.append((outcome,))
+            by_strategy.setdefault(str(strategy or "UNKNOWN").upper(), []).append((outcome,))
+            by_asset.setdefault(str(asset or "UNKNOWN").upper(), []).append((outcome,))
+        engines[table] = {
+            "closed_rows": len(rows),
+            "overall": strategy_stats(normalized),
+            "strategies": {name: strategy_stats(values) for name, values in by_strategy.items()},
+            "markets": {name: strategy_stats(values) for name, values in by_asset.items()},
+        }
     return {
         "accounts": {name: {key: account.get(key) for key in fields}
                      for name, account in accounts.items()},
+        "journal": {"overall": journal_overall, "strategies": journal_strategies},
         "markets": {asset: load_strategy_stats(conn, user_id, asset=asset)
                     for asset in ASSETS},
+        "engines": engines,
     }
 
 
@@ -380,12 +508,12 @@ def restore_from_legacy():
               INSERT INTO jarvis_strategy_engine_scoreboard_resets(strategy)
               VALUES ('SCALP'),('SNIPE'),('FLIP') ON CONFLICT(strategy) DO NOTHING
             """)
-            reset_applied = _apply_specialist_scoreboard_reset(conn, user_id)
+            full_history_restored = _restore_full_strategy_history(conn, user_id)
             verified = _verified_scoreboards(conn, user_id)
             practice_imported = _import_practice_history(conn, payload)
             verified_practice = _verified_practice_stats(conn)
             conn.commit()
-            return {"ok": True, "already_imported": True, "specialist_reset_applied": reset_applied,
+            return {"ok": True, "already_imported": True, "full_history_restored": full_history_restored,
                     "imported": prior[0], "verified": verified,
                     "practice_imported": practice_imported, "verified_practice": verified_practice}
         from jarvis_learning import ensure_schema
@@ -415,11 +543,11 @@ def restore_from_legacy():
             (Jsonb(counts),),
         )
         practice_imported = _import_practice_history(conn, payload)
-        reset_applied = _apply_specialist_scoreboard_reset(conn, user_id)
+        full_history_restored = _restore_full_strategy_history(conn, user_id)
         verified = _verified_scoreboards(conn, user_id)
         verified_practice = _verified_practice_stats(conn)
         conn.commit()
-    return {"ok": True, "imported": counts, "specialist_reset_applied": reset_applied,
+    return {"ok": True, "imported": counts, "full_history_restored": full_history_restored,
             "verified": verified, "practice_imported": practice_imported,
             "verified_practice": verified_practice,
             "note": "Scalp, Snipe and Flip display reset markers were preserved; their older journal rows remain available for learning."}

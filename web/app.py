@@ -60,7 +60,7 @@ async def _start_legacy_jarvis_history_restore():
                         "practice_imported": result.get("practice_imported", {}),
                         "verified_practice": result.get("verified_practice", {}),
                         "already_imported": bool(result.get("already_imported")),
-                        "specialist_reset_applied": bool(result.get("specialist_reset_applied"))
+                        "full_history_restored": result.get("full_history_restored", {}),
                     }), flush=True)
                 return
             except Exception as exc:
@@ -2868,7 +2868,7 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
         return {"ok": True, "scope": "member_private", "asset": asset.upper() if asset else "ALL",
                 "strategies": stats, "accounts": accounts, "markets": markets,
                 "learning_mode": "paper_outcomes_only",
-                "performance_reset": "fresh_strategy_account_baselines_preserve_legacy_history"}
+                "performance_reset": "full_historical_strategy_records_including_flips"}
     except HTTPException:
         raise
     except Exception as exc:
