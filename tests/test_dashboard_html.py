@@ -453,7 +453,7 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('@media(max-width:900px)', nav_css)
         self.assertIn('#menuToggle.menu-trigger{display:grid!important', nav_css)
         self.assertIn('#drawer.drawer{display:flex!important', nav_css)
-        self.assertIn('#drawer.drawer{display:none!important', nav_css) if False else self.assertIn('body.menu-open #drawerShade.drawer-shade', nav_css)
+        self.assertIn('body.menu-open #drawerShade.drawer-shade', nav_css)
 
 
 if __name__ == '__main__':
