@@ -441,7 +441,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .independent-strategies>header{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:9px}
 .independent-strategies>header div{display:grid;gap:3px}.independent-strategies>header b{font-size:10px;letter-spacing:.12em;color:#bfe8ff}.independent-strategies>header small,.independent-strategies>p{font-size:9px;color:#91a5b9}
 .independent-strategies>header>span{font-size:8px;color:#59e8ad;white-space:nowrap}
-.strategy-mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.strategy-mini-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .strategy-mini{min-width:0;padding:9px;border:1px solid #263b50;border-radius:9px;background:#0a121d}
 .strategy-mini.active{border-color:#1e8d68;background:linear-gradient(145deg,#0b201c,#0a121d)}
 .strategy-mini header{display:flex;justify-content:space-between;gap:6px;align-items:center;margin-bottom:7px}
@@ -455,7 +455,7 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 .strategy-record span{font-size:7px;color:#8398ad;display:grid;gap:2px}.strategy-record b{font-size:10px;color:#e8f3ff}
 .strategy-mini>small{display:block;margin-top:6px;color:#8299ad;font-size:7px;line-height:1.35}
 .independent-strategies>p{margin:8px 1px 0;line-height:1.4}
-@media(max-width:650px){.strategy-mini-grid{grid-template-columns:1fr}.strategy-record span{font-size:8px}.strategy-mini header b{font-size:11px}.strategy-mini>small{font-size:8px}}
+@media(max-width:1000px){.strategy-mini-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.strategy-mini-grid{grid-template-columns:1fr}.strategy-record span{font-size:8px}.strategy-mini header b{font-size:11px}.strategy-mini>small{font-size:8px}}
 \n
 /* Animated Obsidian market atmosphere: decorative only, never blocks controls or live calls. */
 body{background:#070b13;isolation:isolate}
@@ -1941,7 +1941,7 @@ function renderPremiumMarketIntel(m){
 
 function renderIndependentStrategyPanel(m){
  const asset=String(m.asset||'').toUpperCase(),timeframe=Number(m.timeframe||5),event=liveStrategies[asset+':'+timeframe],plans=Array.isArray(event?.strategies)?event.strategies:[];
- const names=['INITIAL','SCALP','SNIPE','FLIP','HOLD'];
+ const names=['INITIAL','SCALP','SNIPE','FLIP'];
  const byName=Object.fromEntries(plans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
  if(!byName.INITIAL)byName.INITIAL={
   strategy:'INITIAL',direction:String(m.initial_side||m.initial_call||m.initial_standpoint||m.side||'WAIT').toUpperCase(),
@@ -1953,35 +1953,46 @@ function renderIndependentStrategyPanel(m){
   up_evidence_pct:m.initial_up_evidence_pct??m.up_evidence_pct??0,
   down_evidence_pct:m.initial_down_evidence_pct??m.down_evidence_pct??0,
   sell_pct:m.initial_sell_pct??m.sell_pressure_pct??0,
-  hold_pct:m.initial_hold_pct??m.hold_evidence_pct??0,
+  hold_pct:m.initial_hold_confidence_pct??m.initial_hold_pct??m.hold_evidence_pct??0,
+  safe_exit_price:m.initial_safe_exit_price??m.initial_hold_exit_price??m.initial_target_price??m.target_price??null,
+  safe_exit_roi_pct:m.initial_safe_exit_roi_pct??m.initial_hold_exit_roi_pct??null,
   performance:m.initial_performance||m.initial_stats||{},
   flip_risk_pct:m.flip_risk??m.flipRisk??null,
   status:m.initial_status||m.market_status||'LIVE MARKET READ',
   entry_block_reason:m.initial_reason||m.reason||'Waiting for the initial direction and entry to qualify'
  };
  const fmtPrice=v=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:Number(v)>=100?2:6});
- const bar=(label,value,cls,display)=>'<div class="strategy-meter"><div><span>'+label+'</span><b>'+(display||Math.round(Math.max(0,Math.min(100,Number(value)||0)))+'%')+'</b></div><i><em class="'+cls+'" style="width:'+Math.max(0,Math.min(100,Number(value)||0))+'%"></em></i></div>';
- const exitCard=(label,plan,risky)=>{
-  const active=plan&&plan.entry_price!==null&&plan.entry_price!==undefined&&Number.isFinite(Number(plan.entry_price));
-  const perf=plan?.performance||{},wr=perf.win_rate===null||perf.win_rate===undefined?'—':Number(perf.win_rate).toFixed(1)+'%';
-  const roi=plan?.expected_profit_pct,live=plan?.live_profit_pct;
-  const direction=String(plan?.direction||'—'),entryWord=direction==='DOWN'?'SHORT':'BUY',exitWord=direction==='DOWN'?'COVER':'SELL';
-  const target=active?exitWord+' '+fmtPrice(plan.target_price):'TARGET WAITING FOR CONFIRMED ENTRY';
-  const stop=active?'STOP '+fmtPrice(plan.stop_price):'STOP NOT SET';
-  const profit=active?'+'+Number(roi||0).toFixed(2)+'% TARGET · NOW '+(Number(live)>=0?'+':'')+Number(live||0).toFixed(2)+'%':'PROFIT TARGET NOT YET QUALIFIED';
-  const state=active?(risky?'RISK HOLD ACTIVE · HIGHER RISK':'QUICK TAKE-PROFIT ACTIVE'):String(plan?.action||'WAITING FOR INDEPENDENT CONFIRMATION');
-  return '<div class="strategy-exit '+(risky?'risk':'quick')+'"><div class="strategy-exit-head"><b>'+label+'</b><span>'+state+'</span></div><div class="strategy-exit-levels"><span>'+(active?entryWord+' '+fmtPrice(plan.entry_price):'ENTRY NOT CONFIRMED')+'</span><strong>'+target+'</strong><span>'+stop+'</span><strong>'+profit+'</strong></div><div class="strategy-record"><span>W <b>'+Number(perf.wins||0)+'</b></span><span>L <b>'+Number(perf.losses||0)+'</b></span><span>WIN RATE <b>'+wr+'</b></span><span>STREAK <b>'+Number(perf.current_streak||0)+' / '+Number(perf.best_streak||0)+'</b></span></div><small>'+String(plan?.status||'WAITING')+(plan?.persisted?' · SAVED':' · SESSION ONLY')+' · PAPER RESULTS · BEFORE FEES / SLIPPAGE</small></div>';
- };
+ const pct=v=>Number.isFinite(Number(v))?Math.max(0,Math.min(100,Number(v))):0;
+ const bar=(label,value,cls,display)=>'<div class="strategy-meter"><div><span>'+label+'</span><b>'+(display||Math.round(pct(value))+'%')+'</b></div><i><em class="'+cls+'" style="width:'+pct(value)+'%"></em></i></div>';
  const cards=names.map(name=>{
-  const p=byName[name]||{},quick=p.quick_exit||p,risk=p.risk_hold||{},score=Number(p.evidence_pct)||0;
-  const direction=String(p.direction||'—'),action=String(p.action||'WAITING FOR LIVE DATA');
-  const perf=quick.performance||p.performance||{};
+  const p=byName[name]||{},quick=p.quick_exit||p,risk=p.risk_hold||{};
+  const score=Number(p.evidence_pct??p.call_confidence_pct??0)||0;
+  const holdScore=Number(risk.hold_confidence_pct??risk.hold_pct??p.hold_confidence_pct??p.hold_pct??0)||0;
+  const direction=String(p.direction||'WAIT'),action=String(p.action||'WAITING FOR LIVE DATA');
+  const perf=quick.performance||p.performance||{},wr=perf.win_rate==null?'—':Number(perf.win_rate).toFixed(1)+'%';
+  const active=quick.entry_price!==null&&quick.entry_price!==undefined&&Number.isFinite(Number(quick.entry_price));
+  const entry=quick.entry_price??p.entry_price,target=quick.target_price??p.target_price,stop=quick.stop_price??p.stop_price;
+  const safeExit=risk.safe_exit_price??risk.target_price??p.safe_exit_price??p.target_price;
+  const safeRoi=risk.safe_exit_roi_pct??risk.expected_profit_pct??p.safe_exit_roi_pct;
+  const safeAction=String(risk.safe_exit_action||p.safe_exit_action||(safeExit!==null&&safeExit!==undefined?'HOLD TOWARD SAFE EXIT':'WAIT FOR CONFIRMED ENTRY'));
   const lastExit=p.last_exit&&Date.now()/1000-Number(p.last_exit.closed_at||0)<90?p.last_exit:null;
-  const status=String(p.status||'WATCHING');
-  const reason=p.entry_block_reason||'Waiting for qualified evidence and fresh order-book depth';
-  return '<article class="strategy-mini '+(quick.entry_price!==null&&quick.entry_price!==undefined?'active':'watch')+'"><header><b>'+name+'</b><span>'+direction+' · '+action+'</span></header><div class="strategy-call-levels"><span>BUY IN <b>'+fmtPrice(quick.entry_price??p.entry_price)+'</b></span><span>SELL / TAKE PROFIT <b>'+fmtPrice(quick.target_price??p.target_price)+'</b></span><span>STOP <b>'+fmtPrice(quick.stop_price??p.stop_price)+'</b></span><span>FLIP RISK <b>'+(p.flip_risk_pct==null?'—':Math.round(Number(p.flip_risk_pct))+'%')+'</b></span></div>'+bar('UP-SIDE EVIDENCE',Number(p.up_evidence_pct??0),'buy')+bar('DOWN-SIDE EVIDENCE',Number(p.down_evidence_pct??0),'sell')+bar('BUY-IN EVIDENCE',score,'buy')+bar('SELL / EXIT PRESSURE',Number(p.sell_pct??0),'sell')+bar('HOLD / CONTINUATION EVIDENCE',Number(p.hold_pct??0),'profit')+'<div class="strategy-exit-grid">'+exitCard('QUICK TAKE PROFIT',quick,false)+exitCard('RISK HOLD · HOLD UNTIL',risk,true)+'</div><div class="strategy-levels"><span>'+String(status)+' · '+String(reason)+'</span><b>'+(lastExit?'LAST EXIT '+fmtPrice(lastExit.exit_price)+' · '+(Number(lastExit.realized_pct)>=0?'+':'')+Number(lastExit.realized_pct).toFixed(2)+'%':'EVIDENCE-BACKED ENTRY ONLY')+'</b></div><small>Quick exit and risk-hold have separate entries, exits, win/loss records and streaks. Evidence meters are not win probabilities.</small></article>';
+  const status=String(p.status||'WATCHING'),reason=p.entry_block_reason||'Waiting for qualified evidence and fresh order-book depth';
+  const entryLabel=direction==='DOWN'?'SELL / SHORT':'BUY IN';
+  const exitLabel=direction==='DOWN'?'COVER / TAKE PROFIT':'SELL / TAKE PROFIT';
+  const exitState=active?safeAction:'SAFE EXIT WAITING FOR ENTRY';
+  return '<article class="strategy-mini '+(active?'active':'watch')+'"><header><b>'+name+'</b><span>'+direction+' · '+action+'</span></header>'+
+   '<div class="strategy-call-levels"><span>'+entryLabel+' <b>'+fmtPrice(entry)+'</b></span><span>'+exitLabel+' <b>'+fmtPrice(target)+'</b></span><span>STOP <b>'+fmtPrice(stop)+'</b></span><span>FLIP RISK <b>'+(p.flip_risk_pct==null?'—':Math.round(Number(p.flip_risk_pct))+'%')+'</b></span></div>'+
+   bar('CALL CONFIDENCE · EVIDENCE',score,'buy')+
+   bar('SAFE HOLD / EXIT LEVEL',safeRoi,'profit',safeExit!==null&&safeExit!==undefined?fmtPrice(safeExit)+(safeRoi!==null&&safeRoi!==undefined?' · '+(Number(safeRoi)>=0?'+':'')+Number(safeRoi).toFixed(2)+'%':''):'WAIT')+
+   bar('HOLD CONFIDENCE · EVIDENCE',holdScore,'profit')+
+   bar('EXIT PRESSURE',Number(quick.sell_pct??p.sell_pct??0),'sell')+
+   '<div class="strategy-exit-grid"><div class="strategy-exit quick"><div class="strategy-exit-head"><b>QUICK TAKE PROFIT</b><span>'+(active?'ENTRY ACTIVE':'WATCH ONLY')+'</span></div><div class="strategy-exit-levels"><span>ENTRY '+fmtPrice(entry)+'</span><strong>'+exitLabel+' '+fmtPrice(target)+'</strong><span>STOP '+fmtPrice(stop)+'</span></div></div>'+
+   '<div class="strategy-exit risk"><div class="strategy-exit-head"><b>SAFE HOLD · PROFIT PROTECTION</b><span>'+exitState+'</span></div><div class="strategy-exit-levels"><span>HOLD CONFIDENCE '+Math.round(pct(holdScore))+'%</span><strong>EXIT AT '+fmtPrice(safeExit)+'</strong><span>'+(safeRoi===null||safeRoi===undefined?'EXIT RETURN NOT VERIFIED':(Number(safeRoi)>=0?'+':'')+Number(safeRoi).toFixed(2)+'% EST. RETURN')+'</span></div></div></div>'+
+   '<div class="strategy-record"><span>W <b>'+Number(perf.wins||0)+'</b></span><span>L <b>'+Number(perf.losses||0)+'</b></span><span>WIN RATE <b>'+wr+'</b></span><span>STREAK <b>'+Number(perf.current_streak||0)+' / '+Number(perf.best_streak||0)+'</b></span></div>'+
+   '<div class="strategy-levels"><span>'+status+' · '+reason+'</span><b>'+(lastExit?'LAST EXIT '+fmtPrice(lastExit.exit_price)+' · '+(Number(lastExit.realized_pct)>=0?'+':'')+Number(lastExit.realized_pct).toFixed(2)+'%':'EVIDENCE-BACKED SETUP ONLY')+'</b></div>'+
+   '<small>Confidence bars measure supporting evidence, not guaranteed win odds. Safe exit is a price/return plan; Jarvis can move it earlier when reversal or exit pressure rises.</small></article>';
  }).join('');
- return '<section class="independent-strategies"><header><div><b>JARVIS '+timeframe+'M INDEPENDENT STRATEGIES</b><small>Independent quick-profit and higher-risk hold tracks · separate outcome records</small></div><span>'+(event?'LIVE MARKET READ':'WAITING FOR LIVE FEED')+'</span></header><div class="strategy-mini-grid">'+(cards||names.map(name=>'<article class="strategy-mini watch"><header><b>'+name+'</b><span>WAITING</span></header>'+bar('UP-SIDE EVIDENCE',0,'buy')+bar('DOWN-SIDE EVIDENCE',0,'sell')+'<div class="strategy-exit-grid"><div class="strategy-exit quick"><b>QUICK TAKE PROFIT</b><p>Waiting for entry confirmation</p></div><div class="strategy-exit risk"><b>RISK HOLD · HOLD UNTIL</b><p>Waiting for independent confirmation</p></div></div><small>Waiting for fresh spot trades and order-book depth</small></article>').join(''))+'</div><p>Targets are gross estimates before fees and slippage. Risk-hold is a separate, higher-risk paper strategy, not a promise of higher returns. Only closed, price-confirmed outcomes count.</p></section>';
+ return '<section class="independent-strategies"><header><div><b>JARVIS '+timeframe+'M STRATEGY COLUMNS</b><small>Initial · Scalp · Snipe · Flip — hold guidance stays inside each column</small></div><span>'+(event?'LIVE MARKET READ':'WAITING FOR LIVE FEED')+'</span></header><div class="strategy-mini-grid">'+cards+'</div><p>Only evidence-qualified setups are shown as active. Hold confidence and safe exit level are separate measures; neither is a guaranteed outcome.</p></section>';
 }
 
 function renderCoinbaseBTCPanel(){
