@@ -1991,6 +1991,20 @@ function renderIndependentStrategyPanel(m){
   };
  }
  const memberByName=Object.fromEntries(memberPlans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
+ if(baseByName.SNIPE&&['CONFIRMED','RISKY'].includes(selectedSnipeStatus)){
+  memberByName.SNIPE={
+   ...(memberByName.SNIPE||{}),
+   direction:selectedSnipeSide,
+   action:selectedSnipeStatus==='CONFIRMED'?'ACTIVE SNIPE':'RISKY SNIPE',
+   status:selectedSnipeStatus,
+   evidence_pct:baseByName.SNIPE.evidence_pct,
+   planned_entry_price:baseByName.SNIPE.planned_entry_price,
+   planned_target_price:baseByName.SNIPE.planned_target_price,
+   planned_stop_price:baseByName.SNIPE.planned_stop_price,
+   flip_risk_pct:baseByName.SNIPE.flip_risk_pct,
+   entry_block_reason:baseByName.SNIPE.entry_block_reason
+  };
+ }
  const byName=Object.fromEntries(visibleNames.map(name=>{
   const base=baseByName[name]||{},overlay=memberByName[name]||{};
   return [name,{
