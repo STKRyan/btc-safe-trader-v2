@@ -17,7 +17,19 @@ def _shared_token():
 
 
 def _fingerprint(token):
-    return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()[:12] if token else "missing"
+    # A full SHA-256 digest is safe to log and lets the web service authorize
+    # the worker's existing secret without exposing or copying the secret.
+    return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest() if token else "missing"
+
+
+def _accepted_fingerprints():
+    raw = os.getenv("OBSIDIAN_WORKER_TOKEN_SHA256_ALLOWLIST", "")
+    return {
+        item.strip().lower()
+        for item in raw.replace(",", " ").split()
+        if len(item.strip()) == 64
+        and all(char in "0123456789abcdefABCDEF" for char in item.strip())
+    }
 
 
 def internal_research_headers():
@@ -42,7 +54,14 @@ def internal_research_authorized(path, supplied_token):
         "/api/v1/jarvis/worker-strategy-update",
     }
     allowed_path = normalized_path in allowed_paths
-    matched = bool(allowed_path and expected and supplied and hmac.compare_digest(supplied, expected))
+    supplied_fingerprint = _fingerprint(supplied) if supplied else ""
+    accepted_fingerprints = _accepted_fingerprints()
+    matched = bool(
+        allowed_path and supplied and (
+            (expected and hmac.compare_digest(supplied, expected))
+            or supplied_fingerprint in accepted_fingerprints
+        )
+    )
     if not matched:
         print(
             "OBSIDIAN_RESEARCH_AUTH_DENIED path=" + normalized_path
@@ -55,7 +74,7 @@ def internal_research_authorized(path, supplied_token):
         print(
             "OBSIDIAN_RESEARCH_AUTH_MISMATCH path=" + str(path)
             + " expected_fp=" + _fingerprint(expected)
-            + " supplied_fp=" + _fingerprint(supplied),
+            + " supplied_fp=" + supplied_fingerprint,
             flush=True,
         )
     return matched
