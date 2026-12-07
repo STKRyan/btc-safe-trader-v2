@@ -176,4 +176,8 @@ def load_strategy_stats(conn, user_id, asset=None):
             tuple(params),
         ).fetchall()
         result[strategy] = strategy_stats(rows)
+        if str(strategy).upper() in ("SCALP", "SNIPE", "FLIP") and not (
+            result[strategy]["wins"] + result[strategy]["losses"]
+        ):
+            result[strategy]["win_rate_pct"] = 0.0
     return result
