@@ -991,13 +991,13 @@ def daily_loss_guard_hit(conn, run_id):
 def settle_due(conn, run_id):
     """Manage paper positions continuously; target/stop/trailing/time exits."""
     due = conn.execute("""
-      SELECT id,symbol,direction,entry_price,settle_at,position_notional,
+      SELECT id,symbol,direction,timeframe_minutes,entry_price,settle_at,position_notional,
              stop_distance_pct,target_distance_pct,peak_return_pct
       FROM obsidian_practice_calls
       WHERE run_id=%s AND outcome IS NULL
       ORDER BY entry_at LIMIT 200
     """, (run_id,)).fetchall()
-    for (call_id, symbol, direction, entry_price, settle_at, notional,
+    for (call_id, symbol, direction, timeframe_minutes, entry_price, settle_at, notional,
          stop_pct, target_pct, peak_pct) in due:
         try:
             ticker = fetch_json("ticker/price", {"symbol": symbol})
@@ -1050,7 +1050,7 @@ def settle_due(conn, run_id):
                     "body": f"INITIAL paper call settled positive. Net result: +${pnl:.2f}.",
                     "asset": asset_name,
                     "strategy": "INITIAL",
-                    "timeframe": f"{int((settle_at - utcnow()).total_seconds() // 60) if False else 0}m",
+                    "timeframe": f"{int(timeframe_minutes)}m",
                     "outcome": "WIN",
                     "pnl": round(float(pnl), 2),
                     "settled_at": utcnow().isoformat(),
