@@ -20,10 +20,12 @@ def ensure_accounts(conn, user_ids):
         starting_balance NUMERIC(14,2) NOT NULL DEFAULT 100.00,
         profit_goal NUMERIC(14,2) NOT NULL DEFAULT 500.00,
         baseline_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        performance_reset_at TIMESTAMPTZ,
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         PRIMARY KEY(user_id,strategy)
       )
     """)
+    conn.execute("ALTER TABLE jarvis_strategy_accounts ADD COLUMN IF NOT EXISTS performance_reset_at TIMESTAMPTZ")
     conn.execute("""
       CREATE TABLE IF NOT EXISTS jarvis_strategy_account_events (
         id BIGSERIAL PRIMARY KEY,
@@ -85,6 +87,8 @@ def account_snapshot(conn, user_id, strategy):
       FROM jarvis_strategy_accounts a
       LEFT JOIN jarvis_strategy_account_events e
         ON e.user_id=a.user_id AND e.strategy=a.strategy
+       AND (a.strategy NOT IN ('scalp','snipe','flip')
+            OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))
       WHERE a.user_id=%s AND a.strategy=%s
       GROUP BY a.user_id,a.strategy
     """, (user_id, strategy)).fetchone()
@@ -125,9 +129,12 @@ def load_all_accounts(conn, user_id):
     for strategy in STRATEGIES:
         snapshot = account_snapshot(conn, user_id, strategy)
         rows = conn.execute("""
-          SELECT outcome FROM jarvis_strategy_account_events
-          WHERE user_id=%s AND strategy=%s
-          ORDER BY recorded_at DESC,id DESC LIMIT 500
+          SELECT e.outcome FROM jarvis_strategy_account_events e
+          JOIN jarvis_strategy_accounts a ON a.user_id=e.user_id AND a.strategy=e.strategy
+          WHERE e.user_id=%s AND e.strategy=%s
+            AND (a.strategy NOT IN ('scalp','snipe','flip')
+                 OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))
+          ORDER BY e.recorded_at DESC,e.id DESC LIMIT 500
         """, (user_id, strategy)).fetchall()
         snapshot.update(streak_review([row[0] for row in rows]))
         snapshot["learning"] = learning_review(conn, user_id, strategy)
