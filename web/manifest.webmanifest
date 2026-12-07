@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Jarvis Obsidian",
+  "short_name": "Jarvis",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#07090e",
+  "theme_color": "#07090e",
+  "icons": [
+    {"src": "/assets/jarvis-app-icon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any"},
+    {"src": "/assets/jarvis-app-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}

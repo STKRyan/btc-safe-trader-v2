@@ -148,48 +148,84 @@
     } catch (_) {}
   }
 
+  function ensureWinToast() {
+    if (!document.getElementById('jarvisWinToastStyle')) {
+      const style = document.createElement('style');
+      style.id = 'jarvisWinToastStyle';
+      style.textContent = `
+        .jarvis-win-toast{position:fixed;z-index:2147483000;top:calc(env(safe-area-inset-top,0px) + 16px);right:18px;width:min(390px,calc(100vw - 36px));padding:17px 18px 14px;border:1px solid rgba(101,240,189,.32);border-radius:18px;background:linear-gradient(145deg,rgba(14,25,30,.98),rgba(8,12,18,.98));box-shadow:0 22px 70px rgba(0,0,0,.5),0 0 32px rgba(101,240,189,.1);backdrop-filter:blur(18px);color:#effff7;opacity:0;transform:translateY(-14px) scale(.985);pointer-events:none;transition:opacity .28s ease,transform .28s ease;overflow:hidden;font-family:inherit}
+        .jarvis-win-toast.active{opacity:1;transform:translateY(0) scale(1)}
+        .jarvis-win-toast:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:linear-gradient(180deg,#e7bd79,#65f0bd)}
+        .jarvis-win-toast__top{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+        .jarvis-win-toast__check{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(101,240,189,.14);border:1px solid rgba(101,240,189,.55);color:#8cf4c5;font-size:13px;font-weight:800}
+        .jarvis-win-toast__eyebrow{font-size:9px;font-weight:800;letter-spacing:.16em;color:#e5bd7d;text-transform:uppercase}
+        .jarvis-win-toast__brand{margin-left:auto;font-size:9px;letter-spacing:.12em;color:#8292a3;font-weight:700}
+        .jarvis-win-toast__title{font-size:18px;line-height:1.2;font-weight:850;letter-spacing:.04em;color:#f6fff9}
+        .jarvis-win-toast__detail{margin-top:5px;font-size:12px;line-height:1.45;color:#a8bac5}
+        .jarvis-win-toast__rail{height:2px;margin-top:13px;border-radius:2px;background:linear-gradient(90deg,#65f0bd,#e7bd79,transparent);opacity:.8}
+        @media(max-width:600px){.jarvis-win-toast{top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;width:auto;padding:14px 15px 12px;border-radius:15px}.jarvis-win-toast__title{font-size:16px}}
+        @media(prefers-reduced-motion:reduce){.jarvis-win-toast{transition:none}}
+      `;
+      document.head.appendChild(style);
+    }
+    let toast = document.getElementById('jarvisWinToast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'jarvisWinToast';
+      toast.className = 'jarvis-win-toast';
+      toast.setAttribute('role', 'status');
+      toast.setAttribute('aria-live', 'polite');
+      toast.innerHTML = '<div class="jarvis-win-toast__top"><span class="jarvis-win-toast__check">✓</span><span class="jarvis-win-toast__eyebrow">SETTLED · VERIFIED</span><span class="jarvis-win-toast__brand">JARVIS OBSIDIAN</span></div><div class="jarvis-win-toast__title"></div><div class="jarvis-win-toast__detail"></div><div class="jarvis-win-toast__rail"></div>';
+      document.body.appendChild(toast);
+    }
+    return toast;
+  }
+
   function showWinNotification(delta) {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const title = delta > 1 ? 'JARVIS JACKPOT — ' + delta + ' NEW WINS!' : 'JARVIS WIN CONFIRMED!';
-    const body = 'A verified paper-trade win has been recorded. Your win count updates after the celebration.';
+    if (!('Notification' in window) || Notification.permission !== 'granted' || document.hidden) return;
+    const count = Math.max(1, Math.floor(Number(delta) || 1));
+    const title = count > 1 ? 'JARVIS · ' + count + ' WINS VERIFIED' : 'JARVIS · WIN CONFIRMED';
+    const body = count > 1
+      ? count + ' settled paper positions were verified as wins.'
+      : 'A settled paper position closed as a verified win.';
+    const options = {
+      body,
+      icon: '/assets/jarvis-app-icon-180.png',
+      badge: '/assets/jarvis-app-icon-180.png',
+      tag: 'jarvis-win-' + Date.now(),
+      renotify: true,
+      requireInteraction: true,
+      data: {url: '/'}
+    };
     if (navigator.serviceWorker && navigator.serviceWorker.ready) {
-      navigator.serviceWorker.ready.then(registration => registration.showNotification(title, {
-        body, tag:'jarvis-win-' + Date.now(), renotify:true, requireInteraction:true,
-        data:{url:'/'}
-      })).catch(() => {});
+      navigator.serviceWorker.ready
+        .then(registration => registration.showNotification(title, options))
+        .catch(() => { try { new Notification(title, options); } catch (_) {} });
     } else {
-      try { new Notification(title, {body}); } catch (_) {}
+      try { new Notification(title, options); } catch (_) {}
     }
   }
 
   function celebrateWin(delta) {
-    const overlay = document.getElementById('jarvisJackpot');
-    if (!overlay) return Promise.resolve();
+    const count = Math.max(1, Math.floor(Number(delta) || 1));
+    // Browser notification delivery is independent of the in-page celebration.
+    showWinNotification(count);
+    const toast = ensureWinToast();
+    if (!toast) return Promise.resolve();
+    toast.querySelector('.jarvis-win-toast__title').textContent =
+      count > 1 ? 'JACKPOT · ' + count + ' VERIFIED WINS' : 'WIN CONFIRMED';
+    toast.querySelector('.jarvis-win-toast__detail').textContent =
+      count > 1 ? count + ' settled paper wins have been verified.' : 'A settled paper position closed as a verified win.';
+    toast.classList.remove('active');
+    void toast.offsetWidth;
+    toast.classList.add('active');
     playCashJackpot();
-    showWinNotification(delta);
-    overlay.classList.add('active');
-    overlay.setAttribute('aria-hidden', 'false');
-    const count = Math.min(100, 64 + Math.max(0, delta - 1) * 12);
-    for (let i = 0; i < count; i++) {
-      const particle = document.createElement('span');
-      particle.className = 'jarvis-jackpot-particle';
-      particle.textContent = ['💰','💸','💵','💰','🤑','💸','💰'][i % 7];
-      particle.style.setProperty('--x', (Math.random() * 96) + '%');
-      particle.style.setProperty('--y', (65 + Math.random() * 40) + '%');
-      particle.style.setProperty('--size', (28 + Math.random() * 48) + 'px');
-      particle.style.setProperty('--duration', (2.1 + Math.random() * 1.5) + 's');
-      particle.style.setProperty('--delay', (Math.random() * 0.45) + 's');
-      particle.style.setProperty('--dx', ((Math.random() - 0.5) * 260) + 'px');
-      overlay.appendChild(particle);
-      particle.addEventListener('animationend', () => particle.remove(), {once:true});
-    }
+    if (window.__jarvisWinToastTimer) window.clearTimeout(window.__jarvisWinToastTimer);
     return new Promise(resolve => {
-      window.setTimeout(() => {
-        overlay.classList.remove('active');
-        overlay.setAttribute('aria-hidden', 'true');
-        overlay.querySelectorAll('.jarvis-jackpot-particle').forEach(node => node.remove());
+      window.__jarvisWinToastTimer = window.setTimeout(() => {
+        toast.classList.remove('active');
         resolve();
-      }, 3600);
+      }, 3200);
     });
   }
 

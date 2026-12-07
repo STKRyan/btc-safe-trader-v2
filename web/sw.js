@@ -20,6 +20,8 @@ self.addEventListener('push', event => {
     if (clients.some(client => client.visibilityState === 'visible')) return;
     return self.registration.showNotification(title, {
       body,
+      icon: '/assets/jarvis-app-icon-180.png',
+      badge: '/assets/jarvis-app-icon-180.png',
       tag: String(note.id || ('jarvis-win-' + Date.now())),
       renotify: true,
       requireInteraction: true,
@@ -48,6 +50,8 @@ self.addEventListener('message', event => {
   ].filter(Boolean).join(' · ').slice(0, 900);
   event.waitUntil(self.registration.showNotification(title, {
     body: details || 'Open Jarvis Obsidian for the latest market alert.',
+    icon: '/assets/jarvis-app-icon-180.png',
+    badge: '/assets/jarvis-app-icon-180.png',
     tag: String(note.id || ('jarvis-' + Date.now())),
     renotify: true,
     requireInteraction: note.importance === 'critical' || note.importance === 'high',

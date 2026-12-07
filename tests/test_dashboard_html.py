@@ -214,7 +214,7 @@ class DashboardHtmlTests(unittest.TestCase):
         source = HTML.read_text(encoding='utf-8')
         self.assertIn('"insane": {"amount": 3500, "name": "Obsidian Insane", "trial_days": 1}', billing)
         self.assertIn('$35 <small>/ 2 months</small>', source)
-        self.assertIn('Activate Insane · $35/2 months', source)
+        self.assertIn('Start Insane · 24-hour trial, then $35/2 months', source)
         self.assertNotIn('$50', source)
 
     def test_insane_paper_profile_runs_independent_snipe_scalp_and_hold(self):
@@ -335,7 +335,7 @@ class DashboardHtmlTests(unittest.TestCase):
 
     def test_independent_strategy_panels_are_separate_for_five_and_fifteen_minute_columns(self):
         source = HTML.read_text(encoding='utf-8')
-        self.assertIn("Number(m.timeframe)===5||Number(m.timeframe)===15", source)
+        self.assertIn("marketTimeframeMinutes", source)
         self.assertIn("liveStrategies[asset+':'+timeframe]", source)
         self.assertIn("const names=['INITIAL','SCALP','SNIPE','FLIP']", source)
         self.assertIn("CALL CONFIDENCE · EVIDENCE", source)
@@ -348,6 +348,39 @@ class DashboardHtmlTests(unittest.TestCase):
     def test_strategy_alert_events_are_tier_restricted(self):
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
         self.assertIn('kind in {"strategy_update", "strategy_alert"} and plan not in ("premium", "insane")', app)
+
+
+    def test_settled_win_toast_is_independent_of_overlay_and_uses_premium_design(self):
+        experience = (ROOT / 'web' / 'assets' / 'jarvis-experience.js').read_text(encoding='utf-8')
+        self.assertIn('function ensureWinToast()', experience)
+        self.assertIn('showWinNotification(count);', experience)
+        self.assertNotIn('if (!overlay) return Promise.resolve();', experience)
+        self.assertNotIn("particle.textContent = ['💰'", experience)
+
+    def test_win_flip_loss_mix_is_visible_and_uses_settled_outcomes(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('id="siteOutcomeMix"', source)
+        self.assertIn('put("siteOutcomeMix"', source)
+        self.assertIn('outcomeTotal=wins+losses+flips', source)
+
+    def test_ios_home_screen_push_manifest_and_icons_are_served(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        manifest = (ROOT / 'web' / 'manifest.webmanifest').read_text(encoding='utf-8')
+        source = HTML.read_text(encoding='utf-8')
+        sw = (ROOT / 'web' / 'sw.js').read_text(encoding='utf-8')
+        self.assertIn('@app.get("/manifest.webmanifest")', app)
+        self.assertIn('"display": "standalone"', manifest)
+        self.assertIn('rel="manifest" href="/manifest.webmanifest"', source)
+        self.assertIn('apple-mobile-web-app-capable', source)
+        self.assertIn('self.addEventListener(\'push\'', sw)
+        self.assertIn('jarvis-app-icon-180.png', sw)
+
+    def test_five_and_fifteen_minute_timers_are_separate_and_live(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('data-timeframe="5"', source)
+        self.assertIn('data-timeframe="15"', source)
+        self.assertIn('setInterval(updateMarketWindowClocks,1000)', source)
+
 
 if __name__ == '__main__':
     unittest.main()

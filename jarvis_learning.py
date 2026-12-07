@@ -156,13 +156,15 @@ def strategy_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sa
 
 
 def load_strategy_stats(conn, user_id, asset=None):
-    # Score every strategy from its complete preserved journal history, including rows before legacy scoreboard markers.
+    # Display post-reset specialist scoreboards; the immutable journal remains intact for learning.
     from jarvis_strategy_accounts import ensure_accounts
     ensure_accounts(conn, [user_id])
     result = {}
     for strategy in STRATEGIES:
         params = [user_id, strategy]
         where = "j.user_id=%s AND j.settled_at IS NOT NULL AND j.strategy=%s"
+        if strategy in ("scalp", "snipe", "flip"):
+            where += " AND j.settled_at >= a.display_reset_v2_at"
         if asset:
             where += " AND j.asset=%s"
             params.append(str(asset).upper())

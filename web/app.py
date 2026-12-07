@@ -2982,6 +2982,22 @@ def jarvis_service_worker():
     )
 
 
+@app.get("/manifest.webmanifest")
+def jarvis_web_manifest():
+    source = ROOT / "manifest.webmanifest"
+    if not source.is_file():
+        raise HTTPException(status_code=404, detail="App manifest unavailable")
+    try:
+        manifest = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=500, detail="App manifest is invalid") from exc
+    return JSONResponse(
+        manifest,
+        media_type="application/manifest+json",
+        headers={"Cache-Control": "public, max-age=3600"},
+    )
+
+
 @app.get("/")
 def dashboard():
     build_id = _runtime_build_id()

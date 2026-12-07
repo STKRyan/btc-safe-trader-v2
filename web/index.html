@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="obsidian-build" content="no-blank-wait-v5"><meta name="theme-color" content="#07090e">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="obsidian-build" content="no-blank-wait-v5"><meta name="theme-color" content="#07090e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Jarvis Obsidian"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/assets/jarvis-app-icon-180.png">
 <title>JARVIS OBSIDIAN // Market Intelligence</title>
 <style>
 :root{color-scheme:dark;--bg:#07090e;--panel:#0d111a;--panel2:#111722;--line:#202b39;--muted:#8190a4;--text:#edf3fb;--white:#fff;--cyan:#62e5ff;--mint:#65f0bd;--red:#ff718b;--amber:#f4c779;--violet:#b6a1ff}
@@ -1596,7 +1596,7 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
  </div>
  <div class="ocr-bottom"><span>ACCURACY BEFORE ACTIVITY</span><span>PROTECTION BEFORE PROFIT</span><span>EVIDENCE BEFORE CONFIDENCE</span></div>
 </section>
-<section class="stats" id="stats"><div class="stat"><label>Verified paper calls</label><strong id="siteSettledCount">LOADING</strong><small id="siteSettledNote">Official settled outcomes</small></div><div class="stat"><label>Win rate</label><strong id="siteWinRate">LOADING</strong><small>Settled wins and losses only</small></div><div class="stat"><label>Current streak</label><strong id="siteCurrentStreak">LOADING</strong><small>Verified consecutive outcomes</small></div><div class="stat"><label>Best win streak</label><strong id="siteBestStreak">LOADING</strong><small>All-time in latest paper run</small></div><div class="stat"><label>Open paper trades</label><strong id="siteOpenPaper">LOADING</strong><small>No real orders</small></div></section>
+<section class="stats" id="stats"><div class="stat"><label>Verified paper calls</label><strong id="siteSettledCount">LOADING</strong><small id="siteSettledNote">Official settled outcomes</small></div><div class="stat"><label>Win rate</label><strong id="siteWinRate">LOADING</strong><small id="siteOutcomeMix" title="Win / flip / loss mix; ties excluded">W — · F — · L —</small></div><div class="stat"><label>Current streak</label><strong id="siteCurrentStreak">LOADING</strong><small>Verified consecutive outcomes</small></div><div class="stat"><label>Best win streak</label><strong id="siteBestStreak">LOADING</strong><small>All-time in latest paper run</small></div><div class="stat"><label>Open paper trades</label><strong id="siteOpenPaper">LOADING</strong><small>No real orders</small></div></section>
 <div class="section-head"><div><h3>15-MINUTE PRIMARY MARKETS</h3><p>MAIN DIRECTION · LIVE EVIDENCE · RISK · MARKET MOMENTUM</p></div><div class="section-meta" id="marketCount">0 MARKETS</div></div>
 <div class="shared-market-clocks" aria-label="15-minute market countdown"><div class="btc-window-clock"><div class="quarter-timer" data-market-clock data-timeframe="15"><span>15 MIN MARKET</span><b>--:--</b><small>TIME LEFT IN MARKET</small></div></div></div>
  <div class="layout"><section class="panel"><div class="panel-title"><h4>PRIMARY CRYPTO RADAR</h4><span>15M CALLS · INDEPENDENT SCALP METER</span></div><div class="asset-grid" id="markets"><div class="empty">Waiting for fresh 15-minute market evidence. No sample calls are shown.</div></div></section>
@@ -6287,7 +6287,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
 </style>
 <script id="obsidian-verified-overview-stats">
 (()=>{
- const ids=["siteSettledCount","siteWinRate","siteCurrentStreak","siteBestStreak","siteOpenPaper"];
+ const ids=["siteSettledCount","siteWinRate","siteOutcomeMix","siteCurrentStreak","siteBestStreak","siteOpenPaper"];
  if(!ids.every(id=>document.getElementById(id)))return;
  const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
  async function load(){
@@ -6295,14 +6295,14 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
    const response=await fetch("/api/v1/paper/dashboard",{credentials:"same-origin",cache:"no-store"});
    const data=await response.json().catch(()=>({}));
    if(response.status===401){
-    put("siteSettledCount","SIGN IN");put("siteWinRate","—");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
+    put("siteSettledCount","SIGN IN");put("siteWinRate","—");put("siteOutcomeMix","—");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
     const note=document.getElementById("siteSettledNote");if(note)note.textContent="Sign in to view your private verified paper record";return;
    }
    if(!response.ok)throw new Error(data.detail||"Personal performance feed unavailable");
    const a=data.account||{};
    const wins=Number(a.wins||0),losses=Number(a.losses||0),flips=Number(a.flips||0),ties=Number(a.ties||0);
    put("siteSettledCount",String(Number(a.closed||0)));
-   put("siteWinRate",a.win_rate==null?"NO SAMPLE":Number(a.win_rate).toFixed(1)+"%");
+   put("siteWinRate",a.win_rate==null?"NO SAMPLE":Number(a.win_rate).toFixed(1)+"%");const outcomeTotal=wins+losses+flips;const mixPct=value=>outcomeTotal?Math.round(value/outcomeTotal*100):0;put("siteOutcomeMix",outcomeTotal?`W ${mixPct(wins)}% · F ${mixPct(flips)}% · L ${mixPct(losses)}%`:"NO SETTLED SAMPLE");
    const streak=Number(a.current_streak||0),kind=String(a.current_streak_type||"").toUpperCase();
    put("siteCurrentStreak",streak?(streak+" "+(kind==="LOSS"?"LOSSES":"WINS")):"0");
    put("siteBestStreak",String(Number(a.best_win_streak||0)));
@@ -6310,7 +6310,7 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
    const note=document.getElementById("siteSettledNote");
    if(note)note.textContent=wins+"W · "+losses+"L · "+flips+" FLIPS · "+ties+" TIES · "+String(data.plan||"").toUpperCase()+" PRIVATE PAPER ACCOUNT";
   }catch(_){
-   put("siteSettledCount","UNAVAILABLE");put("siteWinRate","UNAVAILABLE");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
+   put("siteSettledCount","UNAVAILABLE");put("siteWinRate","UNAVAILABLE");put("siteOutcomeMix","—");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
    const note=document.getElementById("siteSettledNote");if(note)note.textContent="Could not load verified personal results · retrying";
   }
  }
