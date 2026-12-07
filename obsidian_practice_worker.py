@@ -1541,7 +1541,12 @@ def publish_worker_strategy_updates(updates, recipient_user_id=None, global_upda
             return True
         print("JARVIS_STRATEGY_COLUMNS_REJECTED", flush=True)
     except Exception as exc:
-        print(f"JARVIS_STRATEGY_COLUMNS_FAILED error={type(exc).__name__}", flush=True)
+        status = getattr(exc, "code", None)
+        print(
+            f"JARVIS_STRATEGY_COLUMNS_FAILED error={type(exc).__name__} "
+            f"status={status if status is not None else 'unknown'}",
+            flush=True,
+        )
     return False
 
 
