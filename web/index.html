@@ -2024,34 +2024,31 @@ function renderCoinbaseBTCPanel(){
 
 function marketWindowClockHTML(m){
  const timeframe=Number(m.timeframe);
- if(![5,15].includes(timeframe))return '';
- const count=60/timeframe;
+ if(timeframe!==15)return '';
+ const spanMinutes=15,windowCount=4;
  let tiles='';
- for(let i=0;i<count;i++){
-  const from=i*timeframe,to=from+timeframe;
+ for(let i=0;i<windowCount;i++){
+  const from=i*spanMinutes,to=from+spanMinutes;
   const mm=v=>String(v).padStart(2,'0');
-  const label=timeframe===5?'M'+mm(i+1):'Q'+(i+1);
-  tiles+='<div class="quarter-timer" data-window-index="'+i+'"><span>'+label+' · :'+mm(from)+'–'+(to===60?':00':':'+mm(to))+'</span><b>'+timeframe+':00</b><small>WINDOW</small></div>';
+  tiles+='<div class="quarter-timer" data-window-index="'+i+'"><span>Q'+(i+1)+' · :'+mm(from)+'–'+(to===60?':00':':'+mm(to))+'</span><b>15:00</b><small>WINDOW</small></div>';
  }
- return '<div class="btc-window-clock" data-market-window data-timeframe="'+timeframe+'">'+tiles+'</div>';
+ return '<div class="btc-window-clock" data-market-window data-timeframe="15">'+tiles+'</div>';
 }
 function updateMarketWindowClocks(){
- const now=Date.now(),minute=Math.floor(now/60000),second=now%60000;
+ const hourMs=3600000,quarterMs=900000,elapsedInHour=Date.now()%hourMs;
+ const activeIndex=Math.min(3,Math.floor(elapsedInHour/quarterMs));
  const format=ms=>{const total=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');};
  document.querySelectorAll('[data-market-window]').forEach(node=>{
-  const timeframe=Number(node.dataset.timeframe),span=timeframe*60000;
-  const elapsedInHour=(minute%60)*60000+second;
-  const activeIndex=Math.floor(elapsedInHour/span);
   node.querySelectorAll('[data-window-index]').forEach(tile=>{
    const index=Number(tile.dataset.windowIndex),clock=tile.querySelector('b'),label=tile.querySelector('small');
-   const start=index*span,end=start+span;
+   const start=index*quarterMs,end=start+quarterMs;
    tile.classList.remove('active','upcoming');
    if(index===activeIndex){
     tile.classList.add('active');clock.textContent=format(end-elapsedInHour);label.textContent='LIVE · TIME LEFT';
    }else if(index>activeIndex){
     tile.classList.add('upcoming');clock.textContent=format(start-elapsedInHour);label.textContent='STARTS IN';
    }else{
-    tile.classList.add('upcoming');clock.textContent=format(3600000-elapsedInHour+start);label.textContent='NEXT HOUR';
+    tile.classList.add('upcoming');clock.textContent=format(hourMs-elapsedInHour+start);label.textContent='NEXT HOUR';
    }
   });
  });
