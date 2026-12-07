@@ -50,7 +50,7 @@ FRESH_RUN = os.getenv("PRACTICE_FRESH_RUN", "false").strip().lower() == "true"
 SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "15")))
 SCAN_TIMEFRAMES = (5, 15)  # Keep the active strategy focused on the requested fast horizons.
 BASE = "https://data-api.binance.vision/api/v3/"
-ASSETS = ("BTC", "ETH", "SOL")  # Existing baseline scanner remains unchanged.
+ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")  # Seven-market global Jarvis scanner.
 MEMBER_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 MEMBER_COINBASE_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "HYPE")
 STOP = False
