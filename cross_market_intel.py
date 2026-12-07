@@ -178,6 +178,20 @@ def _coinglass(asset):
         if cached and now - cached[0] <= _COINGLASS_TTL:
             return {**cached[1], "cached": True,
                     "age_seconds": round(now - cached[0], 2)}
+        rejected_probe = dict(_COINGLASS_AUTH_PROBE) if _COINGLASS_AUTH_PROBE else None
+    # A single provider auth/plan rejection disables this optional feed for the
+    # process. Do not hammer every asset with endpoints the account cannot use.
+    # Coinbase, Kraken, OKX and Binance remain independent live market sources.
+    if rejected_probe and rejected_probe.get("status") == "AUTH_REJECTED":
+        result = {
+            "status": "UNAVAILABLE", "available": False, "symbol": symbol,
+            "auth_probe": rejected_probe, "valid_endpoints": [],
+            "errors": ["CoinGlass plan or key is not authorized; using independent exchange feeds"],
+            "note": "Optional derivatives source unavailable; exchange market data remains active.",
+        }
+        with _COINGLASS_CACHE_LOCK:
+            _COINGLASS_CACHE[symbol] = (now, result)
+        return {**result, "cached": False, "age_seconds": 0.0}
     headers = {"CG-API-KEY": _COINGLASS_KEY}
     base = "https://open-api-v4.coinglass.com/api"
     result = {"status": "UNAVAILABLE", "available": False, "symbol": symbol}
