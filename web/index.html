@@ -1951,15 +1951,16 @@ function renderPremiumMarketIntel(m){
 }
 
 function renderIndependentStrategyPanel(m){
- const asset=String(m.asset||'').toUpperCase(),timeframe=marketTimeframeMinutes(m.timeframe??m.timeframe_minutes)||5,key=asset+':'+timeframe,event=liveStrategies[key]||{},memberEvent=liveMemberStrategies[key]||{};
+ const asset=String(m.asset||'').toUpperCase(),timeframe=marketTimeframeMinutes(m.timeframe??m.timeframe_minutes)||5,key=asset+':'+timeframe,event=liveStrategies[asset+':'+timeframe]||{},memberEvent=liveMemberStrategies[asset+':'+timeframe]||{};
  const windowSeconds=timeframe*60,nowSeconds=Math.floor((Date.now()+jarvisServerClockOffsetMs)/1000),currentWindowStart=Math.floor(nowSeconds/windowSeconds)*windowSeconds;
  const plans=Number(event.market_window_start||0)===currentWindowStart&&Array.isArray(event.strategies)?event.strategies:[];
  const memberPlans=Number(memberEvent.market_window_start||0)===currentWindowStart&&Array.isArray(memberEvent.strategies)?memberEvent.strategies:[];
  const premiumTier=['member-premium','member-insane','member-owner'].some(c=>document.body.classList.contains(c));
- const names=asset==='BTC'&&premiumTier&&[5,15].includes(timeframe)?['INITIAL','SCALP','SNIPE','FLIP']:['INITIAL'];
+ const names=['INITIAL','SCALP','SNIPE','FLIP'];
+ const visibleNames=asset==='BTC'&&premiumTier&&[5,15].includes(timeframe)?names:['INITIAL'];
  const baseByName=Object.fromEntries(plans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
  const memberByName=Object.fromEntries(memberPlans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
- const byName=Object.fromEntries(names.map(name=>{
+ const byName=Object.fromEntries(visibleNames.map(name=>{
   const base=baseByName[name]||{},overlay=memberByName[name]||{};
   return [name,{
    ...base,
@@ -1999,7 +2000,7 @@ function renderIndependentStrategyPanel(m){
  const fmtPrice=v=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:Number(v)>=100?2:6});
  const pct=v=>Number.isFinite(Number(v))?Math.max(0,Math.min(100,Number(v))):0;
  const bar=(label,value,cls,display)=>'<div class="strategy-meter"><div><span>'+label+'</span><b>'+(display||Math.round(pct(value))+'%')+'</b></div><i><em class="'+cls+'" style="width:'+pct(value)+'%"></em></i></div>';
- const cards=names.map(name=>{
+ const cards=visibleNames.map(name=>{
   const p=byName[name]||{},quick=p.quick_exit||p,risk=p.risk_hold||{};
   const score=Number(p.evidence_pct??p.call_confidence_pct??0)||0;
   const holdRaw=risk.hold_confidence_pct??risk.hold_pct??p.hold_confidence_pct??p.hold_pct;
