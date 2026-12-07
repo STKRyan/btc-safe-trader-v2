@@ -12,7 +12,7 @@ from datetime import datetime, timezone, date
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request as FastAPIRequest, HTTPException
 from research_auth import internal_research_authorized
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError

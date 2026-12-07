@@ -369,6 +369,7 @@ class DashboardHtmlTests(unittest.TestCase):
         source = HTML.read_text(encoding='utf-8')
         sw = (ROOT / 'web' / 'sw.js').read_text(encoding='utf-8')
         self.assertIn('@app.get("/manifest.webmanifest")', app)
+        self.assertIn('JSONResponse', app.split('@app.get("/manifest.webmanifest")')[0])
         self.assertIn('"display": "standalone"', manifest)
         self.assertIn('rel="manifest" href="/manifest.webmanifest"', source)
         self.assertIn('apple-mobile-web-app-capable', source)
