@@ -48,15 +48,16 @@ class JarvisIndependentAccountTests(unittest.TestCase):
         self.assertTrue(callable(account_learning_gate))
         self.assertTrue(callable(learning_review))
 
-    def test_scoreboard_uses_preserved_history_without_reset_filter(self):
+    def test_scoreboard_resets_only_display_for_specialists_and_preserves_learning(self):
         from pathlib import Path
         root = Path(__file__).resolve().parents[1]
         source = (root / "jarvis_strategy_accounts.py").read_text()
         migration = (root / "migrations" / "023_jarvis_strategy_performance_reset.sql").read_text()
-        self.assertIn("performance_reset_at", source)
+        self.assertIn("display_reset_v2_at", source)
         self.assertIn("WHERE p.status='CLOSED'", source)
         self.assertNotIn("p.closed_at >= a.baseline_at", source)
         self.assertIn('"win_rate_pct": round(100 * int(wins or 0) / decisive, 1) if decisive else None', source)
+        self.assertIn("SET display_reset_v2_at=now()", source)
         self.assertIn("'scalp','snipe','flip'", migration)
         self.assertNotIn("DELETE FROM", migration)
         self.assertNotIn("TRUNCATE", migration)
