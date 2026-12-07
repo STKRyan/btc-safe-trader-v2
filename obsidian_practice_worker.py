@@ -2051,13 +2051,14 @@ def scan_member_auto_paper_trades(conn):
                         continue
                     if float(today_strategy_pnl or 0) <= -(strategy_snapshot["starting_balance"] * 0.03):
                         print(f"JARVIS_STRATEGY_DAILY_LOCK strategy={strategy} pnl={float(today_strategy_pnl or 0):.2f} analysis_continues=true", flush=True)
-                        locked_plan = strategy_display.get((asset, timeframe), {}).get(strategy.upper())
-                        if locked_plan:
-                            locked_plan.update({
-                                "status": "ENTRY LOCKED",
-                                "action": "DIRECTION CONFIRMED · STRATEGY LOSS LIMIT",
-                                "entry_block_reason": "This strategy reached its daily paper-loss limit. Jarvis continues monitoring; new entries are paused.",
-                            })
+                        for locked_tf in (5, 15):
+                            locked_plan = strategy_display.get((asset, locked_tf), {}).get(strategy.upper())
+                            if locked_plan:
+                                locked_plan.update({
+                                    "status": "ENTRY LOCKED",
+                                    "action": "DIRECTION CONFIRMED · STRATEGY LOSS LIMIT",
+                                    "entry_block_reason": "This strategy reached its daily paper-loss limit. Jarvis continues monitoring; new entries are paused.",
+                                })
                         continue
                     reserved = conn.execute(
                         "SELECT COALESCE(sum(notional),0) FROM obsidian_member_paper_positions "
