@@ -81,29 +81,6 @@ def _member_plan(raw_session: str) -> str:
             if owner_email and hmac.compare_digest(str(identity[1]).strip().lower(), owner_email):
                 return "insane"
 
-            # One-time 24-hour Premium welcome access for every active account.
-            # Existing members are seeded together on rollout; accounts created later
-            # receive their own window on first authenticated access. ON CONFLICT keeps
-            # repeated requests from resetting or extending anyone's trial.
-            conn.execute(
-                """CREATE TABLE IF NOT EXISTS app_premium_trials (
-                     user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
-                     granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                     expires_at TIMESTAMPTZ NOT NULL
-                   )"""
-            )
-            conn.execute(
-                """INSERT INTO app_premium_trials(user_id, granted_at, expires_at)
-                   SELECT id, now(), now() + interval '24 hours'
-                   FROM app_users WHERE status='active'
-                   ON CONFLICT (user_id) DO NOTHING"""
-            )
-            conn.execute(
-                """INSERT INTO app_premium_trials(user_id, granted_at, expires_at)
-                   VALUES(%s, now(), now() + interval '24 hours')
-                   ON CONFLICT (user_id) DO NOTHING""",
-                (identity[0],),
-            )
             row = conn.execute(
                 """SELECT CASE
                      WHEN g.plan='insane' OR (b.status IN ('active','trialing') AND b.plan='insane') THEN 'insane'
@@ -111,7 +88,6 @@ def _member_plan(raw_session: str) -> str:
                      WHEN g.plan='premium' OR (b.status IN ('active','trialing') AND b.plan='premium') THEN 'premium'
                      WHEN tg.plan='premium' THEN 'premium'
                      WHEN tg.plan='standard' THEN 'standard'
-                     WHEN t.expires_at > now() THEN 'premium'
                      WHEN g.plan='standard' OR (b.status IN ('active','trialing') AND b.plan='standard') THEN 'standard'
                      ELSE 'free' END
                    FROM app_sessions s JOIN app_users u ON u.id=s.user_id
@@ -119,7 +95,6 @@ def _member_plan(raw_session: str) -> str:
                    LEFT JOIN app_membership_grants g ON g.user_id=u.id
                      AND (g.expires_at IS NULL OR g.expires_at > now())
                    LEFT JOIN app_temporary_membership_grants tg ON tg.user_id=u.id AND tg.expires_at > now()
-                   LEFT JOIN app_premium_trials t ON t.user_id=u.id
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
                      AND u.status='active'
                    LIMIT 1""",
@@ -1886,6 +1861,13 @@ async def market_research(asset: str = "BTC", q: str = ""):
 
 
 
+async def _broadcast_initial_call(event: dict, previous: dict | None):
+    try:
+        await broadcast(event, previous)
+    except Exception as exc:
+        print("Jarvis initial-call broadcast failed: " + type(exc).__name__, flush=True)
+
+
 @app.post("/api/v1/jarvis/initial-call")
 async def ingest_jarvis_initial_call(request: FastAPIRequest):
     """Authenticated worker-to-dashboard bridge for qualified Initial direction calls."""
@@ -1957,7 +1939,7 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
     previous_signal = latest_signals.get(key)
     latest_signals[key] = event
     asyncio.create_task(persist_signal(event))
-    await broadcast(event, previous_signal)
+    asyncio.create_task(_broadcast_initial_call(event, previous_signal))
     return {"ok": True, "asset": asset, "timeframe": timeframe, "side": side,
             "received_at": event["server_received_at"]}
 
