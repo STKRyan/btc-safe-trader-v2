@@ -6,3 +6,4 @@ cryptography>=44,<46
 polymarket-us==2.4.1
 google-auth>=2.35,<3
 websocket-client>=1.8,<2
+pywebpush>=2.0,<3
