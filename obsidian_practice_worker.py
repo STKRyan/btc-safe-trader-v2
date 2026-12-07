@@ -1613,8 +1613,9 @@ def publish_initial_market_call(asset, timeframe, evidence):
     if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
         return False
     consensus = evidence.get("brain_consensus") or {}
-    is_watch = bool(evidence.get("initial_watch")) or str(evidence.get("direction") or "").upper() == "WATCH"
-    is_lean = bool(evidence.get("initial_lean")) and not is_watch
+    # Initial is the end-window forecast, never a one-brain lean.
+    is_watch = False
+    is_lean = False
     votes = int(consensus.get("votes", 0) or 0)
     active = int(consensus.get("active_brains", 0) or 0)
     score = float(evidence.get("evidence_score") or 0)
@@ -1635,12 +1636,7 @@ def publish_initial_market_call(asset, timeframe, evidence):
             flush=True,
         )
         return False
-    if is_watch:
-        return False
-    if is_lean:
-        if votes < 1 or active < 1 or votes > active or score < 70:
-            return False
-    elif votes < 2 or active < 2 or votes <= active / 2 or score < 65:
+    if votes < 2 or active < 2 or active > 3 or votes > active or votes <= active / 2 or score < 65:
         return False
     def compact_brain(report):
         report = report or {}
