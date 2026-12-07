@@ -155,6 +155,15 @@ def _insert_engine(conn, rows, table):
     return count
 
 
+def _verified_scoreboards(conn, user_id):
+    from jarvis_strategy_accounts import load_all_accounts
+    accounts = load_all_accounts(conn, user_id)
+    fields = ("wins", "losses", "flips", "ties", "win_rate_pct",
+              "current_win_streak", "best_win_streak", "settled_trades")
+    return {name: {key: account.get(key) for key in fields}
+            for name, account in accounts.items()}
+
+
 def restore_from_legacy():
     source = os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip()
     token = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
@@ -182,9 +191,12 @@ def restore_from_legacy():
         prior = conn.execute(
             "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_history_v1'"
         ).fetchone()
-        if prior:
-            return {"ok": True, "already_imported": True, "imported": prior[0]}
         user_id = _owner(conn)
+        if prior:
+            from jarvis_strategy_accounts import ensure_accounts
+            ensure_accounts(conn, [user_id])
+            verified = _verified_scoreboards(conn, user_id)
+            return {"ok": True, "already_imported": True, "imported": prior[0], "verified": verified}
         from jarvis_learning import ensure_schema
         from jarvis_strategy_accounts import ensure_accounts
         ensure_schema(conn)
@@ -211,8 +223,9 @@ def restore_from_legacy():
             "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_history_v1',%s)",
             (Jsonb(counts),),
         )
+        verified = _verified_scoreboards(conn, user_id)
         conn.commit()
-    return {"ok": True, "imported": counts,
+    return {"ok": True, "imported": counts, "verified": verified,
             "note": "Scalp, Snipe and Flip display reset markers were preserved; their older journal rows remain available for learning."}
 
 
