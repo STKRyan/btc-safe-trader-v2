@@ -2009,7 +2009,8 @@ function renderIndependentStrategyPanel(m){
   const safeAction=String(risk.safe_exit_action||p.safe_exit_action||(safeExit!==null&&safeExit!==undefined?'HOLD TOWARD SAFE EXIT':'WAIT FOR CONFIRMED ENTRY'));
   const lastExit=p.last_exit&&Date.now()/1000-Number(p.last_exit.closed_at||0)<90?p.last_exit:null;
   const status=String(p.status||'WATCHING'),reason=p.entry_block_reason||'Waiting for qualified evidence and fresh order-book depth';
-  const riskTagHtml=String(p.risk_tier||'').toUpperCase()==='HIGH_FLIP_RISK'?'<em class="strategy-risk-tag">RISKY</em>':'';
+  const riskTier=String(p.risk_tier||'').toUpperCase();
+  const riskTagHtml=(riskTier.includes('RISK')||riskTier==='HIGH'||p.risky_call_qualified===true)?'<em class="strategy-risk-tag">RISKY</em>':'';
   const entryLabel=direction==='DOWN'?'SELL / SHORT':direction==='UP'?'BUY IN':'WAIT FOR ENTRY';
   const exitLabel=direction==='DOWN'?'COVER / TAKE PROFIT':direction==='UP'?'SELL / TAKE PROFIT':'TARGET NOT SET';
   const exitState=active?safeAction:'SAFE EXIT WAITING FOR ENTRY';
