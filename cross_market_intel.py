@@ -168,6 +168,7 @@ def _kalshi(asset):
 
 
 def _coinglass(asset):
+    global _COINGLASS_AUTH_PROBE
     if not _COINGLASS_KEY:
         return {"status": "NOT_CONFIGURED", "available": False,
                 "note": "COINGLASS_API_KEY is not configured; no fabricated derivatives data."}
@@ -239,7 +240,6 @@ def _coinglass(asset):
     # a missing/invalid key from a market-endpoint permission issue without
     # ever logging or returning the secret.
     if not valid and any("CG_CODE_401" in item for item in errors):
-        global _COINGLASS_AUTH_PROBE
         with _COINGLASS_AUTH_PROBE_LOCK:
             if _COINGLASS_AUTH_PROBE is None:
                 try:
