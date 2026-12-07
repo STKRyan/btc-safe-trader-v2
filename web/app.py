@@ -106,15 +106,19 @@ def _member_plan(raw_session: str) -> str:
             )
             row = conn.execute(
                 """SELECT CASE
-                     WHEN g.plan='insane' THEN 'insane'
+                     WHEN g.plan='insane' OR (b.status IN ('active','trialing') AND b.plan='insane') THEN 'insane'
+                     WHEN g.plan='premium' OR (b.status IN ('active','trialing') AND b.plan='premium') THEN 'premium'
+                     WHEN tg.plan='insane' THEN 'insane'
+                     WHEN tg.plan='premium' THEN 'premium'
+                     WHEN tg.plan='standard' THEN 'standard'
                      WHEN t.expires_at > now() THEN 'premium'
-                     WHEN g.plan IN ('standard','premium') THEN g.plan
-                     WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
+                     WHEN g.plan='standard' OR (b.status IN ('active','trialing') AND b.plan='standard') THEN 'standard'
                      ELSE 'free' END
                    FROM app_sessions s JOIN app_users u ON u.id=s.user_id
                    LEFT JOIN app_billing_accounts b ON b.user_id=u.id
                    LEFT JOIN app_membership_grants g ON g.user_id=u.id
                      AND (g.expires_at IS NULL OR g.expires_at > now())
+                   LEFT JOIN app_temporary_membership_grants tg ON tg.user_id=u.id AND tg.expires_at > now()
                    LEFT JOIN app_premium_trials t ON t.user_id=u.id
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
                      AND u.status='active'
