@@ -1968,9 +1968,9 @@ def scan_member_auto_paper_trades(conn):
                                 if requested_strategy == "snipe":
                                     evidence_cache[evidence_key] = snipe_strategy_decision(asset, timeframe, conn)
                                 elif requested_strategy == "scalp":
+                                    # SCALP is an independent strategy; never relabel
+                                    # a high-flip fallback as a scalp entry.
                                     evidence_cache[evidence_key] = scalp_strategy_decision(asset, timeframe, conn)
-                                    if evidence_cache[evidence_key] is None:
-                                        evidence_cache[evidence_key] = high_flip_fallback_decision(asset, timeframe, conn)
                                 elif requested_strategy in ("risky", "flip", "hold"):
                                     evidence_cache[evidence_key] = three_brain_decision(asset, timeframe, conn)
                                 else:
