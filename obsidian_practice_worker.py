@@ -1405,6 +1405,20 @@ def settle_member_paper_positions(conn):
                 f"net_pct={net:.4f} pnl={pnl:.4f}",
                 flush=True,
             )
+            if outcome == "WIN":
+                publish_worker_notification({
+                    "id": f"jarvis-win-{position_id}",
+                    "event_type": "WIN",
+                    "importance": "high",
+                    "title": f"JARVIS WIN CONFIRMED · {str(asset).upper()}",
+                    "body": f"{str(strategy).upper()} paper call settled positive. Net result: +${pnl:.2f}.",
+                    "asset": str(asset).upper(),
+                    "strategy": str(strategy).upper(),
+                    "timeframe": f"{int(timeframe)}m",
+                    "outcome": "WIN",
+                    "pnl": round(float(pnl), 2),
+                    "settled_at": now.isoformat(),
+                })
         except psycopg.OperationalError as exc:
             print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
             raise
@@ -1412,6 +1426,31 @@ def settle_member_paper_positions(conn):
             print(f"MEMBER_PAPER_SETTLE_RETRY id={position_id} error={type(exc).__name__}", flush=True)
 
 
+
+
+def publish_worker_notification(notification):
+    """Send a settled paper outcome to connected desktop/mobile Jarvis clients."""
+    if not isinstance(notification, dict):
+        return False
+    url = os.getenv(
+        "OBSIDIAN_WORKER_NOTIFICATION_URL",
+        "https://obsidian-live-market-intelligence.onrender.com/api/v1/jarvis/worker-notification",
+    ).strip()
+    headers = {"User-Agent": "Jarvis-Outcome-Notifier/1.0", "Accept": "application/json",
+               "Content-Type": "application/json"}
+    headers.update(internal_research_headers())
+    if "X-Obsidian-Research-Token" not in headers:
+        print("JARVIS_WIN_NOTIFICATION_SKIPPED reason=service_auth_not_configured", flush=True)
+        return False
+    try:
+        req = Request(url, data=json.dumps(notification).encode("utf-8"),
+                      headers=headers, method="POST")
+        with urlopen(req, timeout=8) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        return bool(result.get("ok"))
+    except Exception as exc:
+        print(f"JARVIS_WIN_NOTIFICATION_FAILED error={type(exc).__name__}", flush=True)
+        return False
 
 
 def publish_initial_market_call(asset, timeframe, evidence):
@@ -1562,6 +1601,29 @@ def scan_member_auto_paper_trades(conn):
     ensure_strategy_accounts(conn, [row[0] for row in members])
     sync_strategy_account_events(conn)
     evidence_cache = {}
+    # Publish the primary outlook for every market first, BTC first. Specialist
+    # scans must never delay the dashboard's Initial column for other assets.
+    initial_scan_order = ("BTC",) + tuple(a for a in MEMBER_ASSETS if a != "BTC")
+    for initial_asset in initial_scan_order:
+        for initial_timeframe in SCAN_TIMEFRAMES:
+            if STOP:
+                break
+            initial_key = (initial_asset, initial_timeframe, "initial")
+            try:
+                initial_evidence = three_brain_decision(
+                    initial_asset, initial_timeframe, conn, primary_initial=True,
+                )
+                evidence_cache[initial_key] = initial_evidence
+                if initial_evidence:
+                    publish_initial_market_call(initial_asset, initial_timeframe, initial_evidence)
+            except Exception as exc:
+                evidence_cache[initial_key] = None
+                print(
+                    f"JARVIS_INITIAL_SCAN_RETRY asset={initial_asset} "
+                    f"tf={initial_timeframe}m error={type(exc).__name__}",
+                    flush=True,
+                )
+
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
             # INITIAL is the primary market call and must not disappear merely
