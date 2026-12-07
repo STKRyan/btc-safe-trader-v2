@@ -79,16 +79,19 @@ def account_snapshot(conn, user_id, strategy):
     row = conn.execute("""
       SELECT a.starting_balance,a.profit_goal,
              COALESCE(sum(e.pnl),0),
-             count(e.id),
-             count(e.id) FILTER (WHERE e.outcome='WIN'),
-             count(e.id) FILTER (WHERE e.outcome='LOSS'),
-             count(e.id) FILTER (WHERE e.outcome='FLIP'),
-             count(e.id) FILTER (WHERE e.outcome='TIE')
+             count(e.id) FILTER (WHERE a.strategy NOT IN ('scalp','snipe','flip')
+               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at)),
+             count(e.id) FILTER (WHERE e.outcome='WIN' AND (a.strategy NOT IN ('scalp','snipe','flip')
+               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))),
+             count(e.id) FILTER (WHERE e.outcome='LOSS' AND (a.strategy NOT IN ('scalp','snipe','flip')
+               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))),
+             count(e.id) FILTER (WHERE e.outcome='FLIP' AND (a.strategy NOT IN ('scalp','snipe','flip')
+               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))),
+             count(e.id) FILTER (WHERE e.outcome='TIE' AND (a.strategy NOT IN ('scalp','snipe','flip')
+               OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at)))
       FROM jarvis_strategy_accounts a
       LEFT JOIN jarvis_strategy_account_events e
         ON e.user_id=a.user_id AND e.strategy=a.strategy
-       AND (a.strategy NOT IN ('scalp','snipe','flip')
-            OR e.recorded_at >= COALESCE(a.performance_reset_at,a.baseline_at))
       WHERE a.user_id=%s AND a.strategy=%s
       GROUP BY a.user_id,a.strategy
     """, (user_id, strategy)).fetchone()
@@ -152,13 +155,14 @@ def account_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sam
     if not row:
         return True, 0, None
     baseline_at = row[0]
+    # Use the complete historical journal for learning; the scoreboard reset
+    # must never wipe or blind the decision gate to earlier market outcomes.
     outcomes = conn.execute("""
       SELECT outcome FROM jarvis_strategy_journal
       WHERE user_id=%s AND asset=%s AND timeframe_minutes=%s AND strategy=%s
-        AND settled_at IS NOT NULL AND settled_at >= %s
-        AND outcome IN ('WIN','LOSS')
+        AND settled_at IS NOT NULL AND outcome IN ('WIN','LOSS')
       ORDER BY settled_at DESC LIMIT 20
-    """, (user_id, str(asset).upper(), int(timeframe), strategy.upper(), baseline_at)).fetchall()
+    """, (user_id, str(asset).upper(), int(timeframe), strategy.upper())).fetchall()
     sample = len(outcomes)
     if sample < int(minimum_sample):
         return True, sample, None
@@ -181,9 +185,9 @@ def learning_review(conn, user_id, strategy, limit=40):
     rows = conn.execute("""
       SELECT outcome,exit_reason,entry_evidence
       FROM jarvis_strategy_journal
-      WHERE user_id=%s AND strategy=%s AND settled_at >= %s
+      WHERE user_id=%s AND strategy=%s AND settled_at IS NOT NULL
       ORDER BY settled_at DESC LIMIT %s
-    """, (user_id, strategy.upper(), account[0], max(1, min(100, int(limit)) ))).fetchall()
+    """, (user_id, strategy.upper(), max(1, min(100, int(limit)) ))).fetchall()
     def reasons(items):
         counts = {}
         for item in items:
