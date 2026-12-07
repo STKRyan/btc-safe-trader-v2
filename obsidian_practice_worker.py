@@ -428,24 +428,38 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         }
 
     brain1 = market_brain(asset, timeframe)
-    if not brain1:
-        if primary_initial:
-            chart = chart_brain(asset, timeframe)
-            return initial_fallback(
-                None, chart, None, None,
-                "Chart lean only; fresh order-flow and order-book confirmation is unavailable.",
-            )
-        print(f"OBSIDIAN_BRAIN_STATUS asset={asset} tf={timeframe}m brain1=ABSTAIN reason=binance_price_flow_book_or_candle_confirmation_missing", flush=True)
+    if not brain1 and not primary_initial:
+        print(f"OBSIDIAN_BRAIN_STATUS asset={asset} tf={timeframe}m brain1=ABSTAIN reason=binance_flow_missing_specialist_requires_primary_flow", flush=True)
         return None
-    coinbase = challenge_brain(asset, brain1)
-    okx = okx_flow_snapshot(asset, brain1["price"])
+    if not brain1:
+        print(
+            f"OBSIDIAN_BRAIN_STATUS asset={asset} tf={timeframe}m "
+            "brain1=ABSTAIN reason=continuing_with_chart_and_cross_venue_brains",
+            flush=True,
+        )
+        brain1 = {}
     brain2 = chart_brain(asset, timeframe)
+    kraken = kraken_snapshot(asset)
+    try:
+        kraken_bid = float(kraken.get("best_bid")) if kraken.get("best_bid") is not None else None
+        kraken_ask = float(kraken.get("best_ask")) if kraken.get("best_ask") is not None else None
+        kraken_mid = (kraken_bid + kraken_ask) / 2.0 if kraken_bid and kraken_ask else None
+    except (TypeError, ValueError):
+        kraken_mid = None
+    reference_price = float(brain1.get("price") or kraken_mid or 0)
+    if reference_price > 0:
+        coinbase = challenge_brain(asset, {"price": reference_price})
+        okx = okx_flow_snapshot(asset, reference_price)
+    else:
+        coinbase = {"available": False, "fresh": False, "decision": "VETO",
+                    "reason": "No independent reference price for Coinbase divergence check"}
+        okx = {"available": False, "fresh": False,
+               "reason": "No independent reference price for OKX divergence check"}
     bot_brain = bot_brain_snapshot(conn, asset, timeframe) if conn is not None else {
         "available": False, "side": None, "source_count": 0
     }
     research = market_research_snapshot(asset)
     cross_market = cross_market_snapshot(asset)
-    kraken = kraken_snapshot(asset)
     try:
         kraken_imbalance = float(kraken.get("imbalance_top10")) if kraken.get("imbalance_top10") is not None else None
     except (TypeError, ValueError):
@@ -498,7 +512,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     brain1_report = {
         "name": "BINANCE ORDER FLOW",
         "available": brain1.get("direction") in ("UP", "DOWN"),
-        "fresh": True,
+        "fresh": bool(brain1.get("observed_at") or brain1.get("direction")),
         "side": brain1.get("direction"),
         "confidence": float(brain1.get("evidence_quality") or 0),
         "evidence_quality": float(brain1.get("evidence_quality") or 0),
@@ -597,10 +611,10 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         if value == expected
     )
     return {
-        "symbol": brain1["symbol"],
-        "price": brain1["price"],
-        "suggested_stop_distance_pct": brain1.get("suggested_stop_distance_pct"),
-        "atr_pct": brain1.get("atr_pct"),
+        "symbol": brain1.get("symbol") or f"{asset}USDT",
+        "price": float(brain1.get("price") or reference_price or 0),
+        "suggested_stop_distance_pct": brain1.get("suggested_stop_distance_pct") or brain2.get("atr_pct") or 0.5,
+        "atr_pct": brain1.get("atr_pct") or brain2.get("atr_pct"),
         "timeframe_minutes": timeframe,
         "direction": expected,
         "evidence_score": round(quality, 1),
