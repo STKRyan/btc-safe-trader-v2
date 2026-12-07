@@ -1478,8 +1478,10 @@ def publish_worker_notification(notification):
         return False
 
 
-def publish_worker_strategy_update(asset, timeframe, plans, recipient_user_id):
-    """Publish the current independent strategy columns for one market window."""
+def publish_worker_strategy_updates(updates, recipient_user_id):
+    """Publish a member's complete market/strategy board in one request."""
+    if not updates or not str(recipient_user_id or "").strip():
+        return False
     url = os.getenv(
         "OBSIDIAN_STRATEGY_PUBLISH_URL",
         "https://obsidian-live-market-intelligence.onrender.com/api/v1/jarvis/worker-strategy-update",
@@ -1489,25 +1491,21 @@ def publish_worker_strategy_update(asset, timeframe, plans, recipient_user_id):
     headers.update(internal_research_headers())
     if "X-Obsidian-Research-Token" not in headers:
         return False
-    payload = {
-        "asset": str(asset).upper(), "timeframe": int(timeframe),
-        "strategies": plans, "recipient_user_id": str(recipient_user_id or ""),
-    }
+    payload = {"recipient_user_id": str(recipient_user_id), "updates": updates}
     try:
         req = Request(url, data=json.dumps(payload).encode("utf-8"),
                       headers=headers, method="POST")
-        with urlopen(req, timeout=8) as response:
+        with urlopen(req, timeout=12) as response:
             result = json.loads(response.read().decode("utf-8"))
         if result.get("ok"):
             print(
-                f"JARVIS_STRATEGY_COLUMNS_PUBLISHED asset={asset} tf={timeframe}m "
-                f"columns={result.get('strategies', 0)}",
+                f"JARVIS_STRATEGY_COLUMNS_PUBLISHED member_markets={result.get('markets', 0)}",
                 flush=True,
             )
             return True
-        print(f"JARVIS_STRATEGY_COLUMNS_REJECTED asset={asset} tf={timeframe}m", flush=True)
+        print("JARVIS_STRATEGY_COLUMNS_REJECTED", flush=True)
     except Exception as exc:
-        print(f"JARVIS_STRATEGY_COLUMNS_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
+        print(f"JARVIS_STRATEGY_COLUMNS_FAILED error={type(exc).__name__}", flush=True)
     return False
 
 
@@ -2026,8 +2024,9 @@ def scan_member_auto_paper_trades(conn):
                         f"entry={price:.8f} target={target:.8f} stop={stop:.8f}",
                         flush=True,
                     )
-            # Push one complete set of strategy columns per market after all
-            # strategy checks have run for this member.
+            # Push one complete member board in a single request rather than
+            # issuing a separate network round-trip for every market window.
+            market_updates = []
             for (display_asset, display_tf), by_strategy in strategy_display.items():
                 if "INITIAL" not in by_strategy:
                     by_strategy["INITIAL"] = {
@@ -2036,7 +2035,7 @@ def scan_member_auto_paper_trades(conn):
                         "status": "WATCHING", "evidence_pct": 0,
                         "flip_risk_pct": 100,
                         "entry_block_reason": "Waiting for the independent Initial majority.",
-                        "performance": {},
+                        "performance": strategy_performance_cache.get("initial", {}),
                     }
                 names = ["INITIAL"]
                 if display_asset == "BTC":
@@ -2052,7 +2051,10 @@ def scan_member_auto_paper_trades(conn):
                     })
                     for name in names
                 ]
-                publish_worker_strategy_update(display_asset, display_tf, plans, user_id)
+                market_updates.append({
+                    "asset": display_asset, "timeframe": display_tf, "strategies": plans,
+                })
+            publish_worker_strategy_updates(market_updates, user_id)
         except psycopg.OperationalError as exc:
             print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
             raise
