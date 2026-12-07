@@ -1749,7 +1749,7 @@ def scan_member_auto_paper_trades(conn):
     # scans must never delay the dashboard's Initial column for other assets.
     initial_scan_order = ("BTC",) + tuple(a for a in MEMBER_ASSETS if a != "BTC")
     for initial_asset in initial_scan_order:
-        for initial_timeframe in SCAN_TIMEFRAMES:
+        for initial_timeframe in (5, 15):
             if STOP:
                 break
             initial_key = (initial_asset, initial_timeframe, "initial")
