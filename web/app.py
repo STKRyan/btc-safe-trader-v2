@@ -107,8 +107,8 @@ def _member_plan(raw_session: str) -> str:
             row = conn.execute(
                 """SELECT CASE
                      WHEN g.plan='insane' OR (b.status IN ('active','trialing') AND b.plan='insane') THEN 'insane'
-                     WHEN g.plan='premium' OR (b.status IN ('active','trialing') AND b.plan='premium') THEN 'premium'
                      WHEN tg.plan='insane' THEN 'insane'
+                     WHEN g.plan='premium' OR (b.status IN ('active','trialing') AND b.plan='premium') THEN 'premium'
                      WHEN tg.plan='premium' THEN 'premium'
                      WHEN tg.plan='standard' THEN 'standard'
                      WHEN t.expires_at > now() THEN 'premium'
