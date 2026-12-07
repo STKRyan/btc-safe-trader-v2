@@ -290,7 +290,7 @@ def save_preferences(body: PreferencesBody, request: FastAPIRequest,
             raise HTTPException(status_code=403, detail="One or more trading styles require an upgrade")
         if any(x in {"scalp", "snipe", "flip"} for x in strategies):
             # Specialist strategies are restricted to BTC's 5m and 15m markets.
-            if "BTC" not in assets or any(x not in (5, 15) for x in timeframes):
+            if "BTC" not in assets or not any(x in (5, 15) for x in timeframes):
                 raise HTTPException(status_code=400, detail="Scalp, Snipe and Flip are available only on BTC 5-minute and 15-minute markets")
         if not timeframes or any(x not in limits["timeframes"] for x in timeframes):
             raise HTTPException(status_code=403, detail="One or more timeframes require an upgrade")
