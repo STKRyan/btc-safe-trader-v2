@@ -42,6 +42,7 @@ class MembershipRevokeBody(BaseModel):
 
 class PremiumWindowGrantBody(BaseModel):
     hours: int = Field(ge=24, le=48)
+    plan: str = "premium"
     everyone: bool = True
     email: str | None = None
 
@@ -101,7 +102,7 @@ def _require_owner(user: dict) -> None:
 def _ensure_temporary_grants(conn) -> None:
     conn.execute("""CREATE TABLE IF NOT EXISTS app_temporary_membership_grants (
         user_id UUID PRIMARY KEY REFERENCES app_users(id) ON DELETE CASCADE,
-        plan TEXT NOT NULL CHECK (plan = 'premium'),
+        plan TEXT NOT NULL CHECK (plan IN ('standard','premium','insane')),
         granted_by UUID NOT NULL REFERENCES app_users(id),
         granted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         expires_at TIMESTAMPTZ NOT NULL,
@@ -434,11 +435,12 @@ def admin_members(request: FastAPIRequest, search: str = ""):
         _ensure_temporary_grants(conn)
         rows = conn.execute(
             """SELECT u.email,u.status,
-                      CASE WHEN tg.user_id IS NOT NULL AND COALESCE(g.plan,b.plan,'free') <> 'insane' THEN 'premium'
-                           WHEN g.user_id IS NOT NULL THEN g.plan
-                           WHEN b.status IN ('active','trialing') AND b.plan IN ('standard','premium','insane') THEN b.plan
-                           ELSE 'free' END AS plan,
-                      CASE WHEN tg.user_id IS NOT NULL AND COALESCE(g.plan,b.plan,'free') <> 'insane' THEN 'temporary'
+                      CASE
+                        WHEN g.plan='insane' OR (b.status IN ('active','trialing') AND b.plan='insane') OR tg.plan='insane' THEN 'insane'
+                        WHEN g.plan='premium' OR (b.status IN ('active','trialing') AND b.plan='premium') OR tg.plan='premium' THEN 'premium'
+                        WHEN tg.plan='standard' OR g.plan='standard' OR (b.status IN ('active','trialing') AND b.plan='standard') THEN 'standard'
+                        ELSE 'free' END AS plan,
+                      CASE WHEN tg.user_id IS NOT NULL THEN 'temporary'
                            WHEN g.user_id IS NOT NULL THEN 'manual'
                            WHEN b.status IN ('active','trialing') THEN 'stripe'
                            ELSE 'free' END AS source,
@@ -505,15 +507,19 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
 @router.post("/admin/grant-premium-window")
 def grant_premium_window(body: PremiumWindowGrantBody, request: FastAPIRequest,
                          x_csrf_token: str | None = Header(default=None)):
-    """Owner-only temporary Premium promotion; never changes Stripe billing."""
+    """Owner-only temporary tier promotion; never changes Stripe billing."""
     _require_csrf(request, x_csrf_token)
     owner = _current_user(request)
     _require_owner(owner)
+    plan = (body.plan or "premium").strip().lower()
     if body.hours not in (24, 48):
-        raise HTTPException(status_code=400, detail="Choose a 24 or 48 hour Premium grant")
+        raise HTTPException(status_code=400, detail="Choose a 24 or 48 hour access window")
+    if plan not in PLANS:
+        raise HTTPException(status_code=400, detail="Choose Standard, Premium, or Insane")
     if not body.everyone and not body.email:
         raise HTTPException(status_code=400, detail="Enter a member email or choose everyone")
     with _db() as conn:
+        _ensure_temporary_grants(conn)
         if body.everyone:
             members = conn.execute(
                 """SELECT id,email FROM app_users
@@ -533,30 +539,29 @@ def grant_premium_window(body: PremiumWindowGrantBody, request: FastAPIRequest,
                 raise HTTPException(status_code=404, detail="No active, verified member was found with that email")
             members = [member]
         if not members:
-            return {"ok": True, "granted_count": 0, "hours": body.hours,
+            return {"ok": True, "granted_count": 0, "hours": body.hours, "plan": plan,
                     "expires_at": None, "note": "No eligible registered members were found."}
         for member_id, member_email in members:
-            _ensure_temporary_grants(conn)
             grant = conn.execute(
                 """INSERT INTO app_temporary_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
-                   VALUES(%s,'premium',%s,now(),now() + make_interval(hours => %s),%s)
-                   ON CONFLICT(user_id) DO UPDATE SET plan='premium',granted_by=EXCLUDED.granted_by,
+                   VALUES(%s,%s,%s,now(),now() + make_interval(hours => %s),%s)
+                   ON CONFLICT(user_id) DO UPDATE SET plan=EXCLUDED.plan,granted_by=EXCLUDED.granted_by,
                      granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note
                    RETURNING expires_at""",
-                (member_id, owner["id"], body.hours,
-                 "Owner temporary Premium promotion (%s hours)" % body.hours),
+                (member_id, plan, owner["id"], body.hours,
+                 "Owner temporary %s promotion (%s hours)" % (plan.title(), body.hours)),
             ).fetchone()
             conn.execute(
                 """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
-                   VALUES(%s,'membership.premium_window_granted','success',%s::jsonb)""",
-                (member_id, json.dumps({"plan": "premium", "hours": body.hours,
+                   VALUES(%s,'membership.temporary_tier_window_granted','success',%s::jsonb)""",
+                (member_id, json.dumps({"plan": plan, "hours": body.hours,
                                         "granted_by": owner["id"],
                                         "expires_at": grant[0].isoformat() if grant and grant[0] else None})),
             )
         expires_at = grant[0].isoformat() if grant and grant[0] else None
-    return {"ok": True, "granted_count": len(members), "hours": body.hours,
+    return {"ok": True, "granted_count": len(members), "hours": body.hours, "plan": plan,
             "expires_at": expires_at, "scope": "everyone" if body.everyone else "member",
-            "note": "Temporary Premium access expires automatically. Stripe subscriptions are unchanged."}
+            "note": "Temporary access expires automatically. Stripe subscriptions and permanent grants are unchanged."}
 
 
 @router.post("/admin/revoke")
