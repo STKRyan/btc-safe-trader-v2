@@ -271,7 +271,7 @@ def admin_stripe_status(request: FastAPIRequest):
         },
         "plans": {
             "free": {"amount_cents": 0, "currency": "USD", "access_days": 0},
-            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "interval_count": 1, "interval_label": "1 month", "trial_days": PLANS["standard"]["trial_days"]},
+            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "interval_count": 2, "interval_label": "2 months", "trial_days": PLANS["standard"]["trial_days"]},
             "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "interval_count": 1, "interval_label": "1 month", "trial_days": PLANS["premium"]["trial_days"]},
             "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "interval_count": 2, "interval_label": "2 months", "trial_days": PLANS["insane"]["trial_days"]},
         },
@@ -329,7 +329,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "line_items[0][price_data][unit_amount]": str(product["amount"]),
         "line_items[0][price_data][product_data][name]": product["name"],
         "line_items[0][price_data][recurring][interval]": "month",
-        "line_items[0][price_data][recurring][interval_count]": "1",
+        "line_items[0][price_data][recurring][interval_count]": "2",
         "line_items[0][quantity]": "1",
         "payment_method_collection": "always",
         "billing_address_collection": "auto",
