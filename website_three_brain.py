@@ -32,12 +32,14 @@ def _quality(report: Dict[str, Any]) -> float:
 def build_context_brain(coinbase: Dict[str, Any] | None,
                         okx: Dict[str, Any] | None,
                         existing_bots: Dict[str, Any] | None,
-                        research: Dict[str, Any] | None = None) -> Dict[str, Any]:
+                        research: Dict[str, Any] | None = None,
+                        kraken: Dict[str, Any] | None = None) -> Dict[str, Any]:
     """Brain 3: cross-venue/bot consensus with shared web-research risk context."""
     sources = []
     for name, report, side_key in (
         ("COINBASE", coinbase or {}, "decision"),
         ("OKX", okx or {}, "direction"),
+        ("KRAKEN", kraken or {}, "direction"),
         ("EXISTING_BOTS", existing_bots or {}, "side"),
     ):
         report = report or {}
