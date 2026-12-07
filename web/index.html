@@ -2092,7 +2092,7 @@ function renderMarket(m){
  const hold=holdValue===null?0:holdValue;
  const holdMeterHtml=holdValue===null
   ?'<div class="metric"><div class="metric-head"><span>HOLD METER</span><b>WAIT</b></div><div class="metric-note">Waiting for higher-timeframe hold evidence.</div></div>'
-  :meter('HOLD METER',hold,'hold-fill');
+  :'<div class="metric"><div class="metric-head"><span>HOLD METER</span><b>'+Math.round(hold)+'%</b></div><div class="metric-track"><i class="hold-fill" style="width:'+hold+'%"></i></div></div>';
  const snipePct=value=>value===null||value===undefined||value===''||!Number.isFinite(Number(value))?null:Math.max(0,Math.min(100,Number(value)));
  const snipeUp=snipePct(m.snipe_up_evidence??m.snipe_up_confidence);
  const snipeDown=snipePct(m.snipe_down_evidence??m.snipe_down_confidence);
