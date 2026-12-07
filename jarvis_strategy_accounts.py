@@ -49,6 +49,15 @@ def ensure_accounts(conn, user_ids):
               VALUES(%s,%s) ON CONFLICT(user_id,strategy) DO NOTHING
             """, (user_id, strategy))
 
+    # Start fresh win/loss and streak scoreboards for Scalp, Snipe and Flip only.
+    # Keep all event rows and PnL intact; Initial, Risky and Hold retain their full history.
+    conn.execute("""
+      UPDATE jarvis_strategy_accounts
+      SET performance_reset_at=now()
+      WHERE strategy IN ('scalp','snipe','flip')
+        AND performance_reset_at IS NULL
+    """)
+
 
 def sync_closed_positions(conn):
     """Idempotently import post-baseline closes into the matching isolated ledger."""
