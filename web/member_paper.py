@@ -203,11 +203,7 @@ def _account(conn, user_id, plan="free"):
 
     strategy_rows = conn.execute(
         """SELECT p.strategy,p.outcome FROM obsidian_member_paper_positions p
-           LEFT JOIN jarvis_strategy_accounts a
-             ON a.user_id=p.user_id AND a.strategy=lower(p.strategy)
            WHERE p.user_id=%s AND p.status='CLOSED' AND p.outcome IS NOT NULL
-             AND (lower(p.strategy) NOT IN ('scalp','snipe','flip')
-                  OR p.closed_at >= COALESCE(a.performance_reset_at,a.baseline_at))
            ORDER BY p.closed_at DESC,p.id DESC LIMIT 1000""", (user_id,)
     ).fetchall()
     open_strategy_rows = conn.execute(
@@ -216,7 +212,7 @@ def _account(conn, user_id, plan="free"):
     ).fetchall()
     open_by_strategy = {name: int(count or 0) for name, count in open_strategy_rows}
     strategy_stats = {}
-    for strategy in ("scalp", "snipe", "hold", "mixed", "flip"):
+    for strategy in ("initial", "risky", "scalp", "snipe", "flip", "hold", "mixed"):
         strategy_outcomes = [value for name, value in strategy_rows if name == strategy]
         directional_strategy = [value for value in strategy_outcomes if value in ("WIN", "LOSS")]
         current_type = directional_strategy[0] if directional_strategy else None
@@ -241,7 +237,7 @@ def _account(conn, user_id, plan="free"):
             "ties": ties_for_strategy, "current_streak": current_run,
             "current_streak_type": current_type, "best_win_streak": best_run,
             "win_rate": round(100 * wins_for_strategy / (wins_for_strategy + losses_for_strategy), 1)
-                if wins_for_strategy + losses_for_strategy else (0.0 if strategy in ("scalp", "snipe", "flip") else None),
+                if wins_for_strategy + losses_for_strategy else None,
         }
     unrealized = sum(float(p.get("unrealized_pnl") or 0) for p in positions)
     return {
