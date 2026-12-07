@@ -1416,16 +1416,18 @@ def settle_member_paper_positions(conn):
 
 def publish_initial_market_call(asset, timeframe, evidence):
     """Publish the worker's qualified Initial majority to the live Jarvis dashboard."""
-    if not evidence or evidence.get("direction") not in ("UP", "DOWN", "WATCH"):
+    # Initial is the independent end-of-window outlook, not an early lean.
+    # Only publish a directional call when at least two active brains agree
+    # and the evidence score clears the same 65-point confirmation floor.
+    if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
         return False
     consensus = evidence.get("brain_consensus") or {}
-    is_watch = bool(evidence.get("initial_watch")) or evidence.get("direction") == "WATCH"
-    is_lean = bool(evidence.get("initial_lean")) and not is_watch
-    votes = 0 if is_watch else (1 if is_lean else int(consensus.get("votes", 0) or 0))
-    active = 0 if is_watch else (max(1, int(consensus.get("active_brains", 0) or 1)) if is_lean else int(consensus.get("active_brains", 0) or 0))
-    if not is_watch and not is_lean and (votes < 2 or active < 2):
-        return False
-    if is_lean and float(evidence.get("evidence_score") or 0) < 55:
+    is_watch = False
+    is_lean = False
+    votes = int(consensus.get("votes", 0) or 0)
+    active = int(consensus.get("active_brains", 0) or 0)
+    score = float(evidence.get("evidence_score") or 0)
+    if votes < 2 or active < 2 or score < 65:
         return False
     def compact_brain(report):
         report = report or {}
