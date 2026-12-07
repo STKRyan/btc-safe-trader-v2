@@ -2212,7 +2212,7 @@ function renderMarket(m){
  const sparkHtml=sparkValues.length>1?'<div class=\"asset-spark\"><span>LIVE PRICE TRACE</span><svg viewBox=\"0 0 150 34\" preserveAspectRatio=\"none\" aria-label=\"Recent live price trace\"><polyline points=\"'+sparkPoints+'\" fill=\"none\" stroke=\"'+sparkColor+'\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></div>':'<div class=\"asset-spark empty-spark\"><span>LIVE PRICE TRACE · WAITING FOR TICKS</span></div>';
  const initialPerformance=initialStrategyPlan.performance||{};
  const snipeStrategyPlan=(strategyLive.strategies||[]).find(p=>String(p.strategy||'').toUpperCase()==='SNIPE')||{};
- const rec=m.forecast_record||initialPerformance,sn=m.snipe_record||snipeStrategyPlan.performance||{};
+ const rec=Object.assign({},m.forecast_record||{},initialPerformance),sn=Object.assign({},m.snipe_record||{},snipeStrategyPlan.performance||{});
  const winRate=rec.win_rate==null?'—':Math.round(Number(rec.win_rate))+'%';
  const brains=Array.isArray(m.three_brains)?m.three_brains:[];
  const brainHtml=brains.length?'<div class="brain-strip">'+brains.map(b=>{const side=String(b.side||'WAIT').toUpperCase(),confidence=Math.max(0,Math.min(100,Number(b.confidence)||0));const cls=!b.available||!b.fresh||side==='WAIT'?'wait':side==='UP'?'up':'down';const short=escapeHtml(String(b.name||'BRAIN').replace('ORDERFLOW','FLOW').replace('CONTRACT','BOOK').replace('CHART','CHART'));return '<span class="brain-pill '+cls+'">'+short+' <strong>'+confidence.toFixed(0)+'%</strong> <b>'+(side==='UP'?'▲':side==='DOWN'?'▼':'•')+'</b></span>';}).join('')+'</div>':'<div class="brain-strip"><span class="brain-pill wait">THREE BRAINS · WAITING FOR FRESH DATA</span></div>';
