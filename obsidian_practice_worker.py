@@ -54,7 +54,7 @@ ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")  # Seven-market glo
 MEMBER_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 MEMBER_COINBASE_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "HYPE")
 STOP = False
-RESEARCH_URL = os.getenv("OBSIDIAN_MARKET_RESEARCH_URL", "https://obsidian-live-market-intelligence.onrender.com/api/v1/market/research")
+RESEARCH_URL = os.getenv("OBSIDIAN_MARKET_RESEARCH_URL", "https://jarvis-obsidian-web-new.onrender.com/api/v1/market/research")
 RESEARCH_REFRESH_SECONDS = max(60, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECONDS", "90")))
 _RESEARCH_CACHE = {}
 _RESEARCH_LOCK = threading.Lock()
@@ -1530,7 +1530,7 @@ def publish_worker_notification(notification):
         return False
     url = os.getenv(
         "OBSIDIAN_WORKER_NOTIFICATION_URL",
-        "https://obsidian-live-market-intelligence.onrender.com/api/v1/jarvis/worker-notification",
+        "https://jarvis-obsidian-web-new.onrender.com/api/v1/jarvis/worker-notification",
     ).strip()
     headers = {"User-Agent": "Jarvis-Outcome-Notifier/1.0", "Accept": "application/json",
                "Content-Type": "application/json"}
@@ -1555,7 +1555,7 @@ def publish_worker_strategy_updates(updates, recipient_user_id=None, global_upda
         return False
     url = os.getenv(
         "OBSIDIAN_STRATEGY_PUBLISH_URL",
-        "https://obsidian-live-market-intelligence.onrender.com/api/v1/jarvis/worker-strategy-update",
+        "https://jarvis-obsidian-web-new.onrender.com/api/v1/jarvis/worker-strategy-update",
     ).strip()
     headers = {"User-Agent": "Jarvis-Strategy-Publisher/1.0", "Accept": "application/json",
                "Content-Type": "application/json"}
@@ -1704,7 +1704,7 @@ def publish_initial_market_call(asset, timeframe, evidence):
     }
     url = os.getenv(
         "OBSIDIAN_INITIAL_PUBLISH_URL",
-        "https://obsidian-live-market-intelligence.onrender.com/api/v1/jarvis/initial-call",
+        "https://jarvis-obsidian-web-new.onrender.com/api/v1/jarvis/initial-call",
     ).strip()
     headers = {"User-Agent": "Jarvis-Initial-Publisher/1.0", "Accept": "application/json",
                "Content-Type": "application/json"}
