@@ -2103,7 +2103,6 @@ async def ingest_jarvis_worker_notification(request: FastAPIRequest):
         viewer_plans.pop(client, None)
         viewer_notification_preferences.pop(client, None)
         viewer_user_ids.pop(client, None)
-        viewer_user_ids.pop(client, None)
     return {"ok": True, "delivered": delivered}
 
 
