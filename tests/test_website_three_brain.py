@@ -14,6 +14,18 @@ class WebsiteThreeBrainTests(unittest.TestCase):
         self.assertEqual(result["side"], "UP")
         self.assertEqual(result["support_count"], 2)
 
+    def test_kraken_orderbook_counts_as_independent_context_source(self):
+        result = build_context_brain(
+            {"available": True, "fresh": True, "decision": "UP", "evidence_quality": 82},
+            {"available": False},
+            {"available": False},
+            kraken={"available": True, "fresh": True, "direction": "UP", "confidence": 76},
+        )
+        self.assertTrue(result["available"])
+        self.assertEqual(result["side"], "UP")
+        self.assertEqual(result["support_count"], 2)
+        self.assertIn("KRAKEN", [source["name"] for source in result["sources"]])
+
     def test_context_brain_abstains_on_conflict(self):
         result = build_context_brain(
             {"available": True, "decision": "UP", "evidence_quality": 82},
