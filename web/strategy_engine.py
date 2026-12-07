@@ -17,7 +17,6 @@ STRATEGIES = {
     "SCALP": {"horizon": "1–5 min", "target_pct": 0.45, "stop_pct": 0.25, "threshold": 68, "window": 5, "max_hold_seconds": 300},
     "SNIPE": {"horizon": "1–3 min", "target_pct": 0.75, "stop_pct": 0.40, "threshold": 72, "window": 8, "max_hold_seconds": 180},
     "FLIP": {"horizon": "3–15 min", "target_pct": 0.90, "stop_pct": 0.50, "threshold": 72, "window": 12, "max_hold_seconds": 900},
-    "HOLD": {"horizon": "15–60 min", "target_pct": 2.00, "stop_pct": 1.00, "threshold": 70, "window": 30, "max_hold_seconds": 3600},
 }
 
 
@@ -356,10 +355,18 @@ class IndependentStrategyEngine:
                     action = ("SELL / EXIT" if sell_score >= 75 else
                               "PROTECT PROFIT" if sell_score >= 55 else
                               "HOLD" if hold_score >= 60 else "WATCH RISK")
+                    safe_exit_price = price if sell_score >= 55 and profit > 0 else target
+                    safe_exit_action = ("EXIT NOW · REVERSAL / EXIT PRESSURE" if sell_score >= 75 and profit > 0 else
+                                        "PROTECT PROFIT NOW" if sell_score >= 55 and profit > 0 else
+                                        "HOLD TOWARD TARGET")
+                    safe_exit_roi_pct = round((safe_exit_price / entry - 1) * 100 * direction_sign, 3)
                     status = "OPEN PAPER PLAN"
                 else:
                     entry = target = stop = None
                     profit = None
+                    safe_exit_price = None
+                    safe_exit_action = "WAIT FOR CONFIRMED ENTRY"
+                    safe_exit_roi_pct = None
                     action = ("COOLDOWN AFTER EXIT" if cooldown_active else
                           "WATCH · EVIDENCE BUILDING" if score < required_score else
                           "SETUP FORMING · WAIT FOR FRESH ORDER BOOK" if not book_fresh else
@@ -372,13 +379,13 @@ class IndependentStrategyEngine:
                 # No unsupported entry/target/stop values are exposed for a blocked setup.
                 plans.append({
                     "strategy": strategy, "horizon": spec["horizon"], "direction": direction,
-                    "evidence_pct": score, "buy_in_pct": score,
+                    "evidence_pct": score, "call_confidence_pct": score, "buy_in_pct": score,
                     "up_evidence_pct": up_evidence, "down_evidence_pct": down_evidence,
                     "entry_price": entry, "target_price": target, "stop_price": stop,
                     "expected_profit_pct": spec["target_pct"] if active else None,
                     "live_profit_pct": round(profit, 3) if profit is not None else None,
                     "sell_pct": sell_score, "exit_pressure_pct": sell_score,
-                    "hold_pct": hold_score, "hold_evidence_pct": hold_score,
+                    "hold_pct": hold_score, "hold_evidence_pct": hold_score, "hold_confidence_pct": hold_score,\n                    "safe_exit_price": safe_exit_price, "safe_exit_roi_pct": safe_exit_roi_pct,\n                    "safe_exit_action": safe_exit_action,
                     "target_progress_pct": target_progress, "action": action, "status": status,
                     "persisted": bool(active.get("persisted")) if active else False,
                     "setup_ready": bool(score >= required_score and book_aligned and spread_ok and not active and not cooldown_active),
