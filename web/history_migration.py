@@ -374,33 +374,9 @@ def _restore_full_strategy_history(conn, user_id):
 
 
 def _apply_specialist_scoreboard_reset(conn, user_id):
-    conn.execute("""
-      ALTER TABLE jarvis_history_migration_runs
-      ADD COLUMN IF NOT EXISTS specialist_reset_applied_at TIMESTAMPTZ
-    """)
-    row = conn.execute("""
-      SELECT specialist_reset_applied_at
-      FROM jarvis_history_migration_runs
-      WHERE migration_key='legacy_owner_history_v1'
-    """).fetchone()
-    if row and row[0] is not None:
-        return False
-    conn.execute("""
-      UPDATE jarvis_strategy_accounts
-      SET display_reset_v2_at=now(), performance_reset_at=now()
-      WHERE user_id=%s AND strategy IN ('scalp','snipe','flip')
-    """, (user_id,))
-    conn.execute("""
-      UPDATE jarvis_strategy_engine_scoreboard_resets
-      SET reset_at=now()
-      WHERE strategy IN ('SCALP','SNIPE','FLIP')
-    """)
-    conn.execute("""
-      UPDATE jarvis_history_migration_runs
-      SET specialist_reset_applied_at=now()
-      WHERE migration_key='legacy_owner_history_v1'
-    """)
-    return True
+    # Deprecated: performance baselines must never hide previously settled trades.
+    # _restore_full_strategy_history clears any old display cutoffs instead.
+    return False
 
 
 def _verified_scoreboards(conn, user_id):
