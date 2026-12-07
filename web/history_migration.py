@@ -550,26 +550,53 @@ def _verified_scoreboards(conn, user_id):
     for table in engine_tables:
         if not _table_exists(conn, table):
             continue
+        def normalize_engine_rows(raw_rows):
+            normalized_rows = []
+            for row in raw_rows:
+                asset, strategy, raw_outcome, realized_pct = row[:4]
+                outcome = str(raw_outcome or "").upper()
+                if outcome not in ("WIN","LOSS","FLIP","TIE"):
+                    if realized_pct is None:
+                        continue
+                    outcome = "WIN" if float(realized_pct) > 0 else ("LOSS" if float(realized_pct) < 0 else "TIE")
+                normalized_rows.append((str(asset or "UNKNOWN").upper(),
+                                        str(strategy or "UNKNOWN").upper(), outcome))
+            return normalized_rows
+
         rows = conn.execute(
-            f"SELECT asset,strategy,outcome,realized_pct FROM {table} WHERE status='CLOSED' ORDER BY closed_at DESC"
+            f"SELECT asset,strategy,outcome,realized_pct,closed_at FROM {table} WHERE status='CLOSED' ORDER BY closed_at DESC"
         ).fetchall()
-        normalized = []
+        normalized = normalize_engine_rows(rows)
         by_strategy = {}
         by_asset = {}
-        for asset, strategy, raw_outcome, realized_pct in rows:
-            outcome = str(raw_outcome or "").upper()
-            if outcome not in ("WIN","LOSS","FLIP","TIE"):
-                if realized_pct is None:
-                    continue
-                outcome = "WIN" if float(realized_pct) > 0 else ("LOSS" if float(realized_pct) < 0 else "TIE")
-            normalized.append((outcome,))
-            by_strategy.setdefault(str(strategy or "UNKNOWN").upper(), []).append((outcome,))
-            by_asset.setdefault(str(asset or "UNKNOWN").upper(), []).append((outcome,))
+        for asset, strategy, outcome in normalized:
+            by_strategy.setdefault(strategy, []).append((outcome,))
+            by_asset.setdefault(asset, []).append((outcome,))
+        recent_7d_rows = normalize_engine_rows(conn.execute(
+            f"SELECT asset,strategy,outcome,realized_pct,closed_at FROM {table} WHERE status='CLOSED' AND closed_at >= now()-interval '7 days' ORDER BY closed_at DESC"
+        ).fetchall())
+        recent_30d_rows = normalize_engine_rows(conn.execute(
+            f"SELECT asset,strategy,outcome,realized_pct,closed_at FROM {table} WHERE status='CLOSED' AND closed_at >= now()-interval '30 days' ORDER BY closed_at DESC"
+        ).fetchall())
+        latest_100_rows = normalize_engine_rows(conn.execute(
+            f"SELECT asset,strategy,outcome,realized_pct,closed_at FROM {table} WHERE status='CLOSED' ORDER BY closed_at DESC LIMIT 100"
+        ).fetchall())
         engines[table] = {
-            "closed_rows": len(rows),
-            "overall": strategy_stats(normalized),
+            "closed_rows": len(normalized),
+            "overall": strategy_stats([(outcome,) for _,_,outcome in normalized]),
             "strategies": {name: strategy_stats(values) for name, values in by_strategy.items()},
             "markets": {name: strategy_stats(values) for name, values in by_asset.items()},
+            "recent_7d": strategy_stats([(outcome,) for _,_,outcome in recent_7d_rows]),
+            "recent_30d": strategy_stats([(outcome,) for _,_,outcome in recent_30d_rows]),
+            "latest_100": strategy_stats([(outcome,) for _,_,outcome in latest_100_rows]),
+            "recent_7d_strategies": {
+                name: strategy_stats([(outcome,) for _,strat,outcome in recent_7d_rows if strat == name])
+                for name in sorted({strat for _,strat,_ in recent_7d_rows})
+            },
+            "latest_100_strategies": {
+                name: strategy_stats([(outcome,) for _,strat,outcome in latest_100_rows if strat == name])
+                for name in sorted({strat for _,strat,_ in latest_100_rows})
+            },
         }
     knowledge = {}
     if _table_exists(conn, "jarvis_legacy_knowledge_events"):
@@ -582,10 +609,50 @@ def _verified_scoreboards(conn, user_id):
           FROM jarvis_legacy_knowledge_events
         """).fetchone()
         total,kwins,klosses,kflips,kties = [int(v or 0) for v in row]
+        def knowledge_summary(items):
+            wins = sum(1 for x in items if str(x[1] or "").upper() == "WIN")
+            losses = sum(1 for x in items if str(x[1] or "").upper() == "LOSS")
+            flips = sum(1 for x in items if str(x[1] or "").upper() == "FLIP")
+            ties = sum(1 for x in items if str(x[1] or "").upper() == "TIE")
+            return {
+                "settled": wins + losses + flips + ties,
+                "wins": wins, "losses": losses, "flips": flips, "ties": ties,
+                "win_rate_pct": round(100 * wins / (wins + losses), 1) if wins + losses else None,
+            }
+
+        settled_rows = conn.execute("""
+          SELECT bot,asset,timeframe,received_at,upper(COALESCE(outcome,'')),source_id
+          FROM jarvis_legacy_knowledge_events
+          WHERE event_type='settled_outcome'
+          ORDER BY received_at DESC,source_id::bigint DESC
+        """).fetchall()
+        by_bot = {}
+        by_bot_7d = {}
+        by_bot_30d = {}
+        by_bot_latest100 = {}
+        by_market_30d = {}
+        for bot,asset,timeframe,received_at,outcome,source_id in settled_rows:
+            by_bot.setdefault(str(bot or "unknown"), []).append((received_at,outcome))
+            if received_at is not None and received_at >= conn.execute("SELECT now()-interval '7 days'").fetchone()[0]:
+                by_bot_7d.setdefault(str(bot or "unknown"), []).append((received_at,outcome))
+            if received_at is not None and received_at >= conn.execute("SELECT now()-interval '30 days'").fetchone()[0]:
+                by_bot_30d.setdefault(str(bot or "unknown"), []).append((received_at,outcome))
+                key = (str(bot or "unknown"),str(asset or "unknown"),str(timeframe or "unknown"))
+                by_market_30d.setdefault(key, []).append((received_at,outcome))
+        for bot,items in by_bot.items():
+            by_bot_latest100[bot] = items[:100]
         knowledge = {
             "total_events": total, "wins": kwins, "losses": klosses,
             "flips": kflips, "ties": kties,
             "win_rate_pct": round(100 * kwins / (kwins + klosses), 1) if kwins + klosses else None,
+            "all_time_by_bot": {bot: knowledge_summary(items) for bot,items in by_bot.items()},
+            "last_7d_by_bot": {bot: knowledge_summary(items) for bot,items in by_bot_7d.items()},
+            "last_30d_by_bot": {bot: knowledge_summary(items) for bot,items in by_bot_30d.items()},
+            "latest_100_by_bot": {bot: knowledge_summary(items) for bot,items in by_bot_latest100.items()},
+            "last_30d_by_market": [
+                {"bot":key[0],"asset":key[1],"timeframe":key[2],**knowledge_summary(items)}
+                for key,items in sorted(by_market_30d.items(), key=lambda x: len(x[1]), reverse=True)
+            ][:60],
             "event_types": [dict(event_type=r[0],outcome=r[1],count=int(r[2] or 0))
                 for r in conn.execute("""
                   SELECT event_type,outcome,count(*) FROM jarvis_legacy_knowledge_events
