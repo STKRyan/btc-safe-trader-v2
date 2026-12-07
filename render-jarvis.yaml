@@ -50,6 +50,8 @@ services:
         sync: false
       - key: JARVIS_WORKER_SHARED_TOKEN
         sync: false
+      - key: OBSIDIAN_WORKER_TOKEN_SHA256_ALLOWLIST
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: STATYX_API_KEY
