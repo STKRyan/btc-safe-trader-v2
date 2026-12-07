@@ -2150,6 +2150,7 @@ function renderMarket(m){
 
  const snipeQualified=(activeSnipeConfirmed||activeSnipeRisky)&&['UP','DOWN'].includes(activeSnipeSide);
  const positionStrategy=String(m.position_strategy||m.position_trade_mode||'').toUpperCase();
+ const riskyCall=Boolean(m.risky_call_qualified)||positionStrategy.includes('RISKY')||String(m.risk_tier||'').toUpperCase()==='RISKY';
  const chosenType=hasPosition?(positionStrategy.includes('FLIP')?'FLIP':positionStrategy.includes('SNIPE')?'SNIPE':positionStrategy.includes('SCALP')?'SCALP':positionStrategy.includes('HOLD')?'HOLD':'INITIAL'):flipQualified?'FLIP':snipeQualified?'SNIPE':scalpQualified?'SCALP':holdQualified?'HOLD':hasDirectionalCall?'INITIAL':hasInitialConsensus?'INITIAL':'HOLD';
  const positionSideCandidates=[m.position_side,m.position_direction,m.side,m.initial_side,m.snipe_selected_side,m.scalp_direction,side].map(v=>String(v||'').toUpperCase());
  const chosenSide=hasPosition?(positionSideCandidates.find(v=>v==='UP'||v==='DOWN')||'WAIT'):chosenType==='FLIP'?String(m.flip_selected_side||m.flip_direction||side).toUpperCase():chosenType==='SNIPE'?activeSnipeSide:chosenType==='SCALP'?scalpDirection:chosenType==='HOLD'?String(m.hold_selected_side||m.hold_direction||side).toUpperCase():chosenType==='INITIAL'&&hasInitialConsensus?initialSide:side;
@@ -2171,7 +2172,7 @@ function renderMarket(m){
  const stopRoiRaw=chosenType==='SCALP'?-8:-14;
  const explicitStop=chosenType==='SNIPE'?(m.snipe_stop_price??m.snipe_selected_stop_price):chosenType==='SCALP'?(m.scalp_stop_price??m.scalp_stop_loss_price):chosenType==='FLIP'?(m.flip_stop_price??m.flip_stop_loss_price):chosenType==='HOLD'?(m.hold_stop_price??m.hold_stop_loss_price??m.stop_loss_price):(m.stop_loss_price??m.stop_price);
  const planStop=Number.isFinite(Number(explicitStop))&&explicitStop!==null?Number(explicitStop):(planEntry!==null?planEntry*(1+stopRoiRaw/100):null);
- const callTypeLabel=chosenType==='SNIPE'?(activeSnipeRisky?'RISKY ':'')+'SNIPE':chosenType==='SCALP'?(/RISKY/.test(scalpTier)?'RISKY ':'GOOD ')+'SCALP':chosenType==='FLIP'?'FLIP':chosenType==='HOLD'?'HOLD':'INITIAL';
+ const callTypeLabel=chosenType==='SNIPE'?(activeSnipeRisky?'RISKY ':'')+'SNIPE':chosenType==='SCALP'?(/RISKY/.test(scalpTier)?'RISKY ':'GOOD ')+'SCALP':(chosenType==='FLIP'?'FLIP':chosenType==='HOLD'?'HOLD':'INITIAL')+(riskyCall?' · RISKY':'');
  const callDirectionLabel=validCallSide?(chosenSide==='UP'?'▲ UP':'▼ DOWN'):'WAIT';
  const callConfidenceRaw=chosenType==='SNIPE'?activeSnipeValue:chosenType==='SCALP'?scalpValue:chosenType==='FLIP'?(m.flip_confidence??m.flip_score):chosenType==='HOLD'?(m.hold_confidence??score):score;
  const callConfidence=Number.isFinite(Number(callConfidenceRaw))?Math.max(0,Math.min(100,Number(callConfidenceRaw))):0;
