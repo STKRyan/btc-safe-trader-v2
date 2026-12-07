@@ -1767,7 +1767,7 @@ def scan_member_auto_paper_trades(conn):
                     flush=True,
                 )
 
-    for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
+    for user_id, assets, strategies, timeframes, realized_pnl, open_count, auto_trade_enabled, member_plan in members:
         try:
             strategy_display = {}
             strategy_performance_cache = {}
