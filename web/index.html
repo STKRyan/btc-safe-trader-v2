@@ -1970,6 +1970,26 @@ function renderIndependentStrategyPanel(m){
  const names=['INITIAL','SCALP','SNIPE','FLIP'];
  const visibleNames=asset==='BTC'&&premiumTier&&[5,15].includes(timeframe)?names:['INITIAL'];
  const baseByName=Object.fromEntries(plans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
+ // A confirmed BTC Snipe selected on the market event remains visible in its own
+ // specialist column even if the member strategy overlay is a beat behind.
+ const selectedSnipeSide=String(m.snipe_selected_side||'').toUpperCase();
+ const selectedSnipeStatus=String(m.snipe_selected_status||'').toUpperCase();
+ if(asset==='BTC'&&[5,15].includes(timeframe)&&['UP','DOWN'].includes(selectedSnipeSide)&&['CONFIRMED','RISKY'].includes(selectedSnipeStatus)){
+  const selectedSnipeEntry=m.snipe_selected_entry_price??m.snipe_entry_price??null;
+  const selectedSnipeTarget=m.snipe_selected_target_price??m.snipe_target_price??null;
+  const selectedSnipeStop=m.snipe_selected_stop_price??m.snipe_stop_price??null;
+  const selectedSnipeConfidence=m.snipe_selected_confidence_pct??m.snipe_selected_evidence_pct??(selectedSnipeSide==='UP'?m.snipe_up_evidence:m.snipe_down_evidence)??0;
+  baseByName.SNIPE={
+   ...(baseByName.SNIPE||{}),strategy:'SNIPE',direction:selectedSnipeSide,
+   action:selectedSnipeStatus==='CONFIRMED'?'ACTIVE SNIPE':'RISKY SNIPE',
+   status:selectedSnipeStatus,evidence_pct:selectedSnipeConfidence,
+   entry_price:selectedSnipeEntry,planned_entry_price:selectedSnipeEntry,
+   target_price:selectedSnipeTarget,planned_target_price:selectedSnipeTarget,
+   stop_price:selectedSnipeStop,planned_stop_price:selectedSnipeStop,
+   flip_risk_pct:m.snipe_selected_flip_risk??m.flip_risk??null,
+   entry_block_reason:m.snipe_selected_label||'Selected BTC Snipe setup'
+  };
+ }
  const memberByName=Object.fromEntries(memberPlans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
  const byName=Object.fromEntries(visibleNames.map(name=>{
   const base=baseByName[name]||{},overlay=memberByName[name]||{};
