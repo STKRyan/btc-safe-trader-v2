@@ -46,11 +46,22 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
     def test_specialist_strategy_scans_are_btc_only_on_five_and_fifteen(self):
         source = Path(worker.__file__).read_text(encoding="utf-8")
         self.assertIn('if requested_strategy in ("scalp", "snipe", "flip") and asset != "BTC":', source)
-        self.assertIn('if requested_strategy in ("scalp", "snipe", "flip") and (asset != "BTC" or timeframe not in (5, 15)):', source)
+        self.assertIn('if requested_strategy in ("scalp", "snipe", "flip") and not specialist_market_allowed(asset, timeframe):', source)
+        self.assertIn('if closed and flip_evidence and specialist_market_allowed(asset, timeframe):', source)
+        self.assertIn('if specialist_market_allowed(display_asset, display_tf)', source)
 
     def test_member_scanner_honors_five_second_refresh_setting(self):
         source = Path(worker.__file__).read_text(encoding="utf-8")
         self.assertIn('SCAN_SECONDS = max(5, int(os.getenv("PRACTICE_SCAN_SECONDS", "5")))', source)
+
+    def test_specialist_market_gate_allows_only_btc_five_and_fifteen(self):
+        self.assertTrue(worker.specialist_market_allowed("BTC", 5))
+        self.assertTrue(worker.specialist_market_allowed("btc", 15))
+        for asset, timeframe in (
+            ("ETH", 5), ("SOL", 15), ("BTC", 1), ("BTC", 60), ("BTC", 240),
+        ):
+            with self.subTest(asset=asset, timeframe=timeframe):
+                self.assertFalse(worker.specialist_market_allowed(asset, timeframe))
 
 
 class InitialMajorityCallTests(unittest.TestCase):
