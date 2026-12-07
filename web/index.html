@@ -2492,6 +2492,7 @@ function recordJarvisAlert(note){
  item.append(title,body);list.prepend(item);while(list.children.length>30)list.lastElementChild.remove();
 }
 let jarvisServiceWorkerReady=null;
+let jarvisPushSubscribed=false;
 function registerJarvisServiceWorker(){
  if(!('serviceWorker' in navigator))return Promise.resolve(null);
  if(!jarvisServiceWorkerReady){
@@ -2501,11 +2502,59 @@ function registerJarvisServiceWorker(){
  }
  return jarvisServiceWorkerReady;
 }
+function jarvisVapidBytes(value){
+ const padded=value.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-value.length%4)%4);
+ const raw=atob(padded),bytes=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ return bytes;
+}
+async function enableJarvisWebPush(quiet=false){
+ if(!('serviceWorker' in navigator)||!('PushManager' in window)){
+  if(!quiet&&el('notificationPreferencesStatus'))el('notificationPreferencesStatus').textContent='This browser cannot receive native push here. Keep Jarvis open for in-page alerts.';
+  return false;
+ }
+ if(!('Notification' in window)||Notification.permission!=='granted')return false;
+ try{
+  const registration=await registerJarvisServiceWorker();
+  if(!registration)return false;
+  const keyResponse=await fetch('/api/v1/push/public-key',{credentials:'same-origin',cache:'no-store'});
+  if(!keyResponse.ok)throw new Error('Push key unavailable');
+  const keyData=await keyResponse.json();
+  const key=String(keyData.public_key||'');
+  if(!key)throw new Error('Push key missing');
+  let subscription=await registration.pushManager.getSubscription();
+  if(!subscription)subscription=await registration.pushManager.subscribe({
+   userVisibleOnly:true,applicationServerKey:jarvisVapidBytes(key)
+  });
+  const save=await fetch('/api/v1/push/subscribe',{
+   method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(subscription.toJSON())
+  });
+  if(!save.ok)throw new Error('Device registration failed');
+  jarvisPushSubscribed=true;
+  const status=el('notificationPreferencesStatus');
+  if(status&&!quiet)status.textContent='Native Jarvis win alerts are enabled on this device.';
+  return true;
+ }catch(error){
+  if(!quiet){
+   const status=el('notificationPreferencesStatus');
+   if(status)status.textContent='Browser permission is on, but this device could not finish push setup. In-page alerts remain active.';
+  }
+  return false;
+ }
+}
 if(document.readyState==='loading'){
  document.addEventListener('DOMContentLoaded',registerJarvisServiceWorker,{once:true});
 }else{
  registerJarvisServiceWorker();
 }
+window.addEventListener('obsidian-session-ready',()=>{
+ if('Notification' in window&&Notification.permission==='granted')enableJarvisWebPush(true);
+});
+window.addEventListener('obsidian-membership-ready',()=>{
+ if('Notification' in window&&Notification.permission==='granted')enableJarvisWebPush(true);
+});
+
 function showJarvisNotification(note){
  if(!note||!jarvisAlertsEnabled)return;
  recordJarvisAlert(note);
@@ -2521,7 +2570,7 @@ function showJarvisNotification(note){
  el('jarvisAlertBody').textContent=detail.slice(0,420);
  toast.classList.add('show');clearTimeout(window.jarvisToastTimer);window.jarvisToastTimer=setTimeout(()=>toast.classList.remove('show'),note.importance==='critical'?10000:6500);
  playJarvisAlert(note.sound_profile==='urgent'?'critical':note.sound_profile==='strong'?'high':note.sound_profile||'soft');
- if('Notification' in window&&Notification.permission==='granted'&&document.hidden){
+ if('Notification' in window&&Notification.permission==='granted'&&document.hidden&&!jarvisPushSubscribed){
   const notificationNote={
    ...note,
    body:detail,
@@ -2544,7 +2593,13 @@ function showJarvisNotification(note){
 el('jarvisPermissionButton')?.addEventListener('click',async()=>{
  const status=el('notificationPreferencesStatus');
  if(!('Notification' in window)){if(status)status.textContent='This browser does not support desktop notifications.';return;}
- try{const permission=await Notification.requestPermission();if(status)status.textContent=permission==='granted'?'Browser notifications are enabled on this device.':'Browser notification permission was not granted.';}
+ try{
+  const permission=await Notification.requestPermission();
+  if(permission==='granted'){
+   const enabled=await enableJarvisWebPush(false);
+   if(status&&!enabled)status.textContent='Browser permission is enabled. Keep Jarvis open for alerts on this device.';
+  }else if(status)status.textContent='Browser notification permission was not granted.';
+ }
  catch(_){if(status)status.textContent='Could not request browser notification permission.';}
 });
 el('jarvisTestSound')?.addEventListener('click',()=>{resumeJarvisAudio();playJarvisAlert('high');});
@@ -2554,6 +2609,7 @@ el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
  if('Notification' in window&&Notification.permission==='default'){
   try{await Notification.requestPermission()}catch(e){}
  }
+ if('Notification' in window&&Notification.permission==='granted')await enableJarvisWebPush(true);
  const status=el('notificationPreferencesStatus');
  if(status){
   const soundReady=jarvisAudioContext&&jarvisAudioContext.state==='running';
