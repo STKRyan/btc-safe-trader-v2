@@ -1921,17 +1921,14 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
         raise FastAPIHTTPException(status_code=400, detail="Initial call vote or timeframe fields are invalid") from None
     if asset not in {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"} or timeframe not in (5, 15):
         raise FastAPIHTTPException(status_code=400, detail="Unsupported Initial market or timeframe")
-    is_watch = side == "WATCH"
-    is_lean = bool(event.get("initial_lean")) and not is_watch
-    if side not in {"UP", "DOWN", "WATCH"}:
-        raise FastAPIHTTPException(status_code=400, detail="Unsupported Initial status")
-    if is_watch:
-        pass
-    elif is_lean:
-        if votes < 1 or active < 1 or votes > active:
-            raise FastAPIHTTPException(status_code=400, detail="A fresh chart or order-flow lean is required")
-    elif votes < 2 or active < 2 or votes <= active / 2:
-        raise FastAPIHTTPException(status_code=400, detail="A fresh directional majority is required")
+    is_watch = False
+    is_lean = False
+    if side not in {"UP", "DOWN"}:
+        raise FastAPIHTTPException(status_code=400, detail="Initial requires a confirmed UP or DOWN direction")
+    if bool(event.get("initial_lean")) or bool(event.get("initial_watch")):
+        raise FastAPIHTTPException(status_code=400, detail="Initial cannot publish a one-brain lean or watch as a call")
+    if votes < 2 or active < 2 or active > 3 or votes > active or votes <= active / 2:
+        raise FastAPIHTTPException(status_code=400, detail="A fresh two-brain directional majority is required")
     event.update({
         "type": "signal_update",
         "asset": asset,
