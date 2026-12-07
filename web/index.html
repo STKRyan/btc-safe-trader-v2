@@ -1348,17 +1348,15 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
 .jarvis-alert-history-item[data-level="critical"]{border-color:#a94b61}.jarvis-alert-history-item[data-level="high"]{border-color:#80663a}
 </style>
 <style id="btc-15m-market-clock">
-.btc-window-clock{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:9px 0 3px;padding:8px;border:1px solid #3b5570;border-radius:11px;background:linear-gradient(110deg,#102334,#111827)}
-.btc-window-clock .quarter-timer{display:flex;flex-direction:column;gap:4px;min-width:0;padding:7px 6px;border:1px solid #34495d;border-radius:8px;background:#091521;text-align:center}
-.btc-window-clock .quarter-timer span{font-size:8px;letter-spacing:.08em;font-weight:900;color:#8eaac2;white-space:nowrap}
-.btc-window-clock .quarter-timer b{font-size:15px;font-weight:950;font-variant-numeric:tabular-nums;color:#eaf5ff;white-space:nowrap}
-.btc-window-clock .quarter-timer small{font-size:7px;letter-spacing:.07em;font-weight:850;color:#8eaac2}
-.btc-window-clock .quarter-timer.active{border-color:#35ff9a88;background:#0b251e;box-shadow:inset 0 0 14px #35ff9a10}
-.btc-window-clock .quarter-timer.active b,.btc-window-clock .quarter-timer.active small{color:#35ff9a}
-.btc-window-clock .quarter-timer.upcoming b{color:#67e9ff}
-@media(max-width:420px){.btc-window-clock{gap:4px;padding:6px}.btc-window-clock .quarter-timer{padding:6px 2px}.btc-window-clock .quarter-timer span{font-size:7px}.btc-window-clock .quarter-timer b{font-size:13px}.btc-window-clock .quarter-timer small{font-size:6px}}
-.btc-window-clock .quarter-timer{transition:border-color .2s ease,background .2s ease}
-
+.btc-window-clock{display:flex;margin:10px 0 4px;padding:3px;border:1px solid #176b43;border-radius:13px;background:linear-gradient(135deg,#020805,#071b10 55%,#031008);box-shadow:0 0 18px #00ff7a20,inset 0 0 18px #00ff7a0b}
+.btc-window-clock .quarter-timer{display:flex;flex:1;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 13px;border:1px solid #155b39;border-radius:10px;background:linear-gradient(100deg,#07170e,#0b2416);text-align:left}
+.btc-window-clock .quarter-timer span{font-size:9px;letter-spacing:.12em;font-weight:950;color:#8ee9b5;white-space:nowrap}
+.btc-window-clock .quarter-timer b{font-size:23px;font-weight:1000;letter-spacing:.04em;font-variant-numeric:tabular-nums;color:#54ff9a;text-shadow:0 0 13px #00ff7a70;white-space:nowrap}
+.btc-window-clock .quarter-timer small{font-size:8px;letter-spacing:.1em;font-weight:900;color:#65c98f;white-space:nowrap}
+.btc-window-clock .quarter-timer.active{border-color:#40ff9a;background:linear-gradient(100deg,#0b2a18,#103c23);box-shadow:0 0 17px #00ff7a30,inset 0 0 18px #00ff7a16}
+.btc-window-clock .quarter-timer.active b{color:#b6ffd0}
+@media(max-width:420px){.btc-window-clock .quarter-timer{gap:6px;padding:9px 8px}.btc-window-clock .quarter-timer span{font-size:8px}.btc-window-clock .quarter-timer b{font-size:20px}.btc-window-clock .quarter-timer small{font-size:7px}}
+.btc-window-clock .quarter-timer{transition:border-color .2s ease,background .2s ease,box-shadow .2s ease}
 </style></head><body class="member-free"><div class="obsidian-guardian" aria-hidden="true"><svg viewBox="0 0 80 92" width="100%" height="100%" fill="none"><path d="M40 4 69 21v37L40 86 11 58V21L40 4Z" stroke="#5ce7ff" stroke-width="2"/><path d="M40 12 61 25v28L40 76 19 53V25L40 12Z" fill="#0d2030" stroke="#ae8cff" stroke-width="1.5"/><path d="M25 38h30l-4 15H29l-4-15Z" fill="#102d43" stroke="#53e7ff"/><path class="visor" d="M29 43h8m6 0h8" stroke="#9ff6ff" stroke-width="4" stroke-linecap="round"/><path d="m31 62 9 5 9-5" stroke="#56e9c1" stroke-width="2" stroke-linecap="round"/><circle cx="40" cy="25" r="3" fill="#d0a8ff"/></svg></div><main class="shell">
 <div class="jarvis-alert-toast" id="jarvisAlertToast" role="status" aria-live="polite"><b id="jarvisAlertTitle">JARVIS ALERT</b><span id="jarvisAlertBody"></span></div><header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>LIVE MARKET INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="alert-toggle" id="jarvisAlertsToggle" type="button">ALERTS OFF</button><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
@@ -2020,8 +2018,10 @@ function renderCoinbaseBTCPanel(){
 
 
 function marketWindowClockHTML(m){
- const timers=[5,15].map(minutes=>'<div class="quarter-timer" data-market-clock data-timeframe="'+minutes+'"><span>'+minutes+' MIN MARKET</span><b>05:00</b><small>TIME LEFT</small></div>').join('');
- return '<div class="btc-window-clock" aria-label="Market interval countdowns">'+timers+'</div>';
+ const minutes=Number(m.timeframe);
+ if(minutes!==5&&minutes!==15)return '';
+ const label=minutes===15?'15 MIN MARKET':'5 MIN MARKET';
+ return '<div class="btc-window-clock" aria-label="'+label+' countdown"><div class="quarter-timer" data-market-clock data-timeframe="'+minutes+'"><span>'+label+'</span><b>--:--</b><small>TIME TO CLOSE</small></div></div>';
 }
 function updateMarketWindowClocks(){
  const now=Date.now();
@@ -2180,7 +2180,7 @@ function renderMarket(m){
  const callStateLabel=hasPosition?'OPEN PAPER POSITION':entryConfirmed&&validCallSide?'ACTIVE PAPER SETUP':hasInitialConsensus?'DIRECTION CONFIRMED · ENTRY WAITING':'NO QUALIFIED ENTRY';
  const unifiedCallPanel='<section class="active-trade-plan '+(validCallSide?chosenSide.toLowerCase():'waiting')+'"><header><div><small>JARVIS · ONE ACTIVE CALL</small><b>'+(callReady&&validCallSide?callDirectionLabel+' '+callTypeLabel+(entryConfirmed?'':' · WAIT ENTRY'):'HOLD · WAIT')+'</b></div><span>'+(callReady&&validCallSide?callStateLabel:'NO ENTRY')+'</span></header><div class="active-call-meter"><div><small>'+callConfidenceLabel+' CONFIDENCE · NOT WIN ODDS</small><b>'+callConfidence.toFixed(0)+'%</b></div><i><em style="width:'+callConfidence.toFixed(1)+'%"></em></i></div><div class="active-plan-prices"><div><small>BUY IN · '+(validCallSide?'BUY '+chosenSide+' CONTRACT':'ENTRY')+'</small><b>'+(entryConfirmed&&planEntry!==null?priceLabel(planEntry):'WAIT')+'</b></div><div><small>SELL AT · TAKE PROFIT</small><b>'+(entryConfirmed&&targetReachable?priceLabel(planTarget):'WAIT')+'</b><em>'+(entryConfirmed&&targetReachable&&displayTargetRoi!==null?'+'+displayTargetRoi.toFixed(0)+'% TARGET ROI':entryConfirmed?'TARGET NOT REACHABLE / NOT SET':'WAIT FOR ENTRY')+'</em></div><div><small>PROTECTIVE STOP</small><b>'+(entryConfirmed&&planStop!==null?priceLabel(planStop):'—')+'</b><em>'+(entryConfirmed?(stopRoiRaw.toFixed(0)+'% planned ROI stop'):'WAIT FOR CONFIRMED CALL')+'</em></div></div><p>'+(entryConfirmed&&validCallSide?'One direction only: buy the '+chosenSide+' contract at or below the entry price, then take profit at the displayed sell price. '+(targetReachable?'Target is '+(displayTargetRoi===null?'the supplied price':'+'+displayTargetRoi.toFixed(0)+'% contract ROI')+'.':'The target price is outside the contract payout range; do not chase it.'):hasInitialConsensus&&validCallSide?'Initial direction is '+chosenSide+'. Entry is not confirmed yet, so wait for the buy-in price to activate.':'No confirmed buy instruction. Jarvis is waiting for one side to pass its entry checks; the two sides are not simultaneous trade calls.')+'</p></section>';
 
- const advancedMetrics=[['SELL TIMING',m.sell_time_confidence??m.sell_time_pct,'risk-fill']].filter(x=>x[1]!==null&&x[1]!==undefined&&Number.isFinite(Number(x[1]))).map(x=>meter(x[0],Math.max(0,Math.min(100,Number(x[1]))),x[2])).join('');
+ const advancedMetrics=meter('HOLD METER',hold,'hold-fill')+[['SELL TIMING',m.sell_time_confidence??m.sell_time_pct,'risk-fill']].filter(x=>x[1]!==null&&x[1]!==undefined&&Number.isFinite(Number(x[1]))).map(x=>meter(x[0],Math.max(0,Math.min(100,Number(x[1]))),x[2])).join('');
  const sparkValues=(priceHistory[String(m.asset||'').toUpperCase()+'USDT']||[]).slice(-32).map(x=>Number(x.p)).filter(Number.isFinite);
  const sparkMin=Math.min(...sparkValues),sparkMax=Math.max(...sparkValues),sparkRange=sparkMax-sparkMin||1;
  const sparkPoints=sparkValues.map((v,i)=>((i/Math.max(1,sparkValues.length-1))*150).toFixed(1)+','+(30-(v-sparkMin)/sparkRange*25).toFixed(1)).join(' ');
