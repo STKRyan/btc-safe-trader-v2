@@ -228,6 +228,11 @@ class IndependentStrategyEngine:
         asset = SYMBOL_TO_ASSET.get(symbol)
         if not asset or kind not in ("spot_trade", "spot_book"):
             return None
+        # Specialist columns are BTC-only by product design. Initial market
+        # intelligence remains multi-asset; SCALP/SNIPE/FLIP run only on the
+        # dedicated BTC 5m and 15m engines.
+        if asset != "BTC":
+            return None
         now = _num(event.get("received_ts"), time.time())
         price = _num(event.get("price"))
         with self.lock:
