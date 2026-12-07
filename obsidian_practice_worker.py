@@ -2127,6 +2127,15 @@ def scan_member_auto_paper_trades(conn):
                         f"entry={price:.8f} target={target:.8f} stop={stop:.8f}",
                         flush=True,
                     )
+            if member_entries_locked:
+                for locked_market_plans in strategy_display.values():
+                    for locked_market_plan in locked_market_plans.values():
+                        if locked_market_plan.get("status") == "CONFIRMED":
+                            locked_market_plan.update({
+                                "status": "ENTRY LOCKED",
+                                "action": "DIRECTION CONFIRMED · ACCOUNT LOSS LIMIT",
+                                "entry_block_reason": "Account daily-loss protection is active. Jarvis continues monitoring; new paper entries are paused.",
+                            })
             # Push one complete member board in a single request rather than
             # issuing a separate network round-trip for every market window.
             market_updates = []
