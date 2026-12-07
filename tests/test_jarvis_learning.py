@@ -57,6 +57,15 @@ class JarvisLearningTests(unittest.TestCase):
         self.assertNotIn("DELETE FROM jarvis_strategy_journal", migration)
         self.assertNotIn("TRUNCATE", migration)
 
+    def test_missing_closed_positions_are_backfilled_into_journal_idempotently(self):
+        from pathlib import Path
+        source = (Path(__file__).resolve().parents[1] / "jarvis_learning.py").read_text()
+        self.assertIn("def sync_closed_positions_to_journal", source)
+        self.assertIn("FROM obsidian_member_paper_positions p", source)
+        self.assertIn("ON CONFLICT(user_id,position_id,strategy) DO NOTHING", source)
+        self.assertIn("COALESCE(p.closed_at,p.created_at,now())", source)
+        self.assertIn("sync_closed_positions_to_journal(conn, user_id, asset=asset)", source)
+
     def test_no_verified_sample_is_not_reported_as_zero_percent(self):
         stats = strategy_stats([])
         self.assertIsNone(stats["win_rate_pct"])
