@@ -207,7 +207,7 @@ def _account(conn, user_id, plan="free"):
              ON a.user_id=p.user_id AND a.strategy=p.strategy
            WHERE p.user_id=%s AND p.status='CLOSED' AND p.outcome IS NOT NULL
              AND (p.strategy NOT IN ('scalp','snipe','flip')
-                  OR p.closed_at >= a.performance_reset_at)
+                  OR p.closed_at >= a.display_reset_v2_at)
            ORDER BY p.closed_at DESC,p.id DESC LIMIT 1000""", (user_id,)
     ).fetchall()
     open_strategy_rows = conn.execute(
