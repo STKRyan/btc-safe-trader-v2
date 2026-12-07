@@ -1453,6 +1453,36 @@ def publish_worker_notification(notification):
         return False
 
 
+def publish_worker_strategy_update(asset, timeframe, plans):
+    """Publish the current independent strategy columns for one market window."""
+    url = os.getenv(
+        "OBSIDIAN_STRATEGY_PUBLISH_URL",
+        "https://obsidian-live-market-intelligence.onrender.com/api/v1/jarvis/worker-strategy-update",
+    ).strip()
+    headers = {"User-Agent": "Jarvis-Strategy-Publisher/1.0", "Accept": "application/json",
+               "Content-Type": "application/json"}
+    headers.update(internal_research_headers())
+    if "X-Obsidian-Research-Token" not in headers:
+        return False
+    payload = {"asset": str(asset).upper(), "timeframe": int(timeframe), "strategies": plans}
+    try:
+        req = Request(url, data=json.dumps(payload).encode("utf-8"),
+                      headers=headers, method="POST")
+        with urlopen(req, timeout=8) as response:
+            result = json.loads(response.read().decode("utf-8"))
+        if result.get("ok"):
+            print(
+                f"JARVIS_STRATEGY_COLUMNS_PUBLISHED asset={asset} tf={timeframe}m "
+                f"columns={result.get('strategies', 0)}",
+                flush=True,
+            )
+            return True
+        print(f"JARVIS_STRATEGY_COLUMNS_REJECTED asset={asset} tf={timeframe}m", flush=True)
+    except Exception as exc:
+        print(f"JARVIS_STRATEGY_COLUMNS_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
+    return False
+
+
 def publish_initial_market_call(asset, timeframe, evidence):
     """Publish the worker's qualified Initial majority to the live Jarvis dashboard."""
     # Initial is the independent end-of-window outlook, not an early lean.
@@ -1626,6 +1656,7 @@ def scan_member_auto_paper_trades(conn):
 
     for user_id, assets, strategies, timeframes, realized_pnl, open_count in members:
         try:
+            strategy_display = {}
             # INITIAL is the primary market call and must not disappear merely
             # because saved preferences only list specialist strategies.
             # All six columns run as independent paper strategies; saved preference
@@ -1701,9 +1732,22 @@ def scan_member_auto_paper_trades(conn):
                                 print(f"MEMBER_STRATEGY_EVIDENCE_RETRY asset={asset} strategy={requested_strategy} tf={timeframe}m error={type(exc).__name__}", flush=True)
                                 evidence_cache[evidence_key] = None
                         evidence = evidence_cache[evidence_key]
+                        displayable = (
+                            timeframe in (5, 15)
+                            and requested_strategy in ("initial", "scalp", "snipe", "flip")
+                            and (requested_strategy == "initial" or asset == "BTC")
+                        )
                         if requested_strategy == "initial" and evidence:
                             publish_initial_market_call(asset, timeframe, evidence)
                         if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
+                            if displayable:
+                                strategy_display.setdefault((asset, timeframe), {})[requested_strategy.upper()] = {
+                                    "strategy": requested_strategy.upper(), "direction": "WAIT",
+                                    "action": "WAIT · EVIDENCE NOT CONFIRMED", "status": "WATCHING",
+                                    "evidence_pct": 0, "flip_risk_pct": 100,
+                                    "entry_block_reason": "Waiting for fresh independent market evidence.",
+                                    "performance": {},
+                                }
                             continue
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
                         score = float(evidence.get("evidence_score") or 0)
@@ -1721,6 +1765,31 @@ def scan_member_auto_paper_trades(conn):
                         strategy_ok, strategy_reason = jarvis_strategy_gate(
                             requested_strategy, evidence, previous_direction=previous_direction
                         )
+                        minimum_score = {"initial": 65, "scalp": 80, "snipe": 75, "flip": 80}.get(requested_strategy, 65)
+                        display_qualified = bool(strategy_ok and votes >= 2 and score >= minimum_score)
+                        if displayable:
+                            perf_snapshot = strategy_account_snapshot(conn, user_id, requested_strategy)
+                            strategy_display.setdefault((asset, timeframe), {})[requested_strategy.upper()] = {
+                                "strategy": requested_strategy.upper(),
+                                "direction": evidence["direction"] if display_qualified else "WATCH",
+                                "action": "DIRECTION CONFIRMED · ENTRY WAITING" if display_qualified else "WAIT · NEEDS CONFIRMATION",
+                                "status": "CONFIRMED" if display_qualified else "WATCHING",
+                                "evidence_pct": score,
+                                "up_evidence_pct": float(evidence.get("up_evidence_pct") or (score if evidence["direction"] == "UP" else 0)),
+                                "down_evidence_pct": float(evidence.get("down_evidence_pct") or (score if evidence["direction"] == "DOWN" else 0)),
+                                "hold_pct": evidence.get("hold_confidence_pct", evidence.get("hold_pct")),
+                                "sell_pct": evidence.get("sell_pressure_pct", evidence.get("sell_pct")),
+                                "flip_risk_pct": evidence.get("flip_risk_meter_pct"),
+                                "entry_price": None, "target_price": None, "stop_price": None,
+                                "safe_exit_price": None, "safe_exit_roi_pct": None,
+                                "performance": {
+                                    "wins": int(perf_snapshot.get("wins") or 0),
+                                    "losses": int(perf_snapshot.get("losses") or 0),
+                                    "win_rate": perf_snapshot.get("win_rate_pct"),
+                                    "current_streak": 0, "best_streak": 0,
+                                },
+                                "entry_block_reason": "" if display_qualified else str(strategy_reason or "Independent strategy confirmation is not complete."),
+                            }
                         if not strategy_ok:
                             continue
                         if requested_strategy == "initial":
@@ -1776,8 +1845,12 @@ def scan_member_auto_paper_trades(conn):
                         # The strategy-owned fresh-baseline learning gate above is
                         # authoritative; do not let the legacy shared-run history
                         # veto one specialist using another strategy's outcomes.
-                        chosen = (selected_strategy, timeframe, evidence, votes, score)
-                        break
+                        candidate = (selected_strategy, timeframe, evidence, votes, score)
+                        if chosen is None or score > chosen[4]:
+                            chosen = candidate
+                        # Evaluate the other configured horizon too; select the
+                        # strongest qualified entry only after both are reviewed.
+                        continue
 
                     if not chosen:
                         continue
@@ -1870,6 +1943,33 @@ def scan_member_auto_paper_trades(conn):
                         f"entry={price:.8f} target={target:.8f} stop={stop:.8f}",
                         flush=True,
                     )
+            # Push one complete set of strategy columns per market after all
+            # strategy checks have run for this member.
+            for (display_asset, display_tf), by_strategy in strategy_display.items():
+                if "INITIAL" not in by_strategy:
+                    by_strategy["INITIAL"] = {
+                        "strategy": "INITIAL", "direction": "WAIT",
+                        "action": "WAIT · INITIAL MAJORITY PENDING",
+                        "status": "WATCHING", "evidence_pct": 0,
+                        "flip_risk_pct": 100,
+                        "entry_block_reason": "Waiting for the independent Initial majority.",
+                        "performance": {},
+                    }
+                names = ["INITIAL"]
+                if display_asset == "BTC":
+                    names += ["SCALP", "SNIPE", "FLIP"]
+                plans = [
+                    by_strategy.get(name, {
+                        "strategy": name, "direction": "WAIT",
+                        "action": "WAIT · STRATEGY CHECK PENDING",
+                        "status": "WATCHING", "evidence_pct": 0,
+                        "flip_risk_pct": 100,
+                        "entry_block_reason": "No qualified setup on this market window yet.",
+                        "performance": {},
+                    })
+                    for name in names
+                ]
+                publish_worker_strategy_update(display_asset, display_tf, plans)
         except psycopg.OperationalError as exc:
             print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
             raise
