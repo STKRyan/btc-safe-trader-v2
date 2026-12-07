@@ -1846,7 +1846,7 @@ window.safeUiError = function(_value, fallback) {
 })();
 const el=id=>document.getElementById(id);
 let lastEventAt=0,lastMarketDataAt=0,liveSocket=null,retryDelay=1000;
-const liveMarkets={},liveSpot={},liveContracts={},contractTokens={},contractBooks={},priceHistory={},contractQuotes={},historyCandles={},tradeTape={},liveStrategies={};
+const liveMarkets={},liveSpot={},liveContracts={},contractTokens={},contractBooks={},priceHistory={},contractQuotes={},historyCandles={},tradeTape={},liveStrategies={},liveMemberStrategies={};
 let liveCoinbaseBTC=null;const liveCoinbaseAlerts=[];
 let candleSeconds=60,chartCrosshair=null,chartHistoryLoading=false;
 const chartIndicators={ema9:true,ema21:true,ema50:true,bbands:false,macd:true,vwap:true,volume:true,rsi:true};
@@ -1947,9 +1947,26 @@ function renderPremiumMarketIntel(m){
 }
 
 function renderIndependentStrategyPanel(m){
- const asset=String(m.asset||'').toUpperCase(),timeframe=marketTimeframeMinutes(m.timeframe??m.timeframe_minutes)||5,event=liveStrategies[asset+':'+timeframe],plans=Array.isArray(event?.strategies)?event.strategies:[];
+ const asset=String(m.asset||'').toUpperCase(),timeframe=marketTimeframeMinutes(m.timeframe??m.timeframe_minutes)||5,key=asset+':'+timeframe,event=liveStrategies[key]||{},memberEvent=liveMemberStrategies[key]||{};
+ const plans=Array.isArray(event.strategies)?event.strategies:[];
+ const memberPlans=Array.isArray(memberEvent.strategies)?memberEvent.strategies:[];
  const names=asset==='BTC'&&[5,15].includes(timeframe)?['INITIAL','SCALP','SNIPE','FLIP']:['INITIAL'];
- const byName=Object.fromEntries(plans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
+ const baseByName=Object.fromEntries(plans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
+ const memberByName=Object.fromEntries(memberPlans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
+ const byName=Object.fromEntries(names.map(name=>{
+  const base=baseByName[name]||{},overlay=memberByName[name]||{};
+  return [name,{
+   ...base,
+   direction:overlay.direction||base.direction,
+   action:overlay.action||base.action,
+   status:overlay.status||base.status,
+   evidence_pct:overlay.evidence_pct??base.evidence_pct,
+   flip_risk_pct:overlay.flip_risk_pct??base.flip_risk_pct,
+   hold_pct:overlay.hold_pct??base.hold_pct,
+   performance:overlay.performance||base.performance,
+   entry_block_reason:overlay.entry_block_reason||base.entry_block_reason
+  }];
+ }));
  if(!byName.INITIAL)byName.INITIAL={
   strategy:'INITIAL',direction:String(m.initial_side||m.initial_call||m.initial_standpoint||m.side||'WAIT').toUpperCase(),
   action:String(m.initial_action||m.action||'WAITING FOR CONFIRMED EVIDENCE'),
@@ -1999,7 +2016,7 @@ function renderIndependentStrategyPanel(m){
    '<div class="strategy-levels"><span>'+status+' · '+reason+'</span><b>'+(lastExit?'LAST EXIT '+fmtPrice(lastExit.exit_price)+' · '+(Number(lastExit.realized_pct)>=0?'+':'')+Number(lastExit.realized_pct).toFixed(2)+'%':'EVIDENCE-BACKED SETUP ONLY')+'</b></div>'+
    '<small>Confidence bars measure supporting evidence, not guaranteed win odds. Safe exit is a price/return plan; Jarvis can move it earlier when reversal or exit pressure rises.</small></article>';
  }).join('');
- return '<section class="independent-strategies"><header><div><b>JARVIS '+timeframe+'M STRATEGY COLUMNS</b><small>Initial · Scalp · Snipe · Flip — hold guidance stays inside each column</small></div><span>'+(event?'LIVE MARKET READ':'WAITING FOR LIVE FEED')+'</span></header><div class="strategy-mini-grid">'+cards+'</div><p>Only evidence-qualified setups are shown as active. Hold confidence and safe exit level are separate measures; neither is a guaranteed outcome.</p></section>';
+ return '<section class="independent-strategies"><header><div><b>JARVIS '+timeframe+'M STRATEGY COLUMNS</b><small>Initial · Scalp · Snipe · Flip — hold guidance stays inside each column</small></div><span>'+((event||memberEvent)?'LIVE MARKET READ':'WAITING FOR LIVE FEED')+'</span></header><div class="strategy-mini-grid">'+cards+'</div><p>Only evidence-qualified setups are shown as active. Hold confidence and safe exit level are separate measures; neither is a guaranteed outcome.</p></section>';
 }
 
 function renderCoinbaseBTCPanel(){
@@ -2086,7 +2103,8 @@ function renderMarket(m){
  if(action==='FEED OFFLINE'&&spotFresh){action='SIGNAL SYNC';actionClass='no-entry';}
  const spotText=m.spot_price!==undefined&&m.spot_price!==null?Number(m.spot_price).toLocaleString(undefined,{maximumFractionDigits:2}):(spot&&spot.price!==undefined?Number(spot.price).toLocaleString(undefined,{maximumFractionDigits:2}):'—');
  const bid=contract&&contract.bid!==undefined?Number(contract.bid).toFixed(3):n(m.bid),ask=contract&&contract.ask!==undefined?Number(contract.ask).toFixed(3):n(m.ask);
- const strategyLive=liveStrategies[String(m.asset||'').toUpperCase()+':'+(marketTimeframeMinutes(m.timeframe??m.timeframe_minutes)||5)]||{};
+ const strategyKey=String(m.asset||'').toUpperCase()+':'+(marketTimeframeMinutes(m.timeframe??m.timeframe_minutes)||5);
+ const strategyLive=liveMemberStrategies[strategyKey]||liveStrategies[strategyKey]||{};
  const initialStrategyPlan=(strategyLive.strategies||[]).find(p=>String(p.strategy||'').toUpperCase()==='INITIAL')||{};
  const holdRaw=m.hold_confidence_pct??m.hold_pct??m.hold_evidence_pct??initialStrategyPlan.hold_pct;
  const holdValue=holdRaw===null||holdRaw===undefined||holdRaw===''||!Number.isFinite(Number(holdRaw))?null:Math.max(0,Math.min(100,Number(holdRaw)));
@@ -2521,7 +2539,12 @@ function onEvent(event){
   if(!lastMarketDataAt||Date.now()-lastMarketDataAt>30000)setFeed(false,'STREAM CONNECTED · VERIFYING MARKET DATA');
   return;
  }
- if(event.type==='strategy_update'){liveStrategies[String(event.asset||'').toUpperCase()+':'+Number(event.timeframe||5)]=event;renderMarkets();return;}
+ if(event.type==='strategy_update'){
+  const strategyKey=String(event.asset||'').toUpperCase()+':'+marketTimeframeMinutes(event.timeframe??event.timeframe_minutes||5);
+  if(event.source==='JARVIS_PRACTICE_WORKER')liveMemberStrategies[strategyKey]=event;
+  else liveStrategies[strategyKey]=event;
+  renderMarkets();return;
+ }
  if(event.type==='coinbase_btc_intel'){liveCoinbaseBTC=event;renderMarkets();return;}
  if(event.type==='coinbase_whale_alert'){const a=event.alert||{};liveCoinbaseAlerts.unshift(a);if(liveCoinbaseAlerts.length>20)liveCoinbaseAlerts.length=20;renderMarkets();return;}
  if(event.type==='jarvis_notification'){showJarvisNotification(event.notification);return;}
