@@ -1964,7 +1964,13 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
     market_window_start = int(time.time() // (timeframe * 60) * (timeframe * 60))
     previous_window_start = int((previous_signal or {}).get("market_window_start") or 0)
     event["market_window_start"] = market_window_start
-    score = float(event.get("evidence_score") or event.get("signal_confidence") or 0)
+    try:
+        score = float(event.get("evidence_score") or event.get("signal_confidence") or 0)
+        flip_risk = float(event.get("flip_risk") or event.get("flip_risk_meter_pct") or 0)
+    except (TypeError, ValueError):
+        raise FastAPIHTTPException(status_code=400, detail="Initial evidence or risk fields are invalid") from None
+    if score < 65 or flip_risk >= 60:
+        raise FastAPIHTTPException(status_code=400, detail="Initial evidence is below the safe confirmation threshold")
     if previous_window_start == market_window_start and previous_side in {"UP", "DOWN"} and side != previous_side:
         # Initial is the end-of-window forecast. A reversal needs unanimous
         # available brains and stronger evidence than the first directional call.
