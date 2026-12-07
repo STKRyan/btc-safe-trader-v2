@@ -24,15 +24,15 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         source = Path(worker.__file__).read_text(encoding="utf-8")
         self.assertIn("LEFT JOIN obsidian_member_paper_preferences p ON p.user_id=u.id", source)
         self.assertIn("lower(u.email)=lower(%s)", source)
-        self.assertIn("ARRAY['initial','scalp','snipe','hold']::text[]", source)
-        self.assertIn('strategies = list(dict.fromkeys(["initial"] + list(strategies or [])))', source)
+        self.assertIn("ARRAY['initial','risky','scalp','snipe','flip','hold']::text[]", source)
+        self.assertIn('strategy_slots = sum(len(set(["initial"] + list(row[2] or []))) for row in members)', source)
         self.assertIn('requested_strategy in ("hold", "mixed")', source)
         self.assertIn('primary_initial=(requested_strategy == "initial")', source)
         self.assertIn('INITIAL uses the live 2-of-3 majority', source)
         self.assertNotIn('OBSIDIAN_INITIAL_HIGH_FLIP_CALL', source)
         self.assertIn('flip_risk_meter_pct', source)
         self.assertNotIn('selected_strategy == "initial" and high_flip', source)
-        self.assertIn("ARRAY[5,15,60]::integer[]", source)
+        self.assertIn("ARRAY[5,15,60,240]::integer[]", source)
 
 
 
