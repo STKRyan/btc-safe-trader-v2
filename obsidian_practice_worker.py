@@ -1701,6 +1701,8 @@ def scan_member_auto_paper_trades(conn):
                 strategy_performance_cache[tracked_strategy] = {
                     "wins": int(tracked_snapshot.get("wins") or 0),
                     "losses": int(tracked_snapshot.get("losses") or 0),
+                    "flips": int(tracked_snapshot.get("flips") or 0),
+                    "settled_trades": int(tracked_snapshot.get("settled_trades") or 0),
                     "win_rate": tracked_snapshot.get("win_rate_pct"),
                     "current_streak": int(tracked_streaks.get("current_win_streak") or 0),
                     "best_streak": int(tracked_streaks.get("best_win_streak") or 0),
@@ -1838,6 +1840,8 @@ def scan_member_auto_paper_trades(conn):
                                 strategy_performance_cache[requested_strategy] = {
                                     "wins": int(perf_snapshot.get("wins") or 0),
                                     "losses": int(perf_snapshot.get("losses") or 0),
+                                    "flips": int(perf_snapshot.get("flips") or 0),
+                                    "settled_trades": int(perf_snapshot.get("settled_trades") or 0),
                                     "win_rate": perf_snapshot.get("win_rate_pct"),
                                     "current_streak": int(streaks.get("current_win_streak") or 0),
                                     "best_streak": int(streaks.get("best_win_streak") or 0),
