@@ -2221,6 +2221,8 @@ async def jarvis_push_subscribe(request: FastAPIRequest):
         from fastapi import HTTPException as FastAPIHTTPException
         raise FastAPIHTTPException(status_code=400, detail="Browser subscription is incomplete")
     import psycopg
+    from auth import _digest
+    session_hash = _digest(request.cookies.get("obsidian_session", ""))
     with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
         conn.execute(
             """INSERT INTO jarvis_web_push_subscriptions
@@ -2229,8 +2231,7 @@ async def jarvis_push_subscribe(request: FastAPIRequest):
                ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,
                  p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,
                  session_token_hash=EXCLUDED.session_token_hash,updated_at=now()""",
-            (access["user_id"], endpoint, p256dh, auth,
-             __import__("auth", fromlist=["_digest"])._digest(request.cookies.get("obsidian_session", ""))),
+            (access["user_id"], endpoint, p256dh, auth, session_hash),
         )
     return {"ok": True, "registered": True}
 
