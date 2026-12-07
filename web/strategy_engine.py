@@ -92,6 +92,17 @@ class IndependentStrategyEngine:
                 CREATE INDEX IF NOT EXISTS {self.table}_lookup_idx
                 ON {self.table}(asset,strategy,closed_at DESC)
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS jarvis_strategy_engine_scoreboard_resets (
+                    strategy TEXT PRIMARY KEY,
+                    reset_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
+            conn.execute("""
+                INSERT INTO jarvis_strategy_engine_scoreboard_resets(strategy)
+                VALUES ('SCALP'),('SNIPE'),('FLIP')
+                ON CONFLICT(strategy) DO NOTHING
+            """)
             conn.commit()
         self.schema_ready = True
         return True
@@ -123,7 +134,7 @@ class IndependentStrategyEngine:
         cached = self.stats_cache.get(cache_key)
         if cached and time.time() - cached[0] < 20:
             return dict(cached[1])
-        empty = {"wins": 0, "losses": 0, "win_rate": None, "current_streak": 0,
+        empty = {"wins": 0, "losses": 0, "win_rate": 0.0, "current_streak": 0,
                  "best_streak": 0, "completed": 0, "flips": 0}
         if not self.db_url:
             return empty
@@ -131,9 +142,12 @@ class IndependentStrategyEngine:
             self._ensure_db()
             with self._connect() as conn:
                 rows = conn.execute(f"""
-                    SELECT outcome FROM {self.table}
-                    WHERE asset=%s AND strategy=%s AND status='CLOSED'
-                    ORDER BY closed_at DESC LIMIT 500
+                    SELECT t.outcome FROM {self.table} t
+                    LEFT JOIN jarvis_strategy_engine_scoreboard_resets r
+                      ON r.strategy=t.strategy
+                    WHERE t.asset=%s AND t.strategy=%s AND t.status='CLOSED'
+                      AND (r.reset_at IS NULL OR t.closed_at >= r.reset_at)
+                    ORDER BY t.closed_at DESC LIMIT 500
                 """, (asset, strategy)).fetchall()
             outcomes = [r[0] for r in rows if r[0] in ("WIN", "LOSS", "FLIP")]
             wins = sum(x == "WIN" for x in outcomes)
@@ -150,7 +164,7 @@ class IndependentStrategyEngine:
                 run = run + 1 if result == "WIN" else 0
                 best = max(best, run)
             result = {"wins": wins, "losses": losses,
-                      "win_rate": round(wins / decisive * 100, 1) if decisive else None,
+                      "win_rate": round(wins / decisive * 100, 1) if decisive else 0.0,
                       "current_streak": current, "best_streak": best,
                       "completed": len(outcomes), "flips": sum(x == "FLIP" for x in outcomes)}
             self.stats_cache[cache_key] = (time.time(), result)
