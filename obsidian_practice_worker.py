@@ -1798,6 +1798,11 @@ def scan_member_auto_paper_trades(conn):
             # All six columns run as independent paper strategies; saved preference
             # arrays cannot silently omit a requested specialist brain.
             strategies = list(JARVIS_STRATEGIES)
+            if str(member_plan).lower() not in ("premium", "insane"):
+                strategies = [
+                    strategy for strategy in strategies
+                    if str(strategy).lower() not in ("scalp", "snipe", "flip")
+                ]
             timeframes = list(dict.fromkeys(list(timeframes or []) + [5, 15, 60, 240]))
             open_count = int(open_count or 0)
             max_open = 18  # Up to three concurrent paper positions per each of six strategy accounts.
