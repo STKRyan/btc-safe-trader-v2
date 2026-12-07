@@ -1949,11 +1949,31 @@ def scan_member_auto_paper_trades(conn):
                                     "current_streak": int(streaks.get("current_win_streak") or 0),
                                     "best_streak": int(streaks.get("best_win_streak") or 0),
                                 }
+                            display_block_reason = (
+                                "Second Brain safety veto: " + ", ".join(
+                                    key for key, active_veto in (
+                                        ("high-impact news risk", secondary_veto.get("high_impact_news_risk")),
+                                        ("existing bot disagreement", secondary_veto.get("bot_conflict")),
+                                        ("opposing venue", secondary_veto.get("opposing_venue")),
+                                        ("high reversal risk", float(evidence.get("flip_risk_meter_pct") or 0) >= 60),
+                                    ) if active_veto
+                                )
+                                if initial_safety_veto else (
+                                    "Initial direction remains anchored; reversal requires unanimous available brains and 80 evidence."
+                                    if initial_reversal_pending else (
+                                        "" if display_qualified else str(strategy_reason or "Independent strategy confirmation is not complete.")
+                                    )
+                                )
+                            )
                             strategy_display.setdefault((asset, timeframe), {})[requested_strategy.upper()] = {
                                 "strategy": requested_strategy.upper(),
                                 "direction": evidence["direction"] if display_qualified else "WATCH",
                                 "action": "DIRECTION CONFIRMED · ENTRY WAITING" if display_qualified else "WAIT · NEEDS CONFIRMATION",
                                 "status": "CONFIRMED" if display_qualified else "WATCHING",
+                                "global_direction": evidence["direction"] if display_qualified else "WATCH",
+                                "global_action": "DIRECTION CONFIRMED · ENTRY WAITING" if display_qualified else "WAIT · NEEDS CONFIRMATION",
+                                "global_status": "CONFIRMED" if display_qualified else "WATCHING",
+                                "global_entry_block_reason": display_block_reason,
                                 "evidence_pct": score,
                                 "up_evidence_pct": float(evidence.get("up_evidence_pct") or (score if evidence["direction"] == "UP" else 0)),
                                 "down_evidence_pct": float(evidence.get("down_evidence_pct") or (score if evidence["direction"] == "DOWN" else 0)),
@@ -1968,22 +1988,7 @@ def scan_member_auto_paper_trades(conn):
                                 "safe_exit_price": planned_target,
                                 "safe_exit_roi_pct": (plan_stop_pct * plan_multiple) if planned_entry is not None else None,
                                 "performance": strategy_performance_cache[requested_strategy],
-                                "entry_block_reason": (
-                                    "Second Brain safety veto: " + ", ".join(
-                                        key for key, active_veto in (
-                                            ("high-impact news risk", secondary_veto.get("high_impact_news_risk")),
-                                            ("existing bot disagreement", secondary_veto.get("bot_conflict")),
-                                            ("opposing venue", secondary_veto.get("opposing_venue")),
-                                            ("high reversal risk", float(evidence.get("flip_risk_meter_pct") or 0) >= 60),
-                                        ) if active_veto
-                                    )
-                                    if initial_safety_veto else (
-                                        "Initial direction remains anchored; reversal requires unanimous available brains and 80 evidence."
-                                        if initial_reversal_pending else (
-                                            "" if display_qualified else str(strategy_reason or "Independent strategy confirmation is not complete.")
-                                        )
-                                    )
-                                ),
+                                "entry_block_reason": display_block_reason,
                             }
                         if not strategy_ok:
                             continue
@@ -2027,6 +2032,11 @@ def scan_member_auto_paper_trades(conn):
                                             "direction": "WATCH",
                                             "action": "WAIT · LEARNING PROTECTION",
                                             "status": "PAUSED BY LEARNING",
+                                            "planned_entry_price": None,
+                                            "planned_target_price": None,
+                                            "planned_stop_price": None,
+                                            "safe_exit_price": None,
+                                            "safe_exit_roi_pct": None,
                                             "entry_block_reason": f"Recent settled results are below the 40% safety floor ({strategy_rate}% across {strategy_sample} outcomes).",
                                         })
                                 continue
