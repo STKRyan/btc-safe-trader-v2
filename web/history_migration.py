@@ -631,11 +631,14 @@ def _verified_scoreboards(conn, user_id):
         by_bot_30d = {}
         by_bot_latest100 = {}
         by_market_30d = {}
+        now_7d,now_30d = conn.execute(
+            "SELECT now()-interval '7 days', now()-interval '30 days'"
+        ).fetchone()
         for bot,asset,timeframe,received_at,outcome,source_id in settled_rows:
             by_bot.setdefault(str(bot or "unknown"), []).append((received_at,outcome))
-            if received_at is not None and received_at >= conn.execute("SELECT now()-interval '7 days'").fetchone()[0]:
+            if received_at is not None and received_at >= now_7d:
                 by_bot_7d.setdefault(str(bot or "unknown"), []).append((received_at,outcome))
-            if received_at is not None and received_at >= conn.execute("SELECT now()-interval '30 days'").fetchone()[0]:
+            if received_at is not None and received_at >= now_30d:
                 by_bot_30d.setdefault(str(bot or "unknown"), []).append((received_at,outcome))
                 key = (str(bot or "unknown"),str(asset or "unknown"),str(timeframe or "unknown"))
                 by_market_30d.setdefault(key, []).append((received_at,outcome))
