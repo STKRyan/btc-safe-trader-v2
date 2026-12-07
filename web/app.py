@@ -2691,17 +2691,23 @@ def practice_performance(request: FastAPIRequest):
                 tf_wins = outcomes.count("WIN")
                 tf_losses = outcomes.count("LOSS")
                 tf_ties = outcomes.count("TIE")
+                # FLIP/TIE are neutral corrections, not wins or losses; do not break a streak.
+                decisive = [value for value in outcomes if value in ("WIN", "LOSS")]
+                tf_current_type = decisive[0] if decisive else None
                 tf_current = 0
-                tf_current_type = outcomes[0] if outcomes and outcomes[0] in ("WIN", "LOSS") else None
-                if tf_current_type:
-                    for outcome in outcomes:
-                        if outcome != tf_current_type:
-                            break
-                        tf_current += 1
+                for outcome in outcomes:
+                    if outcome in ("FLIP", "TIE"):
+                        continue
+                    if outcome != tf_current_type:
+                        break
+                    tf_current += 1
                 tf_best = 0
                 tf_streak = 0
                 for outcome in reversed(outcomes):
-                    tf_streak = tf_streak + 1 if outcome == "WIN" else 0
+                    if outcome == "WIN":
+                        tf_streak += 1
+                    elif outcome == "LOSS":
+                        tf_streak = 0
                     tf_best = max(tf_best, tf_streak)
                 timeframes[str(timeframe)] = {
                     "timeframe": timeframe, "settled": len(outcomes),
@@ -2738,18 +2744,23 @@ def practice_performance(request: FastAPIRequest):
                 WHERE run_id=%s AND outcome IS NOT NULL
                 ORDER BY settled_at DESC, id DESC
             """, (run_id,)).fetchall()
+            # Neutral FLIP/TIE outcomes neither inflate nor interrupt directional streaks.
+            decisive_rows = [row[0] for row in settled_rows if row[0] in ("WIN", "LOSS")]
+            current_streak_type = decisive_rows[0] if decisive_rows else None
             current_streak = 0
-            if settled_rows:
-                first = settled_rows[0][0]
-                if first in ("WIN", "LOSS"):
-                    for (outcome,) in settled_rows:
-                        if outcome != first:
-                            break
-                        current_streak += 1
+            for (outcome,) in settled_rows:
+                if outcome in ("FLIP", "TIE"):
+                    continue
+                if outcome != current_streak_type:
+                    break
+                current_streak += 1
             best_win_streak = 0
             streak = 0
             for (outcome,) in reversed(settled_rows):
-                streak = streak + 1 if outcome == "WIN" else 0
+                if outcome == "WIN":
+                    streak += 1
+                elif outcome == "LOSS":
+                    streak = 0
                 best_win_streak = max(best_win_streak, streak)
             return {
                 "ok": True,
@@ -2760,7 +2771,7 @@ def practice_performance(request: FastAPIRequest):
                     "open": open_calls,
                     "win_rate": round((wins / (wins + losses)) * 100, 1) if wins + losses else None,
                     "current_streak": current_streak,
-                    "current_streak_type": (settled_rows[0][0] if settled_rows and settled_rows[0][0] in ("WIN","LOSS") else None),
+                    "current_streak_type": current_streak_type,
                     "best_win_streak": best_win_streak,
                     "paper_starting_balance": paper_starting_balance,
                     "paper_balance": round(paper_balance, 2),
