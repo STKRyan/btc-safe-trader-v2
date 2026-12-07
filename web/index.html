@@ -6207,10 +6207,16 @@ body.member-insane .pt-standard-only{display:none!important}
 </style>
 
 <style id="obsidian-direct-navigation-only">
-/* Mobile and desktop navigation is the visible sticky quick-nav; no hamburger/drawer is required. */
-#menuToggle.menu-trigger,#drawer.drawer,#drawerShade.drawer-shade{display:none!important;visibility:hidden!important;pointer-events:none!important}
+/* Keep the compact quick-nav, but retain the mobile hamburger and drawer for full navigation and the order book. */
 .quick-nav{position:sticky!important;top:0!important;z-index:80!important;display:flex!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:thin!important;touch-action:pan-x!important;-webkit-overflow-scrolling:touch!important}
 .quick-nav-btn{flex:0 0 auto!important;min-height:44px!important;touch-action:manipulation!important;pointer-events:auto!important}
+@media(min-width:901px){#menuToggle.menu-trigger,#drawer.drawer,#drawerShade.drawer-shade{display:none!important;visibility:hidden!important;pointer-events:none!important}}
+@media(max-width:900px){
+ #menuToggle.menu-trigger{display:grid!important;place-items:center!important;position:relative!important;z-index:1003!important;pointer-events:auto!important}
+ #drawer.drawer{display:flex!important;visibility:visible!important;pointer-events:auto!important;z-index:1002!important}
+ #drawerShade.drawer-shade{display:block!important;z-index:1001!important;visibility:hidden!important;pointer-events:none!important}
+ body.menu-open #drawerShade.drawer-shade{visibility:visible!important;pointer-events:auto!important}
+}
 </style>
 <style id="obsidian-tier-command-deck">
 .pt-tier-chart-wrap{margin:14px 0 16px;padding:13px;border:1px solid #a88b55;border-radius:15px;background:linear-gradient(145deg,#211d15,#0d121a);box-shadow:0 12px 32px #0006}
