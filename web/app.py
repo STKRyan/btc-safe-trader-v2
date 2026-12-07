@@ -1956,6 +1956,17 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
     last_event_at = event["server_received_at"]
     key = f"{asset}:{timeframe}"
     previous_signal = latest_signals.get(key)
+    previous_side = str((previous_signal or {}).get("initial_side") or (previous_signal or {}).get("side") or "").upper()
+    score = float(event.get("evidence_score") or event.get("signal_confidence") or 0)
+    if previous_side in {"UP", "DOWN"} and side != previous_side:
+        # Initial is the end-of-window forecast. A reversal needs unanimous
+        # available brains and stronger evidence than the first directional call.
+        if active < 2 or votes != active or score < 80:
+            return {
+                "ok": False,
+                "reason": "initial_reversal_requires_unanimous_brains_and_80_evidence",
+                "asset": asset, "timeframe": timeframe, "side": side,
+            }
     latest_signals[key] = event
     asyncio.create_task(persist_signal(event))
     asyncio.create_task(_broadcast_initial_call(event, previous_signal))
