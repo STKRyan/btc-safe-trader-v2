@@ -1763,8 +1763,10 @@ def scan_member_auto_paper_trades(conn):
             # Keep evaluating every configured asset even at the open-position
             # cap; the cap is enforced only when considering a new entry below.
             equity = max(0.0, 10000.0 + float(realized_pnl or 0))
+            member_entries_locked = False
             if equity < 50:
-                continue
+                print(f"MEMBER_PAPER_EQUITY_LOCK user={user_id} equity={equity:.2f} analysis_continues=true", flush=True)
+                member_entries_locked = True
             day_start = utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
             prior_pnl, today_pnl = conn.execute("""
               SELECT COALESCE(sum(realized_pnl) FILTER (WHERE closed_at < %s),0),
@@ -1774,7 +1776,8 @@ def scan_member_auto_paper_trades(conn):
             """, (day_start, day_start, user_id)).fetchone()
             day_start_equity = max(0.0, 10000.0 + float(prior_pnl or 0))
             if float(today_pnl or 0) <= -(day_start_equity * 0.03):
-                continue
+                print(f"MEMBER_PAPER_DAILY_LOSS_LOCK user={user_id} pnl={float(today_pnl or 0):.2f} analysis_continues=true", flush=True)
+                member_entries_locked = True
 
             for asset in MEMBER_ASSETS:
                 if STOP:
@@ -2032,8 +2035,22 @@ def scan_member_auto_paper_trades(conn):
                         "AND closed_at >= date_trunc('day',now())",
                         (user_id, strategy),
                     ).fetchone()[0]
+                    if member_entries_locked:
+                        print(
+                            f"MEMBER_PAPER_ENTRY_PAUSED user={user_id} asset={asset} "
+                            f"strategy={strategy} reason=account_protection_lock",
+                            flush=True,
+                        )
+                        continue
                     if float(today_strategy_pnl or 0) <= -(strategy_snapshot["starting_balance"] * 0.03):
-                        print(f"JARVIS_STRATEGY_DAILY_LOCK strategy={strategy} pnl={float(today_strategy_pnl or 0):.2f}", flush=True)
+                        print(f"JARVIS_STRATEGY_DAILY_LOCK strategy={strategy} pnl={float(today_strategy_pnl or 0):.2f} analysis_continues=true", flush=True)
+                        locked_plan = strategy_display.get((asset, timeframe), {}).get(strategy.upper())
+                        if locked_plan:
+                            locked_plan.update({
+                                "status": "ENTRY LOCKED",
+                                "action": "DIRECTION CONFIRMED · STRATEGY LOSS LIMIT",
+                                "entry_block_reason": "This strategy reached its daily paper-loss limit. Jarvis continues monitoring; new entries are paused.",
+                            })
                         continue
                     reserved = conn.execute(
                         "SELECT COALESCE(sum(notional),0) FROM obsidian_member_paper_positions "
