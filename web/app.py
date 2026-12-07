@@ -1944,6 +1944,81 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
             "received_at": event["server_received_at"]}
 
 
+@app.post("/api/v1/jarvis/worker-strategy-update")
+async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
+    """Store and stream worker-owned per-market strategy columns."""
+    from fastapi import HTTPException as FastAPIHTTPException
+    if not internal_research_authorized(
+        request.url.path, request.headers.get("x-obsidian-research-token", "")
+    ):
+        raise FastAPIHTTPException(status_code=401, detail="Jarvis worker authentication failed")
+    body = await request.body()
+    if len(body) > 24576:
+        raise FastAPIHTTPException(status_code=413, detail="Strategy update payload is too large")
+    try:
+        event = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise FastAPIHTTPException(status_code=400, detail="Strategy update payload is invalid") from None
+    if not isinstance(event, dict):
+        raise FastAPIHTTPException(status_code=400, detail="Strategy update must be an object")
+    asset = str(event.get("asset") or "").strip().upper()
+    try:
+        timeframe = int(event.get("timeframe") or 0)
+    except (TypeError, ValueError):
+        timeframe = 0
+    if asset not in {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"} or timeframe not in (5, 15):
+        raise FastAPIHTTPException(status_code=400, detail="Unsupported strategy market")
+    plans = event.get("strategies")
+    if not isinstance(plans, list) or len(plans) > 6:
+        raise FastAPIHTTPException(status_code=400, detail="Strategy columns are invalid")
+    allowed = {"INITIAL", "SCALP", "SNIPE", "FLIP"}
+    safe_plans = []
+    for plan in plans:
+        if not isinstance(plan, dict):
+            continue
+        name = str(plan.get("strategy") or "").upper()
+        if name not in allowed or (name != "INITIAL" and asset != "BTC"):
+            continue
+        direction = str(plan.get("direction") or "WAIT").upper()
+        if direction not in {"UP", "DOWN", "WAIT", "WATCH"}:
+            direction = "WAIT"
+        def optional_number(key, maximum=1000000000000):
+            value = plan.get(key)
+            try:
+                number = float(value)
+                return number if number == number and abs(number) <= maximum else None
+            except (TypeError, ValueError):
+                return None
+        safe_plans.append({
+            "strategy": name, "direction": direction,
+            "action": str(plan.get("action") or "WAIT")[:80],
+            "status": str(plan.get("status") or "WATCHING")[:80],
+            "evidence_pct": optional_number("evidence_pct", 100) or 0,
+            "up_evidence_pct": optional_number("up_evidence_pct", 100) or 0,
+            "down_evidence_pct": optional_number("down_evidence_pct", 100) or 0,
+            "hold_pct": optional_number("hold_pct", 100),
+            "sell_pct": optional_number("sell_pct", 100),
+            "flip_risk_pct": optional_number("flip_risk_pct", 100),
+            "entry_price": optional_number("entry_price"),
+            "target_price": optional_number("target_price"),
+            "stop_price": optional_number("stop_price"),
+            "safe_exit_price": optional_number("safe_exit_price"),
+            "safe_exit_roi_pct": optional_number("safe_exit_roi_pct", 100000),
+            "performance": plan.get("performance") if isinstance(plan.get("performance"), dict) else {},
+            "entry_block_reason": str(plan.get("entry_block_reason") or "")[:240],
+        })
+    result = {
+        "type": "strategy_update", "source": "JARVIS_PRACTICE_WORKER",
+        "asset": asset, "timeframe": timeframe, "strategies": safe_plans,
+        "received_ts": time.time(),
+    }
+    key = f"{asset}:{timeframe}"
+    previous = latest_strategy_updates.get(key)
+    latest_strategy_updates[key] = result
+    await broadcast(result, previous)
+    return {"ok": True, "asset": asset, "timeframe": timeframe, "strategies": len(safe_plans)}
+
+
 @app.post("/api/v1/jarvis/worker-notification")
 async def ingest_jarvis_worker_notification(request: FastAPIRequest):
     """Broadcast an authenticated, settled paper-win alert to connected members."""
