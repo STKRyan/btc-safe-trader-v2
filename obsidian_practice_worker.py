@@ -52,6 +52,15 @@ SCAN_TIMEFRAMES = (5, 15)  # Keep the active strategy focused on the requested f
 BASE = "https://data-api.binance.vision/api/v3/"
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")  # Seven-market global Jarvis scanner.
 MEMBER_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
+
+def specialist_market_allowed(asset, timeframe):
+    """The three specialist columns exist only on BTC 5m and 15m."""
+    try:
+        minutes = int(timeframe)
+    except (TypeError, ValueError):
+        return False
+    return str(asset or "").strip().upper() == "BTC" and minutes in (5, 15)
+
 MEMBER_COINBASE_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "HYPE")
 STOP = False
 RESEARCH_URL = os.getenv("OBSIDIAN_MARKET_RESEARCH_URL", "https://jarvis-obsidian-web-new.onrender.com/api/v1/market/research")
@@ -1425,7 +1434,7 @@ def settle_member_paper_positions(conn):
                 # A confirmed reversal closes the original call as FLIP, then
                 # opens a separately journaled opposite-direction paper trade.
                 # Flip positions cannot recursively spawn another flip.
-                if closed and flip_evidence:
+                if closed and flip_evidence and specialist_market_allowed(asset, timeframe):
                     flip_direction = flip_evidence["direction"]
                     flip_exists = conn.execute("""
                       SELECT 1 FROM obsidian_member_paper_positions
@@ -1960,7 +1969,7 @@ def scan_member_auto_paper_trades(conn):
                     for timeframe in candidate_timeframes:
                         if timeframe not in set(timeframes or []) or timeframe not in (5, 15, 60, 240):
                             continue
-                        if requested_strategy in ("scalp", "snipe", "flip") and (asset != "BTC" or timeframe not in (5, 15)):
+                        if requested_strategy in ("scalp", "snipe", "flip") and not specialist_market_allowed(asset, timeframe):
                             continue
                         evidence_key = (asset, timeframe, requested_strategy)
                         if evidence_key not in evidence_cache:
@@ -2343,7 +2352,7 @@ def scan_member_auto_paper_trades(conn):
                         "performance": strategy_performance_cache.get("initial", {}),
                     }
                 names = ["INITIAL"]
-                if display_asset == "BTC" and str(member_plan).lower() in ("premium", "insane"):
+                if specialist_market_allowed(display_asset, display_tf) and str(member_plan).lower() in ("premium", "insane"):
                     names += ["SCALP", "SNIPE", "FLIP"]
                 plans = [
                     by_strategy.get(name, {
