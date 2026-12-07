@@ -181,7 +181,7 @@ def _coinglass(asset):
                     "age_seconds": round(now - cached[0], 2)}
         rejected_probe = dict(_COINGLASS_AUTH_PROBE) if _COINGLASS_AUTH_PROBE else None
     # A single provider auth/plan rejection disables this optional feed for the
-    # process. Do not hammer every asset with endpoints the account cannot use.
+    # process and is cached across assets. Do not hammer every asset with endpoints the account cannot use.
     # Coinbase, Kraken, OKX and Binance remain independent live market sources.
     if rejected_probe and rejected_probe.get("status") == "AUTH_REJECTED":
         result = {

@@ -59,6 +59,24 @@ class CoinGlassEndpointContractTests(unittest.TestCase):
         self.assertIn("Endpoint permission denied", result["errors"][0])
         self.assertNotIn("unit-test-secret", repr(result))
 
+    def test_auth_rejection_is_cached_across_other_assets(self):
+        seen = []
+
+        def fake_get_json(url, headers=None):
+            seen.append(url)
+            return {"code": "401", "msg": "Upgrade plan"}
+
+        with patch.object(intel, "_get_json", side_effect=fake_get_json):
+            first = intel._coinglass("BTC")
+            first_call_count = len(seen)
+            seen.clear()
+            second = intel._coinglass("ETH")
+
+        self.assertEqual(first["status"], "UNAVAILABLE")
+        self.assertGreater(first_call_count, 0)
+        self.assertEqual(second["status"], "UNAVAILABLE")
+        self.assertEqual(seen, [])
+
 
 if __name__ == "__main__":
     unittest.main()
