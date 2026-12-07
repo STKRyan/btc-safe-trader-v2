@@ -71,7 +71,7 @@ def sync_closed_positions(conn):
     """Idempotently import post-baseline closes into the matching isolated ledger."""
     conn.execute("""
       INSERT INTO jarvis_strategy_account_events
-        (user_id,strategy,position_id,asset,pnl,outcome,exit_reason)
+        (user_id,strategy,position_id,asset,pnl,outcome,exit_reason,recorded_at)
       SELECT p.user_id, lower(p.strategy), p.id, p.asset,
              COALESCE(p.realized_pnl,0),
              CASE WHEN p.exit_reason IN ('CONFIRMED_REVERSAL_EXIT','FLIP_EXIT','MEMBER_FLIPPED')
@@ -79,7 +79,7 @@ def sync_closed_positions(conn):
                   ELSE COALESCE(p.outcome, CASE WHEN p.realized_pnl>0 THEN 'WIN'
                                                 WHEN p.realized_pnl<0 THEN 'LOSS' ELSE 'TIE' END)
              END,
-             p.exit_reason
+             p.exit_reason, COALESCE(p.closed_at,now())
       FROM obsidian_member_paper_positions p
       JOIN jarvis_strategy_accounts a
         ON a.user_id=p.user_id AND a.strategy=lower(p.strategy)
