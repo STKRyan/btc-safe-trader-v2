@@ -15,6 +15,15 @@ class InternalResearchAuthTests(unittest.TestCase):
             self.assertTrue(internal_research_authorized(
                 "/api/v1/market/research", "test-secret"
             ))
+            self.assertTrue(internal_research_authorized(
+                "/api/v1/jarvis/initial-call", "test-secret"
+            ))
+            self.assertTrue(internal_research_authorized(
+                "/api/v1/jarvis/worker-notification", "test-secret"
+            ))
+            self.assertTrue(internal_research_authorized(
+                "/api/v1/jarvis/worker-strategy-update", "test-secret"
+            ))
             self.assertFalse(internal_research_authorized(
                 "/api/v1/parlays/games", "test-secret"
             ))
