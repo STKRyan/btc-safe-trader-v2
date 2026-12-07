@@ -1706,7 +1706,9 @@ def scan_member_auto_paper_trades(conn):
                        WHERE x.user_id=u.id AND x.status='CLOSED'),0) AS pnl,
              (SELECT count(*) FROM obsidian_member_paper_positions x
               WHERE x.user_id=u.id AND x.status='OPEN') AS open_count,
-             CASE WHEN p.user_id IS NULL THEN true ELSE COALESCE(p.auto_trade,false) END AS auto_trade_enabled,
+             CASE WHEN p.user_id IS NULL
+                       THEN (g.plan IN ('premium','insane') OR b.plan IN ('premium','insane'))
+                  ELSE COALESCE(p.auto_trade,false) END AS auto_trade_enabled,
              CASE WHEN lower(u.email)=lower(%s) THEN 'premium'
                   ELSE COALESCE(g.plan,b.plan,'free') END AS member_plan
       FROM app_users u
@@ -1718,7 +1720,7 @@ def scan_member_auto_paper_trades(conn):
              OR (b.plan IN ('standard','premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
       ORDER BY COALESCE(p.updated_at,u.created_at) DESC LIMIT 250
-    """, (owner_email,)).fetchall()
+    """, (owner_email, owner_email)).fetchall()
     if not getattr(scan_member_auto_paper_trades, "_startup_summary_logged", False):
         strategy_slots = sum(len(set(["initial"] + list(row[2] or []))) for row in members)
         timeframe_slots = sum(len(row[3] or []) for row in members)
