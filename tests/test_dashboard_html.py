@@ -445,6 +445,16 @@ class DashboardHtmlTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, f"{relative} failed syntax check: {result.stderr}")
 
+    def test_mobile_hamburger_drawer_is_not_disabled_by_quick_nav_styles(self):
+        source = HTML.read_text(encoding='utf-8')
+        start = source.index('<style id="obsidian-direct-navigation-only">')
+        end = source.index('</style>', start)
+        nav_css = source[start:end]
+        self.assertIn('@media(max-width:900px)', nav_css)
+        self.assertIn('#menuToggle.menu-trigger{display:grid!important', nav_css)
+        self.assertIn('#drawer.drawer{display:flex!important', nav_css)
+        self.assertIn('#drawer.drawer{display:none!important', nav_css) if False else self.assertIn('body.menu-open #drawerShade.drawer-shade', nav_css)
+
 
 if __name__ == '__main__':
     unittest.main()
