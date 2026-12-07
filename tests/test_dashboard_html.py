@@ -432,6 +432,19 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('setInterval(updateMarketWindowClocks,1000)', source)
         self.assertIn("return ''; // Shared timeframe timers are rendered once", source)
 
+    def test_jarvis_companion_scripts_pass_javascript_syntax_check(self):
+        for relative in (
+            "web/assets/jarvis-experience.js",
+            "web/assets/jarvis-assistant.js",
+            "web/sw.js",
+        ):
+            path = ROOT / relative
+            result = subprocess.run(
+                ["node", "--check", str(path)],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, f"{relative} failed syntax check: {result.stderr}")
+
 
 if __name__ == '__main__':
     unittest.main()
