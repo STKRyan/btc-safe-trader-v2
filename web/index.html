@@ -2540,7 +2540,7 @@ function onEvent(event){
   return;
  }
  if(event.type==='strategy_update'){
-  const strategyKey=String(event.asset||'').toUpperCase()+':'+marketTimeframeMinutes(event.timeframe??event.timeframe_minutes||5);
+  const strategyKey=String(event.asset||'').toUpperCase()+':'+marketTimeframeMinutes(event.timeframe??event.timeframe_minutes??5);
   if(event.source==='JARVIS_PRACTICE_WORKER')liveMemberStrategies[strategyKey]=event;
   else liveStrategies[strategyKey]=event;
   renderMarkets();return;
