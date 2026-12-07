@@ -1,7 +1,7 @@
 """Six isolated Jarvis paper-trading accounts and strategy-specific decision gates.
 
-Historical trades are retained. Account creation establishes a clean performance
-baseline without deleting prior evidence. This module never places live orders.
+Historical trades are retained and included in scorecards. Account creation never resets
+or deletes prior performance evidence. This module never places live orders.
 """
 from __future__ import annotations
 
@@ -57,14 +57,8 @@ def ensure_accounts(conn, user_ids):
       WHERE profit_goal IS DISTINCT FROM %s
     """, (PROFIT_GOAL_USD, PROFIT_GOAL_USD))
 
-    # Start fresh win/loss and streak scoreboards for Scalp, Snipe and Flip only.
-    # Keep all event rows and PnL intact; Initial, Risky and Hold retain their full history.
-    conn.execute("""
-      UPDATE jarvis_strategy_accounts
-      SET performance_reset_at=now()
-      WHERE strategy IN ('scalp','snipe','flip')
-        AND performance_reset_at IS NULL
-    """)
+    # performance_reset_at remains for backward compatibility and audit only.
+    # Scoreboards and streaks use all preserved settled outcomes across every strategy.
 
 
 def sync_closed_positions(conn):
@@ -137,7 +131,7 @@ def stake_for_account(snapshot):
 
 
 def load_all_accounts(conn, user_id):
-    """Return all six clean-baseline ledgers and their live streak records."""
+    """Return all six strategy ledgers using complete preserved history and live streaks."""
     ensure_accounts(conn, [user_id])
     sync_closed_positions(conn)
     result = {}
