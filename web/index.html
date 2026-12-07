@@ -1938,7 +1938,7 @@ function renderPremiumMarketIntel(m){
 
 function renderIndependentStrategyPanel(m){
  const asset=String(m.asset||'').toUpperCase(),timeframe=Number(m.timeframe||5),event=liveStrategies[asset+':'+timeframe],plans=Array.isArray(event?.strategies)?event.strategies:[];
- const names=['INITIAL','SCALP','SNIPE','FLIP'];
+ const names=asset==='BTC'&&[5,15].includes(timeframe)?['INITIAL','SCALP','SNIPE','FLIP']:['INITIAL'];
  const byName=Object.fromEntries(plans.map(p=>[String(p.strategy||'').toUpperCase(),p]));
  if(!byName.INITIAL)byName.INITIAL={
   strategy:'INITIAL',direction:String(m.initial_side||m.initial_call||m.initial_standpoint||m.side||'WAIT').toUpperCase(),
@@ -2344,6 +2344,7 @@ async function refreshJarvisStrategyJournal(){
    marketBody.innerHTML=assets.map(asset=>{
     const row=markets[asset]||{};
     const cells=['INITIAL','SCALP','SNIPE','FLIP'].map(name=>{
+     if(name!=='INITIAL'&&asset!=='BTC')return '<td><b>BTC ONLY</b><small style="display:block;color:#91a2b8">5m · 15m</small></td>';
      const x=row[name]||{},rate=x.win_rate_pct==null?'—':Number(x.win_rate_pct).toFixed(1)+'%';
      return '<td><b>'+rate+'</b><small style="display:block;color:#91a2b8">'+Number(x.wins||0)+'W · '+Number(x.losses||0)+'L · '+Number(x.settled||0)+' total</small></td>';
     }).join('');
