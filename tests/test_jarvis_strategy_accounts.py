@@ -46,6 +46,19 @@ class JarvisIndependentAccountTests(unittest.TestCase):
         self.assertTrue(callable(account_learning_gate))
         self.assertTrue(callable(learning_review))
 
+    def test_scoreboard_reset_is_separate_from_learning_baseline(self):
+        from pathlib import Path
+        root = Path(__file__).resolve().parents[1]
+        source = (root / "jarvis_strategy_accounts.py").read_text()
+        migration = (root / "migrations" / "023_jarvis_strategy_performance_reset.sql").read_text()
+        self.assertIn("performance_reset_at", source)
+        self.assertIn("COALESCE(a.performance_reset_at,a.baseline_at)", source)
+        self.assertIn("baseline_at", source)
+        self.assertIn("'scalp','snipe','flip'", migration)
+        self.assertIn("performance_reset_at = now()", migration)
+        self.assertNotIn("DELETE FROM", migration)
+        self.assertNotIn("TRUNCATE", migration)
+
     def test_streak_review_does_not_count_flips_as_wins(self):
         self.assertEqual(streak_review(["WIN", "FLIP", "WIN", "LOSS"]),
                          {"current_win_streak": 2, "best_win_streak": 2})
