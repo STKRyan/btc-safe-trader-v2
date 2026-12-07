@@ -1705,21 +1705,20 @@ def scan_member_auto_paper_trades(conn):
              COALESCE((SELECT sum(realized_pnl) FROM obsidian_member_paper_positions x
                        WHERE x.user_id=u.id AND x.status='CLOSED'),0) AS pnl,
              (SELECT count(*) FROM obsidian_member_paper_positions x
-              WHERE x.user_id=u.id AND x.status='OPEN') AS open_count
+              WHERE x.user_id=u.id AND x.status='OPEN') AS open_count,
+             CASE WHEN p.user_id IS NULL THEN true ELSE COALESCE(p.auto_trade,false) END AS auto_trade_enabled,
+             CASE WHEN lower(u.email)=lower(%s) THEN 'premium'
+                  ELSE COALESCE(g.plan,b.plan,'free') END AS member_plan
       FROM app_users u
       LEFT JOIN obsidian_member_paper_preferences p ON p.user_id=u.id
       LEFT JOIN app_membership_grants g ON g.user_id=u.id
         AND (g.expires_at IS NULL OR g.expires_at>now())
       LEFT JOIN app_billing_accounts b ON b.user_id=u.id
-      WHERE (p.auto_trade=true OR lower(u.email)=lower(%s)
-             OR (p.user_id IS NULL AND
-                 (g.plan IN ('premium','insane')
-                  OR (b.plan IN ('premium','insane') AND b.status IN ('active','trialing')))))
-        AND (g.plan IN ('premium','insane')
-             OR (b.plan IN ('premium','insane') AND b.status IN ('active','trialing'))
+      WHERE (g.plan IN ('standard','premium','insane')
+             OR (b.plan IN ('standard','premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
       ORDER BY COALESCE(p.updated_at,u.created_at) DESC LIMIT 250
-    """, (owner_email, owner_email)).fetchall()
+    """, (owner_email,)).fetchall()
     if not getattr(scan_member_auto_paper_trades, "_startup_summary_logged", False):
         strategy_slots = sum(len(set(["initial"] + list(row[2] or []))) for row in members)
         timeframe_slots = sum(len(row[3] or []) for row in members)
@@ -1803,7 +1802,12 @@ def scan_member_auto_paper_trades(conn):
             # Keep evaluating every configured asset even at the open-position
             # cap; the cap is enforced only when considering a new entry below.
             equity = max(0.0, 10000.0 + float(realized_pnl or 0))
-            member_entries_locked = False
+            member_entries_locked = not bool(auto_trade_enabled) and str(user_id) != owner_user_id
+            if member_entries_locked:
+                print(
+                    f"MEMBER_PAPER_AUTO_TRADE_OFF user={user_id} analysis_continues=true",
+                    flush=True,
+                )
             if equity < 50:
                 print(f"MEMBER_PAPER_EQUITY_LOCK user={user_id} equity={equity:.2f} analysis_continues=true", flush=True)
                 member_entries_locked = True
@@ -2221,7 +2225,7 @@ def scan_member_auto_paper_trades(conn):
                         "performance": strategy_performance_cache.get("initial", {}),
                     }
                 names = ["INITIAL"]
-                if display_asset == "BTC":
+                if display_asset == "BTC" and str(member_plan).lower() in ("premium", "insane"):
                     names += ["SCALP", "SNIPE", "FLIP"]
                 plans = [
                     by_strategy.get(name, {
