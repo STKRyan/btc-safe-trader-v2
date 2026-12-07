@@ -2155,7 +2155,7 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
     try:
         import psycopg
         from auth import _digest
-        from jarvis_learning import load_strategy_stats
+        from jarvis_learning import load_strategy_stats, ASSETS
         from jarvis_strategy_accounts import load_all_accounts
         def read():
             with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
@@ -2168,10 +2168,11 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
                     raise FastAPIHTTPException(status_code=401, detail="Session expired")
                 legacy = load_strategy_stats(conn, user[0], asset=asset)
                 accounts = load_all_accounts(conn, user[0])
-                return legacy, accounts
-        stats, accounts = await asyncio.to_thread(read)
+                markets = {symbol: load_strategy_stats(conn, user[0], asset=symbol) for symbol in ASSETS}
+                return legacy, accounts, markets
+        stats, accounts, markets = await asyncio.to_thread(read)
         return {"ok": True, "scope": "member_private", "asset": asset.upper() if asset else "ALL",
-                "strategies": stats, "accounts": accounts,
+                "strategies": stats, "accounts": accounts, "markets": markets,
                 "learning_mode": "paper_outcomes_only",
                 "performance_reset": "fresh_strategy_account_baselines_preserve_legacy_history"}
     except HTTPException:
