@@ -1478,7 +1478,7 @@ def publish_worker_notification(notification):
         return False
 
 
-def publish_worker_strategy_update(asset, timeframe, plans):
+def publish_worker_strategy_update(asset, timeframe, plans, recipient_user_id):
     """Publish the current independent strategy columns for one market window."""
     url = os.getenv(
         "OBSIDIAN_STRATEGY_PUBLISH_URL",
@@ -1489,7 +1489,10 @@ def publish_worker_strategy_update(asset, timeframe, plans):
     headers.update(internal_research_headers())
     if "X-Obsidian-Research-Token" not in headers:
         return False
-    payload = {"asset": str(asset).upper(), "timeframe": int(timeframe), "strategies": plans}
+    payload = {
+        "asset": str(asset).upper(), "timeframe": int(timeframe),
+        "strategies": plans, "recipient_user_id": str(recipient_user_id or ""),
+    }
     try:
         req = Request(url, data=json.dumps(payload).encode("utf-8"),
                       headers=headers, method="POST")
@@ -2027,7 +2030,7 @@ def scan_member_auto_paper_trades(conn):
                     })
                     for name in names
                 ]
-                publish_worker_strategy_update(display_asset, display_tf, plans)
+                publish_worker_strategy_update(display_asset, display_tf, plans, user_id)
         except psycopg.OperationalError as exc:
             print(f"MEMBER_PAPER_DB_RECONNECT sqlstate={getattr(exc, 'sqlstate', None)}", flush=True)
             raise
