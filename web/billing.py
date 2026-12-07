@@ -331,13 +331,6 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "line_items[0][price_data][recurring][interval]": "month",
         "line_items[0][price_data][recurring][interval_count]": "1",
         "line_items[0][quantity]": "1",
-        # A separate one-time processing fee is charged immediately; the recurring
-        # subscription price begins after the 24-hour trial.
-        "line_items[1][price_data][currency]": "usd",
-        "line_items[1][price_data][unit_amount]": "100",
-        "line_items[1][price_data][product_data][name]": "One-time account processing fee",
-        "line_items[1][quantity]": "1",
-
         "payment_method_collection": "always",
         "billing_address_collection": "auto",
         "subscription_data[metadata][user_id]": user["id"],
@@ -349,6 +342,15 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "cancel_url": base + "/?billing=cancelled",
         "allow_promotion_codes": "true",
     }
+    if plan in ("standard", "premium"):
+        # Charge the $1 processing fee immediately; it is not recurring and is
+        # separate from the 24-hour trial on the monthly subscription.
+        fields.update({
+            "line_items[1][price_data][currency]": "usd",
+            "line_items[1][price_data][unit_amount]": "100",
+            "line_items[1][price_data][product_data][name]": "One-time account processing fee",
+            "line_items[1][quantity]": "1",
+        })
     if trial_days:
         fields["subscription_data[trial_period_days]"] = str(trial_days)
     if os.getenv("STRIPE_AUTOMATIC_TAX_ENABLED", "false").strip().lower() == "true":
