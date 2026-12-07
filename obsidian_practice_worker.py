@@ -1588,12 +1588,14 @@ def scan_member_auto_paper_trades(conn):
                 for requested_strategy in list(strategies or []):
                     if STOP:
                         break
+                    # Scalp, Snipe and Flip are BTC-only specialist systems,
+                    # and they operate exclusively on the 5m and 15m BTC markets.
+                    if requested_strategy in ("scalp", "snipe", "flip") and asset != "BTC":
+                        continue
                     if requested_strategy == "initial":
                         candidate_timeframes = [5, 15]
-                    elif requested_strategy == "scalp":
-                        candidate_timeframes = [5]
-                    elif requested_strategy == "snipe":
-                        candidate_timeframes = [5]
+                    elif requested_strategy in ("scalp", "snipe"):
+                        candidate_timeframes = [5, 15]
                     elif requested_strategy == "hold":
                         candidate_timeframes = [60, 240]
                     elif requested_strategy in ("risky", "flip"):
@@ -1604,6 +1606,8 @@ def scan_member_auto_paper_trades(conn):
                     chosen = None
                     for timeframe in candidate_timeframes:
                         if timeframe not in set(timeframes or []) or timeframe not in (5, 15, 60, 240):
+                            continue
+                        if requested_strategy in ("scalp", "snipe", "flip") and (asset != "BTC" or timeframe not in (5, 15)):
                             continue
                         evidence_key = (asset, timeframe, requested_strategy)
                         if evidence_key not in evidence_cache:
