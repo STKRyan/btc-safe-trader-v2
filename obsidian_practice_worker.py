@@ -1539,8 +1539,9 @@ def latest_initial_direction(conn, asset, timeframe):
           FROM website_signal_events
           WHERE upper(asset)=upper(%s) AND timeframe=%s
             AND payload->>'source'='JARVIS_INITIAL_THREE_BRAIN'
+            AND received_at >= to_timestamp(floor(extract(epoch FROM now()) / %s) * %s)
           ORDER BY received_at DESC LIMIT 1
-        """, (str(asset).upper(), int(timeframe))).fetchone()
+        """, (str(asset).upper(), int(timeframe), int(timeframe) * 60, int(timeframe) * 60)).fetchone()
         side = str(row[0] or "").upper() if row else ""
         return side if side in ("UP", "DOWN") else None
     except Exception:
@@ -1607,6 +1608,7 @@ def publish_initial_market_call(asset, timeframe, evidence):
         "source": "JARVIS_INITIAL_THREE_BRAIN",
         "asset": str(asset).upper(),
         "timeframe": int(timeframe),
+        "market_window_start": int(time.time() // (int(timeframe) * 60) * (int(timeframe) * 60)),
         "side": direction,
         "initial_side": direction,
         "initial_call": direction,
