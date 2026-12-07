@@ -2172,7 +2172,7 @@ function renderMarket(m){
  const stopRoiRaw=chosenType==='SCALP'?-8:-14;
  const explicitStop=chosenType==='SNIPE'?(m.snipe_stop_price??m.snipe_selected_stop_price):chosenType==='SCALP'?(m.scalp_stop_price??m.scalp_stop_loss_price):chosenType==='FLIP'?(m.flip_stop_price??m.flip_stop_loss_price):chosenType==='HOLD'?(m.hold_stop_price??m.hold_stop_loss_price??m.stop_loss_price):(m.stop_loss_price??m.stop_price);
  const planStop=Number.isFinite(Number(explicitStop))&&explicitStop!==null?Number(explicitStop):(planEntry!==null?planEntry*(1+stopRoiRaw/100):null);
- const callTypeLabel=chosenType==='SNIPE'?(activeSnipeRisky?'RISKY ':'')+'SNIPE':chosenType==='SCALP'?(/RISKY/.test(scalpTier)?'RISKY ':'GOOD ')+'SCALP':(chosenType==='FLIP'?'FLIP':chosenType==='HOLD'?'HOLD':'INITIAL')+(riskyCall?' · RISKY':'');
+ const callTypeLabel=chosenType==='SNIPE'?'SNIPE'+(activeSnipeRisky?' · RISKY':''):chosenType==='SCALP'?'SCALP'+(/RISKY/.test(scalpTier)?' · RISKY':''):(chosenType==='FLIP'?'FLIP':chosenType==='HOLD'?'HOLD':'INITIAL')+(riskyCall?' · RISKY':'');
  const callDirectionLabel=validCallSide?(chosenSide==='UP'?'▲ UP':'▼ DOWN'):'WAIT';
  const callConfidenceRaw=chosenType==='SNIPE'?activeSnipeValue:chosenType==='SCALP'?scalpValue:chosenType==='FLIP'?(m.flip_confidence??m.flip_score):chosenType==='HOLD'?(m.hold_confidence??score):score;
  const callConfidence=Number.isFinite(Number(callConfidenceRaw))?Math.max(0,Math.min(100,Number(callConfidenceRaw))):0;
