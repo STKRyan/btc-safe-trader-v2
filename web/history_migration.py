@@ -157,25 +157,34 @@ def _insert_engine(conn, rows, table):
     return count
 
 
-@router.get("/api/v1/internal/history-restore")
-def restore_history(request: FastAPIRequest):
-    """One-shot owner-only pull from the legacy app into this app's current database."""
-    _authorized(request)
+def restore_from_legacy():
     source = os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip()
     token = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
     if not source or not token:
-        raise HTTPException(status_code=503, detail="Legacy history source is not configured")
+        return {"ok": False, "skipped": True, "reason": "legacy source not configured"}
     req = Request(source, headers={"x-jarvis-history-token": token}, method="GET")
     try:
+        import json
         with urlopen(req, timeout=45) as response:
-            import json
             payload = json.loads(response.read().decode("utf-8"))
     except Exception as exc:
-        raise HTTPException(status_code=502, detail="Could not read the legacy history source") from exc
+        raise RuntimeError("Could not read the legacy history source") from exc
     if payload.get("format") != "jarvis-history-v1":
-        raise HTTPException(status_code=502, detail="Legacy history format did not match")
+        raise RuntimeError("Legacy history format did not match")
 
     with _connect() as conn:
+        conn.execute("""
+          CREATE TABLE IF NOT EXISTS jarvis_history_migration_runs (
+            migration_key TEXT PRIMARY KEY,
+            completed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            imported_counts JSONB NOT NULL DEFAULT '{}'::jsonb
+          )
+        """)
+        prior = conn.execute(
+            "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_history_v1'"
+        ).fetchone()
+        if prior:
+            return {"ok": True, "already_imported": True, "imported": prior[0]}
         user_id = _owner(conn)
         from jarvis_learning import ensure_schema
         from jarvis_strategy_accounts import ensure_accounts
@@ -190,5 +199,27 @@ def restore_history(request: FastAPIRequest):
             "engine_5m_risk": _insert_engine(conn, payload.get("engine_5m_risk", []), "jarvis_strategy_trades_5m_risk_hold"),
             "engine_15m_risk": _insert_engine(conn, payload.get("engine_15m_risk", []), "jarvis_strategy_trades_15m_risk_hold"),
         }
+        conn.execute(
+            "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_history_v1',%s)",
+            (Jsonb(counts),),
+        )
         conn.commit()
-    return {"ok": True, "imported": counts, "note": "Existing specialist scoreboard reset markers were preserved; historical journal rows remain available for learning."}
+    return {"ok": True, "imported": counts,
+            "note": "Scalp, Snipe and Flip display reset markers were preserved; their older journal rows remain available for learning."}
+
+
+@router.get("/api/v1/internal/history-restore")
+def restore_history(request: FastAPIRequest):
+    """One-shot owner-only pull from the legacy app into this app's current database."""
+    _authorized(request)
+    try:
+        return restore_from_legacy()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Historical restore failed safely") from exc
+
+
+def startup_restore_if_configured():
+    """Run only on the new service, which alone receives LEGACY_HISTORY_EXPORT_URL."""
+    if not os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip():
+        return {"skipped": True}
+    return restore_from_legacy()
