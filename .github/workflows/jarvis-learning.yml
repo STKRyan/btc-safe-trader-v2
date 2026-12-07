@@ -15,7 +15,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Compile changed Python modules
-        run: python -m py_compile jarvis_learning.py jarvis_strategy_accounts.py obsidian_practice_worker.py web/app.py web/member_paper.py
+        run: python -m py_compile research_auth.py web/research_auth.py jarvis_learning.py jarvis_strategy_accounts.py obsidian_practice_worker.py web/app.py web/member_paper.py
+      - name: Run Jarvis service authentication tests
+        run: python -m unittest discover -s tests -p "test_research_auth.py" -v
       - name: Run Jarvis learning unit tests
         run: python -m unittest discover -s tests -p "test_jarvis_learning.py" -v
       - name: Run Jarvis strategy scoreboard tests
