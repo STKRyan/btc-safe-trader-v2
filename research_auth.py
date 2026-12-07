@@ -1,5 +1,6 @@
 """Private service-to-service authentication for the background research worker."""
 
+import hashlib
 import hmac
 import os
 
@@ -15,17 +16,31 @@ def _shared_token():
     )
 
 
+def _fingerprint(token):
+    return hashlib.sha256(str(token or "").encode("utf-8")).hexdigest()[:12] if token else "missing"
+
+
 def internal_research_headers():
     token = _shared_token()
+    if token and not getattr(internal_research_headers, "_logged", False):
+        print("OBSIDIAN_RESEARCH_AUTH_CLIENT fingerprint=" + _fingerprint(token), flush=True)
+        internal_research_headers._logged = True
     return {RESEARCH_HEADER: token} if token else {}
 
 
 def internal_research_authorized(path, supplied_token):
     expected = _shared_token()
     supplied = str(supplied_token or "").strip()
-    return bool(
-        path in (RESEARCH_PATH, "/api/v1/jarvis/initial-call")
-        and expected
-        and supplied
-        and hmac.compare_digest(supplied, expected)
-    )
+    if expected and not getattr(internal_research_authorized, "_logged", False):
+        print("OBSIDIAN_RESEARCH_AUTH_SERVER fingerprint=" + _fingerprint(expected), flush=True)
+        internal_research_authorized._logged = True
+    allowed_path = path in (RESEARCH_PATH, "/api/v1/jarvis/initial-call")
+    matched = bool(allowed_path and expected and supplied and hmac.compare_digest(supplied, expected))
+    if allowed_path and expected and supplied and not matched:
+        print(
+            "OBSIDIAN_RESEARCH_AUTH_MISMATCH path=" + str(path)
+            + " expected_fp=" + _fingerprint(expected)
+            + " supplied_fp=" + _fingerprint(supplied),
+            flush=True,
+        )
+    return matched
