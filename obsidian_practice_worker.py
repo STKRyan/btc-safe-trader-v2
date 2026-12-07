@@ -1658,6 +1658,25 @@ def scan_member_auto_paper_trades(conn):
         try:
             strategy_display = {}
             strategy_performance_cache = {}
+            for tracked_strategy in ("initial", "scalp", "snipe", "flip"):
+                tracked_snapshot = strategy_account_snapshot(conn, user_id, tracked_strategy)
+                tracked_rows = conn.execute("""
+                  SELECT e.outcome FROM jarvis_strategy_account_events e
+                  JOIN jarvis_strategy_accounts a
+                    ON a.user_id=e.user_id AND a.strategy=e.strategy
+                  WHERE e.user_id=%s AND e.strategy=%s
+                    AND (e.strategy NOT IN ('scalp','snipe','flip')
+                         OR e.recorded_at >= a.display_reset_v2_at)
+                  ORDER BY e.recorded_at DESC,e.id DESC LIMIT 500
+                """, (user_id, tracked_strategy)).fetchall()
+                tracked_streaks = streak_review([row[0] for row in tracked_rows])
+                strategy_performance_cache[tracked_strategy] = {
+                    "wins": int(tracked_snapshot.get("wins") or 0),
+                    "losses": int(tracked_snapshot.get("losses") or 0),
+                    "win_rate": tracked_snapshot.get("win_rate_pct"),
+                    "current_streak": int(tracked_streaks.get("current_win_streak") or 0),
+                    "best_streak": int(tracked_streaks.get("best_win_streak") or 0),
+                }
             # INITIAL is the primary market call and must not disappear merely
             # because saved preferences only list specialist strategies.
             # All six columns run as independent paper strategies; saved preference
@@ -1747,7 +1766,7 @@ def scan_member_auto_paper_trades(conn):
                                     "action": "WAIT · EVIDENCE NOT CONFIRMED", "status": "WATCHING",
                                     "evidence_pct": 0, "flip_risk_pct": 100,
                                     "entry_block_reason": "Waiting for fresh independent market evidence.",
-                                    "performance": {},
+                                    "performance": strategy_performance_cache.get(requested_strategy, {}),
                                 }
                             continue
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
@@ -1979,7 +1998,7 @@ def scan_member_auto_paper_trades(conn):
                         "status": "WATCHING", "evidence_pct": 0,
                         "flip_risk_pct": 100,
                         "entry_block_reason": "No qualified setup on this market window yet.",
-                        "performance": {},
+                        "performance": strategy_performance_cache.get(name.lower(), {}),
                     })
                     for name in names
                 ]
