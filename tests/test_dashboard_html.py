@@ -324,7 +324,7 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("rawAction.includes('CANDIDATE FOR FINAL CHECK')?'WATCH'", source)
         self.assertIn("initialVotes>=2&&initialActiveBrains>=2&&initialVotes>initialActiveBrains/2", source)
         self.assertIn("DIRECTION CONFIRMED · ENTRY WAITING", source)
-        self.assertIn("Entry is not confirmed yet; wait for the entry checks.", source)
+        self.assertIn("final entry checks have not passed", source)
 
     def test_unreachable_contract_profit_targets_are_not_shown_as_achievable(self):
         source = HTML.read_text(encoding='utf-8')
