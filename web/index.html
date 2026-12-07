@@ -1362,6 +1362,7 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
 .jarvis-alert-toast[data-kind="WIN"]::before{content:"SETTLED · VERIFIED PAPER RESULT";display:block;margin-bottom:7px;color:#80f2b8;font-size:8px;font-weight:950;letter-spacing:.18em}
 .jarvis-alert-toast[data-kind="WIN"] #jarvisAlertTitle{display:block;color:#baffd5;font-size:14px;font-weight:950;letter-spacing:.045em}
 .jarvis-alert-toast[data-kind="WIN"] #jarvisAlertBody{display:block;margin-top:6px;color:#d5e8dd;font-size:11px;line-height:1.5}
+.strategy-risk-tag{display:inline-flex;align-items:center;justify-content:center;margin-left:7px;padding:3px 7px;border:1px solid #f59e0b88;border-radius:999px;background:#f59e0b18;color:#fbbf24;font-size:8px;font-weight:950;letter-spacing:.12em;vertical-align:middle}
 @media(max-width:650px){.jarvis-alert-toast{top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;width:auto;max-width:none;padding:13px 14px;border-radius:13px}.jarvis-alert-toast[data-kind="WIN"] #jarvisAlertTitle{font-size:13px}.jarvis-alert-toast[data-kind="WIN"] #jarvisAlertBody{font-size:10px}}
 @media(prefers-reduced-motion:no-preference){.jarvis-alert-toast[data-kind="WIN"].show{animation:jarvisWinArrival .32s cubic-bezier(.2,.8,.2,1),jarvisWinGlow 2.8s ease-in-out .32s infinite alternate}}
 @keyframes jarvisWinArrival{from{opacity:0;transform:translateY(-9px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
@@ -1963,6 +1964,11 @@ function renderIndependentStrategyPanel(m){
    evidence_pct:overlay.evidence_pct??base.evidence_pct,
    flip_risk_pct:overlay.flip_risk_pct??base.flip_risk_pct,
    hold_pct:overlay.hold_pct??base.hold_pct,
+   planned_entry_price:overlay.planned_entry_price??base.planned_entry_price,
+   planned_target_price:overlay.planned_target_price??base.planned_target_price,
+   planned_stop_price:overlay.planned_stop_price??base.planned_stop_price,
+   risk_tier:overlay.risk_tier||base.risk_tier,
+   risk_reason:overlay.risk_reason||base.risk_reason,
    performance:overlay.performance||base.performance,
    entry_block_reason:overlay.entry_block_reason||base.entry_block_reason
   }];
@@ -1995,16 +2001,17 @@ function renderIndependentStrategyPanel(m){
   const direction=String(p.direction||'WAIT'),action=String(p.action||'WAITING FOR LIVE DATA');
   const perf=quick.performance||p.performance||{},wr=perf.win_rate==null?'—':Number(perf.win_rate).toFixed(1)+'%';
   const active=quick.entry_price!==null&&quick.entry_price!==undefined&&Number.isFinite(Number(quick.entry_price));
-  const entry=quick.entry_price??p.entry_price,target=quick.target_price??p.target_price,stop=quick.stop_price??p.stop_price;
-  const safeExit=risk.safe_exit_price??risk.target_price??p.safe_exit_price??p.target_price;
+  const entry=quick.entry_price??p.entry_price??p.planned_entry_price,target=quick.target_price??p.target_price??p.planned_target_price,stop=quick.stop_price??p.stop_price??p.planned_stop_price;
+  const safeExit=risk.safe_exit_price??risk.target_price??p.safe_exit_price??p.planned_target_price??p.target_price;
   const safeRoi=risk.safe_exit_roi_pct??risk.expected_profit_pct??p.safe_exit_roi_pct;
   const safeAction=String(risk.safe_exit_action||p.safe_exit_action||(safeExit!==null&&safeExit!==undefined?'HOLD TOWARD SAFE EXIT':'WAIT FOR CONFIRMED ENTRY'));
   const lastExit=p.last_exit&&Date.now()/1000-Number(p.last_exit.closed_at||0)<90?p.last_exit:null;
   const status=String(p.status||'WATCHING'),reason=p.entry_block_reason||'Waiting for qualified evidence and fresh order-book depth';
+  const riskTagHtml=String(p.risk_tier||'').toUpperCase()==='HIGH_FLIP_RISK'?'<em class="strategy-risk-tag">RISKY</em>':'';
   const entryLabel=direction==='DOWN'?'SELL / SHORT':direction==='UP'?'BUY IN':'WAIT FOR ENTRY';
   const exitLabel=direction==='DOWN'?'COVER / TAKE PROFIT':direction==='UP'?'SELL / TAKE PROFIT':'TARGET NOT SET';
   const exitState=active?safeAction:'SAFE EXIT WAITING FOR ENTRY';
-  return '<article class="strategy-mini '+(active?'active':'watch')+'"><header><b>'+name+'</b><span>'+direction+' · '+action+'</span></header>'+
+  return '<article class="strategy-mini '+(active?'active':'watch')+'"><header><b>'+name+'</b>'+riskTagHtml+'<span>'+direction+' · '+action+'</span></header>'+
    '<div class="strategy-call-levels"><span>'+entryLabel+' <b>'+fmtPrice(entry)+'</b></span><span>'+exitLabel+' <b>'+fmtPrice(target)+'</b></span><span>STOP <b>'+fmtPrice(stop)+'</b></span><span>FLIP RISK <b>'+(p.flip_risk_pct==null?'—':Math.round(Number(p.flip_risk_pct))+'%')+'</b></span></div>'+
    bar('CALL CONFIDENCE · EVIDENCE',score,'buy')+
    bar('SAFE HOLD / EXIT LEVEL',safeRoi,'profit',safeExit!==null&&safeExit!==undefined?fmtPrice(safeExit)+(safeRoi!==null&&safeRoi!==undefined?' · '+(Number(safeRoi)>=0?'+':'')+Number(safeRoi).toFixed(2)+'%':''):'WAIT')+
