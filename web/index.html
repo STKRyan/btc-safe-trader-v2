@@ -1469,7 +1469,7 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
  <div class="account-workspace-grid settings-grid">
   <article class="master-panel notification-preferences-panel" style="grid-column:1/-1">
    <div class="master-panel-head"><div><small>JARVIS ALERT CONTROL</small><h3>Notification preferences</h3></div><span class="master-chip">YOUR CHOICES</span></div>
-   <p class="settings-copy">Standard includes basic confirmed 5m/15m call alerts and lets you manage them here. Premium and Insane unlock the full advanced alert suite. Preferences save to your account and sync across signed-in devices. Browser alerts require permission on each device.</p>
+   <p class="settings-copy">Standard includes basic confirmed 5m/15m call alerts and lets you manage them here. Premium and Insane unlock the full advanced alert suite. Preferences save to your account and sync across signed-in devices. Enable native win alerts separately on each device. On iPhone or iPad, add Jarvis to your Home Screen and open that icon before enabling push.</p>
    <div id="jarvisPremiumAlertsUpgrade" class="jarvis-alert-upgrade"><b>ADVANCED JARVIS ALERTS</b><span>Unlock whale-flow alerts, confirmed entries and exits, flip warnings, snipe/scalp calls, and priority sounds with Premium or Insane.</span></div>
    <div id="jarvisPremiumAlertsControls">
     <div class="jarvis-alert-actions"><button class="account-submit" type="button" id="jarvisPermissionButton">ENABLE BROWSER NOTIFICATIONS</button><button class="refresh-sports" type="button" id="jarvisTestSound">TEST ALERT SOUND</button></div>
@@ -2510,7 +2510,12 @@ function jarvisVapidBytes(value){
 }
 async function enableJarvisWebPush(quiet=false){
  if(!('serviceWorker' in navigator)||!('PushManager' in window)){
-  if(!quiet&&el('notificationPreferencesStatus'))el('notificationPreferencesStatus').textContent='This browser cannot receive native push here. Keep Jarvis open for in-page alerts.';
+  if(!quiet&&el('notificationPreferencesStatus')){
+   const ios=/iPad|iPhone|iPod/.test(navigator.userAgent);
+   el('notificationPreferencesStatus').textContent=ios
+    ?'On iPhone/iPad, use Safari Share → Add to Home Screen, open the Jarvis icon, then enable notifications.'
+    :'This browser cannot receive native push here. Keep Jarvis open for in-page alerts.';
+  }
   return false;
  }
  if(!('Notification' in window)||Notification.permission!=='granted')return false;
@@ -2596,8 +2601,7 @@ el('jarvisPermissionButton')?.addEventListener('click',async()=>{
  try{
   const permission=await Notification.requestPermission();
   if(permission==='granted'){
-   const enabled=await enableJarvisWebPush(false);
-   if(status&&!enabled)status.textContent='Browser permission is enabled. Keep Jarvis open for alerts on this device.';
+   await enableJarvisWebPush(false);
   }else if(status)status.textContent='Browser notification permission was not granted.';
  }
  catch(_){if(status)status.textContent='Could not request browser notification permission.';}
@@ -2613,9 +2617,9 @@ el('jarvisAlertsToggle')?.addEventListener('click',async()=>{
  const status=el('notificationPreferencesStatus');
  if(status){
   const soundReady=jarvisAudioContext&&jarvisAudioContext.state==='running';
-  const browserReady=('Notification' in window&&Notification.permission==='granted');
+  const browserReady=('Notification' in window&&Notification.permission==='granted'&&jarvisPushSubscribed);
   status.textContent=(soundReady?'Alert sound is ready. ':'Tap TEST ALERT SOUND if your device still blocks audio. ')+
-   (browserReady?'Browser notifications are enabled.':'In-page alerts remain active; allow browser notifications for background alerts.');
+   (browserReady?'Native win push is enabled on this device.':'In-page alerts remain active; complete device push setup for closed-app win alerts.');
  }
  syncJarvisAlertButton();
 });
