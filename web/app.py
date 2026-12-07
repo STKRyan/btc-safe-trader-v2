@@ -36,37 +36,29 @@ GETODDS_API_KEY = (os.getenv("GETODDS_API_KEY") or os.getenv("ODDS_API_KEY") or 
 STATYX_API_KEY = os.getenv("STATYX_API_KEY", "").strip()
 app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None)
 
-def _valid_member_session(raw_session: str) -> bool:
-    if not raw_session or not DATABASE_URL:
-        return False
-    try:
-        import psycopg
-        from auth import _digest
-        owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
-        with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
-            row = conn.execute(
-                """SELECT 1 FROM app_sessions s JOIN app_users u ON u.id=s.user_id
-                   WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
-                     AND u.status='active'
-                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(trim(u.email))=%s))
-                   LIMIT 1""",
-                (_digest(raw_session), owner_email, owner_email),
-            ).fetchone()
-        return bool(row)
-    except Exception:
-        return False
+_MEMBER_ACCESS_CACHE = {}
+_MEMBER_ACCESS_CACHE_LOCK = threading.Lock()
+_MEMBER_ACCESS_CACHE_MAX = 4096
 
-def _member_plan(raw_session: str) -> str:
-    """Return the highest current entitlement; resolve the configured owner independently of billing tables."""
+
+def _member_access(raw_session: str) -> dict:
+    """Resolve session and entitlement once, then reuse briefly across dashboard requests."""
+    invalid = {"valid": False, "plan": "free", "user_id": "", "email": ""}
     if not raw_session or not DATABASE_URL:
-        return "free"
+        return invalid
     try:
         import psycopg
         from auth import _digest
+        token_hash = _digest(raw_session)
+        now = time.monotonic()
+        with _MEMBER_ACCESS_CACHE_LOCK:
+            cached = _MEMBER_ACCESS_CACHE.get(token_hash)
+            if cached and now - cached[0] < cached[2]:
+                return cached[1]
+
         owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
+        result = invalid
         with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
-            # Owner recognition must not depend on optional billing/grant tables.
-            # A missing or migrating membership table must never downgrade the configured owner.
             identity = conn.execute(
                 """SELECT u.id, lower(trim(u.email))
                    FROM app_sessions s JOIN app_users u ON u.id=s.user_id
@@ -74,36 +66,61 @@ def _member_plan(raw_session: str) -> str:
                      AND u.status='active'
                      AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(trim(u.email))=%s))
                    LIMIT 1""",
-                (_digest(raw_session), owner_email, owner_email),
+                (token_hash, owner_email, owner_email),
             ).fetchone()
-            if not identity:
-                return "free"
-            if owner_email and hmac.compare_digest(str(identity[1]).strip().lower(), owner_email):
-                return "insane"
+            if identity:
+                user_id, email = identity[0], str(identity[1] or "").strip().lower()
+                if owner_email and hmac.compare_digest(email, owner_email):
+                    plan = "insane"
+                else:
+                    try:
+                        row = conn.execute(
+                            """SELECT CASE
+                                 WHEN g.plan='insane' OR (b.status IN ('active','trialing') AND b.plan='insane') THEN 'insane'
+                                 WHEN tg.plan='insane' THEN 'insane'
+                                 WHEN g.plan='premium' OR (b.status IN ('active','trialing') AND b.plan='premium') THEN 'premium'
+                                 WHEN tg.plan='premium' THEN 'premium'
+                                 WHEN tg.plan='standard' THEN 'standard'
+                                 WHEN g.plan='standard' OR (b.status IN ('active','trialing') AND b.plan='standard') THEN 'standard'
+                                 ELSE 'free' END
+                               FROM app_users u
+                               LEFT JOIN app_billing_accounts b ON b.user_id=u.id
+                               LEFT JOIN app_membership_grants g ON g.user_id=u.id
+                                 AND (g.expires_at IS NULL OR g.expires_at > now())
+                               LEFT JOIN app_temporary_membership_grants tg ON tg.user_id=u.id AND tg.expires_at > now()
+                               WHERE u.id=%s AND u.status='active'
+                               LIMIT 1""",
+                            (user_id,),
+                        ).fetchone()
+                        plan = str(row[0]).lower() if row and row[0] else "free"
+                    except Exception as exc:
+                        print("Member entitlement lookup failed: " + type(exc).__name__, flush=True)
+                        plan = "free"
+                result = {"valid": True, "plan": plan, "user_id": str(user_id), "email": email}
 
-            row = conn.execute(
-                """SELECT CASE
-                     WHEN g.plan='insane' OR (b.status IN ('active','trialing') AND b.plan='insane') THEN 'insane'
-                     WHEN tg.plan='insane' THEN 'insane'
-                     WHEN g.plan='premium' OR (b.status IN ('active','trialing') AND b.plan='premium') THEN 'premium'
-                     WHEN tg.plan='premium' THEN 'premium'
-                     WHEN tg.plan='standard' THEN 'standard'
-                     WHEN g.plan='standard' OR (b.status IN ('active','trialing') AND b.plan='standard') THEN 'standard'
-                     ELSE 'free' END
-                   FROM app_sessions s JOIN app_users u ON u.id=s.user_id
-                   LEFT JOIN app_billing_accounts b ON b.user_id=u.id
-                   LEFT JOIN app_membership_grants g ON g.user_id=u.id
-                     AND (g.expires_at IS NULL OR g.expires_at > now())
-                   LEFT JOIN app_temporary_membership_grants tg ON tg.user_id=u.id AND tg.expires_at > now()
-                   WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
-                     AND u.status='active'
-                   LIMIT 1""",
-                (_digest(raw_session),),
-            ).fetchone()
-        return str(row[0]).lower() if row else "free"
+        ttl = 3.0 if result["valid"] else 1.0
+        with _MEMBER_ACCESS_CACHE_LOCK:
+            if len(_MEMBER_ACCESS_CACHE) >= _MEMBER_ACCESS_CACHE_MAX:
+                expired = [key for key, value in _MEMBER_ACCESS_CACHE.items()
+                           if time.monotonic() - value[0] >= value[2]]
+                for key in expired:
+                    _MEMBER_ACCESS_CACHE.pop(key, None)
+                if len(_MEMBER_ACCESS_CACHE) >= _MEMBER_ACCESS_CACHE_MAX:
+                    _MEMBER_ACCESS_CACHE.pop(next(iter(_MEMBER_ACCESS_CACHE)), None)
+            _MEMBER_ACCESS_CACHE[token_hash] = (time.monotonic(), result, ttl)
+        return result
     except Exception as exc:
-        print("Member entitlement lookup failed: " + type(exc).__name__)
-        return "free"
+        print("Member access lookup failed: " + type(exc).__name__, flush=True)
+        return invalid
+
+
+def _valid_member_session(raw_session: str) -> bool:
+    return bool(_member_access(raw_session)["valid"])
+
+
+def _member_plan(raw_session: str) -> str:
+    return str(_member_access(raw_session)["plan"])
+
 
 def _valid_paid_member_session(raw_session: str) -> bool:
     return _member_plan(raw_session) in ("standard", "premium", "insane")
@@ -119,10 +136,11 @@ async def require_member_for_market_data(request, call_next):
         or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/") or path == "/api/v1/market/overview"
         or path == "/api/v1/market/history" or path == "/api/v1/jarvis/knowledge" or path == "/api/v1/version" or internal_research
     ):
-        if not _valid_member_session(request.cookies.get("obsidian_session", "")):
+        access = await asyncio.to_thread(_member_access, request.cookies.get("obsidian_session", ""))
+        if not access["valid"]:
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Sign in and verify your email to access Obsidian."}, status_code=401)
-        plan = _member_plan(request.cookies.get("obsidian_session", ""))
+        plan = access["plan"]
         path_requires_standard = path in ("/api/v1/commodities/15m", "/api/v1/practice/performance") or path.startswith("/api/v1/paper/")
         path_requires_premium = (
             path in ("/api/v1/market/research",
@@ -216,21 +234,7 @@ viewer_plans: dict[WebSocket, str] = {}
 viewer_notification_preferences: dict[WebSocket, dict] = {}
 viewer_user_ids: dict[WebSocket, str] = {}
 def _viewer_user_id_for_session(raw_session: str) -> str:
-    if not DATABASE_URL or not raw_session:
-        return ""
-    try:
-        import psycopg
-        from auth import _digest
-        with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
-            row = conn.execute(
-                """SELECT u.id FROM app_sessions s JOIN app_users u ON u.id=s.user_id
-                   WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at>now()
-                     AND u.status='active' LIMIT 1""",
-                (_digest(raw_session),),
-            ).fetchone()
-            return str(row[0]) if row else ""
-    except Exception:
-        return ""
+    return str(_member_access(raw_session).get("user_id") or "")
 
 
 latest_signals: dict[str, dict] = {}
@@ -2345,9 +2349,10 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
     """Return the signed-in member's own persistent Jarvis strategy record."""
     from fastapi import HTTPException as FastAPIHTTPException
     raw_session = request.cookies.get("obsidian_session", "")
-    if not _valid_member_session(raw_session):
+    access = await asyncio.to_thread(_member_access, raw_session)
+    if not access["valid"]:
         raise FastAPIHTTPException(status_code=401, detail="Sign in to view your Jarvis strategy record")
-    if _member_plan(raw_session) not in ("premium", "insane"):
+    if access["plan"] not in ("premium", "insane"):
         raise FastAPIHTTPException(status_code=403, detail="Jarvis strategy learning is available on Premium and Insane.")
     if not DATABASE_URL:
         raise FastAPIHTTPException(status_code=503, detail="Jarvis learning database is not configured")
@@ -2414,7 +2419,8 @@ _PREMIUM_MARKET_OVERVIEW_SYMBOLS = {
 async def market_overview(request: FastAPIRequest):
     """Fresh public Binance spot prices and top-of-book quotes for each entitled asset."""
     global _market_overview_cache
-    plan = _member_plan(request.cookies.get("obsidian_session", ""))
+    access = await asyncio.to_thread(_member_access, request.cookies.get("obsidian_session", ""))
+    plan = access["plan"]
     if plan in ("premium", "insane"):
         visible_symbols, cache_key = _PREMIUM_MARKET_OVERVIEW_SYMBOLS, "premium"
     elif plan == "standard":
@@ -2669,10 +2675,11 @@ async def ingest(websocket: WebSocket):
 @app.websocket("/api/v1/stream")
 async def stream(websocket: WebSocket):
     raw_session = websocket.cookies.get("obsidian_session", "")
-    if not _valid_member_session(raw_session):
+    access = await asyncio.to_thread(_member_access, raw_session)
+    if not access["valid"]:
         await websocket.close(code=4401)
         return
-    plan = _member_plan(raw_session)
+    plan = access["plan"]
     if plan not in ("free", "standard", "premium", "insane"):
         await websocket.close(code=4403)
         return
@@ -2680,7 +2687,7 @@ async def stream(websocket: WebSocket):
     viewers.add(websocket)
     viewer_plans[websocket] = plan
     viewer_notification_preferences[websocket] = await asyncio.to_thread(_notification_preferences_for_session, raw_session)
-    viewer_user_ids[websocket] = await asyncio.to_thread(_viewer_user_id_for_session, raw_session)
+    viewer_user_ids[websocket] = str(access.get("user_id") or "")
     free_assets = {"BTC", "ETH", "SOL"}
     standard_assets = {"BTC", "ETH", "SOL", "XRP", "GOLD", "SILVER"}
     free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
