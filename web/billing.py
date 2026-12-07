@@ -108,6 +108,28 @@ def _ensure_temporary_grants(conn) -> None:
         expires_at TIMESTAMPTZ NOT NULL,
         note TEXT
     )""")
+    conn.execute("""
+      DO $
+      BEGIN
+        IF EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname='app_temporary_membership_grants_plan_check'
+            AND conrelid='app_temporary_membership_grants'::regclass
+        ) THEN
+          ALTER TABLE app_temporary_membership_grants
+            DROP CONSTRAINT app_temporary_membership_grants_plan_check;
+        END IF;
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_constraint
+          WHERE conname='app_temporary_membership_grants_plan_allowed_check'
+            AND conrelid='app_temporary_membership_grants'::regclass
+        ) THEN
+          ALTER TABLE app_temporary_membership_grants
+            ADD CONSTRAINT app_temporary_membership_grants_plan_allowed_check
+            CHECK (plan IN ('standard','premium','insane'));
+        END IF;
+      END $;
+    """)
     conn.execute("CREATE INDEX IF NOT EXISTS app_temporary_membership_grants_expiry_idx ON app_temporary_membership_grants(expires_at)")
 
 
