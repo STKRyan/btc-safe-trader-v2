@@ -1701,7 +1701,7 @@ def scan_member_auto_paper_trades(conn):
     evidence_cache = {}
     initial_direction_cache = {
         (asset, timeframe): latest_initial_direction(conn, asset, timeframe)
-        for asset in MEMBER_ASSETS for timeframe in SCAN_TIMEFRAMES
+        for asset in MEMBER_ASSETS for timeframe in (5, 15)
     }
     # Publish the primary outlook for every market first, BTC first. Specialist
     # scans must never delay the dashboard's Initial column for other assets.
