@@ -1913,7 +1913,16 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
         raise FastAPIHTTPException(status_code=400, detail="Initial call vote or timeframe fields are invalid") from None
     if asset not in {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"} or timeframe not in (5, 15):
         raise FastAPIHTTPException(status_code=400, detail="Unsupported Initial market or timeframe")
-    if side not in {"UP", "DOWN"} or votes < 2 or active < 2 or votes <= active / 2:
+    is_watch = side == "WATCH"
+    is_lean = bool(event.get("initial_lean")) and not is_watch
+    if side not in {"UP", "DOWN", "WATCH"}:
+        raise FastAPIHTTPException(status_code=400, detail="Unsupported Initial status")
+    if is_watch:
+        pass
+    elif is_lean:
+        if votes < 1 or active < 1 or votes > active:
+            raise FastAPIHTTPException(status_code=400, detail="A fresh chart or order-flow lean is required")
+    elif votes < 2 or active < 2 or votes <= active / 2:
         raise FastAPIHTTPException(status_code=400, detail="A fresh directional majority is required")
     event.update({
         "type": "signal_update",
@@ -1925,10 +1934,20 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
         "initial_standpoint": side,
         "initial_votes": votes,
         "initial_active_brains": active,
-        "initial_action": "DIRECTION CONFIRMED · ENTRY WAITING",
-        "action": "WAIT / INITIAL DIRECTION",
-        "market_status": "LIVE THREE-BRAIN INITIAL",
-        "initial_status": "CONFIRMED DIRECTION · ENTRY WAITING",
+        "initial_lean": is_lean,
+        "initial_watch": is_watch,
+        "initial_action": ("WATCH · WAITING FOR CONFIRMATION" if is_watch else
+                           "INITIAL OUTLOOK · LEAN · ENTRY WAITING" if is_lean else
+                           "DIRECTION CONFIRMED · ENTRY WAITING"),
+        "action": ("WATCH / NO TRADE" if is_watch else
+                   "INITIAL LEAN / ENTRY WAITING" if is_lean else
+                   "WAIT / INITIAL DIRECTION"),
+        "market_status": ("LIVE INITIAL WATCH" if is_watch else
+                          "LIVE INITIAL LEAN" if is_lean else
+                          "LIVE THREE-BRAIN INITIAL"),
+        "initial_status": ("WATCH · BRAIN CONFIRMATION PENDING" if is_watch else
+                           "INITIAL OUTLOOK · LEAN · ENTRY WAITING" if is_lean else
+                           "CONFIRMED DIRECTION · ENTRY WAITING"),
         "received_ts": time.time(),
         "server_received_at": datetime.now(timezone.utc).isoformat(),
     })
