@@ -203,7 +203,11 @@ def _account(conn, user_id, plan="free"):
 
     strategy_rows = conn.execute(
         """SELECT p.strategy,p.outcome FROM obsidian_member_paper_positions p
+           LEFT JOIN jarvis_strategy_accounts a
+             ON a.user_id=p.user_id AND a.strategy=p.strategy
            WHERE p.user_id=%s AND p.status='CLOSED' AND p.outcome IS NOT NULL
+             AND (p.strategy NOT IN ('scalp','snipe','flip')
+                  OR p.closed_at >= a.performance_reset_at)
            ORDER BY p.closed_at DESC,p.id DESC LIMIT 1000""", (user_id,)
     ).fetchall()
     open_strategy_rows = conn.execute(
