@@ -2349,7 +2349,7 @@ async function refreshJarvisStrategyJournal(){
     return '<tr><th>'+asset+'</th>'+cells+'</tr>';
    }).join('');
   }
-  status.textContent='SIX SEPARATE PAPER ACCOUNTS · 10–50 USD STAKES · EACH HAS ITS OWN +500 USD PROFIT GOAL. OLD HISTORY PRESERVED; NEW PERFORMANCE BASELINES RESET.';
+  status.textContent='SIX SEPARATE PAPER ACCOUNTS · $1–$10 STAKES · EACH HAS ITS OWN +$500 PROFIT GOAL. FULL HISTORICAL RESULTS INCLUDED; FLIPS REMAIN SEPARATE.';
  }catch(err){status.textContent=safeUiError(err,'Jarvis strategy records are temporarily unavailable.');}
 }
 el('refreshPracticePerformance')?.addEventListener('click',()=>{refreshPracticePerformance();refreshJarvisStrategyJournal()});
