@@ -210,7 +210,10 @@
     const count = Math.max(1, Math.floor(Number(delta) || 1));
     // Browser notification delivery is independent of the in-page celebration.
     showWinNotification(count);
-    showJackpotOverlay(count);
+    if (showJackpotOverlay(count)) {
+      playCashJackpot();
+      return Promise.resolve();
+    }
     const toast = ensureWinToast();
     if (!toast) return Promise.resolve();
     toast.querySelector('.jarvis-win-toast__title').textContent =
@@ -232,7 +235,7 @@
 
   function showJackpotOverlay(delta) {
     const overlay = document.getElementById('jarvisJackpot');
-    if (!overlay) return;
+    if (!overlay) return false;
     const count = Math.max(1, Math.floor(Number(delta) || 1));
     const detail = overlay.querySelector('[data-jackpot-count]');
     if (detail) {
@@ -249,6 +252,7 @@
       overlay.classList.remove('active');
       overlay.setAttribute('aria-hidden', 'true');
     }, 2600);
+    return true;
   }
 
   function installWinGate() {

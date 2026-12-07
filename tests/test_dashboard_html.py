@@ -374,6 +374,9 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn('apple-mobile-web-app-capable', source)
         self.assertIn('self.addEventListener(\'push\'', sw)
         self.assertIn('jarvis-app-icon-180.png', sw)
+        self.assertIn('id="jarvisJackpot"', source)
+        self.assertIn('jarvis-boom-jackpot.svg', source)
+        self.assertIn('siteOutcomeMix{display:block!important;', source)
 
     def test_five_and_fifteen_minute_timers_are_separate_and_live(self):
         source = HTML.read_text(encoding='utf-8')
