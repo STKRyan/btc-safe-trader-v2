@@ -53,6 +53,7 @@ class JarvisIndependentAccountTests(unittest.TestCase):
         migration = (root / "migrations" / "023_jarvis_strategy_performance_reset.sql").read_text()
         self.assertIn("performance_reset_at", source)
         self.assertIn("COALESCE(a.performance_reset_at,a.baseline_at)", source)
+        self.assertIn("0.0 if strategy in (\"scalp\", \"snipe\", \"flip\")", source)
         self.assertIn("baseline_at", source)
         self.assertIn("'scalp','snipe','flip'", migration)
         self.assertIn("performance_reset_at = now()", migration)
