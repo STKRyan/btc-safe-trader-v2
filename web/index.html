@@ -1357,7 +1357,17 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
 .btc-window-clock .quarter-timer.active b{color:#b6ffd0}
 @media(max-width:420px){.btc-window-clock .quarter-timer{gap:6px;padding:9px 8px}.btc-window-clock .quarter-timer span{font-size:8px}.btc-window-clock .quarter-timer b{font-size:20px}.btc-window-clock .quarter-timer small{font-size:7px}}
 .btc-window-clock .quarter-timer{transition:border-color .2s ease,background .2s ease,box-shadow .2s ease}
-</style></head><body class="member-free"><div class="obsidian-guardian" aria-hidden="true"><svg viewBox="0 0 80 92" width="100%" height="100%" fill="none"><path d="M40 4 69 21v37L40 86 11 58V21L40 4Z" stroke="#5ce7ff" stroke-width="2"/><path d="M40 12 61 25v28L40 76 19 53V25L40 12Z" fill="#0d2030" stroke="#ae8cff" stroke-width="1.5"/><path d="M25 38h30l-4 15H29l-4-15Z" fill="#102d43" stroke="#53e7ff"/><path class="visor" d="M29 43h8m6 0h8" stroke="#9ff6ff" stroke-width="4" stroke-linecap="round"/><path d="m31 62 9 5 9-5" stroke="#56e9c1" stroke-width="2" stroke-linecap="round"/><circle cx="40" cy="25" r="3" fill="#d0a8ff"/></svg></div><main class="shell">
+</style><style id="jarvis-win-alert-finish">
+.jarvis-alert-toast[data-kind="WIN"]{border:1px solid #36e89b;background:radial-gradient(ellipse at 92% 0,#36e89b2b,transparent 48%),linear-gradient(135deg,#0c2119f7,#101923f7);color:#edfff5;box-shadow:0 16px 48px #000c,0 0 28px #36e89b25;overflow:hidden}
+.jarvis-alert-toast[data-kind="WIN"]::before{content:"SETTLED · VERIFIED PAPER RESULT";display:block;margin-bottom:7px;color:#80f2b8;font-size:8px;font-weight:950;letter-spacing:.18em}
+.jarvis-alert-toast[data-kind="WIN"] #jarvisAlertTitle{display:block;color:#baffd5;font-size:14px;font-weight:950;letter-spacing:.045em}
+.jarvis-alert-toast[data-kind="WIN"] #jarvisAlertBody{display:block;margin-top:6px;color:#d5e8dd;font-size:11px;line-height:1.5}
+@media(max-width:650px){.jarvis-alert-toast{top:calc(10px + env(safe-area-inset-top));left:10px;right:10px;width:auto;max-width:none;padding:13px 14px;border-radius:13px}.jarvis-alert-toast[data-kind="WIN"] #jarvisAlertTitle{font-size:13px}.jarvis-alert-toast[data-kind="WIN"] #jarvisAlertBody{font-size:10px}}
+@media(prefers-reduced-motion:no-preference){.jarvis-alert-toast[data-kind="WIN"].show{animation:jarvisWinArrival .32s cubic-bezier(.2,.8,.2,1),jarvisWinGlow 2.8s ease-in-out .32s infinite alternate}}
+@keyframes jarvisWinArrival{from{opacity:0;transform:translateY(-9px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes jarvisWinGlow{from{box-shadow:0 16px 48px #000c,0 0 16px #36e89b18}to{box-shadow:0 16px 48px #000c,0 0 30px #36e89b38}}
+</style>
+</head><body class="member-free"><div class="obsidian-guardian" aria-hidden="true"><svg viewBox="0 0 80 92" width="100%" height="100%" fill="none"><path d="M40 4 69 21v37L40 86 11 58V21L40 4Z" stroke="#5ce7ff" stroke-width="2"/><path d="M40 12 61 25v28L40 76 19 53V25L40 12Z" fill="#0d2030" stroke="#ae8cff" stroke-width="1.5"/><path d="M25 38h30l-4 15H29l-4-15Z" fill="#102d43" stroke="#53e7ff"/><path class="visor" d="M29 43h8m6 0h8" stroke="#9ff6ff" stroke-width="4" stroke-linecap="round"/><path d="m31 62 9 5 9-5" stroke="#56e9c1" stroke-width="2" stroke-linecap="round"/><circle cx="40" cy="25" r="3" fill="#d0a8ff"/></svg></div><main class="shell">
 <div class="jarvis-alert-toast" id="jarvisAlertToast" role="status" aria-live="polite"><b id="jarvisAlertTitle">JARVIS ALERT</b><span id="jarvisAlertBody"></span></div><header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>LIVE MARKET INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="alert-toggle" id="jarvisAlertsToggle" type="button">ALERTS OFF</button><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
  <button type="button" class="quick-nav-btn active" data-view="radar">◉ RADAR</button>
@@ -2439,6 +2449,7 @@ function showJarvisNotification(note){
  recordJarvisAlert(note);
  const toast=el('jarvisAlertToast');if(!toast)return;
  toast.dataset.level=note.importance||'standard';
+ toast.dataset.kind=String(note.event_type||note.kind||'').toUpperCase();
  el('jarvisAlertTitle').textContent=String(note.title||'JARVIS ALERT').slice(0,140);
  const notional=Number(note.notional_usd??note.amount_usd??note.notional??0);
  const side=String(note.side||note.action||'').toUpperCase();
