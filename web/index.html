@@ -1979,8 +1979,8 @@ function renderIndependentStrategyPanel(m){
   const safeAction=String(risk.safe_exit_action||p.safe_exit_action||(safeExit!==null&&safeExit!==undefined?'HOLD TOWARD SAFE EXIT':'WAIT FOR CONFIRMED ENTRY'));
   const lastExit=p.last_exit&&Date.now()/1000-Number(p.last_exit.closed_at||0)<90?p.last_exit:null;
   const status=String(p.status||'WATCHING'),reason=p.entry_block_reason||'Waiting for qualified evidence and fresh order-book depth';
-  const entryLabel=direction==='DOWN'?'SELL / SHORT':'BUY IN';
-  const exitLabel=direction==='DOWN'?'COVER / TAKE PROFIT':'SELL / TAKE PROFIT';
+  const entryLabel=direction==='DOWN'?'SELL / SHORT':direction==='UP'?'BUY IN':'WAIT FOR ENTRY';
+  const exitLabel=direction==='DOWN'?'COVER / TAKE PROFIT':direction==='UP'?'SELL / TAKE PROFIT':'TARGET NOT SET';
   const exitState=active?safeAction:'SAFE EXIT WAITING FOR ENTRY';
   return '<article class="strategy-mini '+(active?'active':'watch')+'"><header><b>'+name+'</b><span>'+direction+' · '+action+'</span></header>'+
    '<div class="strategy-call-levels"><span>'+entryLabel+' <b>'+fmtPrice(entry)+'</b></span><span>'+exitLabel+' <b>'+fmtPrice(target)+'</b></span><span>STOP <b>'+fmtPrice(stop)+'</b></span><span>FLIP RISK <b>'+(p.flip_risk_pct==null?'—':Math.round(Number(p.flip_risk_pct))+'%')+'</b></span></div>'+
