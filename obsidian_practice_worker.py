@@ -47,7 +47,7 @@ TARGET_EQUITY_USD = max(PAPER_STARTING_BALANCE + 1.0, float(os.getenv("PRACTICE_
 MAX_CALLS = max(TARGET_SETTLED, min(1_000_000, int(os.getenv("PRACTICE_MAX_CALLS", "100000"))))
 LAUNCH_TOKEN = os.getenv("PRACTICE_LAUNCH_TOKEN", "").strip()
 FRESH_RUN = os.getenv("PRACTICE_FRESH_RUN", "false").strip().lower() == "true"
-SCAN_SECONDS = max(15, int(os.getenv("PRACTICE_SCAN_SECONDS", "15")))
+SCAN_SECONDS = max(5, int(os.getenv("PRACTICE_SCAN_SECONDS", "5")))
 SCAN_TIMEFRAMES = (5, 15)  # Keep the active strategy focused on the requested fast horizons.
 BASE = "https://data-api.binance.vision/api/v3/"
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")  # Seven-market global Jarvis scanner.
