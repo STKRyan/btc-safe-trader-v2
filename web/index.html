@@ -2055,8 +2055,18 @@ function marketWindowClockHTML(m){
  const label=minutes===15?'15 MIN MARKET':'5 MIN MARKET';
  return '<div class="btc-window-clock" aria-label="'+label+' countdown"><div class="quarter-timer" data-market-clock data-timeframe="'+minutes+'"><span>'+label+'</span><b>--:--</b><small>TIME TO CLOSE</small></div></div>';
 }
+let jarvisServerClockOffsetMs=0;
+async function syncJarvisServerClock(){
+ try{
+  const response=await fetch('/api/v1/health',{credentials:'same-origin',cache:'no-store'});
+  const serverDate=Date.parse(response.headers.get('date')||'');
+  if(response.ok&&Number.isFinite(serverDate))jarvisServerClockOffsetMs=serverDate-Date.now();
+ }catch(_){}
+}
+syncJarvisServerClock();
+setInterval(syncJarvisServerClock,60000);
 function updateMarketWindowClocks(){
- const now=Date.now();
+ const now=Date.now()+jarvisServerClockOffsetMs;
  const format=ms=>{const total=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');};
  document.querySelectorAll('[data-market-clock]').forEach(tile=>{
   const minutes=marketTimeframeMinutes(tile.dataset.timeframe);
