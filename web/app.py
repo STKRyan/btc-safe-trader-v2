@@ -42,6 +42,20 @@ _JARVIS_CHAT_RATE_LOCK = threading.Lock()
 app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None)
 app.include_router(history_migration_router)
 
+@app.on_event("startup")
+async def _restore_legacy_jarvis_history_once():
+    # Only the new production service has LEGACY_HISTORY_EXPORT_URL configured.
+    try:
+        from history_migration import startup_restore_if_configured
+        result = await asyncio.to_thread(startup_restore_if_configured)
+        if result and result.get("ok"):
+            print("Jarvis legacy performance history restore: " + json.dumps(result.get("imported", {})), flush=True)
+        elif result and result.get("already_imported"):
+            print("Jarvis legacy performance history already restored", flush=True)
+    except Exception as exc:
+        print("Jarvis legacy performance restore deferred: " + type(exc).__name__, flush=True)
+
+
 _MEMBER_ACCESS_CACHE = {}
 _MEMBER_ACCESS_CACHE_LOCK = threading.Lock()
 _MEMBER_ACCESS_CACHE_MAX = 4096
