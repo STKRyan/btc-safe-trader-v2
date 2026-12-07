@@ -424,6 +424,14 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("const callTypeLabel='INITIAL';", source)
         self.assertIn("JARVIS · INITIAL MARKET CALL", source)
 
+    def test_five_and_fifteen_minute_clocks_are_single_and_separate(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertEqual(source.count('data-timeframe="5"'), 1)
+        self.assertEqual(source.count('data-timeframe="15"'), 1)
+        self.assertIn('function updateMarketWindowClocks()', source)
+        self.assertIn('setInterval(updateMarketWindowClocks,1000)', source)
+        self.assertIn("return ''; // Shared timeframe timers are rendered once", source)
+
 
 if __name__ == '__main__':
     unittest.main()
