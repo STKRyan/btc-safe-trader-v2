@@ -2690,8 +2690,9 @@ async def stream(websocket: WebSocket):
             for event in latest_strategy_updates.values():
                 if not event.get("source") == "JARVIS_PRACTICE_WORKER":
                     await websocket.send_json(event)
-            for event in latest_strategy_updates.values():
-                if event.get("source") == "JARVIS_PRACTICE_WORKER" and event.get("recipient_user_id") == viewer_user_ids.get(websocket):
+            viewer_id = viewer_user_ids.get(websocket, "")
+            for strategy_key, event in latest_strategy_updates.items():
+                if strategy_key.startswith(viewer_id + ":") and viewer_id:
                     await websocket.send_json(event)
             if latest_coinbase_btc_intel:
                 await websocket.send_json(latest_coinbase_btc_intel)
