@@ -1770,7 +1770,24 @@ def scan_member_auto_paper_trades(conn):
 
     for user_id, assets, strategies, timeframes, realized_pnl, open_count, auto_trade_enabled, member_plan in members:
         try:
-            strategy_display = {}
+            # Always publish the complete seven-asset x two-timeframe board.
+            # A temporary feed outage or a graceful worker restart must leave
+            # an explicit WAIT tile, never make a market disappear.
+            strategy_display = {
+                (asset, timeframe): {
+                    "INITIAL": {
+                        "strategy": "INITIAL",
+                        "direction": "WAIT",
+                        "action": "WAIT · FRESH EVIDENCE PENDING",
+                        "status": "WATCHING",
+                        "evidence_pct": 0,
+                        "flip_risk_pct": 100,
+                        "entry_block_reason": "Waiting for a fresh independent majority.",
+                    }
+                }
+                for asset in MEMBER_ASSETS
+                for timeframe in (5, 15)
+            }
             strategy_performance_cache = {}
             for tracked_strategy in ("initial", "scalp", "snipe", "flip"):
                 tracked_snapshot = strategy_account_snapshot(conn, user_id, tracked_strategy)
