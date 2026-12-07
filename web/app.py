@@ -2044,8 +2044,13 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
                 "entry_price": optional_number("entry_price"),
                 "target_price": optional_number("target_price"),
                 "stop_price": optional_number("stop_price"),
+                "planned_entry_price": optional_number("planned_entry_price"),
+                "planned_target_price": optional_number("planned_target_price"),
+                "planned_stop_price": optional_number("planned_stop_price"),
                 "safe_exit_price": optional_number("safe_exit_price"),
                 "safe_exit_roi_pct": optional_number("safe_exit_roi_pct", 100000),
+                "risk_tier": str(plan.get("risk_tier") or "STANDARD")[:32],
+                "risk_reason": str(plan.get("risk_reason") or "")[:240],
                 "performance": plan.get("performance") if isinstance(plan.get("performance"), dict) else {},
                 "entry_block_reason": str(plan.get("entry_block_reason") or "")[:240],
             })
