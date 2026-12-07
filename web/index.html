@@ -1348,6 +1348,8 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
 .jarvis-alert-history-item[data-level="critical"]{border-color:#a94b61}.jarvis-alert-history-item[data-level="high"]{border-color:#80663a}
 </style>
 <style id="btc-15m-market-clock">
+.shared-market-clocks{display:flex;gap:10px;margin:0 0 12px;max-width:560px}.shared-market-clocks .btc-window-clock{flex:1;margin:0}.shared-market-clocks .quarter-timer{min-height:62px}.shared-market-clocks .quarter-timer b{font-variant-numeric:tabular-nums}@media(max-width:650px){.shared-market-clocks{max-width:none;margin-bottom:9px}.shared-market-clocks .quarter-timer{gap:8px;padding:9px 10px}.shared-market-clocks .quarter-timer b{font-size:23px}}
+
 .btc-window-clock{display:flex;margin:10px 0 4px;padding:3px;border:1px solid #176b43;border-radius:13px;background:linear-gradient(135deg,#020805,#071b10 55%,#031008);box-shadow:0 0 18px #00ff7a20,inset 0 0 18px #00ff7a0b}
 .btc-window-clock .quarter-timer{display:flex;flex:1;flex-direction:row;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:10px 13px;border:1px solid #155b39;border-radius:10px;background:linear-gradient(100deg,#07170e,#0b2416);text-align:left}
 .btc-window-clock .quarter-timer span{font-size:9px;letter-spacing:.12em;font-weight:950;color:#8ee9b5;white-space:nowrap}
@@ -1596,7 +1598,8 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
 </section>
 <section class="stats" id="stats"><div class="stat"><label>Verified paper calls</label><strong id="siteSettledCount">LOADING</strong><small id="siteSettledNote">Official settled outcomes</small></div><div class="stat"><label>Win rate</label><strong id="siteWinRate">LOADING</strong><small>Settled wins and losses only</small></div><div class="stat"><label>Current streak</label><strong id="siteCurrentStreak">LOADING</strong><small>Verified consecutive outcomes</small></div><div class="stat"><label>Best win streak</label><strong id="siteBestStreak">LOADING</strong><small>All-time in latest paper run</small></div><div class="stat"><label>Open paper trades</label><strong id="siteOpenPaper">LOADING</strong><small>No real orders</small></div></section>
 <div class="section-head"><div><h3>15-MINUTE PRIMARY MARKETS</h3><p>MAIN DIRECTION · LIVE EVIDENCE · RISK · MARKET MOMENTUM</p></div><div class="section-meta" id="marketCount">0 MARKETS</div></div>
-<div class="layout"><section class="panel"><div class="panel-title"><h4>PRIMARY CRYPTO RADAR</h4><span>15M CALLS · INDEPENDENT SCALP METER</span></div><div class="asset-grid" id="markets"><div class="empty">Waiting for fresh 15-minute market evidence. No sample calls are shown.</div></div></section>
+<div class="shared-market-clocks" aria-label="15-minute market countdown"><div class="btc-window-clock"><div class="quarter-timer" data-market-clock data-timeframe="15"><span>15 MIN MARKET</span><b>--:--</b><small>TIME LEFT IN MARKET</small></div></div></div>
+ <div class="layout"><section class="panel"><div class="panel-title"><h4>PRIMARY CRYPTO RADAR</h4><span>15M CALLS · INDEPENDENT SCALP METER</span></div><div class="asset-grid" id="markets"><div class="empty">Waiting for fresh 15-minute market evidence. No sample calls are shown.</div></div></section>
 </div>
 <section class="panel commodity-15m-panel" id="commodities15mPanel">
  <div class="panel-title"><h4>15-MINUTE COMMODITY MARKETS</h4><span>GOLD · SILVER</span></div>
@@ -1604,7 +1607,7 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
  <p class="commodity-feed-note" id="commodities15mNote">Indicative futures quotes · source and freshness shown per market · no executable order book connected.</p>
 </section>
 </div>
-<section class="extra-view" id="view-five"><div class="view-heading"><div><div class="eyebrow">SEPARATE SHORT-HORIZON WORKSPACE</div><h2>5-MINUTE MARKET BOARD</h2><p>Independent 5-minute calls, their own market columns, evidence bars, and paper-trade results.</p></div><span class="master-chip">5M · INDEPENDENT CALLS</span></div><div class="panel"><div class="panel-title"><h4>5-MINUTE CRYPTO MARKETS</h4><span>FOUR-MARKET BOARD · INDEPENDENT SCALP METER</span></div><div class="timeframe-grid five-minute-grid" id="markets5"><div class="empty">Waiting for fresh 5-minute market evidence. No sample calls are shown.</div></div></div></section>
+<section class="extra-view" id="view-five"><div class="view-heading"><div><div class="eyebrow">SEPARATE SHORT-HORIZON WORKSPACE</div><h2>5-MINUTE MARKET BOARD</h2><p>Independent 5-minute calls, their own market columns, evidence bars, and paper-trade results.</p></div><span class="master-chip">5M · INDEPENDENT CALLS</span></div><div class="shared-market-clocks" aria-label="5-minute market countdown"><div class="btc-window-clock"><div class="quarter-timer" data-market-clock data-timeframe="5"><span>5 MIN MARKET</span><b>--:--</b><small>TIME LEFT IN MARKET</small></div></div></div><div class="panel"><div class="panel-title"><h4>5-MINUTE CRYPTO MARKETS</h4><span>FOUR-MARKET BOARD · INDEPENDENT SCALP METER</span></div><div class="timeframe-grid five-minute-grid" id="markets5"><div class="empty">Waiting for fresh 5-minute market evidence. No sample calls are shown.</div></div></div></section>
 <div class="overview-workspace"><div class="overview-main"><section class="extra-view" id="view-charts"><div class="view-heading"><div><div class="eyebrow">LIVE PRICE ACTION</div><h2>MARKET CHARTS</h2></div><select id="chartAsset" class="asset-select"><option>BTCUSDT</option><option>ETHUSDT</option><option>SOLUSDT</option><option>XRPUSDT</option><option>DOGEUSDT</option><option>BNBUSDT</option><option>HYPEUSDT</option></select></div><div class="chart-toolbar"><div class="chart-controls" id="candleControls"><button type="button" data-interval="15">15S</button><button type="button" data-interval="60" class="active">1M</button><button type="button" data-interval="300">5M</button><button type="button" data-interval="900">15M</button><button type="button" data-interval="3600">1H</button></div><div class="chart-controls indicator-controls" id="indicatorControls"><button type="button" class="active" data-indicator="ema9">EMA 9</button><button type="button" class="active" data-indicator="ema21">EMA 21</button><button type="button" class="active" data-indicator="vwap">VWAP</button><button type="button" class="active" data-indicator="volume">VOLUME</button><button type="button" class="active" data-indicator="rsi">RSI 14</button><button type="button" class="active" data-indicator="ema50">EMA 50</button><button type="button" data-indicator="bbands">BOLLINGER</button><button type="button" class="active" data-indicator="macd">MACD</button></div></div><div class="panel chart-panel"><div class="chart-top"><b id="chartSymbol">BTCUSDT</b><strong id="chartPrice">—</strong><span id="chartFresh">LOADING EXCHANGE CANDLES</span></div><div class="chart-readout" id="chartReadout">O — &nbsp; H — &nbsp; L — &nbsp; C — &nbsp; VOL —</div><div class="chart-signal-row"><strong id="chartSignal">WAITING FOR INDICATORS</strong><span id="chartSignalDetail">EMA 9/21 · VWAP · RSI 14</span></div><canvas id="priceChart"></canvas><div class="chart-legend"><span><i class="legend-up"></i> BUY CANDLE <i class="legend-down"></i> SELL CANDLE</span><span>EMA 9 / 21 / 50 · VWAP · BOLLINGER · MACD · RSI 14 · VOLUME</span></div><div class="chart-footnote">Native Binance 1m / 5m / 15m / 1h OHLC history; 15-second candles are built from live trades. Live ticks update the active candle. Indicators are technical context, not guaranteed signals.</div></div></section><div class="beginner-guide">
  <div class="guide-heading"><span class="eyebrow">READ THE MARKET IN SECONDS</span><b>WHAT THE SIGNAL MEANS</b></div>
  <div class="guide-cards">
@@ -2063,7 +2066,7 @@ function marketWindowClockHTML(m){
  const minutes=marketTimeframeMinutes(m.timeframe??m.timeframe_minutes);
  if(minutes!==5&&minutes!==15)return '';
  const label=minutes===15?'15 MIN MARKET':'5 MIN MARKET';
- return '<div class="btc-window-clock" aria-label="'+label+' countdown"><div class="quarter-timer" data-market-clock data-timeframe="'+minutes+'"><span>'+label+'</span><b>--:--</b><small>TIME TO CLOSE</small></div></div>';
+ return ''; // Shared timeframe timers are rendered once in their market workspace headers.
 }
 let jarvisServerClockOffsetMs=0;
 async function syncJarvisServerClock(){
@@ -2087,7 +2090,7 @@ function updateMarketWindowClocks(){
   const clock=tile.querySelector('b');
   const label=tile.querySelector('small');
   if(clock)clock.textContent=format(remaining);
-  if(label)label.textContent='NEXT '+minutes+'M CLOSE';
+  if(label)label.textContent='TIME LEFT IN MARKET';
   tile.classList.toggle('active',remaining<=60000);
   tile.classList.toggle('upcoming',remaining>60000);
  });
