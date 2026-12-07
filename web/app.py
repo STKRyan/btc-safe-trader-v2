@@ -1944,6 +1944,50 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
             "received_at": event["server_received_at"]}
 
 
+@app.post("/api/v1/jarvis/worker-notification")
+async def ingest_jarvis_worker_notification(request: FastAPIRequest):
+    """Broadcast an authenticated, settled paper-win alert to connected members."""
+    from fastapi import HTTPException as FastAPIHTTPException
+    if not internal_research_authorized(
+        request.url.path, request.headers.get("x-obsidian-research-token", "")
+    ):
+        raise FastAPIHTTPException(status_code=401, detail="Jarvis worker authentication failed")
+    body = await request.body()
+    if len(body) > 8192:
+        raise FastAPIHTTPException(status_code=413, detail="Notification payload is too large")
+    try:
+        note = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise FastAPIHTTPException(status_code=400, detail="Notification payload is invalid") from None
+    if not isinstance(note, dict) or str(note.get("event_type") or "").upper() != "WIN":
+        raise FastAPIHTTPException(status_code=400, detail="Only settled WIN notifications are accepted")
+    safe_note = {
+        "id": str(note.get("id") or "")[:160],
+        "event_type": "WIN",
+        "importance": "high",
+        "title": str(note.get("title") or "JARVIS WIN CONFIRMED")[:140],
+        "body": str(note.get("body") or "A Jarvis paper position settled as a win.")[:420],
+        "asset": str(note.get("asset") or "").upper()[:12],
+        "strategy": str(note.get("strategy") or "").upper()[:24],
+        "timeframe": str(note.get("timeframe") or "")[:12],
+        "outcome": "WIN",
+        "pnl": round(float(note.get("pnl") or 0), 2),
+    }
+    delivered = 0
+    stale = []
+    for client in tuple(viewers):
+        try:
+            await client.send_json({"type": "jarvis_notification", "notification": safe_note})
+            delivered += 1
+        except Exception:
+            stale.append(client)
+    for client in stale:
+        viewers.discard(client)
+        viewer_plans.pop(client, None)
+        viewer_notification_preferences.pop(client, None)
+    return {"ok": True, "delivered": delivered}
+
+
 @app.get("/api/v1/practice/performance")
 def practice_performance(request: FastAPIRequest):
     """Owner-only, read-only summary of the latest Obsidian paper-practice run."""
