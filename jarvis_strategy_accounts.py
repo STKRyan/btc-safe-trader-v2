@@ -151,7 +151,6 @@ def load_all_accounts(conn, user_id):
           SELECT e.outcome FROM jarvis_strategy_account_events e
           JOIN jarvis_strategy_accounts a ON a.user_id=e.user_id AND a.strategy=e.strategy
           WHERE e.user_id=%s AND e.strategy=%s
-            AND (e.strategy NOT IN ('scalp','snipe','flip') OR e.recorded_at >= a.display_reset_v2_at)
             ORDER BY e.recorded_at DESC,e.id DESC LIMIT 500
         """, (user_id, strategy)).fetchall()
         snapshot.update(streak_review([row[0] for row in rows]))

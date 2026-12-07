@@ -528,7 +528,7 @@ def restore_from_legacy():
     return {"ok": True, "imported": counts, "full_history_restored": full_history_restored,
             "verified": verified, "practice_imported": practice_imported,
             "verified_practice": verified_practice,
-            "note": "Scalp, Snipe and Flip display reset markers were preserved; their older journal rows remain available for learning."}
+            "note": "Historical performance cutoffs were cleared; original Scalp, Snipe and Flip records and streaks are included."}
 
 
 @router.get("/api/v1/internal/history-restore")

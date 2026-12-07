@@ -1890,8 +1890,6 @@ def scan_member_auto_paper_trades(conn):
                   JOIN jarvis_strategy_accounts a
                     ON a.user_id=e.user_id AND a.strategy=e.strategy
                   WHERE e.user_id=%s AND e.strategy=%s
-                    AND (e.strategy NOT IN ('scalp','snipe','flip')
-                         OR e.recorded_at >= a.display_reset_v2_at)
                   ORDER BY e.recorded_at DESC,e.id DESC LIMIT 500
                 """, (user_id, tracked_strategy)).fetchall()
                 tracked_streaks = streak_review([row[0] for row in tracked_rows])
@@ -2084,8 +2082,6 @@ def scan_member_auto_paper_trades(conn):
                                   JOIN jarvis_strategy_accounts a
                                     ON a.user_id=e.user_id AND a.strategy=e.strategy
                                   WHERE e.user_id=%s AND e.strategy=%s
-                                    AND (e.strategy NOT IN ('scalp','snipe','flip')
-                                         OR e.recorded_at >= a.display_reset_v2_at)
                                   ORDER BY e.recorded_at DESC,e.id DESC LIMIT 500
                                 """, (user_id, requested_strategy)).fetchall()
                                 streaks = streak_review([row[0] for row in outcome_rows])
