@@ -1605,7 +1605,33 @@ def latest_initial_direction(conn, asset, timeframe):
         return None
 
 
-def publish_initial_market_call(asset, timeframe, evidence):
+def initial_reversal_is_confirmed(previous_direction, evidence):
+    """Require unanimous, high-quality, low-risk evidence before changing Initial."""
+    previous = str(previous_direction or "").upper()
+    candidate = str((evidence or {}).get("direction") or "").upper()
+    if previous not in ("UP", "DOWN") or candidate not in ("UP", "DOWN") or candidate == previous:
+        return True
+    consensus = (evidence or {}).get("brain_consensus") or {}
+    try:
+        votes = int(consensus.get("votes", 0) or 0)
+        active = int(consensus.get("active_brains", 0) or 0)
+        score = float((evidence or {}).get("evidence_score") or 0)
+        flip_risk = float((evidence or {}).get("flip_risk_meter_pct") or 100)
+    except (TypeError, ValueError):
+        return False
+    secondary = (evidence or {}).get("secondary_veto") or {}
+    return bool(
+        active in (2, 3)
+        and votes == active
+        and score >= 80
+        and flip_risk < 50
+        and not secondary.get("high_impact_news_risk")
+        and not secondary.get("bot_conflict")
+        and not secondary.get("opposing_venue")
+    )
+
+
+def publish_initial_market_call(asset, timeframe, evidence, previous_direction=None):
     """Publish the worker's qualified Initial majority to the live Jarvis dashboard."""
     # Initial is the independent end-of-window outlook, not an early lean.
     # Only publish a directional call when at least two active brains agree
@@ -1633,6 +1659,14 @@ def publish_initial_market_call(asset, timeframe, evidence):
         print(
             f"JARVIS_INITIAL_VETO asset={asset} tf={timeframe}m "
             f"reason={','.join(veto_reasons)}",
+            flush=True,
+        )
+        return False
+    if not initial_reversal_is_confirmed(previous_direction, evidence):
+        print(
+            f"JARVIS_INITIAL_REVERSAL_HELD asset={asset} tf={timeframe}m "
+            f"previous={str(previous_direction).upper()} candidate={evidence['direction']} "
+            f"votes={votes}/{active} score={score:.1f} flip_risk={flip_risk:.1f}",
             flush=True,
         )
         return False
@@ -1804,7 +1838,13 @@ def scan_member_auto_paper_trades(conn):
                 )
                 evidence_cache[initial_key] = initial_evidence
                 if initial_evidence:
-                    publish_initial_market_call(initial_asset, initial_timeframe, initial_evidence)
+                    if publish_initial_market_call(
+                        initial_asset, initial_timeframe, initial_evidence,
+                        previous_direction=initial_direction_cache.get((initial_asset, initial_timeframe)),
+                    ):
+                        initial_direction_cache[(initial_asset, initial_timeframe)] = str(
+                            initial_evidence.get("direction") or ""
+                        ).upper()
             except Exception as exc:
                 evidence_cache[initial_key] = None
                 print(
@@ -1959,7 +1999,13 @@ def scan_member_auto_paper_trades(conn):
                             and (requested_strategy == "initial" or asset == "BTC")
                         )
                         if requested_strategy == "initial" and evidence:
-                            publish_initial_market_call(asset, timeframe, evidence)
+                            previous_initial = initial_direction_cache.get((asset, timeframe))
+                            if publish_initial_market_call(
+                                asset, timeframe, evidence, previous_direction=previous_initial,
+                            ):
+                                initial_direction_cache[(asset, timeframe)] = str(
+                                    evidence.get("direction") or ""
+                                ).upper()
                         if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
                             if displayable:
                                 strategy_display.setdefault((asset, timeframe), {})[requested_strategy.upper()] = {
