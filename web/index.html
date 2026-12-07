@@ -1357,6 +1357,11 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
 .btc-window-clock .quarter-timer.active b,.btc-window-clock .quarter-timer.active small{color:#35ff9a}
 .btc-window-clock .quarter-timer.upcoming b{color:#67e9ff}
 @media(max-width:420px){.btc-window-clock{gap:4px;padding:6px}.btc-window-clock .quarter-timer{padding:6px 2px}.btc-window-clock .quarter-timer span{font-size:7px}.btc-window-clock .quarter-timer b{font-size:13px}.btc-window-clock .quarter-timer small{font-size:6px}}
+.btc-window-clock[data-timeframe="5"]{grid-template-columns:repeat(6,minmax(0,1fr))}
+.btc-window-clock[data-timeframe="15"]{grid-template-columns:repeat(4,minmax(0,1fr))}
+.btc-window-clock .quarter-timer{transition:border-color .2s ease,background .2s ease}
+@media(max-width:520px){.btc-window-clock[data-timeframe="5"]{grid-template-columns:repeat(4,minmax(0,1fr))}}
+
 </style></head><body class="member-free"><div class="obsidian-guardian" aria-hidden="true"><svg viewBox="0 0 80 92" width="100%" height="100%" fill="none"><path d="M40 4 69 21v37L40 86 11 58V21L40 4Z" stroke="#5ce7ff" stroke-width="2"/><path d="M40 12 61 25v28L40 76 19 53V25L40 12Z" fill="#0d2030" stroke="#ae8cff" stroke-width="1.5"/><path d="M25 38h30l-4 15H29l-4-15Z" fill="#102d43" stroke="#53e7ff"/><path class="visor" d="M29 43h8m6 0h8" stroke="#9ff6ff" stroke-width="4" stroke-linecap="round"/><path d="m31 62 9 5 9-5" stroke="#56e9c1" stroke-width="2" stroke-linecap="round"/><circle cx="40" cy="25" r="3" fill="#d0a8ff"/></svg></div><main class="shell">
 <div class="jarvis-alert-toast" id="jarvisAlertToast" role="status" aria-live="polite"><b id="jarvisAlertTitle">JARVIS ALERT</b><span id="jarvisAlertBody"></span></div><header class="topbar"><div class="brand"><button class="menu-trigger" id="menuToggle" type="button" aria-label="Open navigation" aria-expanded="false"><span class="menu-lines" aria-hidden="true"><i></i><i></i><i></i></span></button><div class="mark">◈</div><div><h1>JARVIS OBSIDIAN</h1><p>AI-POWERED INTELLIGENCE · REAL-TIME ANALYSIS</p></div></div><div class="topright"><div class="pill"><i class="dot" id="liveDot"></i><span id="feedStatus">CONNECTING FEED</span></div><div class="pill">PAPER MODE · NO LIVE ORDERS</div><span class="account-user" id="accountUser" hidden></span><button class="alert-toggle" id="jarvisAlertsToggle" type="button">ALERTS OFF</button><button class="combo-quick-open" id="comboQuickOpen" type="button" aria-label="Open Polymarket Combo Builder">◈ COMBOS</button><button class="account-open" id="accountOpen" type="button">Sign in / Join</button></div></header>
 <nav class="quick-nav" aria-label="Main navigation">
@@ -2004,35 +2009,43 @@ function renderCoinbaseBTCPanel(){
 }
 
 
-function btc15mWindowHTML(m){
- if(String(m.asset||'').toUpperCase()!=='BTC'||Number(m.timeframe)!==15)return '';
- return '<div class="btc-window-clock" data-btc15-window>'+
-  '<div class="quarter-timer" data-quarter="0"><span>Q1 · :00–:15</span><b>15:00</b><small>SYNCING</small></div>'+
-  '<div class="quarter-timer" data-quarter="1"><span>Q2 · :15–:30</span><b>15:00</b><small>SYNCING</small></div>'+
-  '<div class="quarter-timer" data-quarter="2"><span>Q3 · :30–:45</span><b>15:00</b><small>SYNCING</small></div>'+
-  '<div class="quarter-timer" data-quarter="3"><span>Q4 · :45–:00</span><b>15:00</b><small>SYNCING</small></div>'+
- '</div>';
+function marketWindowClockHTML(m){
+ const timeframe=Number(m.timeframe);
+ if(![5,15].includes(timeframe))return '';
+ const count=60/timeframe,tag=timeframe===5?'FIVE':'QUARTER';
+ let tiles='';
+ for(let i=0;i<count;i++){
+  const from=i*timeframe,to=from+timeframe;
+  const mm=v=>String(v).padStart(2,'0');
+  const label=timeframe===5?'M'+mm(i+1):'Q'+(i+1);
+  tiles+='<div class="quarter-timer" data-window-index="'+i+'"><span>'+label+' · :'+mm(from)+'–'+(to===60?':00':':'+mm(to))+'</span><b>'+timeframe+':00</b><small>SYNCING</small></div>';
+ }
+ return '<div class="btc-window-clock" data-market-window data-timeframe="'+timeframe+'">'+tiles+'</div>';
 }
-function updateBtc15mWindowClock(){
- const span=15*60*1000,now=Date.now(),hourStart=Math.floor(now/(60*60*1000))*60*60*1000;
+function updateMarketWindowClocks(){
+ const now=Date.now(),minute=Math.floor(now/60000),second=now%60000;
  const format=ms=>{const total=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(total/60)).padStart(2,'0')+':'+String(total%60).padStart(2,'0');};
- document.querySelectorAll('[data-btc15-window]').forEach(node=>{
-  node.querySelectorAll('[data-quarter]').forEach(tile=>{
-   const q=Number(tile.dataset.quarter),start=hourStart+q*span,end=start+span;
-   const label=tile.querySelector('small'),clock=tile.querySelector('b');
+ document.querySelectorAll('[data-market-window]').forEach(node=>{
+  const timeframe=Number(node.dataset.timeframe),span=timeframe*60000;
+  const elapsedInHour=(minute%60)*60000+second;
+  const activeIndex=Math.floor(elapsedInHour/span);
+  node.querySelectorAll('[data-window-index]').forEach(tile=>{
+   const index=Number(tile.dataset.windowIndex),clock=tile.querySelector('b'),label=tile.querySelector('small');
+   const start=index*span,end=start+span;
    tile.classList.remove('active','upcoming');
-   if(now>=start&&now<end){
-    tile.classList.add('active');clock.textContent=format(end-now);label.textContent='LIVE · TIME LEFT';
-   }else if(now<start){
-    tile.classList.add('upcoming');clock.textContent=format(start-now);label.textContent='STARTS IN';
+   if(index===activeIndex){
+    tile.classList.add('active');clock.textContent=format(end-elapsedInHour);label.textContent='LIVE · TIME LEFT';
+   }else if(index>activeIndex){
+    tile.classList.add('upcoming');clock.textContent=format(start-elapsedInHour);label.textContent='STARTS IN';
    }else{
-    clock.textContent=format(start+60*60*1000-now);label.textContent='NEXT HOUR';
+    tile.classList.add('upcoming');clock.textContent=format(3600000-elapsedInHour+start);label.textContent='NEXT HOUR';
    }
   });
  });
 }
-updateBtc15mWindowClock();
-setInterval(updateBtc15mWindowClock,1000);
+updateMarketWindowClocks();
+setInterval(updateMarketWindowClocks,1000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')updateMarketWindowClocks()});
 
 function renderMarket(m){
  if(String(m.asset||'').toUpperCase()==='BTC'&&Number(m.timeframe)===15)renderBrainIntelligence(m);
@@ -2065,7 +2078,7 @@ function renderMarket(m){
  const snipeDown=snipePct(m.snipe_down_evidence??m.snipe_down_confidence);
  const snipeLabel=(status,value)=>status==='CONFIRMED'?'CONFIRM SNIPE':status==='RISKY'?'RISKY SNIPE':value!==null&&value>=60?'LIKELY · NEEDS FINAL CHECK':value!==null&&value>=50?'RISKY · BUILDING':value!==null&&value>0?'LESS LIKELY':'WAITING FOR EVIDENCE';
  const isGold=String(m.asset||'').toUpperCase()==='GOLD';
- const btcWindow=btc15mWindowHTML(m);
+ const btcWindow=marketWindowClockHTML(m);
  const activeSnipeSide=String(m.snipe_selected_side||'').toUpperCase();
  const hasPosition=Boolean(m.position_open)&&Number.isFinite(Number(m.entry_price))&&Number(m.entry_price)>0;
  const entryAsk=Number(hasPosition?m.entry_price:ask),hasEntry=hasPosition||(action==='BUY'&&Number.isFinite(entryAsk)&&entryAsk>0&&entryAsk<1);
