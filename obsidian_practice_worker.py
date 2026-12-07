@@ -1891,6 +1891,21 @@ def scan_member_auto_paper_trades(conn):
                             and not initial_safety_veto and not initial_reversal_pending
                         )
                         if displayable:
+                            plan_price = float(evidence.get("price") or 0)
+                            plan_stop_pct = min(2.0, max(0.25, float(
+                                evidence.get("suggested_stop_distance_pct") or 0.5
+                            )))
+                            plan_multiple = {"snipe": 1.8, "scalp": 1.25}.get(requested_strategy, 1.5)
+                            plan_sign = 1 if evidence["direction"] == "UP" else -1
+                            planned_entry = plan_price if display_qualified and plan_price > 0 else None
+                            planned_target = (
+                                plan_price * (1 + plan_sign * plan_stop_pct * plan_multiple / 100.0)
+                                if planned_entry is not None else None
+                            )
+                            planned_stop = (
+                                plan_price * (1 - plan_sign * plan_stop_pct / 100.0)
+                                if planned_entry is not None else None
+                            )
                             if requested_strategy not in strategy_performance_cache:
                                 perf_snapshot = strategy_account_snapshot(conn, user_id, requested_strategy)
                                 outcome_rows = conn.execute("""
@@ -1924,8 +1939,13 @@ def scan_member_auto_paper_trades(conn):
                                 "hold_pct": evidence.get("hold_confidence_pct", evidence.get("hold_pct")),
                                 "sell_pct": evidence.get("sell_pressure_pct", evidence.get("sell_pct")),
                                 "flip_risk_pct": evidence.get("flip_risk_meter_pct"),
-                                "entry_price": None, "target_price": None, "stop_price": None,
-                                "safe_exit_price": None, "safe_exit_roi_pct": None,
+                                "risk_tier": str(evidence.get("risk_tier") or "STANDARD"),
+                                "risk_reason": str(evidence.get("risk_reason") or ""),
+                                "planned_entry_price": planned_entry,
+                                "planned_target_price": planned_target,
+                                "planned_stop_price": planned_stop,
+                                "safe_exit_price": planned_target,
+                                "safe_exit_roi_pct": (plan_stop_pct * plan_multiple) if planned_entry is not None else None,
                                 "performance": strategy_performance_cache[requested_strategy],
                                 "entry_block_reason": (
                                     "Second Brain safety veto: " + ", ".join(
