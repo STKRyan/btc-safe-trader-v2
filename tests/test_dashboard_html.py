@@ -20,6 +20,29 @@ class DashboardHtmlTests(unittest.TestCase):
         self.assertIn("setInterval(checkRelease,45000)", source)
         self.assertIn('@app.get("/api/v1/version")', app)
         self.assertIn('or path == "/api/v1/version"', app)
+    def test_jarvis_assistant_board_is_loaded_above_the_discord_link(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        assistant = (ROOT / 'web' / 'assets' / 'jarvis-assistant.js').read_text(encoding='utf-8')
+        self.assertIn('/assets/jarvis-assistant.js?v={build_id}', app)
+        self.assertIn('id = "jarvisAssistantLauncher"', assistant)
+        self.assertIn('id = "jarvisAssistantPanel"', assistant)
+        self.assertIn('position:fixed', assistant)
+        self.assertIn('bottom:calc(70px + env(safe-area-inset-bottom))', assistant)
+        self.assertIn('@media(max-width:650px)', assistant)
+        self.assertIn('/api/v1/jarvis/chat', assistant)
+        self.assertIn('obsidian-discord-link', HTML.read_text(encoding='utf-8'))
+
+    def test_jarvis_chat_is_member_authenticated_csrf_protected_and_grounded(self):
+        app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
+        self.assertIn('@app.post("/api/v1/jarvis/chat")', app)
+        self.assertIn('_member_access, raw_session', app)
+        self.assertIn('_require_csrf(request, request.headers.get("x-csrf-token"))', app)
+        self.assertIn('"tools": [{"type": "google_search"}]', app)
+        self.assertIn('"store": False', app)
+        self.assertIn('live_initial_and_strategy_columns', app)
+        self.assertIn('shared_jarvis_learning_events_last_30d', app)
+        self.assertIn('GEMINI_API_KEY', app)
+
     def test_background_jarvis_alerts_use_service_worker_notifications(self):
         source = HTML.read_text(encoding='utf-8')
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
