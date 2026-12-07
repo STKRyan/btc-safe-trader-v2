@@ -1732,13 +1732,19 @@ def scan_member_auto_paper_trades(conn):
     owner_email = os.getenv("OBSIDIAN_OWNER_EMAIL", "").strip().lower()
     members = conn.execute("""
       SELECT u.id,
-             CASE WHEN p.assets IS NULL OR cardinality(p.assets)=0
+             CASE WHEN lower(u.email)=lower(%s)
+                  THEN ARRAY['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE']::text[]
+                  WHEN p.assets IS NULL OR cardinality(p.assets)=0
                   THEN ARRAY['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE']::text[]
                   ELSE p.assets END AS assets,
-             CASE WHEN p.strategies IS NULL OR cardinality(p.strategies)=0
+             CASE WHEN lower(u.email)=lower(%s)
+                  THEN ARRAY['initial','risky','scalp','snipe','flip','hold']::text[]
+                  WHEN p.strategies IS NULL OR cardinality(p.strategies)=0
                   THEN ARRAY['initial','risky','scalp','snipe','flip','hold']::text[]
                   ELSE p.strategies END AS strategies,
-             CASE WHEN p.timeframes IS NULL OR cardinality(p.timeframes)=0
+             CASE WHEN lower(u.email)=lower(%s)
+                  THEN ARRAY[5,15,60,240]::integer[]
+                  WHEN p.timeframes IS NULL OR cardinality(p.timeframes)=0
                   THEN ARRAY[5,15,60,240]::integer[]
                   ELSE p.timeframes END AS timeframes,
              COALESCE((SELECT sum(realized_pnl) FROM obsidian_member_paper_positions x
@@ -1760,7 +1766,7 @@ def scan_member_auto_paper_trades(conn):
              OR (b.plan IN ('standard','premium','insane') AND b.status IN ('active','trialing'))
              OR lower(u.email)=lower(%s))
       ORDER BY COALESCE(p.updated_at,u.created_at) DESC LIMIT 250
-    """, (owner_email, owner_email)).fetchall()
+    """, (owner_email, owner_email, owner_email, owner_email, owner_email)).fetchall()
     if not getattr(scan_member_auto_paper_trades, "_startup_summary_logged", False):
         strategy_slots = sum(len(set(["initial"] + list(row[2] or []))) for row in members)
         timeframe_slots = sum(len(row[3] or []) for row in members)
