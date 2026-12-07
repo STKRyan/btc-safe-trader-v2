@@ -2103,13 +2103,17 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
 
 
 def _send_user_web_push(user_id: str, note: dict) -> int:
-    """Send a settled Jarvis win to every browser subscription owned by one member."""
+    """Send a settled Jarvis win to every active-session browser subscription for one member."""
     private_key = os.getenv("VAPID_PRIVATE_KEY", "").strip()
     public_key = os.getenv("VAPID_PUBLIC_KEY", "").strip()
     if not private_key or not public_key or not DATABASE_URL:
         return 0
     try:
         from pywebpush import webpush, WebPushException
+    except Exception as exc:
+        print("JARVIS_WEB_PUSH_UNAVAILABLE error={}".format(type(exc).__name__), flush=True)
+        return 0
+    try:
         import psycopg
         with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
             subscriptions = conn.execute(
@@ -2123,6 +2127,17 @@ def _send_user_web_push(user_id: str, note: dict) -> int:
             ).fetchall()
         sent = 0
         for endpoint, p256dh, auth in subscriptions:
+            host = (urlsplit(str(endpoint)).hostname or "").lower()
+            trusted_push_host = (
+                host == "fcm.googleapis.com"
+                or host.endswith(".fcm.googleapis.com")
+                or host == "updates.push.services.mozilla.com"
+                or host == "web.push.apple.com"
+                or host.endswith(".notify.windows.com")
+            )
+            if not trusted_push_host:
+                print("JARVIS_WEB_PUSH_REJECTED untrusted_endpoint_host=true", flush=True)
+                continue
             try:
                 webpush(
                     subscription_info={
@@ -2133,7 +2148,7 @@ def _send_user_web_push(user_id: str, note: dict) -> int:
                         "id": str(note.get("id") or ""),
                         "event_type": "WIN",
                         "title": str(note.get("title") or "JARVIS WIN CONFIRMED"),
-                        "body": str(note.get("body") or "A Jarvis paper position settled as a win."),
+                        "body": str(note.get("body") or "A Jarvis paper position settled as a verified win."),
                         "asset": str(note.get("asset") or ""),
                         "strategy": str(note.get("strategy") or ""),
                         "timeframe": str(note.get("timeframe") or ""),
@@ -2150,8 +2165,8 @@ def _send_user_web_push(user_id: str, note: dict) -> int:
                     try:
                         with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
                             conn.execute(
-                                "DELETE FROM jarvis_web_push_subscriptions WHERE endpoint=%s",
-                                (endpoint,),
+                                "DELETE FROM jarvis_web_push_subscriptions WHERE user_id=%s AND endpoint=%s",
+                                (user_id, endpoint),
                             )
                     except Exception:
                         pass
