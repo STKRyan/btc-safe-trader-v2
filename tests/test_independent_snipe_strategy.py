@@ -48,6 +48,10 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         self.assertIn('if requested_strategy in ("scalp", "snipe", "flip") and asset != "BTC":', source)
         self.assertIn('if requested_strategy in ("scalp", "snipe", "flip") and (asset != "BTC" or timeframe not in (5, 15)):', source)
 
+    def test_member_scanner_honors_five_second_refresh_setting(self):
+        source = Path(worker.__file__).read_text(encoding="utf-8")
+        self.assertIn('SCAN_SECONDS = max(5, int(os.getenv("PRACTICE_SCAN_SECONDS", "5")))', source)
+
 
 class InitialMajorityCallTests(unittest.TestCase):
     @patch.object(worker, "market_research_snapshot", return_value={"available": False})
