@@ -2178,6 +2178,7 @@ function renderMarket(m){
  const initialVotes=Number(m.initial_votes||0);
  const initialActiveBrains=Number(m.initial_active_brains||0);
  const hasInitialConsensus=['UP','DOWN'].includes(initialSide)&&(initialVotes>=3||(initialVotes>=2&&initialActiveBrains>=2&&initialVotes>initialActiveBrains/2));
+ const entryConfirmed=Boolean(m.initial_entry_confirmed)||String(m.initial_entry_status||'').toUpperCase()==='CONFIRMED';
  const holdQualified=Boolean(m.hold_call_qualified)||Boolean(m.hold_selected_side&&m.hold_entry_price);
  const hasInitialLean=['UP','DOWN'].includes(initialStandpoint)&&!hasInitialConsensus;
  const hasSpecialistCall=activeSnipeConfirmed||activeSnipeRisky||Boolean(m.scalp_call_qualified)||Boolean(m.flip_call_qualified)||holdQualified||rawAction.includes('FLIP');
@@ -2218,7 +2219,6 @@ function renderMarket(m){
  const snipeQualified=(activeSnipeConfirmed||activeSnipeRisky)&&['UP','DOWN'].includes(activeSnipeSide);
  const chosenType='INITIAL';
  const chosenSide=hasInitialConsensus?initialSide:'WAIT';
- const entryConfirmed=Boolean(m.initial_entry_confirmed)||String(m.initial_entry_status||'').toUpperCase()==='CONFIRMED';
  const callReady=hasInitialConsensus;
  const validCallSide=callReady&&['UP','DOWN'].includes(chosenSide);
  const displaySide=validCallSide?chosenSide:'WAIT';
