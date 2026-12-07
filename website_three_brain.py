@@ -55,6 +55,12 @@ def build_context_brain(coinbase: Dict[str, Any] | None,
                 quality = min(95.0, 70.0 + min(20.0, flow * 0.6 + imbalance * 80.0))
             except (TypeError, ValueError):
                 quality = 70.0
+        elif name == "KRAKEN" and quality == 0:
+            try:
+                raw_confidence = report.get("confidence")
+                quality = 70.0 if raw_confidence is None else max(0.0, min(100.0, float(raw_confidence)))
+            except (TypeError, ValueError):
+                quality = 70.0
         sources.append({"name": name, "side": side, "confidence": round(quality, 1)})
 
     research = research or {}
