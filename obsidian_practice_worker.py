@@ -1325,7 +1325,10 @@ def settle_member_paper_positions(conn):
                 continue
             net = gross - 0.30
             pnl = float(notional) * net / 100.0
-            outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
+            outcome = (
+                "FLIP" if exit_reason in ("CONFIRMED_REVERSAL_EXIT", "FLIP_EXIT", "MEMBER_FLIPPED")
+                else ("WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE"))
+            )
             with conn.transaction():
                 closed = conn.execute("""
                   UPDATE obsidian_member_paper_positions
