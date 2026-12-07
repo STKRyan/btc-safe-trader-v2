@@ -1893,6 +1893,15 @@ def scan_member_auto_paper_trades(conn):
                                     f"tf={timeframe}m sample={strategy_sample} fresh_baseline_win_rate={strategy_rate}% "
                                     f"threshold=40%", flush=True
                                 )
+                                if displayable:
+                                    blocked_plan = strategy_display.get((asset, timeframe), {}).get(selected_strategy.upper())
+                                    if blocked_plan:
+                                        blocked_plan.update({
+                                            "direction": "WATCH",
+                                            "action": "WAIT · LEARNING PROTECTION",
+                                            "status": "PAUSED BY LEARNING",
+                                            "entry_block_reason": f"Recent settled results are below the 40% safety floor ({strategy_rate}% across {strategy_sample} outcomes).",
+                                        })
                                 continue
 
                         # Cooldown and duplicate protection are strategy-specific.
