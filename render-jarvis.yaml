@@ -48,6 +48,8 @@ services:
         sync: false
       - key: OBSIDIAN_RESEARCH_TOKEN
         sync: false
+      - key: JARVIS_WORKER_SHARED_TOKEN
+        sync: false
       - key: RESEND_API_KEY
         sync: false
       - key: STATYX_API_KEY
@@ -61,6 +63,12 @@ services:
       - key: STRIPE_WEBHOOK_SECRET
         sync: false
       - key: WEBSITE_FEED_TOKEN
+        sync: false
+      - key: VAPID_CLAIMS_EMAIL
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
         sync: false
       - key: APP_BASE_URL
         sync: false
@@ -88,6 +96,14 @@ services:
         sync: false
       - key: OBSIDIAN_RESEARCH_TOKEN
         sync: false
+      - key: OBSIDIAN_MARKET_RESEARCH_URL
+        value: https://jarvis-obsidian-web-new.onrender.com/api/v1/market/research
+      - key: OBSIDIAN_INITIAL_PUBLISH_URL
+        value: https://jarvis-obsidian-web-new.onrender.com/api/v1/jarvis/initial-call
+      - key: OBSIDIAN_WORKER_NOTIFICATION_URL
+        value: https://jarvis-obsidian-web-new.onrender.com/api/v1/jarvis/worker-notification
+      - key: OBSIDIAN_STRATEGY_PUBLISH_URL
+        value: https://jarvis-obsidian-web-new.onrender.com/api/v1/jarvis/worker-strategy-update
       - key: PRACTICE_LAUNCH_TOKEN
         sync: false
       - key: PRACTICE_FRESH_RUN
