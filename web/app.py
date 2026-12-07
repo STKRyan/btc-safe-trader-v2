@@ -2110,8 +2110,12 @@ def _send_user_web_push(user_id: str, note: dict) -> int:
         import psycopg
         with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
             subscriptions = conn.execute(
-                """SELECT endpoint,p256dh,auth FROM jarvis_web_push_subscriptions
-                   WHERE user_id=%s ORDER BY updated_at DESC""",
+                """SELECT p.endpoint,p.p256dh,p.auth
+                   FROM jarvis_web_push_subscriptions p
+                   JOIN app_sessions s ON s.token_hash=p.session_token_hash
+                     AND s.revoked_at IS NULL AND s.expires_at > now()
+                   JOIN app_users u ON u.id=p.user_id AND u.status='active'
+                   WHERE p.user_id=%s ORDER BY p.updated_at DESC""",
                 (user_id,),
             ).fetchall()
         sent = 0
@@ -2201,11 +2205,14 @@ async def jarvis_push_subscribe(request: FastAPIRequest):
     import psycopg
     with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
         conn.execute(
-            """INSERT INTO jarvis_web_push_subscriptions(user_id,endpoint,p256dh,auth,updated_at)
-               VALUES(%s,%s,%s,%s,now())
+            """INSERT INTO jarvis_web_push_subscriptions
+                 (user_id,endpoint,p256dh,auth,session_token_hash,updated_at)
+               VALUES(%s,%s,%s,%s,%s,now())
                ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,
-                 p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,updated_at=now()""",
-            (access["user_id"], endpoint, p256dh, auth),
+                 p256dh=EXCLUDED.p256dh,auth=EXCLUDED.auth,
+                 session_token_hash=EXCLUDED.session_token_hash,updated_at=now()""",
+            (access["user_id"], endpoint, p256dh, auth,
+             __import__("auth")._digest(request.cookies.get("obsidian_session", ""))),
         )
     return {"ok": True, "registered": True}
 
