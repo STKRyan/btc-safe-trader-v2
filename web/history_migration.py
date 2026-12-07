@@ -60,7 +60,7 @@ def export_history(request: FastAPIRequest):
             "format": "jarvis-history-v1",
             "journal": _rows(conn, "jarvis_strategy_journal", "user_id=%s AND settled_at IS NOT NULL", (user_id,)),
             "account_events": _rows(conn, "jarvis_strategy_account_events", "user_id=%s", (user_id,)),
-            "positions": _rows(conn, "obsidian_member_paper_positions", "user_id=%s AND status='CLOSED'", (user_id,)),
+            "positions": _rows(conn, "obsidian_member_paper_positions", "user_id=%s AND status='CLOSED' AND strategy IN ('initial','scalp','snipe','hold','mixed','flip')", (user_id,)),
             "engine_5m": _rows(conn, "jarvis_strategy_trades_5m", "status='CLOSED'"),
             "engine_15m": _rows(conn, "jarvis_strategy_trades_15m", "status='CLOSED'"),
             "engine_5m_risk": _rows(conn, "jarvis_strategy_trades_5m_risk_hold", "status='CLOSED'"),
@@ -72,7 +72,7 @@ def export_history(request: FastAPIRequest):
 def _insert_journal(conn, rows, user_id):
     count = 0
     for r in rows:
-        conn.execute("""
+        cur = conn.execute("""
           INSERT INTO jarvis_strategy_journal
             (user_id,position_id,asset,timeframe_minutes,strategy,original_direction,
              entry_price,entry_evidence,entry_at,exit_price,net_return_pct,outcome,
@@ -84,7 +84,7 @@ def _insert_journal(conn, rows, user_id):
               Jsonb(r.get("entry_evidence") or {}), r["entry_at"], r.get("exit_price"),
               r.get("net_return_pct"), r.get("outcome"), r.get("exit_reason"),
               r.get("settled_at"), r.get("created_at")))
-        count += conn.execute("SELECT 1").rowcount
+        count += cur.rowcount
     return count
 
 
@@ -190,6 +190,15 @@ def restore_from_legacy():
         from jarvis_strategy_accounts import ensure_accounts
         ensure_schema(conn)
         ensure_accounts(conn, [user_id])
+        conn.execute("""
+          CREATE TABLE IF NOT EXISTS jarvis_strategy_engine_scoreboard_resets (
+            strategy TEXT PRIMARY KEY, reset_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          )
+        """)
+        conn.execute("""
+          INSERT INTO jarvis_strategy_engine_scoreboard_resets(strategy)
+          VALUES ('SCALP'),('SNIPE'),('FLIP') ON CONFLICT(strategy) DO NOTHING
+        """)
         counts = {
             "journal": _insert_journal(conn, payload.get("journal", []), user_id),
             "account_events": _insert_events(conn, payload.get("account_events", []), user_id),
