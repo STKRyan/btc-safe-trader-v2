@@ -1,6 +1,6 @@
 import unittest
 
-from jarvis_learning import classify_outcome, market_structure, strategy_stats
+from jarvis_learning import (classify_outcome, market_structure, strategy_stats,\n                             counterfactual_market_move)
 
 
 class JarvisLearningTests(unittest.TestCase):
@@ -81,6 +81,23 @@ class JarvisLearningTests(unittest.TestCase):
 
     def test_market_structure_requires_enough_data(self):
         self.assertEqual(market_structure([1, 2, 3])["structure"], "INSUFFICIENT_DATA")
+
+    def test_no_trade_review_identifies_counterfactual_missed_move(self):
+        result = counterfactual_market_move(100.0, 102.0, "DOWN")
+        self.assertEqual(result["best_side"], "UP")
+        self.assertAlmostEqual(result["best_move_pct"], 2.0, places=4)
+        self.assertLess(result["candidate_return_pct"], 0)
+        self.assertTrue(result["missed_opportunity"])
+
+    def test_no_trade_review_does_not_claim_a_missed_opportunity_for_flat_market(self):
+        result = counterfactual_market_move(100.0, 100.05, None)
+        self.assertFalse(result["missed_opportunity"])
+        self.assertLess(result["best_move_pct"], 0.20)
+
+    def test_no_trade_review_marks_aligned_candidate_as_not_missed(self):
+        result = counterfactual_market_move(100.0, 102.0, "UP")
+        self.assertGreater(result["candidate_return_pct"], 0)
+        self.assertFalse(result["missed_opportunity"])
 
 
 if __name__ == "__main__":
