@@ -2,7 +2,7 @@ import unittest
 
 from jarvis_learning import (
     classify_outcome, market_structure, strategy_stats,
-    counterfactual_market_move,
+    counterfactual_market_move, initial_reversal_pending,
 )
 
 
@@ -101,6 +101,12 @@ class JarvisLearningTests(unittest.TestCase):
         result = counterfactual_market_move(100.0, 102.0, "UP")
         self.assertGreater(result["candidate_return_pct"], 0)
         self.assertFalse(result["missed_opportunity"])
+
+    def test_initial_reversal_requires_all_active_brains_and_strong_score(self):
+        self.assertFalse(initial_reversal_pending("UP", "DOWN", 2, 2, 85))
+        self.assertTrue(initial_reversal_pending("UP", "DOWN", 2, 3, 90))
+        self.assertTrue(initial_reversal_pending("UP", "DOWN", 2, 2, 79))
+        self.assertFalse(initial_reversal_pending("UP", "UP", 2, 3, 70))
 
 
 if __name__ == "__main__":
