@@ -1,6 +1,9 @@
 import unittest
 
-from jarvis_learning import (classify_outcome, market_structure, strategy_stats,\n                             counterfactual_market_move)
+from jarvis_learning import (
+    classify_outcome, market_structure, strategy_stats,
+    counterfactual_market_move,
+)
 
 
 class JarvisLearningTests(unittest.TestCase):
