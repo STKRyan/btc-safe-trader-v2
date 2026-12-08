@@ -110,6 +110,22 @@ def ensure_schema(conn):
     # preserve historical rows so stats and settlement remain readable.
 
 
+def initial_reversal_pending(previous_direction, current_direction, votes, active_brains,
+                             evidence_score, minimum_score=80.0):
+    """Require every active brain, at least two brains, and strong quality to reverse."""
+    previous = str(previous_direction or "").upper()
+    current = str(current_direction or "").upper()
+    if not previous or current not in ("UP", "DOWN") or current == previous:
+        return False
+    try:
+        votes = int(votes or 0)
+        active = int(active_brains or 0)
+        score = float(evidence_score or 0)
+    except (TypeError, ValueError):
+        return True
+    return votes != active or active < 2 or score < float(minimum_score)
+
+
 def counterfactual_market_move(reference_price, current_price, candidate_side=None, threshold_pct=0.20):
     """Evaluate a no-entry observation as a gross price move, never as realized P/L."""
     try:
