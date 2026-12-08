@@ -2297,7 +2297,7 @@ def scan_member_auto_paper_trades(conn):
                         displayable = (
                             timeframe in (5, 15)
                             and requested_strategy in ("initial", "scalp", "snipe", "flip")
-                            and (requested_strategy == "initial" or asset == "BTC")
+                            and (requested_strategy in ("initial", "snipe") or asset == "BTC")
                         )
                         if requested_strategy == "initial" and evidence:
                             previous_initial = initial_direction_cache.get((asset, timeframe))
