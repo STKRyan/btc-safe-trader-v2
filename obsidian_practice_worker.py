@@ -2230,9 +2230,9 @@ def scan_member_auto_paper_trades(conn):
                 for requested_strategy in list(dict.fromkeys(["initial"] + list(strategies or []))):
                     if STOP:
                         break
-                    # Scalp, Snipe and Flip are BTC-only specialist systems,
-                    # and they operate exclusively on the 5m and 15m BTC markets.
-                    if requested_strategy in ("scalp", "snipe", "flip") and asset != "BTC":
+                    # Scalp and Flip remain BTC-only specialists.
+                    # Snipe belongs to the original seven-market scanner.
+                    if requested_strategy in ("scalp", "flip") and asset != "BTC":
                         continue
                     if requested_strategy == "initial":
                         candidate_timeframes = [5, 15]
