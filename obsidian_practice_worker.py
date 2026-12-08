@@ -26,7 +26,16 @@ from cross_market_intel import cross_market_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
-from jarvis_learning import ensure_schema as ensure_jarvis_schema, record_entry as jarvis_record_entry, record_exit as jarvis_record_exit, market_structure as jarvis_market_structure, strategy_learning_gate as jarvis_strategy_learning_gate
+from jarvis_learning import (
+    ensure_schema as ensure_jarvis_schema,
+    record_entry as jarvis_record_entry,
+    record_exit as jarvis_record_exit,
+    market_structure as jarvis_market_structure,
+    strategy_learning_gate as jarvis_strategy_learning_gate,
+    record_market_observation as jarvis_record_market_observation,
+    evaluate_due_market_observations as jarvis_evaluate_due_market_observations,
+    abstention_learning_summary as jarvis_abstention_learning_summary,
+)
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
@@ -380,6 +389,18 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     veto/risk review remains visible as a dissent and raises flip risk; it does
     not erase a valid majority. Specialist strategies keep the strict gate.
     """
+    def record_wait(reason, price=None, candidate_side=None, evidence=None):
+        if conn is None:
+            return
+        try:
+            jarvis_record_market_observation(
+                conn, asset=asset, timeframe=timeframe_minutes,
+                reference_price=price, candidate_side=candidate_side,
+                veto_reason=reason, evidence=evidence or {},
+            )
+        except Exception as exc:
+            print(f"JARVIS_NO_TRADE_REVIEW_WRITE_FAILED asset={asset} tf={timeframe_minutes}m error={type(exc).__name__}", flush=True)
+
     try:
         timeframe = int(timeframe_minutes)
     except (TypeError, ValueError):
@@ -476,6 +497,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
 
     brain1 = market_brain(asset, timeframe)
     if not brain1 and not primary_initial:
+        reason = "Binance order-flow input missing; strict specialist gate requires primary flow"
+        record_wait(reason, evidence={"brain1": {"available": False, "reason": reason}})
         print(f"OBSIDIAN_BRAIN_STATUS asset={asset} tf={timeframe}m brain1=ABSTAIN reason=binance_flow_missing_specialist_requires_primary_flow", flush=True)
         return None
     if not brain1:
@@ -494,6 +517,13 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     except (TypeError, ValueError):
         kraken_mid = None
     reference_price = float(brain1.get("price") or kraken_mid or 0)
+    if conn is not None and reference_price > 0:
+        try:
+            jarvis_evaluate_due_market_observations(
+                conn, asset=asset, timeframe=timeframe, current_price=reference_price
+            )
+        except Exception as exc:
+            print(f"JARVIS_NO_TRADE_REVIEW_EVALUATION_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
     if reference_price > 0:
         coinbase = challenge_brain(asset, {"price": reference_price})
         okx = okx_flow_snapshot(asset, reference_price)
@@ -527,10 +557,19 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
 
     # Every brain receives the same timestamped evidence packet. Each applies
     # a different analysis method; source scores are not win probabilities.
+    no_trade_learning = []
+    if conn is not None:
+        try:
+            no_trade_learning = jarvis_abstention_learning_summary(
+                conn, asset=asset, timeframe=timeframe, limit=5
+            )
+        except Exception as exc:
+            print(f"JARVIS_NO_TRADE_LEARNING_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
     shared_evidence = {
         "asset": asset,
         "timeframe_minutes": timeframe,
         "observed_at": utcnow().isoformat(),
+        "prior_no_trade_learning": no_trade_learning,
         "binance_flow": {
             "direction": brain1.get("direction"),
             "evidence_quality": brain1.get("evidence_quality"),
@@ -590,6 +629,15 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     if high_impact_news_risk:
         print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=high-impact web research risk flags={brain3_report.get('research', {}).get('risk_flags', [])}", flush=True)
         if not primary_initial:
+            candidates = [report for report in (brain1_report, brain2_report, brain3_report)
+                          if report.get("available") and report.get("side") in ("UP", "DOWN")]
+            strongest = max(candidates, key=lambda report: float(report.get("confidence") or 0)) if candidates else {}
+            record_wait(
+                "High-impact news risk: " + ", ".join(brain3_report.get("research", {}).get("risk_flags", [])),
+                reference_price, strongest.get("side"),
+                {"brains": [brain1_report, brain2_report, brain3_report],
+                 "risk_flags": brain3_report.get("research", {}).get("risk_flags", [])},
+            )
             return None
 
     consensus = adjudicate_three_brains(brain1_report, brain2_report, brain3_report)
@@ -607,11 +655,26 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
                 str(consensus.get("reason") or "Three-brain confirmation is pending."),
                 allow_lean=not high_impact_news_risk,
             )
+        candidates = [report for report in (brain1_report, brain2_report, brain3_report)
+                      if report.get("available") and report.get("side") in ("UP", "DOWN")]
+        strongest = max(candidates, key=lambda report: float(report.get("confidence") or 0)) if candidates else {}
+        record_wait(
+            str(consensus.get("reason") or "Three-brain confirmation is pending."),
+            reference_price, strongest.get("side"),
+            {"brains": [brain1_report, brain2_report, brain3_report],
+             "consensus": consensus, "research": brain3_report.get("research", {})},
+        )
         return None
 
     expected = consensus["direction"]
     if bot_brain.get("conflict") and not primary_initial:
         print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=existing bot sources conflict", flush=True)
+        record_wait(
+            "Existing bot sources conflict with the three-brain majority",
+            reference_price, expected,
+            {"brains": [brain1_report, brain2_report, brain3_report],
+             "bot_brain": bot_brain, "consensus": consensus},
+        )
         return None
     quality = float(consensus["evidence_score"])
     minimum_quality = 65.0 if primary_initial else 80.0
@@ -623,6 +686,12 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
                 f"Majority quality is below {minimum_quality:g}; showing an early lean only.",
                 allow_lean=not high_impact_news_risk,
             )
+        record_wait(
+            f"Majority evidence quality {quality:.1f} below required {minimum_quality:g}",
+            reference_price, expected,
+            {"brains": [brain1_report, brain2_report, brain3_report],
+             "consensus": consensus, "evidence_score": quality},
+        )
         return None
     active_brains = int(consensus.get("active_brains", 0) or 0)
     dissent = max(0, active_brains - int(consensus.get("votes", 0) or 0))
@@ -999,6 +1068,9 @@ def initialize(conn):
           created_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )
     """)
+    # Ensure both the trade journal and the no-trade review ledger exist before
+    # the global scanner begins evaluating markets.
+    ensure_jarvis_schema(conn)
 
 
 def active_run(conn):
@@ -1207,6 +1279,14 @@ def scan_timeframe(conn, run_id, timeframe):
                 conn, asset, timeframe, evidence["direction"]
             )
             if not allowed:
+                reason = f"Learned-pattern veto: {learning_rate}% over {learning_sample} recent same-direction outcomes; 65% required"
+                jarvis_record_market_observation(
+                    conn, asset=asset, timeframe=timeframe, reference_price=evidence.get("price"),
+                    candidate_side=evidence.get("direction"), veto_reason=reason,
+                    evidence={"direction": evidence.get("direction"),
+                              "evidence_score": evidence.get("evidence_score"),
+                              "brain_consensus": evidence.get("brain_consensus")},
+                )
                 print(f"OBSIDIAN_LEARNING_VETO asset={asset} tf={timeframe}m side={evidence['direction']} sample={learning_sample} prior_win_rate={learning_rate}% threshold=65%", flush=True)
                 continue
             venue_confirmations = int(evidence.get("venue_confirmations", 0) or 0)
@@ -1230,6 +1310,11 @@ def scan_timeframe(conn, run_id, timeframe):
     stop_distance = float(evidence.get("suggested_stop_distance_pct") or 0)
     plan = position_plan(equity, evidence["price"], stop_distance, evidence["direction"], strategy="primary")
     if not plan:
+        jarvis_record_market_observation(
+            conn, asset=best_asset, timeframe=timeframe, reference_price=evidence.get("price"),
+            candidate_side=evidence.get("direction"), veto_reason="Risk sizing veto: position size unavailable",
+            evidence={"direction": evidence.get("direction"), "evidence_score": evidence.get("evidence_score")},
+        )
         print(f"OBSIDIAN_RISK_VETO asset={best_asset} tf={timeframe}m reason=position_size_unavailable", flush=True)
         return
     now = utcnow()
@@ -1283,6 +1368,14 @@ def scan_best_opportunity(conn, run_id):
                     continue
                 allowed, sample, rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
                 if not allowed:
+                    jarvis_record_market_observation(
+                        conn, asset=asset, timeframe=timeframe, reference_price=evidence.get("price"),
+                        candidate_side=evidence.get("direction"),
+                        veto_reason=f"Learned-pattern veto: {rate}% over {sample} recent same-direction outcomes; 65% required",
+                        evidence={"direction": evidence.get("direction"),
+                                  "evidence_score": evidence.get("evidence_score"),
+                                  "brain_consensus": evidence.get("brain_consensus")},
+                    )
                     continue
                 stop_distance = float(evidence.get("suggested_stop_distance_pct") or 0)
                 # Prefer stronger confluence, with a modest penalty for wider stops.
@@ -1317,6 +1410,12 @@ def scan_best_opportunity(conn, run_id):
         evidence["direction"], strategy="primary",
     )
     if not plan:
+        jarvis_record_market_observation(
+            conn, asset=best["asset"], timeframe=best["timeframe"],
+            reference_price=evidence.get("price"), candidate_side=evidence.get("direction"),
+            veto_reason="Risk sizing veto: position size unavailable",
+            evidence={"direction": evidence.get("direction"), "evidence_score": evidence.get("evidence_score")},
+        )
         print(f"OBSIDIAN_RISK_VETO asset={best['asset']} tf={best['timeframe']}m reason=position_size_unavailable", flush=True)
         return
     now = utcnow()
