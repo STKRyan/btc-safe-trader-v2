@@ -75,12 +75,158 @@ def ensure_schema(conn):
       WHERE settled_at IS NOT NULL""")
     conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_strategy_journal_market_idx
       ON jarvis_strategy_journal(asset, timeframe_minutes, strategy, created_at DESC)""")
+    conn.execute("""
+      CREATE TABLE IF NOT EXISTS jarvis_market_observations (
+        id BIGSERIAL PRIMARY KEY,
+        asset TEXT NOT NULL,
+        timeframe_minutes INTEGER NOT NULL,
+        candle_bucket TIMESTAMPTZ NOT NULL,
+        observed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        reference_price NUMERIC(24,10),
+        candidate_side TEXT CHECK (candidate_side IN ('UP','DOWN')),
+        veto_reason TEXT NOT NULL,
+        evidence JSONB NOT NULL DEFAULT '{}'::jsonb,
+        evaluation_due_at TIMESTAMPTZ NOT NULL,
+        evaluation_price NUMERIC(24,10),
+        up_return_pct NUMERIC(12,6),
+        down_return_pct NUMERIC(12,6),
+        candidate_return_pct NUMERIC(12,6),
+        best_side TEXT CHECK (best_side IN ('UP','DOWN')),
+        best_move_pct NUMERIC(12,6),
+        missed_opportunity BOOLEAN,
+        evaluated_at TIMESTAMPTZ,
+        UNIQUE(asset, timeframe_minutes, candle_bucket)
+      )
+    """)
+    conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_market_observations_review_idx
+      ON jarvis_market_observations(asset, timeframe_minutes, evaluated_at DESC)""")
     # Do not add a restrictive CHECK constraint to the live positions table here.
     # Older deployments may contain valid historical strategy labels that are no
     # longer emitted by the current worker. Re-adding a narrow constraint makes
     # PostgreSQL reject the migration and prevents the entire paper engine from
     # starting. New entries are validated by the API/worker strategy allowlists;
     # preserve historical rows so stats and settlement remain readable.
+
+
+def counterfactual_market_move(reference_price, current_price, candidate_side=None, threshold_pct=0.20):
+    """Evaluate a no-entry observation as a gross price move, never as realized P/L."""
+    try:
+        reference = float(reference_price)
+        current = float(current_price)
+    except (TypeError, ValueError):
+        return None
+    if reference <= 0 or current <= 0:
+        return None
+    up_return = (current / reference - 1.0) * 100.0
+    down_return = (reference / current - 1.0) * 100.0
+    best_side = "UP" if up_return >= down_return else "DOWN"
+    best_move = max(up_return, down_return)
+    candidate = str(candidate_side or "").upper()
+    candidate_return = up_return if candidate == "UP" else down_return if candidate == "DOWN" else None
+    missed = bool(best_move >= float(threshold_pct) and
+                  (candidate_return is None or candidate_return <= 0))
+    return {
+        "up_return_pct": round(up_return, 6),
+        "down_return_pct": round(down_return, 6),
+        "candidate_return_pct": round(candidate_return, 6) if candidate_return is not None else None,
+        "best_side": best_side,
+        "best_move_pct": round(best_move, 6),
+        "missed_opportunity": missed,
+    }
+
+
+def record_market_observation(conn, *, asset, timeframe, reference_price,
+                              veto_reason, candidate_side=None, evidence=None):
+    """Store one explainable no-trade review per asset/timeframe candle."""
+    from psycopg.types.json import Jsonb
+    asset = str(asset or "").upper()
+    timeframe = int(timeframe)
+    side = str(candidate_side or "").upper()
+    if side not in ("UP", "DOWN"):
+        side = None
+    price = None
+    try:
+        price = float(reference_price) if reference_price is not None else None
+        if price is not None and price <= 0:
+            price = None
+    except (TypeError, ValueError):
+        price = None
+    safe_evidence = evidence if isinstance(evidence, dict) else {}
+    conn.execute("""
+      INSERT INTO jarvis_market_observations
+        (asset,timeframe_minutes,candle_bucket,observed_at,reference_price,
+         candidate_side,veto_reason,evidence,evaluation_due_at)
+      VALUES(
+        %s,%s,
+        to_timestamp(floor(extract(epoch FROM now())/(%s*60))*(%s*60)),
+        now(),%s,%s,%s,%s,now()+(%s*interval '1 minute')
+      )
+      ON CONFLICT(asset,timeframe_minutes,candle_bucket) DO UPDATE SET
+        observed_at=EXCLUDED.observed_at,
+        reference_price=COALESCE(EXCLUDED.reference_price,jarvis_market_observations.reference_price),
+        candidate_side=COALESCE(EXCLUDED.candidate_side,jarvis_market_observations.candidate_side),
+        veto_reason=EXCLUDED.veto_reason,
+        evidence=EXCLUDED.evidence,
+        evaluation_due_at=EXCLUDED.evaluation_due_at
+      WHERE jarvis_market_observations.evaluated_at IS NULL
+    """, (asset,timeframe,timeframe,timeframe,price,side,
+          str(veto_reason or "No confirmed entry")[:240],Jsonb(safe_evidence),timeframe))
+
+
+def evaluate_due_market_observations(conn, *, asset, timeframe, current_price):
+    """Score matured no-trade reviews using later prices; gross move only, not P/L."""
+    try:
+        price = float(current_price)
+    except (TypeError, ValueError):
+        return 0
+    if price <= 0:
+        return 0
+    rows = conn.execute("""
+      SELECT id,reference_price,candidate_side
+      FROM jarvis_market_observations
+      WHERE asset=%s AND timeframe_minutes=%s
+        AND evaluated_at IS NULL AND evaluation_due_at <= now()
+        AND reference_price IS NOT NULL
+      ORDER BY evaluation_due_at LIMIT 100
+    """, (str(asset).upper(),int(timeframe))).fetchall()
+    updated = 0
+    for row_id, reference, candidate_side in rows:
+        result = counterfactual_market_move(reference, price, candidate_side)
+        if result is None:
+            continue
+        conn.execute("""
+          UPDATE jarvis_market_observations
+          SET evaluation_price=%s,up_return_pct=%s,down_return_pct=%s,
+              candidate_return_pct=%s,best_side=%s,best_move_pct=%s,
+              missed_opportunity=%s,evaluated_at=now()
+          WHERE id=%s AND evaluated_at IS NULL
+        """, (price,result["up_return_pct"],result["down_return_pct"],
+              result["candidate_return_pct"],result["best_side"],
+              result["best_move_pct"],result["missed_opportunity"],row_id))
+        updated += 1
+    return updated
+
+
+def abstention_learning_summary(conn, *, asset, timeframe, limit=5):
+    """Summarize which veto reasons repeatedly missed or correctly avoided moves."""
+    rows = conn.execute("""
+      SELECT veto_reason,count(*),
+             count(*) FILTER (WHERE missed_opportunity IS TRUE),
+             round(avg(best_move_pct)::numeric,3),
+             round(avg(candidate_return_pct)::numeric,3)
+      FROM jarvis_market_observations
+      WHERE asset=%s AND timeframe_minutes=%s
+        AND evaluated_at > now()-interval '30 days'
+      GROUP BY veto_reason ORDER BY count(*) DESC LIMIT %s
+    """, (str(asset).upper(),int(timeframe),max(1,min(10,int(limit)) ))).fetchall()
+    return [{
+        "reason":row[0],"samples":int(row[1] or 0),
+        "missed_opportunities":int(row[2] or 0),
+        "missed_opportunity_rate_pct":round(100.0*int(row[2] or 0)/int(row[1]),1) if row[1] else None,
+        "average_best_move_pct":float(row[3]) if row[3] is not None else None,
+        "average_candidate_return_pct":float(row[4]) if row[4] is not None else None,
+        "interpretation":"Gross counterfactual movement only; excludes fees, spread and slippage",
+    } for row in rows]
 
 
 def record_entry(conn, *, user_id, position_id, asset, timeframe, strategy,
