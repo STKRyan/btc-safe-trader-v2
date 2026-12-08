@@ -66,12 +66,21 @@ ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")  # Seven-market glo
 MEMBER_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 
 def specialist_market_allowed(asset, timeframe):
-    """The three specialist columns exist only on BTC 5m and 15m."""
+    """SCALP and FLIP remain BTC-only specialists."""
     try:
         minutes = int(timeframe)
     except (TypeError, ValueError):
         return False
     return str(asset or "").strip().upper() == "BTC" and minutes in (5, 15)
+
+
+def snipe_market_allowed(asset, timeframe):
+    """SNIPE is available across all seven original scanner assets."""
+    try:
+        minutes = int(timeframe)
+    except (TypeError, ValueError):
+        return False
+    return str(asset or "").strip().upper() in MEMBER_ASSETS and minutes in (5, 15)
 
 MEMBER_COINBASE_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "HYPE")
 STOP = False
@@ -2634,8 +2643,13 @@ def scan_member_auto_paper_trades(conn):
                         "performance": strategy_performance_cache.get("initial", {}),
                     }
                 names = ["INITIAL"]
-                if specialist_market_allowed(display_asset, display_tf) and str(member_plan).lower() in ("premium", "insane"):
-                    names += ["SCALP", "SNIPE", "FLIP"]
+                if str(member_plan).lower() in ("premium", "insane"):
+                    if specialist_market_allowed(display_asset, display_tf):
+                        names += ["SCALP"]
+                    if snipe_market_allowed(display_asset, display_tf):
+                        names += ["SNIPE"]
+                    if specialist_market_allowed(display_asset, display_tf):
+                        names += ["FLIP"]
                 plans = [
                     by_strategy.get(name, {
                         "strategy": name, "direction": "WAIT",
