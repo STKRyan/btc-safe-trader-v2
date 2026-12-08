@@ -61,14 +61,18 @@ class StrategySessionFallbackTests(unittest.TestCase):
         self.assertIn('"down_evidence_pct": down_evidence', source)
         self.assertIn('Scores are evidence meters, never win-probability estimates.', source)
 
-    def test_specialist_engines_ignore_non_btc_assets(self):
+    def test_specialist_engines_track_all_seven_assets_independently(self):
+        from web.strategy_engine import ASSETS
+        import time
+
         engine = IndependentStrategyEngine(5)
         engine.db_url = ""
-        self.assertIsNone(engine.update({
-            "type": "spot_trade", "symbol": "ETHUSDT",
-            "price": 3000.0, "received_ts": 1000.0,
-        }))
-        self.assertEqual(len(engine.prices), 0)
+        for index, asset in enumerate(sorted(ASSETS)):
+            self.assertIsNone(engine.update({
+                "type": "spot_trade", "symbol": f"{asset}USDT",
+                "price": 100.0 + index, "received_ts": time.time() + index * 0.001,
+            }))
+        self.assertEqual(set(engine.prices), ASSETS)
         self.assertEqual(len(engine.active), 0)
 
     def test_specialist_engines_accept_btc_for_both_supported_horizons(self):
