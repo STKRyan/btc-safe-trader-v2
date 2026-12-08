@@ -111,7 +111,7 @@ def _fetch_market_research(asset):
         if "X-Obsidian-Research-Token" not in headers:
             raise RuntimeError("OBSIDIAN_RESEARCH_TOKEN is not configured")
         req = Request(url, headers=headers)
-        with urlopen(req, timeout=6) as response:
+        with urlopen(req, timeout=30) as response:
             payload = json.loads(response.read().decode("utf-8"))
         if not isinstance(payload, dict):
             raise RuntimeError("Research endpoint returned an invalid response")
