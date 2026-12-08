@@ -452,6 +452,54 @@ def _legacy_bot_history_stats(conn, asset, timeframe):
     return stats
 
 
+def _legacy_market_observation_stats(conn, asset, timeframe, side):
+    """Learn whether this asset/horizon/side historically survived settlement."""
+    if side not in ("UP", "DOWN"):
+        return {"sample": 0, "wins": 0, "losses": 0, "flips": 0, "non_loss_rate": None}
+    try:
+        row = conn.execute("""
+          WITH latest_forecast AS (
+            SELECT DISTINCT ON (row_data->>'market_id',row_data->>'timeframe')
+                   row_data->>'market_id' AS market_id,
+                   row_data->>'timeframe' AS timeframe,
+                   upper(row_data->>'outcome') AS outcome
+            FROM jarvis_legacy_scanner_rows
+            WHERE source_table='forecast_journal'
+            ORDER BY row_data->>'market_id',row_data->>'timeframe',source_row_id DESC
+          ),
+          linked_observations AS (
+            SELECT DISTINCT ON (o.row_data->>'id')
+                   upper(o.row_data->>'asset') AS asset,
+                   o.row_data->>'timeframe' AS timeframe,
+                   upper(o.row_data->>'side') AS side,
+                   f.outcome
+            FROM jarvis_legacy_scanner_rows o
+            JOIN latest_forecast f
+              ON f.market_id=o.row_data->>'market_id'
+             AND f.timeframe=o.row_data->>'timeframe'
+            WHERE o.source_table='observations'
+              AND upper(o.row_data->>'asset')=upper(%s)
+              AND o.row_data->>'timeframe'=%s
+            ORDER BY o.row_data->>'id',o.source_row_id DESC
+          )
+          SELECT count(*) FILTER(WHERE outcome IN ('WIN','LOSS','FLIP')) AS sample,
+                 count(*) FILTER(WHERE outcome='WIN') AS wins,
+                 count(*) FILTER(WHERE outcome='LOSS') AS losses,
+                 count(*) FILTER(WHERE outcome='FLIP') AS flips
+          FROM linked_observations
+          WHERE side=upper(%s) AND outcome IN ('WIN','LOSS','FLIP')
+        """, (str(asset).upper(), str(int(timeframe)), side)).fetchone()
+        sample, wins, losses, flips = (int(v or 0) for v in row)
+        return {
+            "sample": sample, "wins": wins, "losses": losses, "flips": flips,
+            "non_loss_rate": round(100.0 * (wins + flips) / sample, 1) if sample else None,
+            "history_source": "original_observations_joined_to_forecast_settlements",
+        }
+    except Exception as exc:
+        print(f"JARVIS_ORIGINAL_MARKET_HISTORY_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
+        return {"sample": 0, "wins": 0, "losses": 0, "flips": 0, "non_loss_rate": None}
+
+
 def _legacy_brain_vote_stats(conn, asset, timeframe):
     """Read original per-brain WIN/LOSS history for this exact market and horizon."""
     try:
@@ -643,6 +691,18 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             b1_quality if b1_side == candidate else 0.0,
             b2_quality if b2_side == candidate else 0.0,
         )
+        original_market_history = (
+            _legacy_market_observation_stats(conn, asset, timeframe, candidate)
+            if conn is not None and timeframe in (5, 15) and candidate else
+            {"sample": 0, "wins": 0, "losses": 0, "flips": 0, "non_loss_rate": None}
+        )
+        effective_quality_floor = float(learned_lean.get("quality_floor", 65.0))
+        if int(original_market_history.get("sample", 0)) >= 20:
+            historical_non_loss = float(original_market_history.get("non_loss_rate") or 0)
+            if historical_non_loss < 55.0:
+                effective_quality_floor = min(82.0, effective_quality_floor + 4.0)
+            elif historical_non_loss >= 72.0:
+                effective_quality_floor = max(58.0, effective_quality_floor - 2.0)
         b1_report = {
             "name": "BINANCE ORDER FLOW", "available": b1_side in ("UP", "DOWN"),
             "fresh": bool((brain1 or {}).get("observed_at")), "side": b1_side or None,
@@ -682,7 +742,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         # confirmed majority or an entry. Conflicting evidence still blocks it.
         lean = bool(
             allow_lean and candidate and not conflict and vote_count >= 1
-            and quality >= float(learned_lean.get("quality_floor", 65.0))
+            and quality >= effective_quality_floor
             and not high_impact and not bot_conflict and not opposing_venue
         )
         consensus_data = dict(consensus or {})
@@ -712,7 +772,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             "flip_risk_meter_pct": 55 if lean else None,
             "risk_tier": "LEAN" if lean else "WATCH",
             "risk_reason": str(reason)[:240],
-            "adaptive_lean_learning": dict(learned_lean),
+            "adaptive_lean_learning": {**dict(learned_lean), "effective_quality_floor": round(effective_quality_floor, 1)},
+            "original_market_observation_history": original_market_history,
             "observed_at": (brain2 or {}).get("observed_at") or (brain1 or {}).get("observed_at") or utcnow().isoformat(),
             "evidence_is_probability": False,
         }
