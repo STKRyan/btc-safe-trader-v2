@@ -456,14 +456,19 @@ def _legacy_brain_vote_stats(conn, asset, timeframe):
     """Read original per-brain WIN/LOSS history for this exact market and horizon."""
     try:
         rows = conn.execute("""
+          WITH latest AS (
+            SELECT DISTINCT ON (row_data->>'id') row_data
+            FROM jarvis_legacy_scanner_rows
+            WHERE source_table='brain_vote_journal'
+              AND upper(row_data->>'asset')=upper(%s)
+              AND row_data->>'timeframe'=%s
+            ORDER BY row_data->>'id',source_row_id DESC
+          )
           SELECT upper(row_data->>'brain') AS brain,
                  count(*) FILTER (WHERE upper(row_data->>'result')='WIN') AS wins,
                  count(*) FILTER (WHERE upper(row_data->>'result')='LOSS') AS losses
-          FROM jarvis_legacy_scanner_rows
-          WHERE source_table='brain_vote_journal'
-            AND upper(row_data->>'asset')=upper(%s)
-            AND row_data->>'timeframe'=%s
-            AND upper(row_data->>'status')='RESOLVED'
+          FROM latest
+          WHERE upper(row_data->>'status')='RESOLVED'
             AND upper(row_data->>'result') IN ('WIN','LOSS')
           GROUP BY upper(row_data->>'brain')
         """, (str(asset).upper(), str(int(timeframe)))).fetchall()
@@ -485,12 +490,17 @@ def _legacy_snipe_history_stats(conn, asset, timeframe):
     """Read the original Snipe journal without mixing assets or horizons."""
     try:
         rows = conn.execute("""
+          WITH latest AS (
+            SELECT DISTINCT ON (row_data->>'id') row_data,source_row_id
+            FROM jarvis_legacy_scanner_rows
+            WHERE source_table='snipe_journal'
+              AND upper(row_data->>'asset')=upper(%s)
+              AND row_data->>'timeframe'=%s
+            ORDER BY row_data->>'id',source_row_id DESC
+          )
           SELECT upper(row_data->>'result') AS result
-          FROM jarvis_legacy_scanner_rows
-          WHERE source_table='snipe_journal'
-            AND upper(row_data->>'asset')=upper(%s)
-            AND row_data->>'timeframe'=%s
-            AND upper(row_data->>'status')='RESOLVED'
+          FROM latest
+          WHERE upper(row_data->>'status')='RESOLVED'
             AND upper(row_data->>'result') IN ('WIN','LOSS')
           ORDER BY COALESCE(NULLIF(row_data->>'resolved_at','')::timestamptz,
                             NULLIF(row_data->>'last_check','')::timestamptz) DESC,
@@ -502,11 +512,16 @@ def _legacy_snipe_history_stats(conn, asset, timeframe):
         sample = wins + losses
         if sample < 10:
             global_rows = conn.execute("""
+              WITH latest AS (
+                SELECT DISTINCT ON (row_data->>'id') row_data,source_row_id
+                FROM jarvis_legacy_scanner_rows
+                WHERE source_table='snipe_journal'
+                  AND row_data->>'timeframe'=%s
+                ORDER BY row_data->>'id',source_row_id DESC
+              )
               SELECT upper(row_data->>'result') AS result
-              FROM jarvis_legacy_scanner_rows
-              WHERE source_table='snipe_journal'
-                AND row_data->>'timeframe'=%s
-                AND upper(row_data->>'status')='RESOLVED'
+              FROM latest
+              WHERE upper(row_data->>'status')='RESOLVED'
                 AND upper(row_data->>'result') IN ('WIN','LOSS')
               ORDER BY COALESCE(NULLIF(row_data->>'resolved_at','')::timestamptz,
                                 NULLIF(row_data->>'last_check','')::timestamptz) DESC,
