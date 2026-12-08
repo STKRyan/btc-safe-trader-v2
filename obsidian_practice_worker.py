@@ -1039,8 +1039,8 @@ def snipe_strategy_decision(asset, timeframe_minutes=5, conn=None):
     """Independent snipe path: market microstructure + sweep/chart trigger."""
     asset = str(asset or "").strip().upper()
     timeframe = int(timeframe_minutes)
-    if asset != "BTC" or timeframe not in (5, 15):
-        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=BTC_5M_15M_ONLY", flush=True)
+    if asset not in MEMBER_ASSETS or timeframe not in (5, 15):
+        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=UNSUPPORTED_ASSET_OR_HORIZON", flush=True)
         return None
     brain1 = market_brain(asset, timeframe)
     if not brain1:
@@ -2208,7 +2208,10 @@ def scan_member_auto_paper_trades(conn):
                     for timeframe in candidate_timeframes:
                         if timeframe not in set(timeframes or []) or timeframe not in (5, 15, 60, 240):
                             continue
-                        if requested_strategy in ("scalp", "snipe", "flip") and not specialist_market_allowed(asset, timeframe):
+                        # SNIPE is part of the original seven-market scanner.
+                        # Keep SCALP/FLIP BTC-specialist-only, but do not silently
+                        # restrict the independent SNIPE path to BTC.
+                        if requested_strategy in ("scalp", "flip") and not specialist_market_allowed(asset, timeframe):
                             continue
                         evidence_key = (asset, timeframe, requested_strategy)
                         if evidence_key not in evidence_cache:
