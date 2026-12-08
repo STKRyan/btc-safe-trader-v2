@@ -4,6 +4,8 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import threading
+import time
 from urllib.request import Request, urlopen
 
 from fastapi import APIRouter, HTTPException, Request as FastAPIRequest
@@ -370,6 +372,7 @@ def _ensure_engine_table(conn, table):
         opened_at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ
       )
     """)
+    conn.execute(f"CREATE INDEX IF NOT EXISTS {table}_legacy_sync_idx ON {table}(asset,strategy,direction,opened_at)")
 
 
 def _insert_engine(conn, rows, table):
@@ -384,6 +387,11 @@ def _insert_engine(conn, rows, table):
             r["target_price"], r["stop_price"], r["entry_score"], r["status"],
             r.get("outcome"), r.get("realized_pct"), r["opened_at"], r.get("closed_at"),
         )
+        identity = (
+            r["asset"], r["strategy"], r["direction"], r["opened_at"],
+            r["entry_price"], r["target_price"], r["stop_price"], r["entry_score"],
+            r["status"], r.get("outcome"), r.get("realized_pct"), r.get("closed_at"),
+        )
         cur = conn.execute(f"""
           INSERT INTO {table}
             (asset,strategy,direction,entry_price,target_price,stop_price,
@@ -391,9 +399,10 @@ def _insert_engine(conn, rows, table):
           SELECT %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
           WHERE NOT EXISTS (
             SELECT 1 FROM {table} existing
-            WHERE existing.asset IS NOT DISTINCT FROM %s
-              AND existing.strategy IS NOT DISTINCT FROM %s
-              AND existing.direction IS NOT DISTINCT FROM %s
+            WHERE existing.asset=%s
+              AND existing.strategy=%s
+              AND existing.direction=%s
+              AND existing.opened_at=%s::timestamptz
               AND existing.entry_price IS NOT DISTINCT FROM %s
               AND existing.target_price IS NOT DISTINCT FROM %s
               AND existing.stop_price IS NOT DISTINCT FROM %s
@@ -401,10 +410,9 @@ def _insert_engine(conn, rows, table):
               AND existing.status IS NOT DISTINCT FROM %s
               AND existing.outcome IS NOT DISTINCT FROM %s
               AND existing.realized_pct IS NOT DISTINCT FROM %s
-              AND existing.opened_at IS NOT DISTINCT FROM %s::timestamptz
               AND existing.closed_at IS NOT DISTINCT FROM %s::timestamptz
           )
-        """, values + values)
+        """, values + identity)
         count += max(0, int(cur.rowcount or 0))
     return count
 
@@ -445,6 +453,7 @@ def _ensure_legacy_knowledge_events(conn):
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_asset_idx ON jarvis_legacy_knowledge_events(asset,timeframe,received_at DESC)")
     conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_outcome_idx ON jarvis_legacy_knowledge_events(event_type,outcome)")
+    conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_bot_asset_tf_idx ON jarvis_legacy_knowledge_events(bot,asset,timeframe,event_type,received_at DESC)")
 
 
 def _import_legacy_knowledge_events(conn, source, token):
@@ -846,8 +855,57 @@ def restore_history(request: FastAPIRequest):
         raise HTTPException(status_code=502, detail="Historical restore failed safely") from exc
 
 
+_LEGACY_SYNC_THREAD = None
+_LEGACY_SYNC_THREAD_LOCK = threading.Lock()
+
+
+def _legacy_history_sync_loop():
+    """Keep the new account's legacy mirror current without touching the source account."""
+    knowledge_interval = max(10, int(os.getenv("JARVIS_LEGACY_KNOWLEDGE_SYNC_SECONDS", "20")))
+    owner_interval = max(120, int(os.getenv("JARVIS_LEGACY_OWNER_SYNC_SECONDS", "300")))
+    last_owner_sync = time.monotonic()
+    while True:
+        try:
+            now = time.monotonic()
+            if now - last_owner_sync >= owner_interval:
+                result = restore_from_legacy()
+                last_owner_sync = now
+                print("Jarvis periodic legacy history sync: " + json.dumps({
+                    "incremental_imported": result.get("incremental_imported", {}),
+                    "extended_engines_imported": result.get("extended_engines_imported", {}),
+                    "knowledge_events_imported": result.get("knowledge_events_imported", {}),
+                    "practice_imported": result.get("practice_imported", {}),
+                }, default=str), flush=True)
+            else:
+                source = os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip()
+                token = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
+                with _connect() as conn:
+                    result = _import_legacy_knowledge_events(conn, source, token)
+                    conn.commit()
+                if int(result.get("inserted", 0) or 0) > 0:
+                    print("Jarvis live legacy knowledge sync: " + json.dumps(result, default=str), flush=True)
+        except Exception as exc:
+            print("Jarvis live legacy history sync failed: " + type(exc).__name__ + ": " + str(exc)[:300], flush=True)
+        time.sleep(knowledge_interval)
+
+
+def _start_legacy_history_sync():
+    global _LEGACY_SYNC_THREAD
+    with _LEGACY_SYNC_THREAD_LOCK:
+        if _LEGACY_SYNC_THREAD is not None and _LEGACY_SYNC_THREAD.is_alive():
+            return
+        _LEGACY_SYNC_THREAD = threading.Thread(
+            target=_legacy_history_sync_loop,
+            name="jarvis-legacy-history-sync",
+            daemon=True,
+        )
+        _LEGACY_SYNC_THREAD.start()
+
+
 def startup_restore_if_configured():
-    """Run only on the new service, which alone receives LEGACY_HISTORY_EXPORT_URL."""
+    """Restore once, then keep the new account incrementally synced from the read-only source."""
     if not os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip():
         return {"skipped": True}
-    return restore_from_legacy()
+    result = restore_from_legacy()
+    _start_legacy_history_sync()
+    return result
