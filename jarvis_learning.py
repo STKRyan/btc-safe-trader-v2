@@ -395,3 +395,42 @@ def load_strategy_stats(conn, user_id, asset=None):
         ).fetchall()
         result[strategy] = strategy_stats(rows)
     return result
+
+
+def adaptive_lean_quality_floor(observations, base=65.0, minimum_samples=10):
+    """Tune only the early-forecast evidence floor from reviewed no-trade outcomes.
+
+    This never changes confirmed-entry, position-sizing, news, stale-data, or
+    opposing-evidence gates. Counterfactual misses are gross price movement,
+    not realized P/L, so the adjustment is deliberately small and sample-gated.
+    """
+    eligible = []
+    for item in observations or []:
+        if not isinstance(item, dict):
+            continue
+        reason = str(item.get("reason") or "").lower()
+        if "no 2-of-3 majority" not in reason and "majority quality is below" not in reason:
+            continue
+        try:
+            samples = max(0, int(item.get("samples") or 0))
+            missed = max(0, min(samples, int(item.get("missed_opportunities") or 0)))
+        except (TypeError, ValueError):
+            continue
+        if samples:
+            eligible.append((samples, missed))
+    total = sum(samples for samples, _ in eligible)
+    missed = sum(count for _, count in eligible)
+    floor = float(base)
+    rate = round(100.0 * missed / total, 1) if total else None
+    if total >= max(1, int(minimum_samples)):
+        if rate >= 70.0:
+            floor = max(60.0, floor - 5.0)
+        elif rate <= 20.0:
+            floor = min(70.0, floor + 5.0)
+    return {
+        "quality_floor": round(floor, 1),
+        "samples": total,
+        "missed_opportunity_rate_pct": rate,
+        "adjusted": floor != float(base),
+        "scope": "early_forecast_only",
+    }
