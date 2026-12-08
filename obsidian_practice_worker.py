@@ -2994,7 +2994,6 @@ def main():
                         AND held.classid=0 AND held.objsubid=1
                         AND held.objid IN (781204993,781204994)
                         AND owner.pid<>current_conn.pid
-                        AND owner.client_addr IS NOT DISTINCT FROM current_conn.client_addr
                         AND owner.backend_start < current_conn.backend_start
                     """).fetchall()
                     released = 0
