@@ -3766,9 +3766,12 @@ def export_original_sqlite_history():
 
 
 def sqlite_history_export_loop():
-    # One full read-only export per worker boot. Repeated full-table scans every
-    # few minutes would create needless duplicate snapshots of unchanged rows.
-    export_original_sqlite_history()
+    # The source SQLite journal continues to change as markets settle.
+    # source_id is a content hash, so identical rows are idempotent; changed
+    # versions are preserved and the new worker selects the newest row per ID.
+    while True:
+        export_original_sqlite_history()
+        time.sleep(300)
 
 
 def main():
