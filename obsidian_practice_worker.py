@@ -33,6 +33,7 @@ from jarvis_learning import (
     market_structure as jarvis_market_structure,
     strategy_learning_gate as jarvis_strategy_learning_gate,
     record_market_observation as jarvis_record_market_observation,
+    mark_market_entry as jarvis_mark_market_entry,
     evaluate_due_market_observations as jarvis_evaluate_due_market_observations,
     abstention_learning_summary as jarvis_abstention_learning_summary,
 )
@@ -1377,6 +1378,7 @@ def scan_timeframe(conn, run_id, timeframe):
           evidence["price"], now, settle_at, Jsonb(evidence),
           plan.notional, plan.quantity, plan.stop_price, plan.target_price,
           plan.stop_distance_pct, plan.target_distance_pct))
+    jarvis_mark_market_entry(conn, asset=best_asset, timeframe=timeframe)
     print(
         f"OBSIDIAN_MARKET_SELECTED asset={best_asset} tf={timeframe}m "
         f"side={evidence['direction']} quality={best_quality} "
@@ -1478,6 +1480,7 @@ def scan_best_opportunity(conn, run_id):
           evidence["price"], now, settle_at, Jsonb(evidence),
           plan.notional, plan.quantity, plan.stop_price, plan.target_price,
           plan.stop_distance_pct, plan.target_distance_pct))
+    jarvis_mark_market_entry(conn, asset=best["asset"], timeframe=best["timeframe"])
     print(
         f"OBSIDIAN_BEST_OPPORTUNITY asset={best['asset']} tf={best['timeframe']}m "
         f"side={evidence['direction']} evidence={evidence['evidence_score']} "
