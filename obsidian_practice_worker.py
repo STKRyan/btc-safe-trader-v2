@@ -398,6 +398,11 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
                 reference_price=price, candidate_side=candidate_side,
                 veto_reason=reason, evidence=evidence or {},
             )
+            print(
+                f"JARVIS_NO_TRADE_REVIEW_SAVED asset={asset} tf={timeframe_minutes}m "
+                f"candidate={candidate_side or 'NONE'} reason={str(reason)[:120]}",
+                flush=True,
+            )
         except Exception as exc:
             print(f"JARVIS_NO_TRADE_REVIEW_WRITE_FAILED asset={asset} tf={timeframe_minutes}m error={type(exc).__name__}", flush=True)
 
