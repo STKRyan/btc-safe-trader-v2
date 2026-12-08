@@ -780,10 +780,10 @@ def _notification_preferences_for_session(raw_session: str) -> dict:
         "market_xrp": False, "market_doge": False, "market_bnb": False,
         "market_hype": False, "market_gold": False, "market_silver": False,
         "market_5m": True, "market_15m": True,
-        "buy_sell_confirmations": True, "entries_exits": True, "snipes_scalps": True,
-        "reversals_failed_retests": True, "flip_alerts": True, "major_sweeps": True,
-        "large_trades": True, "whale_activity": True, "book_walls": True,
-        "targets_stops": True, "risk_warnings": True,
+        "buy_sell_confirmations": True, "entries_exits": True, "snipes_scalps": False,
+        "reversals_failed_retests": True, "flip_alerts": True, "major_sweeps": False,
+        "large_trades": False, "whale_activity": False, "book_walls": False,
+        "targets_stops": False, "risk_warnings": True, "whale_battles": False, "rug_pull_warnings": True,
     }
     if not raw_session or not DATABASE_URL:
         return defaults
@@ -819,7 +819,7 @@ def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
             return False
     # Core safety and whale alerts cannot be globally muted by a preference toggle.
     mandatory_types = {"STOP_HIT", "RISK_EXIT", "EXIT_CONFIRMATION", "LIQUIDATION_RISK",
-                       "WHALE_BUY", "WHALE_SELL", "MEGA_WHALE_BUY", "MEGA_WHALE_SELL"}
+                       }
     if kind in mandatory_types:
         return True
     timeframe = note.get("timeframe")
@@ -832,6 +832,12 @@ def _notification_allowed_for_preferences(note: dict, prefs: dict) -> bool:
     if timeframe == 15 and not prefs.get("market_15m", True):
         return False
     action = str(note.get("action") or "").upper()
+    if kind in {"WHALE_BATTLE", "WHALE_PRESSURE"} and not prefs.get("whale_battles", False):
+        return False
+    if kind in {"RUG_PULL_RISK", "LIQUIDITY_EXIT_RISK"} and not prefs.get("rug_pull_warnings", True):
+        return False
+    if kind in {"WHALE_BUY", "WHALE_SELL", "MEGA_WHALE_BUY", "MEGA_WHALE_SELL"} and not prefs.get("whale_activity", False):
+        return False
     if kind in {"BUY_CONFIRMATION", "SELL_CONFIRMATION"} and not prefs.get("buy_sell_confirmations", True):
         return False
     if kind in {"ENTRY_CONFIRMATION", "EXIT_CONFIRMATION", "RISK_EXIT"} and not prefs.get("entries_exits", True):
@@ -3341,7 +3347,7 @@ async def stream(websocket: WebSocket):
                                 "market_5m", "market_15m", "buy_sell_confirmations",
                                 "entries_exits", "snipes_scalps", "reversals_failed_retests",
                                 "flip_alerts", "major_sweeps", "large_trades", "whale_activity",
-                                "book_walls", "targets_stops", "risk_warnings"}
+                                "book_walls", "targets_stops", "risk_warnings", "whale_battles", "rug_pull_warnings"}
                 current = viewer_notification_preferences.get(websocket, {})
                 for key in allowed_keys:
                     if isinstance(control["preferences"].get(key), bool):

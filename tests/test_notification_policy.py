@@ -63,6 +63,23 @@ class NotificationPolicyTests(unittest.TestCase):
         self.assertEqual(sell["importance"], "high")
         self.assertEqual(sell["sound_profile"], "sell")
 
+
+    def test_whale_battle_and_rug_pull_risk_are_separate_alert_types(self):
+        battle = classify_notification({
+            "type": "market_event", "event_type": "WHALE_BATTLE",
+            "asset": "BTC", "source_event_id": "btc-whale-battle-1",
+            "title": "BTC · WHALE BATTLE", "reason": "Large executed buys and sells are competing.",
+        })
+        rug = classify_notification({
+            "type": "market_event", "event_type": "RUG_PULL_RISK",
+            "asset": "SOL", "source_event_id": "sol-rug-risk-1",
+            "title": "SOL · POTENTIAL RUG-PULL RISK",
+            "reason": "Bid depth collapsed while price and sell flow moved down.",
+        })
+        self.assertEqual(battle["event_type"], "WHALE_BATTLE")
+        self.assertEqual(rug["event_type"], "RUG_PULL_RISK")
+        self.assertNotEqual(battle["event_type"], rug["event_type"])
+
     def test_sports_pick_uses_same_notification_contract(self):
         result = classify_notification({
             "event_type": "ENTRY_CONFIRMATION", "market_id": "game-123",
