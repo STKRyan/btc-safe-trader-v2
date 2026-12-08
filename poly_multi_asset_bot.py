@@ -3766,9 +3766,9 @@ def export_original_sqlite_history():
 
 
 def sqlite_history_export_loop():
-    while True:
-        export_original_sqlite_history()
-        time.sleep(300)
+    # One full read-only export per worker boot. Repeated full-table scans every
+    # few minutes would create needless duplicate snapshots of unchanged rows.
+    export_original_sqlite_history()
 
 
 def main():
