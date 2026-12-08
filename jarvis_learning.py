@@ -366,7 +366,20 @@ def strategy_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sa
       ORDER BY settled_at DESC LIMIT 20
     """, (user_id, str(asset).upper(), int(timeframe), str(strategy).upper())).fetchall()
     sample = len(rows)
-    if sample < minimum_sample:
+    if sample < int(minimum_sample) and int(timeframe) in (5, 15):
+        legacy_table = "jarvis_strategy_trades_5m" if int(timeframe) == 5 else "jarvis_strategy_trades_15m"
+        if conn.execute("SELECT to_regclass(%s)", ("public." + legacy_table,)).fetchone()[0]:
+            legacy_rows = conn.execute(
+                f"""SELECT outcome FROM {legacy_table}
+                    WHERE upper(asset)=upper(%s) AND upper(strategy)=upper(%s)
+                      AND status='CLOSED' AND outcome IN ('WIN','LOSS')
+                    ORDER BY closed_at DESC LIMIT 20""",
+                (str(asset).upper(), str(strategy).upper()),
+            ).fetchall()
+            if len(legacy_rows) >= int(minimum_sample):
+                rows = legacy_rows
+                sample = len(rows)
+    if sample < int(minimum_sample):
         return True, sample, None
     wins = sum(str(row[0]).upper() == "WIN" for row in rows)
     rate = 100.0 * wins / sample
