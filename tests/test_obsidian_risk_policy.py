@@ -49,7 +49,7 @@ class PaperRiskPolicyTests(unittest.TestCase):
         lower_equity = position_plan(50, 50000, 8.0, "UP")
         too_risky = position_plan(100, 50000, 200.0, "UP")
         self.assertEqual(small_account.notional, 10.0)  # 10% allocation cap binds at $100 equity.
-        self.assertEqual(lower_equity.notional, 5.0)
+        self.assertIsNone(lower_equity)  # Never open below the requested $10 minimum.
         self.assertLessEqual(lower_equity.estimated_stop_loss, 50 * NORMAL_RISK_FRACTION + 1e-9)
         self.assertEqual(larger_account.notional, MAX_TRADE_NOTIONAL_USD)
         self.assertIsNone(too_risky)
