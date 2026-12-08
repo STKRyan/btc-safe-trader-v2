@@ -4,6 +4,7 @@
 DO $migration$
 DECLARE
     legacy_kind "char";
+    legacy_knowledge_kind "char";
 BEGIN
     SELECT c.relkind
       INTO legacy_kind
@@ -51,7 +52,14 @@ BEGIN
         $idx$;
     END IF;
 
-    IF to_regclass('public.jarvis_legacy_knowledge_events') IS NOT NULL THEN
+    SELECT c.relkind
+      INTO legacy_knowledge_kind
+      FROM pg_class c
+      JOIN pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public'
+       AND c.relname = 'jarvis_legacy_knowledge_events';
+
+    IF legacy_knowledge_kind = 'r' THEN
         EXECUTE $idx$
             CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_lookup_idx
             ON public.jarvis_legacy_knowledge_events
