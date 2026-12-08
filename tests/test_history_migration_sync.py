@@ -97,6 +97,23 @@ class IncrementalHistorySyncTests(unittest.TestCase):
         self.assertIn("WHERE NOT EXISTS", insert_sql)
         self.assertIn("IS NOT DISTINCT FROM", insert_sql)
 
+
+    def test_engine_history_creates_index_for_repeat_sync_lookup(self):
+        conn = _Connection()
+        hm._ensure_engine_table(conn, "jarvis_strategy_trades_15m")
+        index_sql = [sql for sql, _ in conn.statements if "legacy_sync_idx" in sql]
+        self.assertEqual(len(index_sql), 1)
+        self.assertIn("(asset,strategy,direction,opened_at)", index_sql[0])
+
+    def test_startup_restore_starts_live_sync_after_successful_restore(self):
+        with patch.dict("os.environ", {"LEGACY_HISTORY_EXPORT_URL": "https://legacy.example/api/v1/internal/history-export"}):
+            with patch.object(hm, "restore_from_legacy", return_value={"ok": True}) as restore:
+                with patch.object(hm, "_start_legacy_history_sync") as start_sync:
+                    result = hm.startup_restore_if_configured()
+        self.assertEqual(result, {"ok": True})
+        restore.assert_called_once_with()
+        start_sync.assert_called_once_with()
+
     def test_practice_history_checks_existing_settled_call_before_insert(self):
         conn = _Connection()
         payload = {
