@@ -139,13 +139,12 @@ def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
                 continue
         if event_tf != timeframe:
             continue
+        # Venue is a market destination, not an independent bot identity.
         source = str(
             payload.get("source") or payload.get("bot_name") or
-            payload.get("bot") or payload.get("publisher") or
-            payload.get("strategy") or payload.get("venue") or
-            payload.get("name") or "unspecified"
+            payload.get("bot") or payload.get("publisher") or ""
         ).strip().lower()
-        if source in latest_by_source:
+        if not source or source in latest_by_source:
             continue
         initial_call = payload.get("initial_call")
         if isinstance(initial_call, dict):
@@ -386,3 +385,55 @@ def okx_flow_snapshot(asset, reference_price):
         }
     except Exception as exc:
         return {"available": False, "reason": "OKX feed error: " + type(exc).__name__}
+
+
+def legacy_bot_signal_report(event, history, *, min_samples=20, min_win_rate=65.0,
+                             min_score=3.0, max_flip_risk=50.0):
+    """Turn a legacy bot update into one cautious source vote, never a win probability.
+
+    Historical WIN/LOSS outcomes determine whether that bot is trusted for this
+    asset and horizon. FLIP outcomes remain separate and do not inflate the
+    denominator. The source vote also needs a fresh, internally aligned signal.
+    """
+    bot = str(event.get("bot") or event.get("source") or "").strip().lower()
+    side = str(event.get("side") or "").strip().upper()
+    initial_side = str(event.get("initial_side") or "").strip().upper()
+    try:
+        wins = max(0, int(history.get("wins", 0) or 0))
+        losses = max(0, int(history.get("losses", 0) or 0))
+        flips = max(0, int(history.get("flips", 0) or 0))
+        score = float(event.get("score") or 0)
+        market_score = float(event.get("market_score") or 0)
+        flip_risk = float(event.get("flip_risk") if event.get("flip_risk") is not None else 100)
+    except (TypeError, ValueError):
+        return None
+    sample = wins + losses
+    win_rate = (wins / sample * 100.0) if sample else 0.0
+    if not bot or sample < int(min_samples) or win_rate < float(min_win_rate):
+        return None
+    if side not in ("UP", "DOWN") or initial_side != side:
+        return None
+    score_side = "UP" if score > 0 else ("DOWN" if score < 0 else None)
+    if score_side != side or abs(score) < float(min_score):
+        return None
+    if flip_risk >= float(max_flip_risk):
+        return None
+    if abs(market_score) >= 0.35:
+        market_side = "UP" if market_score > 0 else "DOWN"
+        if market_side != side:
+            return None
+    # 65 is an evidence-quality admission threshold, not a 65% win forecast.
+    return {
+        "source": bot,
+        "bot": bot,
+        "side": side,
+        "confidence": 65.0,
+        "evidence_score": 65.0,
+        "timeframe": event.get("timeframe"),
+        "history_sample": sample,
+        "history_wins": wins,
+        "history_losses": losses,
+        "history_flips": flips,
+        "history_win_rate": round(win_rate, 1),
+        "flip_risk": round(flip_risk, 1),
+    }
