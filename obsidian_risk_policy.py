@@ -10,7 +10,7 @@ from typing import Optional
 
 PAPER_STARTING_BALANCE = 100.0
 MAX_ALLOCATION_FRACTION = 0.10
-MIN_TRADE_NOTIONAL_USD = 10.0
+MIN_TRADE_NOTIONAL_USD = 1.0  # Paper simulation only; preserve the risk budget on smaller balances.
 MAX_TRADE_NOTIONAL_USD = 50.0
 NORMAL_RISK_FRACTION = 0.01
 SCALP_RISK_FRACTION = 0.005
@@ -69,8 +69,10 @@ def position_plan(
     risk_budget = equity * risk_fraction
     allocation_cap = equity * MAX_ALLOCATION_FRACTION
     total_stop_fraction = (stop_pct + fee) / 100.0
-    # Keep accepted paper entries inside the requested $10–$50 band while
-    # respecting both the account allocation cap and the calculated risk budget.
+    # Keep paper entries below the $50 cap while respecting both independent
+    # allocation and loss-budget limits. The $1 floor is simulation-only: a
+    # fixed $10 minimum made otherwise-valid low-equity paper plans impossible.
+    # Never round a position upward to the floor because that could exceed risk.
     notional = min(MAX_TRADE_NOTIONAL_USD, allocation_cap, risk_budget / total_stop_fraction)
     if notional < MIN_TRADE_NOTIONAL_USD:
         return None

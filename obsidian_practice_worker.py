@@ -23,7 +23,7 @@ from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from kraken_orderbook import register_kraken_assets, kraken_snapshot
 from cross_market_intel import cross_market_snapshot
-from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
+from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals, legacy_bot_signal_report
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
 from jarvis_learning import (
@@ -36,6 +36,7 @@ from jarvis_learning import (
     mark_market_entry as jarvis_mark_market_entry,
     evaluate_due_market_observations as jarvis_evaluate_due_market_observations,
     abstention_learning_summary as jarvis_abstention_learning_summary,
+    adaptive_lean_quality_floor as jarvis_adaptive_lean_quality_floor,
     initial_reversal_pending as jarvis_initial_reversal_pending,
 )
 from obsidian_risk_policy import (
@@ -365,23 +366,86 @@ def challenge_brain(asset, market):
     }
 
 
+_BOT_HISTORY_STATS_CACHE = {}
+_BOT_HISTORY_STATS_CACHE_LOCK = threading.Lock()
+
+
+def _legacy_bot_history_stats(conn, asset, timeframe):
+    key = (str(asset).upper(), str(int(timeframe)))
+    now = time.monotonic()
+    with _BOT_HISTORY_STATS_CACHE_LOCK:
+        cached = _BOT_HISTORY_STATS_CACHE.get(key)
+        if cached and now - cached[0] < 60.0:
+            return cached[1]
+    rows = conn.execute("""
+      SELECT bot,
+        COUNT(*) FILTER (WHERE outcome='WIN') AS wins,
+        COUNT(*) FILTER (WHERE outcome='LOSS') AS losses,
+        COUNT(*) FILTER (WHERE outcome='FLIP') AS flips
+      FROM jarvis_legacy_knowledge_events
+      WHERE upper(asset)=upper(%s) AND timeframe=%s
+        AND event_type='settled_outcome'
+        AND received_at > now() - interval '30 days'
+      GROUP BY bot
+    """, (asset, str(int(timeframe)))).fetchall()
+    stats = {}
+    for bot, wins, losses, flips in rows:
+        wins, losses, flips = int(wins or 0), int(losses or 0), int(flips or 0)
+        sample = wins + losses
+        stats[str(bot or "").lower()] = {
+            "wins": wins, "losses": losses, "flips": flips,
+            "sample": sample,
+            "win_rate": round(wins / sample * 100.0, 1) if sample else None,
+        }
+    with _BOT_HISTORY_STATS_CACHE_LOCK:
+        _BOT_HISTORY_STATS_CACHE[key] = (now, stats)
+    return stats
+
+
 def bot_brain_snapshot(conn, asset, timeframe):
-    """Read fresh signals from the existing Discord/site bots as an extra veto brain."""
+    """Read the old bots' fresh, horizon-specific evidence as a cautious context source."""
     try:
+        history = _legacy_bot_history_stats(conn, asset, timeframe)
         rows = conn.execute("""
-          SELECT payload, EXTRACT(EPOCH FROM (now() - received_at)) AS age_seconds
-          FROM website_signal_events
+          SELECT bot, side, initial_side, score, market_score, flip_risk,
+                 EXTRACT(EPOCH FROM (now() - received_at)) AS age_seconds
+          FROM jarvis_legacy_knowledge_events
           WHERE upper(asset)=upper(%s) AND timeframe=%s
+            AND event_type='market_snapshot'
             AND received_at > now() - interval '90 seconds'
           ORDER BY received_at DESC LIMIT 30
-        """, (asset, timeframe)).fetchall()
-    except Exception:
+        """, (asset, str(int(timeframe)))).fetchall()
+    except Exception as exc:
         return {
             "available": False, "fresh": False, "side": None,
             "source_count": 0, "sources": [],
-            "reason": "Existing bot signal history is not available",
+            "historical_reliability": {},
+            "reason": "Legacy bot knowledge feed is not available: " + type(exc).__name__,
         }
-    return adjudicate_bot_signals(rows, timeframe, max_age_seconds=90.0)
+    reports = []
+    non_eligible = 0
+    for bot, side, initial_side, score, market_score, flip_risk, age_seconds in rows:
+        bot_key = str(bot or "").lower()
+        event = {
+            "bot": bot_key, "side": side, "initial_side": initial_side,
+            "score": score, "market_score": market_score,
+            "flip_risk": flip_risk, "timeframe": int(timeframe),
+        }
+        report = legacy_bot_signal_report(event, history.get(bot_key, {}))
+        if report:
+            reports.append((report, age_seconds))
+        else:
+            non_eligible += 1
+    result = adjudicate_bot_signals(reports, timeframe, max_age_seconds=90.0)
+    result["historical_reliability"] = history
+    result["recent_bot_updates"] = len(rows)
+    result["recent_non_eligible_updates"] = non_eligible
+    if not reports:
+        result["reason"] = (
+            "Legacy bot feeds were read, but none met the separate asset/timeframe "
+            "history, direction, chart-score and flip-risk gates"
+        )
+    return result
 
 
 def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial=False):
@@ -391,6 +455,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     veto/risk review remains visible as a dissent and raises flip risk; it does
     not erase a valid majority. Specialist strategies keep the strict gate.
     """
+    learned_lean = {"quality_floor": 65.0, "samples": 0, "missed_opportunity_rate_pct": None, "adjusted": False, "scope": "early_forecast_only"}
+
     def record_wait(reason, price=None, candidate_side=None, evidence=None):
         if conn is None:
             return
@@ -471,7 +537,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         # confirmed majority or an entry. Conflicting evidence still blocks it.
         lean = bool(
             allow_lean and candidate and not conflict and vote_count >= 1
-            and quality >= 55 and not high_impact and not bot_conflict and not opposing_venue
+            and quality >= float(learned_lean.get("quality_floor", 65.0))
+            and not high_impact and not bot_conflict and not opposing_venue
         )
         consensus_data = dict(consensus or {})
         consensus_data.update({
@@ -500,6 +567,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             "flip_risk_meter_pct": 55 if lean else None,
             "risk_tier": "LEAN" if lean else "WATCH",
             "risk_reason": str(reason)[:240],
+            "adaptive_lean_learning": dict(learned_lean),
             "observed_at": (brain2 or {}).get("observed_at") or (brain1 or {}).get("observed_at") or utcnow().isoformat(),
             "evidence_is_probability": False,
         }
@@ -575,8 +643,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     if conn is not None:
         try:
             no_trade_learning = jarvis_abstention_learning_summary(
-                conn, asset=asset, timeframe=timeframe, limit=5
+                conn, asset=asset, timeframe=timeframe, limit=10
             )
+            learned_lean = jarvis_adaptive_lean_quality_floor(no_trade_learning, base=65.0, minimum_samples=10)
         except Exception as exc:
             print(f"JARVIS_NO_TRADE_LEARNING_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
     shared_evidence = {
@@ -970,8 +1039,8 @@ def snipe_strategy_decision(asset, timeframe_minutes=5, conn=None):
     """Independent snipe path: market microstructure + sweep/chart trigger."""
     asset = str(asset or "").strip().upper()
     timeframe = int(timeframe_minutes)
-    if asset != "BTC" or timeframe not in (5, 15):
-        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=BTC_5M_15M_ONLY", flush=True)
+    if asset not in MEMBER_ASSETS or timeframe not in (5, 15):
+        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=UNSUPPORTED_ASSET_OR_HORIZON", flush=True)
         return None
     brain1 = market_brain(asset, timeframe)
     if not brain1:
@@ -1269,6 +1338,49 @@ def counts(conn, run_id):
     return tuple(int(x or 0) for x in row)
 
 
+
+def has_open_practice_call(conn, run_id, asset, timeframe):
+    """An open 5m position must never block the independent 15m brain (or vice versa)."""
+    return conn.execute("""
+      SELECT 1 FROM obsidian_practice_calls
+      WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s AND outcome IS NULL
+      LIMIT 1
+    """, (run_id, asset, int(timeframe))).fetchone()
+
+
+def latest_practice_exit(conn, run_id, asset, timeframe):
+    """Return the latest exit for this exact asset/horizon pair only."""
+    return conn.execute("""
+      SELECT settled_at FROM obsidian_practice_calls
+      WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s AND outcome IS NOT NULL
+      ORDER BY settled_at DESC LIMIT 1
+    """, (run_id, asset, int(timeframe))).fetchone()
+
+
+def select_best_horizon_candidate(options, fifteen_minute_preference_gap=2.0):
+    """Prefer the steadier 15m setup when its risk-adjusted score is nearly tied.
+
+    The 5m scanner remains fully active and wins whenever its score leads by
+    more than the small preference margin.
+    """
+    if not options:
+        return None
+    ranked = sorted(options, key=lambda item: (
+        float(item.get("risk_adjusted_score") or 0),
+        int(item.get("brain_votes") or 0),
+        int(item.get("bot_confirmations") or 0),
+        int(item.get("venue_confirmations") or 0),
+    ), reverse=True)
+    best = ranked[0]
+    best_score = float(best.get("risk_adjusted_score") or 0)
+    preferred_15m = [
+        item for item in ranked
+        if int(item.get("timeframe") or 0) == 15
+        and best_score - float(item.get("risk_adjusted_score") or 0) <= float(fifteen_minute_preference_gap)
+    ]
+    return preferred_15m[0] if preferred_15m else best
+
+
 def scan_timeframe(conn, run_id, timeframe):
     """Evaluate a horizon, apply hard risk sizing, and record one paper position."""
     candidates = []
@@ -1278,22 +1390,15 @@ def scan_timeframe(conn, run_id, timeframe):
         settled, pending, wins, losses, ties, total = counts(conn, run_id)
         if total >= MAX_CALLS:
             break
-        # Avoid stacking multiple horizon positions on the same underlying.
-        active = conn.execute("""
-          SELECT 1 FROM obsidian_practice_calls
-          WHERE run_id=%s AND asset=%s AND outcome IS NULL LIMIT 1
-        """, (run_id, asset)).fetchone()
+        # 5m and 15m are independent practice lanes, not one shared asset lock.
+        active = has_open_practice_call(conn, run_id, asset, timeframe)
         if active:
             continue
         try:
             evidence = three_brain_decision(asset, timeframe, conn)
             if not evidence:
                 continue
-            previous_exit = conn.execute("""
-              SELECT settled_at FROM obsidian_practice_calls
-              WHERE run_id=%s AND asset=%s AND outcome IS NOT NULL
-              ORDER BY settled_at DESC LIMIT 1
-            """, (run_id, asset)).fetchone()
+            previous_exit = latest_practice_exit(conn, run_id, asset, timeframe)
             if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
                 continue
             allowed, learning_sample, learning_rate = learned_pattern_gate(
@@ -1372,20 +1477,13 @@ def scan_best_opportunity(conn, run_id):
         for asset in ASSETS:
             if STOP:
                 return
-            if conn.execute("""
-              SELECT 1 FROM obsidian_practice_calls
-              WHERE run_id=%s AND asset=%s AND outcome IS NULL LIMIT 1
-            """, (run_id, asset)).fetchone():
+            if has_open_practice_call(conn, run_id, asset, timeframe):
                 continue
             try:
                 evidence = three_brain_decision(asset, timeframe, conn)
                 if not evidence:
                     continue
-                previous_exit = conn.execute("""
-                  SELECT settled_at FROM obsidian_practice_calls
-                  WHERE run_id=%s AND asset=%s AND outcome IS NOT NULL
-                  ORDER BY settled_at DESC LIMIT 1
-                """, (run_id, asset)).fetchone()
+                previous_exit = latest_practice_exit(conn, run_id, asset, timeframe)
                 if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
                     continue
                 allowed, sample, rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
@@ -1419,11 +1517,7 @@ def scan_best_opportunity(conn, run_id):
     if locked:
         print(f"OBSIDIAN_DAILY_RISK_LOCK day_start_equity={day_start_equity:.2f} realized_pnl={day_pnl:.2f}; no new entries", flush=True)
         return
-    options.sort(key=lambda x: (
-        x["risk_adjusted_score"], x["brain_votes"],
-        x["bot_confirmations"], x["venue_confirmations"],
-    ), reverse=True)
-    best = options[0]
+    best = select_best_horizon_candidate(options, fifteen_minute_preference_gap=2.0)
     evidence = best["evidence"]
     equity = paper_equity(conn, run_id)
     plan = position_plan(
@@ -1737,7 +1831,7 @@ def latest_initial_direction(conn, asset, timeframe):
 
 
 def initial_reversal_is_confirmed(previous_direction, evidence):
-    """Require unanimous, high-quality, low-risk evidence before changing Initial."""
+    """Allow a strong, fresh evidence-led reversal; never anchor to an old call."""
     previous = str(previous_direction or "").upper()
     candidate = str((evidence or {}).get("direction") or "").upper()
     if previous not in ("UP", "DOWN") or candidate not in ("UP", "DOWN") or candidate == previous:
@@ -1751,14 +1845,38 @@ def initial_reversal_is_confirmed(previous_direction, evidence):
     except (TypeError, ValueError):
         return False
     secondary = (evidence or {}).get("secondary_veto") or {}
+    if (
+        secondary.get("high_impact_news_risk")
+        or secondary.get("bot_conflict")
+        or secondary.get("opposing_venue")
+    ):
+        return False
+
+    # Normal path: a unanimous 2-of-3 or 3-of-3 high-quality consensus.
+    if active in (2, 3) and votes == active and score >= 80 and flip_risk < 50:
+        return True
+
+    # Recovery path: current logs show repeated 1-of-1 high-quality reversals
+    # being held solely because fallback assigns a 55 risk meter. Permit that
+    # reversal when the one available brain is fresh and exceptionally strong.
+    # This changes the directional outlook only; separate entry/risk gates remain.
+    reports = [
+        (evidence or {}).get("brain1") or {},
+        (evidence or {}).get("brain2") or {},
+        (evidence or {}).get("brain3") or {},
+    ]
+    sole = [
+        report for report in reports
+        if report.get("available")
+        and report.get("fresh")
+        and str(report.get("side") or "").upper() == candidate
+    ]
     return bool(
-        active in (2, 3)
-        and votes == active
-        and score >= 80
-        and flip_risk < 50
-        and not secondary.get("high_impact_news_risk")
-        and not secondary.get("bot_conflict")
-        and not secondary.get("opposing_venue")
+        active == 1
+        and votes == 1
+        and len(sole) == 1
+        and score >= 90
+        and flip_risk <= 55
     )
 
 
@@ -2090,7 +2208,10 @@ def scan_member_auto_paper_trades(conn):
                     for timeframe in candidate_timeframes:
                         if timeframe not in set(timeframes or []) or timeframe not in (5, 15, 60, 240):
                             continue
-                        if requested_strategy in ("scalp", "snipe", "flip") and not specialist_market_allowed(asset, timeframe):
+                        # SNIPE is part of the original seven-market scanner.
+                        # Keep SCALP/FLIP BTC-specialist-only, but do not silently
+                        # restrict the independent SNIPE path to BTC.
+                        if requested_strategy in ("scalp", "flip") and not specialist_market_allowed(asset, timeframe):
                             continue
                         evidence_key = (asset, timeframe, requested_strategy)
                         if evidence_key not in evidence_cache:

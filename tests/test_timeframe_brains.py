@@ -47,6 +47,30 @@ class TimeframeBrainTests(unittest.TestCase):
         self.assertEqual(result["timeframe_minutes"], 15)
         self.assertEqual(result["decision"], "UP")
 
+
+    def test_practice_positions_are_locked_per_asset_and_timeframe(self):
+        class Cursor:
+            def fetchone(self):
+                return None
+        class Conn:
+            def execute(self, sql, params):
+                self.sql, self.params = sql, params
+                return Cursor()
+        conn = Conn()
+        worker.has_open_practice_call(conn, "run-1", "BTC", 15)
+        self.assertIn("timeframe_minutes=%s", conn.sql)
+        self.assertEqual(conn.params, ("run-1", "BTC", 15))
+        worker.latest_practice_exit(conn, "run-1", "BTC", 5)
+        self.assertIn("timeframe_minutes=%s", conn.sql)
+        self.assertEqual(conn.params, ("run-1", "BTC", 5))
+
+    def test_fifteen_minute_candidate_wins_near_tie_but_five_minute_remains_active(self):
+        five = {"timeframe": 5, "risk_adjusted_score": 80, "brain_votes": 3}
+        fifteen = {"timeframe": 15, "risk_adjusted_score": 79, "brain_votes": 2}
+        self.assertIs(worker.select_best_horizon_candidate([five, fifteen]), fifteen)
+        stronger_five = {"timeframe": 5, "risk_adjusted_score": 84, "brain_votes": 3}
+        self.assertIs(worker.select_best_horizon_candidate([stronger_five, fifteen]), stronger_five)
+
     def test_distinct_existing_bots_are_combined_once_per_source(self):
         rows = [
             ({"asset": "BTC", "timeframe": "15m", "source": "btc-bot", "side": "UP", "strength": 82}, 2),
