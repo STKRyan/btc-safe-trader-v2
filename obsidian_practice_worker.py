@@ -397,6 +397,47 @@ def _legacy_bot_history_stats(conn, asset, timeframe):
             "sample": sample,
             "win_rate": round(wins / sample * 100.0, 1) if sample else None,
         }
+    # Prefer the original scanner's own settled forecast journal when it has
+    # enough evidence. FLIPs stay separate and never enter the WIN/LOSS denominator.
+    has_sqlite_archive = conn.execute(
+        "SELECT to_regclass('public.jarvis_legacy_scanner_rows')"
+    ).fetchone()[0]
+    if has_sqlite_archive:
+        archived = conn.execute("""
+          WITH latest AS (
+            SELECT DISTINCT ON (row_data->>'market_id', row_data->>'timeframe')
+              upper(COALESCE(row_data->>'asset','')) AS asset,
+              upper(COALESCE(row_data->>'outcome','')) AS outcome
+            FROM jarvis_legacy_scanner_rows
+            WHERE source_table='forecast_journal'
+              AND row_data->>'timeframe'=%s
+              AND COALESCE(row_data->>'market_id','') <> ''
+            ORDER BY row_data->>'market_id', row_data->>'timeframe', source_row_id DESC
+          )
+          SELECT CASE WHEN GROUPING(asset)=1 THEN '__GLOBAL__' ELSE asset END AS scope,
+            COUNT(*) FILTER (WHERE outcome='WIN') AS wins,
+            COUNT(*) FILTER (WHERE outcome='LOSS') AS losses,
+            COUNT(*) FILTER (WHERE outcome='FLIP') AS flips
+          FROM latest
+          WHERE outcome IN ('WIN','LOSS','FLIP')
+          GROUP BY GROUPING SETS ((asset),())
+        """, (str(int(timeframe)),)).fetchall()
+        archived_stats = {}
+        for scope, wins, losses, flips in archived:
+            wins, losses, flips = int(wins or 0), int(losses or 0), int(flips or 0)
+            sample = wins + losses
+            archived_stats[str(scope).upper()] = {
+                "wins": wins, "losses": losses, "flips": flips,
+                "sample": sample,
+                "win_rate": round(wins / sample * 100.0, 1) if sample else None,
+                "history_source": "original_forecast_journal",
+            }
+        local = archived_stats.get(key[0], {})
+        global_stats = archived_stats.get("__GLOBAL__", {})
+        if int(local.get("sample", 0)) >= 20:
+            stats["multi"] = local
+        elif int(global_stats.get("sample", 0)) >= 20:
+            stats["multi"] = global_stats
     with _BOT_HISTORY_STATS_CACHE_LOCK:
         _BOT_HISTORY_STATS_CACHE[key] = (now, stats)
     return stats
