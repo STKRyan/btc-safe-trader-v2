@@ -92,17 +92,8 @@ class IndependentStrategyEngine:
                 CREATE INDEX IF NOT EXISTS {self.table}_lookup_idx
                 ON {self.table}(asset,strategy,closed_at DESC)
             """)
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS jarvis_strategy_engine_scoreboard_resets (
-                    strategy TEXT PRIMARY KEY,
-                    reset_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                )
-            """)
-            conn.execute("""
-                INSERT INTO jarvis_strategy_engine_scoreboard_resets(strategy)
-                VALUES ('SCALP'),('SNIPE'),('FLIP')
-                ON CONFLICT(strategy) DO NOTHING
-            """)
+            # Historical scoreboard rows are cumulative. Do not create or apply
+            # a reset marker here: doing so hides older settled wins/losses.
             conn.commit()
         self.schema_ready = True
         return True
@@ -142,12 +133,9 @@ class IndependentStrategyEngine:
             self._ensure_db()
             with self._connect() as conn:
                 rows = conn.execute(f"""
-                    SELECT t.outcome FROM {self.table} t
-                    LEFT JOIN jarvis_strategy_engine_scoreboard_resets r
-                      ON r.strategy=t.strategy
-                    WHERE t.asset=%s AND t.strategy=%s AND t.status='CLOSED'
-                      AND (r.reset_at IS NULL OR t.closed_at >= r.reset_at)
-                    ORDER BY t.closed_at DESC LIMIT 500
+                    SELECT outcome FROM {self.table}
+                    WHERE asset=%s AND strategy=%s AND status='CLOSED'
+                    ORDER BY closed_at DESC
                 """, (asset, strategy)).fetchall()
             outcomes = [r[0] for r in rows if r[0] in ("WIN", "LOSS", "FLIP")]
             wins = sum(x == "WIN" for x in outcomes)
