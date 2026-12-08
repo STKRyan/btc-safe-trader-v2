@@ -478,7 +478,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             "dissenting_brains": max(0, active - vote_count),
             "reason": str(reason)[:220],
         }
-        return {
+        fallback = {
             "symbol": (brain1 or {}).get("symbol") or (brain2 or {}).get("symbol") or f"{asset}USDT",
             "price": (brain1 or {}).get("price") or (brain2 or {}).get("price") or (kraken or {}).get("last_price"),
             "timeframe_minutes": timeframe,
@@ -494,6 +494,14 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             "observed_at": (brain2 or {}).get("observed_at") or (brain1 or {}).get("observed_at") or utcnow().isoformat(),
             "evidence_is_probability": False,
         }
+        if fallback["initial_watch"]:
+            record_wait(
+                reason, (brain1 or {}).get("price") or (brain2 or {}).get("price") or reference_price or None,
+                candidate,
+                {"brains": [b1_report, b2_report, b3_report],
+                 "consensus": consensus_data, "secondary_veto": secondary_veto},
+            )
+        return fallback
 
     brain1 = market_brain(asset, timeframe)
     if not brain1 and not primary_initial:
@@ -627,18 +635,21 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     brain3_report["shared_evidence"] = shared_evidence
     high_impact_news_risk = bool(brain3_report.get("high_impact_news_risk"))
     if high_impact_news_risk:
-        print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=high-impact web research risk flags={brain3_report.get('research', {}).get('risk_flags', [])}", flush=True)
-        if not primary_initial:
-            candidates = [report for report in (brain1_report, brain2_report, brain3_report)
-                          if report.get("available") and report.get("side") in ("UP", "DOWN")]
-            strongest = max(candidates, key=lambda report: float(report.get("confidence") or 0)) if candidates else {}
-            record_wait(
-                "High-impact news risk: " + ", ".join(brain3_report.get("research", {}).get("risk_flags", [])),
-                reference_price, strongest.get("side"),
-                {"brains": [brain1_report, brain2_report, brain3_report],
-                 "risk_flags": brain3_report.get("research", {}).get("risk_flags", [])},
+        reason = "High-impact news risk: " + ", ".join(brain3_report.get("research", {}).get("risk_flags", []))
+        print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason={reason}", flush=True)
+        if primary_initial:
+            return initial_fallback(
+                brain1, brain2, brain3_report, None, reason, allow_lean=False
             )
-            return None
+        candidates = [report for report in (brain1_report, brain2_report, brain3_report)
+                      if report.get("available") and report.get("side") in ("UP", "DOWN")]
+        strongest = max(candidates, key=lambda report: float(report.get("confidence") or 0)) if candidates else {}
+        record_wait(
+            reason, reference_price, strongest.get("side"),
+            {"brains": [brain1_report, brain2_report, brain3_report],
+             "risk_flags": brain3_report.get("research", {}).get("risk_flags", [])},
+        )
+        return None
 
     consensus = adjudicate_three_brains(brain1_report, brain2_report, brain3_report)
     if not consensus["confirmed"]:
