@@ -418,18 +418,16 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         b1_side = str((brain1 or {}).get("direction") or "").upper()
         b2_side = str((brain2 or {}).get("decision") or "").upper()
         b3_side = str((brain3 or {}).get("side") or (brain3 or {}).get("direction") or "").upper()
-        sides = [side for side in (b1_side, b2_side, b3_side) if side in ("UP", "DOWN")]
+        sides = [side for side in (b1_side, b2_side) if side in ("UP", "DOWN")]
         conflict = len(set(sides)) > 1
         candidate = None if conflict or not sides else sides[0]
         b1_quality = float((brain1 or {}).get("evidence_quality") or 0)
         b2_quality = float((brain2 or {}).get("evidence_quality") or 0)
         b3_quality = float((brain3 or {}).get("confidence") or (brain3 or {}).get("evidence_quality") or 0)
-        supporting_quality = [
-            quality for side, quality in (
-                (b1_side, b1_quality), (b2_side, b2_quality), (b3_side, b3_quality)
-            ) if side == candidate and quality > 0
-        ]
-        quality = sum(supporting_quality) / len(supporting_quality) if supporting_quality else 0.0
+        quality = max(
+            b1_quality if b1_side == candidate else 0.0,
+            b2_quality if b2_side == candidate else 0.0,
+        )
         b1_report = {
             "name": "BINANCE ORDER FLOW", "available": b1_side in ("UP", "DOWN"),
             "fresh": bool((brain1 or {}).get("observed_at")), "side": b1_side or None,
@@ -469,7 +467,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         # confirmed majority or an entry. Conflicting evidence still blocks it.
         lean = bool(
             allow_lean and candidate and not conflict and vote_count >= 1
-            and quality >= 70 and not high_impact and not bot_conflict and not opposing_venue
+            and quality >= 55 and not high_impact and not bot_conflict and not opposing_venue
         )
         consensus_data = dict(consensus or {})
         consensus_data.update({
@@ -1762,15 +1760,13 @@ def initial_reversal_is_confirmed(previous_direction, evidence):
 
 def publish_initial_market_call(asset, timeframe, evidence, previous_direction=None):
     """Publish the worker's qualified Initial majority to the live Jarvis dashboard."""
-    # Initial is the independent end-of-window outlook, not an early lean.
-    # Only publish a directional call when at least two active brains agree
-    # and the evidence score clears the same 65-point confirmation floor.
+    # Restore yesterday's separate LEAN outlook path: it is displayed as
+    # direction-only guidance and never treated as an entry confirmation.
     if not evidence or evidence.get("direction") not in ("UP", "DOWN"):
         return False
     consensus = evidence.get("brain_consensus") or {}
-    # Initial is the end-window forecast, never a one-brain lean.
-    is_watch = False
-    is_lean = False
+    is_watch = bool(evidence.get("initial_watch"))
+    is_lean = bool(evidence.get("initial_lean"))
     votes = int(consensus.get("votes", 0) or 0)
     active = int(consensus.get("active_brains", 0) or 0)
     score = float(evidence.get("evidence_score") or 0)
@@ -1799,7 +1795,10 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
             flush=True,
         )
         return False
-    if votes < 2 or active < 2 or active > 3 or votes > active or votes <= active / 2 or score < 65:
+    if is_lean:
+        if votes < 1 or active < 1 or active > 3 or votes > active or score < 55:
+            return False
+    elif votes < 2 or active < 2 or active > 3 or votes > active or votes <= active / 2 or score < 65:
         return False
     def compact_brain(report):
         report = report or {}
