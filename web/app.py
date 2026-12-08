@@ -170,7 +170,7 @@ async def require_member_for_market_data(request, call_next):
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health" or path == "/api/v1/billing/health"
         or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/") or path == "/api/v1/market/overview"
-        or path == "/api/v1/market/history" or path == "/api/v1/jarvis/knowledge" or path == "/api/v1/version" or path in ("/api/v1/internal/history-export", "/api/v1/internal/history-restore", "/api/v1/internal/history-knowledge-events") or internal_research
+        or path == "/api/v1/market/history" or path == "/api/v1/jarvis/knowledge" or path == "/api/v1/version" or path in ("/api/v1/internal/history-export", "/api/v1/internal/history-restore", "/api/v1/internal/history-knowledge-events", "/api/v1/internal/sqlite-history-ingest", "/api/v1/internal/history-sqlite-rows") or internal_research
     ):
         access = await asyncio.to_thread(_member_access, request.cookies.get("obsidian_session", ""))
         if not access["valid"]:
