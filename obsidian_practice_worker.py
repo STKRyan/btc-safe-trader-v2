@@ -511,7 +511,34 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     brain1 = market_brain(asset, timeframe)
     if not brain1 and not primary_initial:
         reason = "Binance order-flow input missing; strict specialist gate requires primary flow"
-        record_wait(reason, evidence={"brain1": {"available": False, "reason": reason}})
+        fallback_kraken = {}
+        fallback_price = None
+        try:
+            fallback_kraken = kraken_snapshot(asset) or {}
+            fallback_bid = float(fallback_kraken.get("best_bid")) if fallback_kraken.get("best_bid") is not None else None
+            fallback_ask = float(fallback_kraken.get("best_ask")) if fallback_kraken.get("best_ask") is not None else None
+            fallback_price = (
+                (fallback_bid + fallback_ask) / 2.0
+                if fallback_bid and fallback_ask
+                else float(fallback_kraken.get("last_price") or 0) or None
+            )
+        except (TypeError, ValueError, Exception):
+            fallback_price = None
+        if conn is not None and fallback_price:
+            try:
+                reviewed = jarvis_evaluate_due_market_observations(
+                    conn, asset=asset, timeframe=timeframe, current_price=fallback_price
+                )
+                if reviewed:
+                    print(f"JARVIS_NO_TRADE_REVIEW_EVALUATED asset={asset} tf={timeframe}m observations={reviewed}", flush=True)
+            except Exception as exc:
+                print(f"JARVIS_NO_TRADE_REVIEW_EVALUATION_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__} message={str(exc)[:160]}", flush=True)
+        record_wait(
+            reason, fallback_price, None,
+            {"brain1": {"available": False, "reason": reason},
+             "reference_source": "Kraken independent quote",
+             "kraken_available": bool(fallback_kraken)},
+        )
         print(f"OBSIDIAN_BRAIN_STATUS asset={asset} tf={timeframe}m brain1=ABSTAIN reason=binance_flow_missing_specialist_requires_primary_flow", flush=True)
         return None
     if not brain1:
@@ -532,9 +559,11 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     reference_price = float(brain1.get("price") or kraken_mid or 0)
     if conn is not None and reference_price > 0:
         try:
-            jarvis_evaluate_due_market_observations(
+            reviewed = jarvis_evaluate_due_market_observations(
                 conn, asset=asset, timeframe=timeframe, current_price=reference_price
             )
+            if reviewed:
+                print(f"JARVIS_NO_TRADE_REVIEW_EVALUATED asset={asset} tf={timeframe}m observations={reviewed}", flush=True)
         except Exception as exc:
             print(f"JARVIS_NO_TRADE_REVIEW_EVALUATION_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
     if reference_price > 0:
