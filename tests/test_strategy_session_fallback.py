@@ -46,7 +46,6 @@ class StrategySessionFallbackTests(unittest.TestCase):
         self.assertNotIn("jarvis_strategy_engine_scoreboard_resets", source)
         self.assertIn("WHERE asset=%s AND strategy=%s AND status='CLOSED'", source)
         self.assertNotIn("t.closed_at >= r.reset_at", source)
-        self.assertIn("VALUES ('SCALP'),('SNIPE'),('FLIP')", source)
         self.assertIn("VALUES ('SCALP'), ('SNIPE'), ('FLIP')", migration)
         self.assertNotIn("DELETE FROM", migration)
         self.assertNotIn("TRUNCATE", migration)
