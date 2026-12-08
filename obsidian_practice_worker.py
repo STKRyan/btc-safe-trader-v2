@@ -36,6 +36,7 @@ from jarvis_learning import (
     mark_market_entry as jarvis_mark_market_entry,
     evaluate_due_market_observations as jarvis_evaluate_due_market_observations,
     abstention_learning_summary as jarvis_abstention_learning_summary,
+    adaptive_lean_quality_floor as jarvis_adaptive_lean_quality_floor,
     initial_reversal_pending as jarvis_initial_reversal_pending,
 )
 from obsidian_risk_policy import (
@@ -391,6 +392,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     veto/risk review remains visible as a dissent and raises flip risk; it does
     not erase a valid majority. Specialist strategies keep the strict gate.
     """
+    learned_lean = {"quality_floor": 65.0, "samples": 0, "missed_opportunity_rate_pct": None, "adjusted": False, "scope": "early_forecast_only"}
+
     def record_wait(reason, price=None, candidate_side=None, evidence=None):
         if conn is None:
             return
@@ -471,7 +474,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         # confirmed majority or an entry. Conflicting evidence still blocks it.
         lean = bool(
             allow_lean and candidate and not conflict and vote_count >= 1
-            and quality >= 55 and not high_impact and not bot_conflict and not opposing_venue
+            and quality >= float(learned_lean.get("quality_floor", 65.0))
+            and not high_impact and not bot_conflict and not opposing_venue
         )
         consensus_data = dict(consensus or {})
         consensus_data.update({
@@ -500,6 +504,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             "flip_risk_meter_pct": 55 if lean else None,
             "risk_tier": "LEAN" if lean else "WATCH",
             "risk_reason": str(reason)[:240],
+            "adaptive_lean_learning": dict(learned_lean),
             "observed_at": (brain2 or {}).get("observed_at") or (brain1 or {}).get("observed_at") or utcnow().isoformat(),
             "evidence_is_probability": False,
         }
@@ -575,8 +580,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     if conn is not None:
         try:
             no_trade_learning = jarvis_abstention_learning_summary(
-                conn, asset=asset, timeframe=timeframe, limit=5
+                conn, asset=asset, timeframe=timeframe, limit=10
             )
+            learned_lean = jarvis_adaptive_lean_quality_floor(no_trade_learning, base=65.0, minimum_samples=10)
         except Exception as exc:
             print(f"JARVIS_NO_TRADE_LEARNING_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
     shared_evidence = {
