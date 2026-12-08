@@ -725,6 +725,72 @@ def export_knowledge_events(request: FastAPIRequest, after_id: int = 0, limit: i
     return {"rows": rows, "next_after_id": next_id, "total": total, "has_more": len(rows) == limit}
 
 
+
+def _import_legacy_sqlite_rows(conn, source, token):
+    """Incrementally copy the original worker's SQLite journals as immutable evidence."""
+    conn.execute("""
+      CREATE TABLE IF NOT EXISTS jarvis_legacy_scanner_rows (
+        source_id TEXT PRIMARY KEY,
+        source_row_id BIGINT NOT NULL UNIQUE,
+        source_table TEXT NOT NULL,
+        row_data JSONB NOT NULL,
+        received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_table_idx ON jarvis_legacy_scanner_rows(source_table,source_row_id)")
+    after_id = int(conn.execute("SELECT COALESCE(MAX(source_row_id),0) FROM jarvis_legacy_scanner_rows").fetchone()[0] or 0)
+    endpoint = source.rstrip("/").rsplit("/", 1)[0] + "/history-sqlite-rows"
+    imported = 0
+    total = None
+    pages = 0
+    while True:
+        req = Request(
+            endpoint + f"?after_id={after_id}&limit=500",
+            headers={"x-jarvis-history-token": token},
+            method="GET",
+        )
+        with urlopen(req, timeout=45) as response:
+            page = json.loads(response.read().decode("utf-8"))
+        rows = page.get("rows") or []
+        total = int(page.get("total") or 0)
+        if not rows:
+            break
+        values = []
+        for row in rows:
+            data = row.get("row_data") or {}
+            if isinstance(data, str):
+                try:
+                    data = json.loads(data)
+                except Exception:
+                    data = {"raw": data}
+            values.append((
+                str(row.get("source_id") or ""), int(row.get("id") or 0),
+                str(row.get("source_table") or ""), Jsonb(data),
+            ))
+        cur = conn.cursor()
+        cur.executemany("""
+          INSERT INTO jarvis_legacy_scanner_rows(source_id,source_row_id,source_table,row_data)
+          VALUES(%s,%s,%s,%s)
+          ON CONFLICT(source_id) DO NOTHING
+        """, values)
+        imported += max(0, int(cur.rowcount or 0))
+        after_id = max(int(row.get("id") or 0) for row in rows)
+        pages += 1
+        conn.commit()
+        print(f"Jarvis original SQLite journal import progress: {after_id}/{total}; page={pages}", flush=True)
+        if not page.get("has_more"):
+            break
+    result = {"inserted": imported, "source_total": total or 0, "pages": pages, "last_source_row_id": after_id}
+    conn.execute(
+        """INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts)
+           VALUES('legacy_original_sqlite_journals_v1',%s)
+           ON CONFLICT(migration_key) DO UPDATE
+           SET completed_at=now(), imported_counts=EXCLUDED.imported_counts""",
+        (Jsonb(result),),
+    )
+    return result
+
+
 def restore_from_legacy():
     source = os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip()
     token = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
@@ -787,6 +853,7 @@ def restore_from_legacy():
             }
             extended_engines_imported = _import_extended_engine_history(conn, payload)
             knowledge_events_imported = _import_legacy_knowledge_events(conn, source, token)
+            sqlite_journals_imported = _import_legacy_sqlite_rows(conn, source, token)
             full_history_restored = _restore_full_strategy_history(conn, user_id)
             verified = _verified_scoreboards(conn, user_id)
             practice_imported = _import_practice_history(conn, payload)
@@ -796,12 +863,14 @@ def restore_from_legacy():
                 "owner_history": incremental_imported,
                 "extended_engines": extended_engines_imported,
                 "knowledge_events": knowledge_events_imported,
+                "original_sqlite_journals": sqlite_journals_imported,
                 "practice_history": practice_imported,
             }, default=str), flush=True)
             return {"ok": True, "already_imported": True, "full_history_restored": full_history_restored,
                     "imported": prior[0], "incremental_imported": incremental_imported,
                     "extended_engines_imported": extended_engines_imported,
                     "knowledge_events_imported": knowledge_events_imported,
+                    "sqlite_journals_imported": sqlite_journals_imported,
                     "verified": verified, "practice_imported": practice_imported,
                     "verified_practice": verified_practice}
         from jarvis_learning import ensure_schema
@@ -833,6 +902,7 @@ def restore_from_legacy():
         practice_imported = _import_practice_history(conn, payload)
         extended_engines_imported = _import_extended_engine_history(conn, payload)
         knowledge_events_imported = _import_legacy_knowledge_events(conn, source, token)
+        sqlite_journals_imported = _import_legacy_sqlite_rows(conn, source, token)
         full_history_restored = _restore_full_strategy_history(conn, user_id)
         verified = _verified_scoreboards(conn, user_id)
         verified_practice = _verified_practice_stats(conn)
@@ -840,6 +910,7 @@ def restore_from_legacy():
     return {"ok": True, "imported": counts, "full_history_restored": full_history_restored,
             "extended_engines_imported": extended_engines_imported,
             "knowledge_events_imported": knowledge_events_imported,
+            "sqlite_journals_imported": sqlite_journals_imported,
             "verified": verified, "practice_imported": practice_imported,
             "verified_practice": verified_practice,
             "note": "Historical performance cutoffs were cleared; original Scalp, Snipe and Flip records and streaks are included."}
@@ -881,9 +952,12 @@ def _legacy_history_sync_loop():
                 token = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
                 with _connect() as conn:
                     result = _import_legacy_knowledge_events(conn, source, token)
+                    sqlite_result = _import_legacy_sqlite_rows(conn, source, token)
                     conn.commit()
                 if int(result.get("inserted", 0) or 0) > 0:
                     print("Jarvis live legacy knowledge sync: " + json.dumps(result, default=str), flush=True)
+                if int(sqlite_result.get("inserted", 0) or 0) > 0:
+                    print("Jarvis live original SQLite journal sync: " + json.dumps(sqlite_result, default=str), flush=True)
         except Exception as exc:
             print("Jarvis live legacy history sync failed: " + type(exc).__name__ + ": " + str(exc)[:300], flush=True)
         time.sleep(knowledge_interval)
