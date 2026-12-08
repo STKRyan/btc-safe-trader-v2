@@ -23,13 +23,13 @@ from notification_policy import classify_notification, signal_notification_event
 from strategy_engine import IndependentStrategyEngine
 from history_migration import router as history_migration_router
 from coinbase_btc_intel import CoinbaseBTCMonitor
-from market_research_sources import coinpaprika_context_from_tickers
 
 ROOT = Path(__file__).resolve().parent
 import sys
 _REPOSITORY_ROOT = ROOT.parent
 if str(_REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPOSITORY_ROOT))
+from market_research_sources import coinpaprika_context_from_tickers
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
 GOLD_FEED_TOKEN = os.getenv("OBSIDIAN_GOLD_FEED_TOKEN", "").strip()
 JARVIS_KNOWLEDGE_TOKEN = os.getenv("JARVIS_KNOWLEDGE_TOKEN", "").strip()
