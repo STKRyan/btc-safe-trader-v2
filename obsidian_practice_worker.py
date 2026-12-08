@@ -1831,7 +1831,7 @@ def latest_initial_direction(conn, asset, timeframe):
 
 
 def initial_reversal_is_confirmed(previous_direction, evidence):
-    """Require unanimous, high-quality, low-risk evidence before changing Initial."""
+    """Allow a strong, fresh evidence-led reversal; never anchor to an old call."""
     previous = str(previous_direction or "").upper()
     candidate = str((evidence or {}).get("direction") or "").upper()
     if previous not in ("UP", "DOWN") or candidate not in ("UP", "DOWN") or candidate == previous:
@@ -1845,14 +1845,38 @@ def initial_reversal_is_confirmed(previous_direction, evidence):
     except (TypeError, ValueError):
         return False
     secondary = (evidence or {}).get("secondary_veto") or {}
+    if (
+        secondary.get("high_impact_news_risk")
+        or secondary.get("bot_conflict")
+        or secondary.get("opposing_venue")
+    ):
+        return False
+
+    # Normal path: a unanimous 2-of-3 or 3-of-3 high-quality consensus.
+    if active in (2, 3) and votes == active and score >= 80 and flip_risk < 50:
+        return True
+
+    # Recovery path: current logs show repeated 1-of-1 high-quality reversals
+    # being held solely because fallback assigns a 55 risk meter. Permit that
+    # reversal when the one available brain is fresh and exceptionally strong.
+    # This changes the directional outlook only; separate entry/risk gates remain.
+    reports = [
+        (evidence or {}).get("brain1") or {},
+        (evidence or {}).get("brain2") or {},
+        (evidence or {}).get("brain3") or {},
+    ]
+    sole = [
+        report for report in reports
+        if report.get("available")
+        and report.get("fresh")
+        and str(report.get("side") or "").upper() == candidate
+    ]
     return bool(
-        active in (2, 3)
-        and votes == active
-        and score >= 80
-        and flip_risk < 50
-        and not secondary.get("high_impact_news_risk")
-        and not secondary.get("bot_conflict")
-        and not secondary.get("opposing_venue")
+        active == 1
+        and votes == 1
+        and len(sole) == 1
+        and score >= 90
+        and flip_risk <= 55
     )
 
 
