@@ -452,6 +452,86 @@ def _legacy_bot_history_stats(conn, asset, timeframe):
     return stats
 
 
+def _legacy_brain_vote_stats(conn, asset, timeframe):
+    """Read original per-brain WIN/LOSS history for this exact market and horizon."""
+    try:
+        rows = conn.execute("""
+          SELECT upper(row_data->>'brain') AS brain,
+                 count(*) FILTER (WHERE upper(row_data->>'result')='WIN') AS wins,
+                 count(*) FILTER (WHERE upper(row_data->>'result')='LOSS') AS losses
+          FROM jarvis_legacy_scanner_rows
+          WHERE source_table='brain_vote_journal'
+            AND upper(row_data->>'asset')=upper(%s)
+            AND row_data->>'timeframe'=%s
+            AND upper(row_data->>'status')='RESOLVED'
+            AND upper(row_data->>'result') IN ('WIN','LOSS')
+          GROUP BY upper(row_data->>'brain')
+        """, (str(asset).upper(), str(int(timeframe)))).fetchall()
+        result = {}
+        for brain, wins, losses in rows:
+            wins, losses = int(wins or 0), int(losses or 0)
+            sample = wins + losses
+            result[str(brain or "UNKNOWN")] = {
+                "wins": wins, "losses": losses, "sample": sample,
+                "win_rate": round(100.0 * wins / sample, 1) if sample else None,
+            }
+        return result
+    except Exception as exc:
+        print(f"JARVIS_ORIGINAL_BRAIN_HISTORY_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
+        return {}
+
+
+def _legacy_snipe_history_stats(conn, asset, timeframe):
+    """Read the original Snipe journal without mixing assets or horizons."""
+    try:
+        rows = conn.execute("""
+          SELECT upper(row_data->>'result') AS result
+          FROM jarvis_legacy_scanner_rows
+          WHERE source_table='snipe_journal'
+            AND upper(row_data->>'asset')=upper(%s)
+            AND row_data->>'timeframe'=%s
+            AND upper(row_data->>'status')='RESOLVED'
+            AND upper(row_data->>'result') IN ('WIN','LOSS')
+          ORDER BY COALESCE(NULLIF(row_data->>'resolved_at','')::timestamptz,
+                            NULLIF(row_data->>'last_check','')::timestamptz) DESC,
+                   source_row_id DESC
+          LIMIT 30
+        """, (str(asset).upper(), str(int(timeframe)))).fetchall()
+        wins = sum(str(row[0]).upper() == "WIN" for row in rows)
+        losses = sum(str(row[0]).upper() == "LOSS" for row in rows)
+        sample = wins + losses
+        if sample < 10:
+            global_rows = conn.execute("""
+              SELECT upper(row_data->>'result') AS result
+              FROM jarvis_legacy_scanner_rows
+              WHERE source_table='snipe_journal'
+                AND row_data->>'timeframe'=%s
+                AND upper(row_data->>'status')='RESOLVED'
+                AND upper(row_data->>'result') IN ('WIN','LOSS')
+              ORDER BY COALESCE(NULLIF(row_data->>'resolved_at','')::timestamptz,
+                                NULLIF(row_data->>'last_check','')::timestamptz) DESC,
+                       source_row_id DESC
+              LIMIT 30
+            """, (str(int(timeframe)),)).fetchall()
+            gw = sum(str(row[0]).upper() == "WIN" for row in global_rows)
+            gl = sum(str(row[0]).upper() == "LOSS" for row in global_rows)
+            if gw + gl >= 10:
+                wins, losses, sample = gw, gl, gw + gl
+                scope = "all_assets_same_timeframe"
+            else:
+                scope = "insufficient_history"
+        else:
+            scope = "asset_and_timeframe"
+        return {
+            "wins": wins, "losses": losses, "sample": sample,
+            "win_rate": round(100.0 * wins / sample, 1) if sample else None,
+            "scope": scope,
+        }
+    except Exception as exc:
+        print(f"JARVIS_ORIGINAL_SNIPE_HISTORY_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
+        return {"wins": 0, "losses": 0, "sample": 0, "win_rate": None, "scope": "unavailable"}
+
+
 def bot_brain_snapshot(conn, asset, timeframe):
     """Read the old bots' fresh, horizon-specific evidence as a cautious context source."""
     try:
@@ -690,12 +770,21 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     # Every brain receives the same timestamped evidence packet. Each applies
     # a different analysis method; source scores are not win probabilities.
     no_trade_learning = []
+    original_brain_history = _legacy_brain_vote_stats(conn, asset, timeframe) if conn is not None and timeframe in (5, 15) else {}
     if conn is not None:
         try:
             no_trade_learning = jarvis_abstention_learning_summary(
                 conn, asset=asset, timeframe=timeframe, limit=10
             )
             learned_lean = jarvis_adaptive_lean_quality_floor(no_trade_learning, base=65.0, minimum_samples=10)
+            majority_history = original_brain_history.get("INITIAL_MAJORITY", {})
+            if int(majority_history.get("sample", 0)) >= 30:
+                historical_rate = float(majority_history.get("win_rate") or 0)
+                if historical_rate < 60.0:
+                    learned_lean["quality_floor"] = min(78.0, float(learned_lean.get("quality_floor", 65.0)) + 5.0)
+                elif historical_rate >= 75.0:
+                    learned_lean["quality_floor"] = max(60.0, float(learned_lean.get("quality_floor", 65.0)) - 3.0)
+            learned_lean["original_brain_history"] = original_brain_history
         except Exception as exc:
             print(f"JARVIS_NO_TRADE_LEARNING_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
     shared_evidence = {
@@ -703,6 +792,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         "timeframe_minutes": timeframe,
         "observed_at": utcnow().isoformat(),
         "prior_no_trade_learning": no_trade_learning,
+        "original_brain_vote_history": original_brain_history,
         "binance_flow": {
             "direction": brain1.get("direction"),
             "evidence_quality": brain1.get("evidence_quality"),
@@ -971,6 +1061,7 @@ def scalp_strategy_decision(asset, timeframe_minutes=5, conn=None):
             "evidence_score": quality, "reason": "Independent scalp market and chart evidence agree",
             "evidence_is_probability": False},
         "coinbase": coinbase, "okx": okx, "bot_brain": bot_brain,
+        "original_snipe_history": legacy_snipe_history,
         "venue_confirmations": sum(1 for value in (coinbase.get("decision"), okx.get("direction")) if value == direction),
         "snipe_candidate": False, "observed_at": utcnow().isoformat(),
         "evidence_is_probability": False,
@@ -1125,6 +1216,12 @@ def snipe_strategy_decision(asset, timeframe_minutes=5, conn=None):
     chart_quality = float(brain2.get("evidence_quality") or 0)
     market_quality = float(brain1.get("evidence_quality") or 0)
     quality = round((chart_quality + market_quality) / 2.0, 1)
+    legacy_snipe_history = _legacy_snipe_history_stats(conn, asset, timeframe) if conn is not None else {
+        "wins": 0, "losses": 0, "sample": 0, "win_rate": None, "scope": "unavailable"
+    }
+    if int(legacy_snipe_history.get("sample", 0)) >= 10 and float(legacy_snipe_history.get("win_rate") or 0) < 55.0:
+        print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=original_snipe_history_below_55 sample={legacy_snipe_history['sample']} win_rate={legacy_snipe_history['win_rate']}", flush=True)
+        return None
     if quality < 75.0:
         print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=two_source_quality_below_75 score={quality}", flush=True)
         return None
