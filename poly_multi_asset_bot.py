@@ -3726,8 +3726,8 @@ def export_original_sqlite_history():
     parts = urlsplit(JARVIS_KNOWLEDGE_URL)
     target = urlunsplit((parts.scheme, parts.netloc,
                          "/api/v1/internal/sqlite-history-ingest", "", ""))
-    tables = ("calls", "observations", "paper_ledger", "signal_alerts", "snipe_ticks",
-              "snipe_journal", "brain_vote_journal", "forecast_journal")
+    tables = ("forecast_journal", "snipe_journal", "brain_vote_journal", "calls",
+              "paper_ledger", "observations", "signal_alerts", "snipe_ticks")
     totals = {}
     try:
         source = sqlite3.connect(DB_PATH, timeout=15)
