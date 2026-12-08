@@ -104,6 +104,26 @@ class JarvisLearningTests(unittest.TestCase):
         self.assertGreater(result["candidate_return_pct"], 0)
         self.assertFalse(result["missed_opportunity"])
 
+
+    def test_adaptive_lean_floor_uses_only_relevant_reviewed_abstentions(self):
+        from jarvis_learning import adaptive_lean_quality_floor
+        missed = adaptive_lean_quality_floor([
+            {"reason": "No 2-of-3 majority", "samples": 10, "missed_opportunities": 8},
+            {"reason": "High-impact news risk", "samples": 100, "missed_opportunities": 100},
+        ])
+        self.assertEqual(missed["quality_floor"], 60.0)
+        self.assertEqual(missed["samples"], 10)
+        self.assertTrue(missed["adjusted"])
+        avoided = adaptive_lean_quality_floor([
+            {"reason": "Majority quality is below 65", "samples": 10, "missed_opportunities": 1},
+        ])
+        self.assertEqual(avoided["quality_floor"], 70.0)
+        insufficient = adaptive_lean_quality_floor([
+            {"reason": "No 2-of-3 majority", "samples": 9, "missed_opportunities": 8},
+        ])
+        self.assertEqual(insufficient["quality_floor"], 65.0)
+        self.assertFalse(insufficient["adjusted"])
+
     def test_initial_reversal_requires_all_active_brains_and_strong_score(self):
         self.assertFalse(initial_reversal_pending("UP", "DOWN", 2, 2, 85))
         self.assertTrue(initial_reversal_pending("UP", "DOWN", 2, 3, 90))
