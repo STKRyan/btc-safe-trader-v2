@@ -141,16 +141,25 @@ class IndependentStrategyEngine:
             wins = sum(x == "WIN" for x in outcomes)
             losses = sum(x == "LOSS" for x in outcomes)
             decisive = wins + losses
+            # A confirmed FLIP is tracked separately, not counted as a loss
+            # and does not break a winning streak. LOSS is the only streak breaker.
             current = 0
-            if outcomes and outcomes[0] == "WIN":
-                for result in outcomes:
-                    if result != "WIN":
-                        break
+            for result in outcomes:
+                if result == "FLIP":
+                    continue
+                if result == "WIN":
                     current += 1
+                else:
+                    break
             best = run = 0
             for result in reversed(outcomes):
-                run = run + 1 if result == "WIN" else 0
-                best = max(best, run)
+                if result == "FLIP":
+                    continue
+                if result == "WIN":
+                    run += 1
+                    best = max(best, run)
+                else:
+                    run = 0
             result = {"wins": wins, "losses": losses,
                       "win_rate": round(wins / decisive * 100, 1) if decisive else 0.0,
                       "current_streak": current, "best_streak": best,
