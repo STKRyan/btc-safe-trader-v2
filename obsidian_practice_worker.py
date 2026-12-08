@@ -1275,6 +1275,49 @@ def counts(conn, run_id):
     return tuple(int(x or 0) for x in row)
 
 
+
+def has_open_practice_call(conn, run_id, asset, timeframe):
+    """An open 5m position must never block the independent 15m brain (or vice versa)."""
+    return conn.execute("""
+      SELECT 1 FROM obsidian_practice_calls
+      WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s AND outcome IS NULL
+      LIMIT 1
+    """, (run_id, asset, int(timeframe))).fetchone()
+
+
+def latest_practice_exit(conn, run_id, asset, timeframe):
+    """Return the latest exit for this exact asset/horizon pair only."""
+    return conn.execute("""
+      SELECT settled_at FROM obsidian_practice_calls
+      WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s AND outcome IS NOT NULL
+      ORDER BY settled_at DESC LIMIT 1
+    """, (run_id, asset, int(timeframe))).fetchone()
+
+
+def select_best_horizon_candidate(options, fifteen_minute_preference_gap=2.0):
+    """Prefer the steadier 15m setup when its risk-adjusted score is nearly tied.
+
+    The 5m scanner remains fully active and wins whenever its score leads by
+    more than the small preference margin.
+    """
+    if not options:
+        return None
+    ranked = sorted(options, key=lambda item: (
+        float(item.get("risk_adjusted_score") or 0),
+        int(item.get("brain_votes") or 0),
+        int(item.get("bot_confirmations") or 0),
+        int(item.get("venue_confirmations") or 0),
+    ), reverse=True)
+    best = ranked[0]
+    best_score = float(best.get("risk_adjusted_score") or 0)
+    preferred_15m = [
+        item for item in ranked
+        if int(item.get("timeframe") or 0) == 15
+        and best_score - float(item.get("risk_adjusted_score") or 0) <= float(fifteen_minute_preference_gap)
+    ]
+    return preferred_15m[0] if preferred_15m else best
+
+
 def scan_timeframe(conn, run_id, timeframe):
     """Evaluate a horizon, apply hard risk sizing, and record one paper position."""
     candidates = []
@@ -1284,22 +1327,15 @@ def scan_timeframe(conn, run_id, timeframe):
         settled, pending, wins, losses, ties, total = counts(conn, run_id)
         if total >= MAX_CALLS:
             break
-        # Avoid stacking multiple horizon positions on the same underlying.
-        active = conn.execute("""
-          SELECT 1 FROM obsidian_practice_calls
-          WHERE run_id=%s AND asset=%s AND outcome IS NULL LIMIT 1
-        """, (run_id, asset)).fetchone()
+        # 5m and 15m are independent practice lanes, not one shared asset lock.
+        active = has_open_practice_call(conn, run_id, asset, timeframe)
         if active:
             continue
         try:
             evidence = three_brain_decision(asset, timeframe, conn)
             if not evidence:
                 continue
-            previous_exit = conn.execute("""
-              SELECT settled_at FROM obsidian_practice_calls
-              WHERE run_id=%s AND asset=%s AND outcome IS NOT NULL
-              ORDER BY settled_at DESC LIMIT 1
-            """, (run_id, asset)).fetchone()
+            previous_exit = latest_practice_exit(conn, run_id, asset, timeframe)
             if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
                 continue
             allowed, learning_sample, learning_rate = learned_pattern_gate(
@@ -1378,20 +1414,13 @@ def scan_best_opportunity(conn, run_id):
         for asset in ASSETS:
             if STOP:
                 return
-            if conn.execute("""
-              SELECT 1 FROM obsidian_practice_calls
-              WHERE run_id=%s AND asset=%s AND outcome IS NULL LIMIT 1
-            """, (run_id, asset)).fetchone():
+            if has_open_practice_call(conn, run_id, asset, timeframe):
                 continue
             try:
                 evidence = three_brain_decision(asset, timeframe, conn)
                 if not evidence:
                     continue
-                previous_exit = conn.execute("""
-                  SELECT settled_at FROM obsidian_practice_calls
-                  WHERE run_id=%s AND asset=%s AND outcome IS NOT NULL
-                  ORDER BY settled_at DESC LIMIT 1
-                """, (run_id, asset)).fetchone()
+                previous_exit = latest_practice_exit(conn, run_id, asset, timeframe)
                 if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
                     continue
                 allowed, sample, rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
@@ -1425,11 +1454,7 @@ def scan_best_opportunity(conn, run_id):
     if locked:
         print(f"OBSIDIAN_DAILY_RISK_LOCK day_start_equity={day_start_equity:.2f} realized_pnl={day_pnl:.2f}; no new entries", flush=True)
         return
-    options.sort(key=lambda x: (
-        x["risk_adjusted_score"], x["brain_votes"],
-        x["bot_confirmations"], x["venue_confirmations"],
-    ), reverse=True)
-    best = options[0]
+    best = select_best_horizon_candidate(options, fifteen_minute_preference_gap=2.0)
     evidence = best["evidence"]
     equity = paper_equity(conn, run_id)
     plan = position_plan(
