@@ -1,0 +1,22 @@
+name: Jarvis history migration checks
+
+on:
+  pull_request:
+    branches: [restore/jarvis-2026-12-02]
+  push:
+    branches: [fix/jarvis-incremental-history-sync, restore/jarvis-2026-12-02]
+
+jobs:
+  incremental-history:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install migration test dependencies
+        run: python -m pip install "fastapi>=0.115,<1" "psycopg[binary]>=3.2,<4"
+      - name: Compile migration module
+        run: python -m py_compile web/history_migration.py
+      - name: Test incremental and idempotent history sync
+        run: python -m unittest discover -s tests -p "test_history_migration_sync.py" -v

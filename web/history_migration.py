@@ -106,11 +106,6 @@ def _ensure_practice_history_tables(conn):
 
 def _import_practice_history(conn, payload):
     """Import settled legacy practice calls once, without reviving an old worker run."""
-    prior = conn.execute(
-        "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_practice_v1'"
-    ).fetchone()
-    if prior:
-        return prior[0]
     _ensure_practice_history_tables(conn)
     run_map = {}
     runs_imported = 0
@@ -139,6 +134,19 @@ def _import_practice_history(conn, payload):
             continue
         if not conn.execute("SELECT 1 FROM obsidian_practice_runs WHERE run_id=%s", (target_run_id,)).fetchone():
             continue
+        duplicate = conn.execute("""
+          SELECT 1 FROM obsidian_practice_calls
+          WHERE run_id=%s AND asset=%s AND symbol=%s
+            AND timeframe_minutes=%s AND strategy=%s AND tier=%s
+            AND direction=%s AND entry_at=%s::timestamptz
+            AND entry_price=%s::numeric
+          LIMIT 1
+        """, (target_run_id, r["asset"], r["symbol"],
+              int(r["timeframe_minutes"]), r.get("strategy") or "primary",
+              r.get("tier") or "Legacy", r["direction"], r["entry_at"],
+              r.get("entry_price") or 0)).fetchone()
+        if duplicate:
+            continue
         cur = conn.execute("""
           INSERT INTO obsidian_practice_calls
             (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
@@ -162,7 +170,10 @@ def _import_practice_history(conn, payload):
         calls_imported += cur.rowcount
     counts = {"runs": runs_imported, "calls": calls_imported}
     conn.execute(
-        "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_practice_v1',%s)",
+        """INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts)
+           VALUES('legacy_owner_practice_v1',%s)
+           ON CONFLICT(migration_key) DO UPDATE
+           SET completed_at=now(), imported_counts=EXCLUDED.imported_counts""",
         (Jsonb(counts),),
     )
     return counts
@@ -362,36 +373,53 @@ def _ensure_engine_table(conn, table):
 
 
 def _insert_engine(conn, rows, table):
+    """Insert source rows only when the same historical trade is not already present."""
     if not rows:
         return 0
     _ensure_engine_table(conn, table)
     count = 0
     for r in rows:
+        values = (
+            r["asset"], r["strategy"], r["direction"], r["entry_price"],
+            r["target_price"], r["stop_price"], r["entry_score"], r["status"],
+            r.get("outcome"), r.get("realized_pct"), r["opened_at"], r.get("closed_at"),
+        )
         cur = conn.execute(f"""
           INSERT INTO {table}
             (asset,strategy,direction,entry_price,target_price,stop_price,
              entry_score,status,outcome,realized_pct,opened_at,closed_at)
-          VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-        """, (r["asset"], r["strategy"], r["direction"], r["entry_price"],
-              r["target_price"], r["stop_price"], r["entry_score"], r["status"],
-              r.get("outcome"), r.get("realized_pct"), r["opened_at"], r.get("closed_at")))
-        count += cur.rowcount
+          SELECT %s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s
+          WHERE NOT EXISTS (
+            SELECT 1 FROM {table} existing
+            WHERE existing.asset IS NOT DISTINCT FROM %s
+              AND existing.strategy IS NOT DISTINCT FROM %s
+              AND existing.direction IS NOT DISTINCT FROM %s
+              AND existing.entry_price IS NOT DISTINCT FROM %s
+              AND existing.target_price IS NOT DISTINCT FROM %s
+              AND existing.stop_price IS NOT DISTINCT FROM %s
+              AND existing.entry_score IS NOT DISTINCT FROM %s
+              AND existing.status IS NOT DISTINCT FROM %s
+              AND existing.outcome IS NOT DISTINCT FROM %s
+              AND existing.realized_pct IS NOT DISTINCT FROM %s
+              AND existing.opened_at IS NOT DISTINCT FROM %s::timestamptz
+              AND existing.closed_at IS NOT DISTINCT FROM %s::timestamptz
+          )
+        """, values + values)
+        count += max(0, int(cur.rowcount or 0))
     return count
 
 
 def _import_extended_engine_history(conn, payload):
-    prior = conn.execute(
-        "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_extended_engines_v1'"
-    ).fetchone()
-    if prior:
-        return prior[0]
     counts = {
         "generic": _insert_engine(conn, payload.get("engine_generic", []), "jarvis_strategy_trades"),
         "5m_quick": _insert_engine(conn, payload.get("engine_5m_quick", []), "jarvis_strategy_trades_5m_quick"),
         "15m_quick": _insert_engine(conn, payload.get("engine_15m_quick", []), "jarvis_strategy_trades_15m_quick"),
     }
     conn.execute(
-        "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_extended_engines_v1',%s)",
+        """INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts)
+           VALUES('legacy_owner_extended_engines_v1',%s)
+           ON CONFLICT(migration_key) DO UPDATE
+           SET completed_at=now(), imported_counts=EXCLUDED.imported_counts""",
         (Jsonb(counts),),
     )
     return counts
@@ -420,11 +448,6 @@ def _ensure_legacy_knowledge_events(conn):
 
 
 def _import_legacy_knowledge_events(conn, source, token):
-    prior = conn.execute(
-        "SELECT imported_counts FROM jarvis_history_migration_runs WHERE migration_key='legacy_owner_knowledge_events_v1'"
-    ).fetchone()
-    if prior:
-        return prior[0]
     _ensure_legacy_knowledge_events(conn)
     after_id = int(conn.execute(
         "SELECT COALESCE(MAX(source_id::bigint),0) FROM jarvis_legacy_knowledge_events"
@@ -477,7 +500,10 @@ def _import_legacy_knowledge_events(conn, source, token):
             break
     counts = {"inserted": imported, "source_total": total or 0, "pages": pages, "last_source_id": after_id}
     conn.execute(
-        "INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts) VALUES('legacy_owner_knowledge_events_v1',%s)",
+        """INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts)
+           VALUES('legacy_owner_knowledge_events_v1',%s)
+           ON CONFLICT(migration_key) DO UPDATE
+           SET completed_at=now(), imported_counts=EXCLUDED.imported_counts""",
         (Jsonb(counts),),
     )
     return counts
@@ -739,6 +765,17 @@ def restore_from_legacy():
               INSERT INTO jarvis_strategy_engine_scoreboard_resets(strategy)
               VALUES ('SCALP'),('SNIPE'),('FLIP') ON CONFLICT(strategy) DO NOTHING
             """)
+            # Re-pull append-only and newly settled history. Inserts are conflict-safe
+            # or deduplicated, so existing settled outcomes are never rewritten.
+            incremental_imported = {
+                "journal": _insert_journal(conn, payload.get("journal", []), user_id),
+                "account_events": _insert_events(conn, payload.get("account_events", []), user_id),
+                "positions": _insert_positions(conn, payload.get("positions", []), user_id),
+                "engine_5m": _insert_engine(conn, payload.get("engine_5m", []), "jarvis_strategy_trades_5m"),
+                "engine_15m": _insert_engine(conn, payload.get("engine_15m", []), "jarvis_strategy_trades_15m"),
+                "engine_5m_risk": _insert_engine(conn, payload.get("engine_5m_risk", []), "jarvis_strategy_trades_5m_risk_hold"),
+                "engine_15m_risk": _insert_engine(conn, payload.get("engine_15m_risk", []), "jarvis_strategy_trades_15m_risk_hold"),
+            }
             extended_engines_imported = _import_extended_engine_history(conn, payload)
             knowledge_events_imported = _import_legacy_knowledge_events(conn, source, token)
             full_history_restored = _restore_full_strategy_history(conn, user_id)
@@ -746,8 +783,15 @@ def restore_from_legacy():
             practice_imported = _import_practice_history(conn, payload)
             verified_practice = _verified_practice_stats(conn)
             conn.commit()
+            print("Jarvis incremental history sync: " + json.dumps({
+                "owner_history": incremental_imported,
+                "extended_engines": extended_engines_imported,
+                "knowledge_events": knowledge_events_imported,
+                "practice_history": practice_imported,
+            }, default=str), flush=True)
             return {"ok": True, "already_imported": True, "full_history_restored": full_history_restored,
-                    "imported": prior[0], "extended_engines_imported": extended_engines_imported,
+                    "imported": prior[0], "incremental_imported": incremental_imported,
+                    "extended_engines_imported": extended_engines_imported,
                     "knowledge_events_imported": knowledge_events_imported,
                     "verified": verified, "practice_imported": practice_imported,
                     "verified_practice": verified_practice}
