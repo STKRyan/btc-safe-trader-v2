@@ -11,6 +11,22 @@ ROOT = Path(__file__).resolve().parents[1]
 HTML = ROOT / 'web' / 'index.html'
 
 class DashboardHtmlTests(unittest.TestCase):
+
+    def test_market_columns_show_compact_whale_pressure_and_live_polymarket_odds(self):
+        source = HTML.read_text(encoding='utf-8')
+        self.assertIn('function renderWhalePressureHTML(m)', source)
+        self.assertIn("Number(t.notional||0)>=100000", source)
+        self.assertIn("slice(0,5)", source)
+        self.assertIn("RESTING BID WALL", source)
+        self.assertIn("RESTING ASK WALL", source)
+        self.assertIn("Executed $100K+ prints are trade flow", source)
+        self.assertIn("renderWhalePressureHTML(m)", source)
+        self.assertIn("isPremium?marketProbabilityHTML(m)", source)
+        self.assertIn("POLYMARKET · LIVE MARKET ODDS", source)
+        self.assertIn("separate from bot confidence", source)
+        self.assertIn("book.bids.slice(0,5)", source)
+        self.assertIn("TOP-5 DEPTH", source)
+
     def test_members_are_prompted_to_refresh_when_a_new_release_is_live(self):
         source = HTML.read_text(encoding='utf-8')
         app = (ROOT / 'web' / 'app.py').read_text(encoding='utf-8')
