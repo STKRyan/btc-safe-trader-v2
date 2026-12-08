@@ -178,6 +178,19 @@ def account_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sam
       ORDER BY settled_at DESC LIMIT 20
     """, (user_id, str(asset).upper(), int(timeframe), strategy.upper())).fetchall()
     sample = len(outcomes)
+    if sample < int(minimum_sample) and int(timeframe) in (5, 15):
+        legacy_table = "jarvis_strategy_trades_5m" if int(timeframe) == 5 else "jarvis_strategy_trades_15m"
+        if conn.execute("SELECT to_regclass(%s)", ("public." + legacy_table,)).fetchone()[0]:
+            legacy_outcomes = conn.execute(
+                f"""SELECT outcome FROM {legacy_table}
+                    WHERE upper(asset)=upper(%s) AND upper(strategy)=upper(%s)
+                      AND status='CLOSED' AND outcome IN ('WIN','LOSS')
+                    ORDER BY closed_at DESC LIMIT 20""",
+                (str(asset).upper(), strategy.upper()),
+            ).fetchall()
+            if len(legacy_outcomes) >= int(minimum_sample):
+                outcomes = legacy_outcomes
+                sample = len(outcomes)
     if sample < int(minimum_sample):
         return True, sample, None
     wins = sum(str(item[0]).upper() == "WIN" for item in outcomes)
