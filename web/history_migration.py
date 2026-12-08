@@ -807,3 +807,71 @@ def startup_restore_if_configured():
     if not os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip():
         return {"skipped": True}
     return restore_from_legacy()
+
+
+@router.post("/api/v1/internal/sqlite-history-ingest")
+async def ingest_sqlite_history(request: FastAPIRequest):
+    """Receive read-only exports of the original paper scanner's SQLite journals."""
+    expected = os.getenv("JARVIS_KNOWLEDGE_TOKEN", "").strip()
+    supplied = request.headers.get("x-jarvis-token", "").strip()
+    if not expected or not supplied or not hmac.compare_digest(expected, supplied):
+        raise HTTPException(status_code=404, detail="Not found")
+    body = await request.body()
+    if len(body) > 1024 * 1024:
+        raise HTTPException(status_code=413, detail="SQLite history batch too large")
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON payload")
+    rows = payload.get("rows") if isinstance(payload, dict) else None
+    if payload.get("format") != "jarvis-sqlite-history-v1" or not isinstance(rows, list) or len(rows) > 50:
+        raise HTTPException(status_code=400, detail="Invalid SQLite history batch")
+    allowed_tables = {"calls", "observations", "paper_ledger", "signal_alerts", "snipe_ticks",
+                      "snipe_journal", "brain_vote_journal", "forecast_journal"}
+    values = []
+    for item in rows:
+        if not isinstance(item, dict):
+            raise HTTPException(status_code=400, detail="Invalid SQLite row")
+        source_id = str(item.get("source_id") or "").strip()
+        table = str(item.get("source_table") or "").strip()
+        row_data = item.get("row_data")
+        if not source_id or len(source_id) > 180 or table not in allowed_tables or not isinstance(row_data, dict):
+            raise HTTPException(status_code=400, detail="Invalid SQLite row identity")
+        values.append((source_id, table, Jsonb(row_data)))
+    if not values:
+        return {"ok": True, "received": 0, "inserted": 0}
+    with _connect() as conn:
+        conn.execute("""
+          CREATE TABLE IF NOT EXISTS jarvis_sqlite_history_rows (
+            id BIGSERIAL PRIMARY KEY,
+            source_id TEXT NOT NULL UNIQUE,
+            source_table TEXT NOT NULL,
+            row_data JSONB NOT NULL,
+            received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          )
+        """)
+        cur = conn.cursor()
+        cur.executemany("""
+          INSERT INTO jarvis_sqlite_history_rows(source_id,source_table,row_data)
+          VALUES(%s,%s,%s) ON CONFLICT(source_id) DO NOTHING
+        """, values)
+        inserted = max(0, int(cur.rowcount or 0))
+        conn.commit()
+    return {"ok": True, "received": len(values), "inserted": inserted}
+
+
+@router.get("/api/v1/internal/history-sqlite-rows")
+def export_sqlite_history(request: FastAPIRequest, after_id: int = 0, limit: int = 500):
+    """Page the archived original scanner SQLite rows to the replacement service."""
+    _authorized(request)
+    limit = max(1, min(int(limit or 500), 1000))
+    with _connect() as conn:
+        if not _table_exists(conn, "jarvis_sqlite_history_rows"):
+            return {"rows": [], "next_after_id": int(after_id or 0), "total": 0, "has_more": False}
+        rows = [row[0] for row in conn.execute("""
+          SELECT to_jsonb(t) FROM jarvis_sqlite_history_rows t
+          WHERE id > %s ORDER BY id ASC LIMIT %s
+        """, (int(after_id or 0), limit)).fetchall()]
+        total = int(conn.execute("SELECT count(*) FROM jarvis_sqlite_history_rows").fetchone()[0] or 0)
+    next_id = max([int(row.get("id") or 0) for row in rows], default=int(after_id or 0))
+    return {"rows": rows, "next_after_id": next_id, "total": total, "has_more": len(rows) == limit}
