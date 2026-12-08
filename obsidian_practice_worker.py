@@ -404,7 +404,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
                 flush=True,
             )
         except Exception as exc:
-            print(f"JARVIS_NO_TRADE_REVIEW_WRITE_FAILED asset={asset} tf={timeframe_minutes}m error={type(exc).__name__}", flush=True)
+            print(f"JARVIS_NO_TRADE_REVIEW_WRITE_FAILED asset={asset} tf={timeframe_minutes}m error={type(exc).__name__} message={str(exc)[:160]}", flush=True)
 
     try:
         timeframe = int(timeframe_minutes)
@@ -2512,7 +2512,8 @@ def scan_member_auto_paper_trades(conn):
             detail = getattr(diag, "message_detail", None) if diag else None
             print(
                 f"MEMBER_PAPER_SCAN_RETRY user={user_id} error={type(exc).__name__} "
-                f"sqlstate={sqlstate} constraint={constraint} detail={str(detail or '')[:180]}",
+                f"message={str(exc)[:180]} sqlstate={sqlstate} "
+                f"constraint={constraint} detail={str(detail or '')[:180]}",
                 flush=True,
             )
 
