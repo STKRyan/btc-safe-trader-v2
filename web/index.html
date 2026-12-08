@@ -1500,13 +1500,15 @@ body.member-free .notification-preference:has(input[data-notify-pref="market_xrp
      <label class="notification-preference"><span><b>15-minute market alerts</b><small>15m entries, exits and directional changes</small></span><input type="checkbox" data-notify-pref="market_15m" checked></label>
      <label class="notification-preference"><span><b>Buy / sell confirmations</b><small>Confirmed directional calls</small></span><input type="checkbox" data-notify-pref="buy_sell_confirmations" checked></label>
      <label class="notification-preference"><span><b>Entry and exit points</b><small>When a managed position opens or Jarvis calls an exit</small></span><input type="checkbox" data-notify-pref="entries_exits" checked></label>
-     <label class="notification-preference"><span><b>Snipe and scalp confirmations</b><small>Qualified short-window opportunities</small></span><input type="checkbox" data-notify-pref="snipes_scalps" checked></label>
+     <label class="notification-preference"><span><b>Snipe and scalp confirmations</b><small>Qualified short-window opportunities</small></span><input type="checkbox" data-notify-pref="snipes_scalps"></label>
      <label class="notification-preference"><span><b>Flip and reversal warnings</b><small>Direction flips, failed retests and major reversals</small></span><input type="checkbox" data-notify-pref="flip_alerts" checked></label>
-     <label class="notification-preference"><span><b>Major buy / sell sweeps</b><small>Significant aggressive order flow</small></span><input type="checkbox" data-notify-pref="major_sweeps" checked></label>
-     <label class="notification-preference"><span><b>Large executed trades · $10K+</b><small>Executed large buys and sells</small></span><input type="checkbox" data-notify-pref="large_trades" checked></label>
-     <label class="notification-preference"><span><b>Whale activity · $1M+</b><small>Whale and mega-whale buys or sells</small></span><input type="checkbox" data-notify-pref="whale_activity" checked></label>
-     <label class="notification-preference"><span><b>Order-book walls</b><small>Large resting orders; may be canceled before execution</small></span><input type="checkbox" data-notify-pref="book_walls" checked></label>
-     <label class="notification-preference"><span><b>Targets and stop levels</b><small>Target hits, stop hits and profit protection</small></span><input type="checkbox" data-notify-pref="targets_stops" checked></label>
+     <label class="notification-preference"><span><b>Major buy / sell sweeps</b><small>Significant aggressive order flow</small></span><input type="checkbox" data-notify-pref="major_sweeps"></label>
+     <label class="notification-preference"><span><b>Large executed trades · $100K+</b><small>Executed large buys and sells</small></span><input type="checkbox" data-notify-pref="large_trades"></label>
+     <label class="notification-preference"><span><b>Single whale trades · $100K+</b><small>Whale and mega-whale buys or sells</small></span><input type="checkbox" data-notify-pref="whale_activity"></label>
+     <label class="notification-preference"><span><b>Whale battles and pressure shifts</b><small>Competing large executed flows; not a snipe signal</small></span><input type="checkbox" data-notify-pref="whale_battles"></label>
+     <label class="notification-preference"><span><b>Potential rug-pull / liquidity-exit warnings</b><small>Liquidity withdrawal with downside pressure; warning, not proof of fraud</small></span><input type="checkbox" data-notify-pref="rug_pull_warnings" checked></label>
+     <label class="notification-preference"><span><b>Order-book walls</b><small>Large resting orders; may be canceled before execution</small></span><input type="checkbox" data-notify-pref="book_walls"></label>
+     <label class="notification-preference"><span><b>Targets and stop levels</b><small>Target hits, stop hits and profit protection</small></span><input type="checkbox" data-notify-pref="targets_stops"></label>
      <label class="notification-preference"><span><b>Risk warnings</b><small>Stop, liquidation and capital-protection alerts</small></span><input type="checkbox" data-notify-pref="risk_warnings" checked></label>
     </div>
     <p class="account-message" id="notificationPreferencesStatus" role="status" aria-live="polite">Loading your private alert preferences…</p>
@@ -1923,7 +1925,7 @@ function renderWhalePressureHTML(m){
   '<div class="whale-pressure-main"><span>'+whaleText+'</span><b class="'+(whaleSide==='BUY'?'buy':whaleSide==='SELL'?'sell':'neutral')+'">'+(whale.length?whaleSide+' WHALE FLOW':'—')+'</b></div>'+
   '<div class="whale-pressure-meter"><i style="width:'+(buyPct===null?0:buyPct).toFixed(1)+'%"></i></div>'+
   '<div class="whale-pressure-foot"><span>'+(flowFresh?'BUY '+buyPct.toFixed(0)+'% · SELL '+sellPct.toFixed(0)+'%':'EXECUTED FLOW WAITING')+'</span><span class="'+(bookFresh?'':'muted')+'">'+(bookFresh?bookText:'BOOK STALE / WAITING')+'</span></div>'+
-  '<small>Executed $100K+ prints are trade flow. Resting top-5 walls are liquidity only and can be canceled.</small></div>';
+  '<small>Whale battles show competing executed flows. A rug-pull warning requires liquidity withdrawal plus downside pressure; it is not a snipe or proof of fraud.</small></div>';
 }
 
 function setFeed(ok,msg){el('feedStatus').textContent=msg;el('liveDot').className='dot'+(ok?' live':'')}
