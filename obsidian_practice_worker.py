@@ -510,42 +510,10 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         return fallback
 
     brain1 = market_brain(asset, timeframe)
-    if not brain1 and not primary_initial:
-        reason = "Binance order-flow input missing; strict specialist gate requires primary flow"
-        fallback_kraken = {}
-        fallback_price = None
-        try:
-            fallback_kraken = kraken_snapshot(asset) or {}
-            fallback_bid = float(fallback_kraken.get("best_bid")) if fallback_kraken.get("best_bid") is not None else None
-            fallback_ask = float(fallback_kraken.get("best_ask")) if fallback_kraken.get("best_ask") is not None else None
-            fallback_price = (
-                (fallback_bid + fallback_ask) / 2.0
-                if fallback_bid and fallback_ask
-                else float(fallback_kraken.get("last_price") or 0) or None
-            )
-        except (TypeError, ValueError, Exception):
-            fallback_price = None
-        if conn is not None and fallback_price:
-            try:
-                reviewed = jarvis_evaluate_due_market_observations(
-                    conn, asset=asset, timeframe=timeframe, current_price=fallback_price
-                )
-                if reviewed:
-                    print(f"JARVIS_NO_TRADE_REVIEW_EVALUATED asset={asset} tf={timeframe}m observations={reviewed}", flush=True)
-            except Exception as exc:
-                print(f"JARVIS_NO_TRADE_REVIEW_EVALUATION_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__} message={str(exc)[:160]}", flush=True)
-        record_wait(
-            reason, fallback_price, None,
-            {"brain1": {"available": False, "reason": reason},
-             "reference_source": "Kraken independent quote",
-             "kraken_available": bool(fallback_kraken)},
-        )
-        print(f"OBSIDIAN_BRAIN_STATUS asset={asset} tf={timeframe}m brain1=ABSTAIN reason=binance_flow_missing_specialist_requires_primary_flow", flush=True)
-        return None
     if not brain1:
         print(
             f"OBSIDIAN_BRAIN_STATUS asset={asset} tf={timeframe}m "
-            "brain1=ABSTAIN reason=continuing_with_chart_and_cross_venue_brains",
+            "brain1=ABSTAIN reason=continuing_with_independent_chart_and_context_brains",
             flush=True,
         )
         brain1 = {}
@@ -557,7 +525,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         kraken_mid = (kraken_bid + kraken_ask) / 2.0 if kraken_bid and kraken_ask else None
     except (TypeError, ValueError):
         kraken_mid = None
-    reference_price = float(brain1.get("price") or kraken_mid or 0)
+    reference_price = float(brain1.get("price") or brain2.get("price") or kraken_mid or 0)
     if conn is not None and reference_price > 0:
         try:
             reviewed = jarvis_evaluate_due_market_observations(
@@ -623,6 +591,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         },
         "chart": {
             "decision": brain2.get("decision"),
+            "provider": brain2.get("provider"),
+            "primary_source": brain2.get("primary_source"),
+            "context_source": brain2.get("context_source"),
             "evidence_quality": brain2.get("evidence_quality"),
             "checks": brain2.get("checks"),
             "rsi": brain2.get("rsi"),
@@ -649,6 +620,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     }
     brain2_report = {
         "name": "MULTI-TIMEFRAME CHART",
+        "provider": brain2.get("provider"),
         "available": brain2.get("decision") in ("UP", "DOWN"),
         "fresh": bool(brain2.get("observed_at")),
         "side": brain2.get("decision") if brain2.get("decision") in ("UP", "DOWN") else None,
