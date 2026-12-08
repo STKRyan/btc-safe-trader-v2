@@ -23,7 +23,7 @@ from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from kraken_orderbook import register_kraken_assets, kraken_snapshot
 from cross_market_intel import cross_market_snapshot
-from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
+from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals, legacy_bot_signal_report
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
 from jarvis_learning import (
