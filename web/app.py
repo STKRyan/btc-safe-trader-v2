@@ -2251,13 +2251,16 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
         raise FastAPIHTTPException(status_code=400, detail="Initial call vote or timeframe fields are invalid") from None
     if asset not in {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"} or timeframe not in (5, 15):
         raise FastAPIHTTPException(status_code=400, detail="Unsupported Initial market or timeframe")
-    is_watch = False
-    is_lean = False
+    is_watch = bool(event.get("initial_watch"))
+    is_lean = bool(event.get("initial_lean"))
     if side not in {"UP", "DOWN"}:
         raise FastAPIHTTPException(status_code=400, detail="Initial requires a confirmed UP or DOWN direction")
-    if bool(event.get("initial_lean")) or bool(event.get("initial_watch")):
-        raise FastAPIHTTPException(status_code=400, detail="Initial cannot publish a one-brain lean or watch as a call")
-    if votes < 2 or active < 2 or active > 3 or votes > active or votes <= active / 2:
+    if is_watch:
+        raise FastAPIHTTPException(status_code=400, detail="Initial watch states are not directional calls")
+    if is_lean:
+        if votes < 1 or active < 1 or active > 3 or votes > active:
+            raise FastAPIHTTPException(status_code=400, detail="A fresh directional lean is required")
+    elif votes < 2 or active < 2 or active > 3 or votes > active or votes <= active / 2:
         raise FastAPIHTTPException(status_code=400, detail="A fresh two-brain directional majority is required")
     event.update({
         "type": "signal_update",
@@ -2299,12 +2302,12 @@ async def ingest_jarvis_initial_call(request: FastAPIRequest):
         flip_risk = float(event.get("flip_risk") or event.get("flip_risk_meter_pct") or 0)
     except (TypeError, ValueError):
         raise FastAPIHTTPException(status_code=400, detail="Initial evidence or risk fields are invalid") from None
-    if score < 65 or flip_risk >= 60:
+    if score < (55 if is_lean else 65) or flip_risk >= 60:
         raise FastAPIHTTPException(status_code=400, detail="Initial evidence is below the safe confirmation threshold")
     if previous_window_start == market_window_start and previous_side in {"UP", "DOWN"} and side != previous_side:
         # Initial is the end-of-window forecast. A reversal needs unanimous
         # available brains and stronger evidence than the first directional call.
-        if active < 2 or votes != active or score < 80:
+        if is_lean or active < 2 or votes != active or score < 80:
             return {
                 "ok": False,
                 "reason": "initial_reversal_requires_unanimous_brains_and_80_evidence",
