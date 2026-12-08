@@ -390,7 +390,7 @@ def load_strategy_stats(conn, user_id, asset=None):
         rows = conn.execute(
             f"SELECT j.outcome FROM jarvis_strategy_journal j "
             f"JOIN jarvis_strategy_accounts a ON a.user_id=j.user_id AND a.strategy=lower(j.strategy) "
-            f"WHERE {where} ORDER BY j.settled_at DESC LIMIT 500",
+            f"WHERE {where} ORDER BY j.settled_at DESC",
             tuple(params),
         ).fetchall()
         result[strategy] = strategy_stats(rows)
