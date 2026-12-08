@@ -139,12 +139,13 @@ def adjudicate_bot_signals(rows, timeframe_minutes=15, max_age_seconds=90.0):
                 continue
         if event_tf != timeframe:
             continue
-        # Venue is a market destination, not an independent bot identity.
         source = str(
             payload.get("source") or payload.get("bot_name") or
-            payload.get("bot") or payload.get("publisher") or ""
+            payload.get("bot") or payload.get("publisher") or
+            payload.get("strategy") or payload.get("venue") or
+            payload.get("name") or "unspecified"
         ).strip().lower()
-        if not source or source in latest_by_source:
+        if source in latest_by_source:
             continue
         initial_call = payload.get("initial_call")
         if isinstance(initial_call, dict):

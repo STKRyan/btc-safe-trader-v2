@@ -56,13 +56,15 @@ class LegacyBotBrainTests(unittest.TestCase):
         mismatched = dict(base, flip_risk=40, side="UP", score=-4)
         self.assertIsNone(legacy_bot_signal_report(mismatched, history))
 
-    def test_venue_name_is_not_counted_as_an_independent_bot(self):
-        result = adjudicate_bot_signals(
-            [({"venue": "Polymarket", "side": "UP", "confidence": 90, "timeframe": 15}, 0.0)],
-            15,
+    def test_legacy_bot_report_requires_explicit_bot_identity(self):
+        report = legacy_bot_signal_report(
+            {
+                "side": "UP", "initial_side": "UP", "score": 4,
+                "market_score": 0.4, "flip_risk": 40,
+            },
+            {"wins": 35, "losses": 14, "flips": 6},
         )
-        self.assertFalse(result["available"])
-        self.assertEqual(result["source_count"], 0)
+        self.assertIsNone(report)
 
 
 if __name__ == "__main__":

@@ -757,7 +757,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         return None
 
     expected = consensus["direction"]
-    if bot_brain.get("conflict"):
+    if bot_brain.get("conflict") and not primary_initial:
         print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=existing bot sources conflict", flush=True)
         record_wait(
             "Existing bot sources conflict with the three-brain majority",
