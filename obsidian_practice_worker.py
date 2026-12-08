@@ -36,6 +36,7 @@ from jarvis_learning import (
     mark_market_entry as jarvis_mark_market_entry,
     evaluate_due_market_observations as jarvis_evaluate_due_market_observations,
     abstention_learning_summary as jarvis_abstention_learning_summary,
+    initial_reversal_pending as jarvis_initial_reversal_pending,
 )
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
@@ -2143,6 +2144,7 @@ def scan_member_auto_paper_trades(conn):
                                 }
                             continue
                         votes = int((evidence.get("brain_consensus") or {}).get("votes", 0) or 0)
+                        active = int((evidence.get("brain_consensus") or {}).get("active_brains", 0) or 0)
                         score = float(evidence.get("evidence_score") or 0)
                         high_flip = evidence.get("risk_tier") == "HIGH_FLIP_RISK"
                         previous_direction = None
@@ -2170,9 +2172,9 @@ def scan_member_auto_paper_trades(conn):
                         )
                         previous_initial = initial_direction_cache.get((asset, timeframe)) if requested_strategy == "initial" else None
                         initial_reversal_pending = bool(
-                            requested_strategy == "initial" and previous_initial
-                            and evidence["direction"] != previous_initial
-                            and (votes != active or active < 2 or score < 80)
+                            requested_strategy == "initial" and jarvis_initial_reversal_pending(
+                                previous_initial, evidence["direction"], votes, active, score, 80
+                            )
                         )
                         display_qualified = bool(
                             strategy_ok and votes >= 2 and score >= minimum_score
