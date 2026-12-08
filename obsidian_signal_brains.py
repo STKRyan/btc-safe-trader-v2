@@ -25,6 +25,44 @@ def _get(url, params=None):
         return json.loads(response.read().decode("utf-8"))
 
 
+_OKX_CHART_BARS = {
+    "5m": "5m", "15m": "15m", "1h": "1H",
+    "4h": "4H", "12h": "12H", "1d": "1D", "1w": "1W",
+}
+
+
+def _fetch_chart_rows(asset, interval, limit=100):
+    """Prefer Binance candles, then use independent OKX candles if unavailable."""
+    errors = []
+    symbol = str(asset).upper() + "USDT"
+    try:
+        rows = _get(BINANCE + "klines", {
+            "symbol": symbol, "interval": interval, "limit": limit,
+        })
+        if isinstance(rows, list) and len(rows) >= 60:
+            return rows, "BINANCE"
+        errors.append("Binance candle history incomplete")
+    except Exception as exc:
+        errors.append("Binance " + type(exc).__name__)
+
+    okx_bar = _OKX_CHART_BARS.get(str(interval).lower())
+    if okx_bar:
+        try:
+            payload = _get(OKX + "candles", {
+                "instId": str(asset).upper() + "-USDT",
+                "bar": okx_bar, "limit": str(limit),
+            })
+            rows = payload.get("data") if isinstance(payload, dict) else None
+            rows = [row for row in (rows or []) if isinstance(row, (list, tuple)) and len(row) >= 6]
+            rows.sort(key=lambda row: int(row[0]))
+            if len(rows) >= 60:
+                return rows, "OKX"
+            errors.append("OKX candle history incomplete")
+        except Exception as exc:
+            errors.append("OKX " + type(exc).__name__)
+    raise RuntimeError("; ".join(errors) or "No independent candle source available")
+
+
 def _ema(values, period):
     if len(values) < period:
         return []
@@ -202,12 +240,15 @@ def chart_brain(asset, timeframe_minutes=15):
     if timeframe not in horizon_map:
         return {"decision": "VETO", "reason": "Unsupported timeframe", "source": "CHART"}
     primary_interval, context_interval = horizon_map[timeframe]
-    symbol = asset.upper() + "USDT"
     try:
-        primary_rows = _get(BINANCE + "klines", {"symbol": symbol, "interval": primary_interval, "limit": 100})
-        context_rows = _get(BINANCE + "klines", {"symbol": symbol, "interval": context_interval, "limit": 100})
+        primary_rows, primary_source = _fetch_chart_rows(asset, primary_interval, 100)
+        context_rows, context_source = _fetch_chart_rows(asset, context_interval, 100)
         if len(primary_rows) < 60 or len(context_rows) < 55:
             return {"decision": "VETO", "reason": "Not enough horizon-specific candle history", "source": "CHART"}
+        provider = (
+            primary_source if primary_source == context_source
+            else primary_source + "+" + context_source
+        )
         # Exclude currently-forming candles on both horizons.
         primary, context = primary_rows[:-1], context_rows[:-1]
         closes = [float(x[4]) for x in primary]
@@ -262,7 +303,9 @@ def chart_brain(asset, timeframe_minutes=15):
         if direction is None or quality < 85.0:
             return {
                 "decision": "VETO", "reason": f"{timeframe}m general technical confluence below threshold",
-                "source": "CHART", "timeframe_minutes": timeframe,
+                "source": "CHART", "provider": provider,
+                "price": round(last, 10), "timeframe_minutes": timeframe,
+                "primary_source": primary_source, "context_source": context_source,
                 "checks": checks, "rsi": round(rsi, 2),
                 "macd": round(macd, 8), "macd_signal": round(macd_signal, 8),
                 "vwap": round(vwap, 8), "volume_ratio": round(vol_ratio, 3),
@@ -273,6 +316,8 @@ def chart_brain(asset, timeframe_minutes=15):
             }
         return {
             "decision": direction, "direction": direction, "source": "CHART",
+            "provider": provider, "price": round(last, 10),
+            "primary_source": primary_source, "context_source": context_source,
             "timeframe_minutes": timeframe, "primary_interval": primary_interval,
             "context_interval": context_interval, "evidence_quality": round(quality, 1),
             "checks": checks, "rsi": round(rsi, 2), "macd": round(macd, 8),
