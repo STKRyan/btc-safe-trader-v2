@@ -94,10 +94,12 @@ def ensure_schema(conn):
         best_side TEXT CHECK (best_side IN ('UP','DOWN')),
         best_move_pct NUMERIC(12,6),
         missed_opportunity BOOLEAN,
+        trade_taken BOOLEAN NOT NULL DEFAULT FALSE,
         evaluated_at TIMESTAMPTZ,
         UNIQUE(asset, timeframe_minutes, candle_bucket)
       )
     """)
+    conn.execute("ALTER TABLE jarvis_market_observations ADD COLUMN IF NOT EXISTS trade_taken BOOLEAN NOT NULL DEFAULT FALSE")
     conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_market_observations_review_idx
       ON jarvis_market_observations(asset, timeframe_minutes, evaluated_at DESC)""")
     # Do not add a restrictive CHECK constraint to the live positions table here.
@@ -173,6 +175,19 @@ def record_market_observation(conn, *, asset, timeframe, reference_price,
           str(veto_reason or "No confirmed entry")[:240],Jsonb(safe_evidence),timeframe))
 
 
+def mark_market_entry(conn, *, asset, timeframe):
+    """Exclude a market from no-trade counterfactuals once the global paper engine enters."""
+    timeframe = int(timeframe)
+    conn.execute("""
+      UPDATE jarvis_market_observations
+      SET trade_taken=TRUE, missed_opportunity=FALSE,
+          evaluated_at=COALESCE(evaluated_at,now())
+      WHERE asset=%s AND timeframe_minutes=%s
+        AND candle_bucket=to_timestamp(floor(extract(epoch FROM now())/(%s*60))*(%s*60))
+        AND evaluated_at IS NULL
+    """, (str(asset).upper(),timeframe,timeframe,timeframe))
+
+
 def evaluate_due_market_observations(conn, *, asset, timeframe, current_price):
     """Score matured no-trade reviews using later prices; gross move only, not P/L."""
     try:
@@ -185,8 +200,8 @@ def evaluate_due_market_observations(conn, *, asset, timeframe, current_price):
       SELECT id,reference_price,candidate_side
       FROM jarvis_market_observations
       WHERE asset=%s AND timeframe_minutes=%s
-        AND evaluated_at IS NULL AND evaluation_due_at <= now()
-        AND reference_price IS NOT NULL
+        AND evaluated_at IS NULL AND trade_taken IS FALSE
+        AND evaluation_due_at <= now() AND reference_price IS NOT NULL
       ORDER BY evaluation_due_at LIMIT 100
     """, (str(asset).upper(),int(timeframe))).fetchall()
     updated = 0
@@ -215,7 +230,7 @@ def abstention_learning_summary(conn, *, asset, timeframe, limit=5):
              round(avg(best_move_pct)::numeric,3),
              round(avg(candidate_return_pct)::numeric,3)
       FROM jarvis_market_observations
-      WHERE asset=%s AND timeframe_minutes=%s
+      WHERE asset=%s AND timeframe_minutes=%s AND trade_taken IS FALSE
         AND evaluated_at > now()-interval '30 days'
       GROUP BY veto_reason ORDER BY count(*) DESC LIMIT %s
     """, (str(asset).upper(),int(timeframe),max(1,min(10,int(limit)) ))).fetchall()
