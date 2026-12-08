@@ -3716,10 +3716,66 @@ def cycle(c):
     if dashboard_elapsed>3:print(f"DASHBOARD PUBLISH · {dashboard_elapsed:.2f}s",flush=True)
 
 
+
+def export_original_sqlite_history():
+    """Archive the original paper scanner's complete decision journals to the legacy web DB."""
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
+        print("JARVIS_SQLITE_HISTORY_EXPORT skipped: shared knowledge endpoint/token missing", flush=True)
+        return
+    from urllib.parse import urlsplit, urlunsplit
+    parts = urlsplit(JARVIS_KNOWLEDGE_URL)
+    target = urlunsplit((parts.scheme, parts.netloc,
+                         "/api/v1/internal/sqlite-history-ingest", "", ""))
+    tables = ("calls", "observations", "paper_ledger", "signal_alerts", "snipe_ticks",
+              "snipe_journal", "brain_vote_journal", "forecast_journal")
+    totals = {}
+    try:
+        source = sqlite3.connect(DB_PATH, timeout=15)
+        source.row_factory = sqlite3.Row
+        for table in tables:
+            exists = source.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone()
+            if not exists:
+                continue
+            cursor = source.execute('SELECT * FROM "' + table + '"')
+            exported = 0
+            while True:
+                raw_rows = cursor.fetchmany(25)
+                if not raw_rows:
+                    break
+                batch = []
+                for raw in raw_rows:
+                    row_data = dict(raw)
+                    canonical = json.dumps(row_data, sort_keys=True, separators=(",", ":"), default=str)
+                    source_id = table + ":" + __import__("hashlib").sha256(canonical.encode("utf-8")).hexdigest()
+                    batch.append({"source_id": source_id, "source_table": table, "row_data": row_data})
+                response = requests.post(
+                    target,
+                    json={"format": "jarvis-sqlite-history-v1", "rows": batch},
+                    headers={"x-jarvis-token": JARVIS_KNOWLEDGE_TOKEN},
+                    timeout=25,
+                )
+                response.raise_for_status()
+                exported += len(batch)
+            totals[table] = exported
+        source.close()
+        print("JARVIS_SQLITE_HISTORY_EXPORT complete " + json.dumps(totals), flush=True)
+    except Exception as exc:
+        print("JARVIS_SQLITE_HISTORY_EXPORT failed " + type(exc).__name__ + ": " + str(exc)[:180], flush=True)
+
+
+def sqlite_history_export_loop():
+    while True:
+        export_original_sqlite_history()
+        time.sleep(300)
+
+
 def main():
     p=argparse.ArgumentParser(description="Polymarket multi-asset paper scanner")
     p.add_argument("--duration",type=int,default=0,help="0 runs continuously")
     args=p.parse_args(); c=db()
+    threading.Thread(target=sqlite_history_export_loop, name="jarvis-sqlite-history-export", daemon=True).start()
     _start_website_stream()
     print(f"SignalForge multi-asset scanner online · {' / '.join(TOP_ASSETS)} · {' / '.join(str(tf)+'m' for tf in sorted({t for values in TIMEFRAMES.values() for t in values}))} markets · paper only",flush=True)
     start=time.time()
