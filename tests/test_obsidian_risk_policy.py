@@ -46,8 +46,11 @@ class PaperRiskPolicyTests(unittest.TestCase):
     def test_paper_trade_size_is_capped_and_skips_if_minimum_breaks_risk(self):
         small_account = position_plan(100, 50000, 8.0, "UP")
         larger_account = position_plan(10000, 50000, 0.5, "UP")
-        too_risky = position_plan(100, 50000, 20.0, "UP")
+        lower_equity = position_plan(50, 50000, 8.0, "UP")
+        too_risky = position_plan(100, 50000, 200.0, "UP")
         self.assertEqual(small_account.notional, MIN_TRADE_NOTIONAL_USD)
+        self.assertEqual(lower_equity.notional, 5.0)
+        self.assertLessEqual(lower_equity.estimated_stop_loss, 50 * NORMAL_RISK_FRACTION + 1e-9)
         self.assertEqual(larger_account.notional, MAX_TRADE_NOTIONAL_USD)
         self.assertIsNone(too_risky)
 
