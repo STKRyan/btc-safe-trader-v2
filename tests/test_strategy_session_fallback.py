@@ -37,12 +37,15 @@ class StrategySessionFallbackTests(unittest.TestCase):
         self.assertEqual(five.table, "jarvis_strategy_trades_5m")
         self.assertEqual(fifteen.table, "jarvis_strategy_trades_15m")
 
-    def test_live_strategy_scoreboard_starts_at_zero_without_deleting_old_rows(self):
+    def test_live_strategy_scoreboard_keeps_historical_settled_rows(self):
         from pathlib import Path
         source = (Path(__file__).resolve().parents[1] / "web" / "strategy_engine.py").read_text()
         migration = (Path(__file__).resolve().parents[1] / "migrations" / "024_jarvis_strategy_engine_scoreboard_reset.sql").read_text()
-        self.assertIn("jarvis_strategy_engine_scoreboard_resets", source)
-        self.assertIn("t.closed_at >= r.reset_at", source)
+        # Historical wins/losses remain part of the live scoreboard. A reset
+        # marker/filter would hide valid settled outcomes from the user's record.
+        self.assertNotIn("jarvis_strategy_engine_scoreboard_resets", source)
+        self.assertIn("WHERE asset=%s AND strategy=%s AND status='CLOSED'", source)
+        self.assertNotIn("t.closed_at >= r.reset_at", source)
         self.assertIn("VALUES ('SCALP'),('SNIPE'),('FLIP')", source)
         self.assertIn("VALUES ('SCALP'), ('SNIPE'), ('FLIP')", migration)
         self.assertNotIn("DELETE FROM", migration)
