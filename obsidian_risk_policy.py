@@ -10,7 +10,7 @@ from typing import Optional
 
 PAPER_STARTING_BALANCE = 100.0
 MAX_ALLOCATION_FRACTION = 0.10
-MIN_TRADE_NOTIONAL_USD = 1.0  # Paper simulation only; preserve the risk budget on smaller balances.
+MIN_TRADE_NOTIONAL_USD = 10.0  # Paper simulation only; preserve the risk budget on smaller balances.
 MAX_TRADE_NOTIONAL_USD = 50.0
 NORMAL_RISK_FRACTION = 0.01
 SCALP_RISK_FRACTION = 0.005
