@@ -23,6 +23,7 @@ from notification_policy import classify_notification, signal_notification_event
 from strategy_engine import IndependentStrategyEngine
 from history_migration import router as history_migration_router
 from coinbase_btc_intel import CoinbaseBTCMonitor
+from market_research_sources import coinpaprika_context_from_tickers
 
 ROOT = Path(__file__).resolve().parent
 import sys
@@ -1812,6 +1813,36 @@ _MARKET_RESEARCH_COINGECKO_IDS = {
     "XRP": "ripple", "DOGE": "dogecoin", "BNB": "binancecoin",
     "HYPE": "hyperliquid",
 }
+_COINGECKO_DISABLED_UNTIL = 0.0
+_COINGECKO_GUARD_LOCK = threading.Lock()
+_COINPAPRIKA_CACHE_LOCK = threading.Lock()
+
+
+def _coingecko_is_cooled_down():
+    with _COINGECKO_GUARD_LOCK:
+        return time.time() < _COINGECKO_DISABLED_UNTIL
+
+
+def _note_coingecko_rate_limit(exc):
+    global _COINGECKO_DISABLED_UNTIL
+    message = str(exc).lower()
+    if "429" in message or "rate limit" in message or "throttl" in message:
+        with _COINGECKO_GUARD_LOCK:
+            _COINGECKO_DISABLED_UNTIL = max(_COINGECKO_DISABLED_UNTIL, time.time() + 1800)
+
+
+def _coinpaprika_market_context(asset):
+    # One shared top-tickers request serves all seven assets, avoiding a
+    # seven-request fan-out and keeping the free provider within its quota.
+    def load_tickers():
+        payload = _request_json("https://api.coinpaprika.com/v1/tickers")
+        if not isinstance(payload, list):
+            raise RuntimeError("CoinPaprika returned an unexpected response shape")
+        return payload
+    with _COINPAPRIKA_CACHE_LOCK:
+        rows, _ = _cached_json("coinpaprika:all-tickers", 900, load_tickers)
+    return coinpaprika_context_from_tickers(rows, asset)
+
 
 @app.get("/api/v1/market/research")
 async def market_research(asset: str = "BTC", q: str = ""):
@@ -1832,29 +1863,44 @@ async def market_research(asset: str = "BTC", q: str = ""):
         except Exception as exc:
             ticker_error = f"{type(exc).__name__}: {str(exc)[:120]}"
         market_context, coingecko_error = None, None
+        if _coingecko_is_cooled_down():
+            coingecko_error = "CoinGecko is in a 30-minute cooldown after rate limiting; using independent fallback"
+        else:
+            try:
+                coin_id = _MARKET_RESEARCH_COINGECKO_IDS[asset]
+                def load_coingecko():
+                    payload = _request_json(
+                        "https://api.coingecko.com/api/v3/coins/markets?" +
+                        urlencode({"vs_currency": "usd", "ids": coin_id,
+                                   "price_change_percentage": "24h,7d"})
+                    )
+                    return payload[0] if isinstance(payload, list) and payload else None
+                coin, _ = _cached_json("coingecko-market:" + asset, 600, load_coingecko)
+                if isinstance(coin, dict):
+                    market_context = {
+                        "source": "CoinGecko",
+                        "market_cap_usd": coin.get("market_cap"),
+                        "market_cap_rank": coin.get("market_cap_rank"),
+                        "total_volume_usd": coin.get("total_volume"),
+                        "circulating_supply": coin.get("circulating_supply"),
+                        "change_24h_pct": coin.get("price_change_percentage_24h"),
+                        "change_7d_pct": coin.get("price_change_percentage_7d_in_currency"),
+                        "last_updated": coin.get("last_updated"),
+                    }
+            except Exception as exc:
+                coingecko_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+                _note_coingecko_rate_limit(exc)
+
+        paprika_context, paprika_error = None, None
         try:
-            coin_id = _MARKET_RESEARCH_COINGECKO_IDS[asset]
-            def load_coingecko():
-                payload = _request_json(
-                    "https://api.coingecko.com/api/v3/coins/markets?" +
-                    urlencode({"vs_currency": "usd", "ids": coin_id,
-                               "price_change_percentage": "24h,7d"})
-                )
-                return payload[0] if isinstance(payload, list) and payload else None
-            coin, _ = _cached_json("coingecko-market:" + asset, 60, load_coingecko)
-            if isinstance(coin, dict):
-                market_context = {
-                    "source": "CoinGecko",
-                    "market_cap_usd": coin.get("market_cap"),
-                    "market_cap_rank": coin.get("market_cap_rank"),
-                    "total_volume_usd": coin.get("total_volume"),
-                    "circulating_supply": coin.get("circulating_supply"),
-                    "change_24h_pct": coin.get("price_change_percentage_24h"),
-                    "change_7d_pct": coin.get("price_change_percentage_7d_in_currency"),
-                    "last_updated": coin.get("last_updated"),
-                }
+            paprika_context = _coinpaprika_market_context(asset)
         except Exception as exc:
-            coingecko_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+            paprika_error = f"{type(exc).__name__}: {str(exc)[:120]}"
+        if market_context is None:
+            market_context = paprika_context
+            market_context_secondary = None
+        else:
+            market_context_secondary = paprika_context
         sentiment, sentiment_error = None, None
         try:
             def load_fear_greed():
@@ -1892,7 +1938,11 @@ async def market_research(asset: str = "BTC", q: str = ""):
         if market:
             sources.append({"name": "Binance public 24h ticker", "type": "exchange market data"})
         if market_context:
-            sources.append({"name": "CoinGecko market data", "type": "market capitalization, volume and 7-day context"})
+            source_name = str(market_context.get("source") or "Independent market data")
+            sources.append({"name": source_name + " market data", "type": "market capitalization, volume and multi-day context"})
+        if market_context_secondary:
+            source_name = str(market_context_secondary.get("source") or "Independent market data")
+            sources.append({"name": source_name + " market data", "type": "independent market-cap and volume cross-check"})
         if sentiment:
             sources.append({"name": "Alternative.me Fear & Greed", "type": "daily market-wide sentiment"})
         if articles:
@@ -1900,9 +1950,10 @@ async def market_research(asset: str = "BTC", q: str = ""):
         return {
             "ok": bool(market or market_context or sentiment or articles), "asset": asset,
             "updated_at": datetime.now(timezone.utc).isoformat(),
-            "market": market, "market_context": market_context, "sentiment": sentiment,
+            "market": market, "market_context": market_context,
+            "market_context_secondary": market_context_secondary, "sentiment": sentiment,
             "articles": articles, "sources": sources,
-            "errors": [x for x in (ticker_error, coingecko_error, sentiment_error, news_error) if x],
+            "errors": [x for x in (ticker_error, coingecko_error, paprika_error, sentiment_error, news_error) if x],
             "note": "Research is contextual evidence only. It does not silently override the live bot signal or represent a calibrated probability.",
         }
     try:
