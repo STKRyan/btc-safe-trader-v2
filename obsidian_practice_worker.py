@@ -417,6 +417,10 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     def initial_fallback(brain1=None, brain2=None, brain3=None, consensus=None, reason="Independent confirmation is pending.", allow_lean=True):
         b1_side = str((brain1 or {}).get("direction") or "").upper()
         b2_side = str((brain2 or {}).get("decision") or "").upper()
+        # If full chart confirmation abstains, retain the original early
+        # technical plurality as a forecast-only input, never as entry approval.
+        if b2_side not in ("UP", "DOWN"):
+            b2_side = str((brain2 or {}).get("early_direction") or "").upper()
         b3_side = str((brain3 or {}).get("side") or (brain3 or {}).get("direction") or "").upper()
         sides = [side for side in (b1_side, b2_side) if side in ("UP", "DOWN")]
         conflict = len(set(sides)) > 1
@@ -436,7 +440,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         }
         b2_report = {
             "name": "MULTI-TIMEFRAME CHART", "available": b2_side in ("UP", "DOWN"),
-            "fresh": bool((brain2 or {}).get("observed_at")), "side": b2_side or None,
+            "fresh": bool((brain2 or {}).get("observed_at") or (brain2 or {}).get("early_direction")), "side": b2_side or None,
             "confidence": b2_quality, "reason": str((brain2 or {}).get("reason") or "")[:180],
         }
         b3_report = brain3 or {

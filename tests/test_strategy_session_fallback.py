@@ -37,13 +37,15 @@ class StrategySessionFallbackTests(unittest.TestCase):
         self.assertEqual(five.table, "jarvis_strategy_trades_5m")
         self.assertEqual(fifteen.table, "jarvis_strategy_trades_15m")
 
-    def test_live_strategy_scoreboard_starts_at_zero_without_deleting_old_rows(self):
+    def test_live_strategy_scoreboard_keeps_historical_settled_rows(self):
         from pathlib import Path
         source = (Path(__file__).resolve().parents[1] / "web" / "strategy_engine.py").read_text()
         migration = (Path(__file__).resolve().parents[1] / "migrations" / "024_jarvis_strategy_engine_scoreboard_reset.sql").read_text()
-        self.assertIn("jarvis_strategy_engine_scoreboard_resets", source)
-        self.assertIn("t.closed_at >= r.reset_at", source)
-        self.assertIn("VALUES ('SCALP'),('SNIPE'),('FLIP')", source)
+        # Historical wins/losses remain part of the live scoreboard. A reset
+        # marker/filter would hide valid settled outcomes from the user's record.
+        self.assertNotIn("jarvis_strategy_engine_scoreboard_resets", source)
+        self.assertIn("WHERE asset=%s AND strategy=%s AND status='CLOSED'", source)
+        self.assertNotIn("t.closed_at >= r.reset_at", source)
         self.assertIn("VALUES ('SCALP'), ('SNIPE'), ('FLIP')", migration)
         self.assertNotIn("DELETE FROM", migration)
         self.assertNotIn("TRUNCATE", migration)
@@ -59,14 +61,18 @@ class StrategySessionFallbackTests(unittest.TestCase):
         self.assertIn('"down_evidence_pct": down_evidence', source)
         self.assertIn('Scores are evidence meters, never win-probability estimates.', source)
 
-    def test_specialist_engines_ignore_non_btc_assets(self):
+    def test_specialist_engines_track_all_seven_assets_independently(self):
+        from web.strategy_engine import ASSETS
+        import time
+
         engine = IndependentStrategyEngine(5)
         engine.db_url = ""
-        self.assertIsNone(engine.update({
-            "type": "spot_trade", "symbol": "ETHUSDT",
-            "price": 3000.0, "received_ts": 1000.0,
-        }))
-        self.assertEqual(len(engine.prices), 0)
+        for index, asset in enumerate(sorted(ASSETS)):
+            self.assertIsNone(engine.update({
+                "type": "spot_trade", "symbol": f"{asset}USDT",
+                "price": 100.0 + index, "received_ts": time.time() + index * 0.001,
+            }))
+        self.assertEqual(set(engine.prices), ASSETS)
         self.assertEqual(len(engine.active), 0)
 
     def test_specialist_engines_accept_btc_for_both_supported_horizons(self):

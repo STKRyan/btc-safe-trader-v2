@@ -280,8 +280,12 @@ def chart_brain(asset, timeframe_minutes=15):
         }
         up = sum(v == "UP" for v in checks.values())
         down = sum(v == "DOWN" for v in checks.values())
-        # A 3-of-5 majority plus higher-timeframe trend confirmation is the
-        # chart brain's entry standard; the overall engine still needs 2-of-3 brains.
+        # Preserve the original fast directional forecast: a clear 2-of-5
+        # indicator plurality can publish an EARLY/LEAN call. This is not
+        # confirmation to enter; the full chart and paper-entry gates remain.
+        early_direction = "UP" if up >= 2 and up > down else ("DOWN" if down >= 2 and down > up else None)
+        early_votes = max(up, down) if early_direction else 0
+        # The full chart confirmation remains stricter: 3-of-5 plus higher-timeframe agreement.
         direction = _chart_majority(checks, context_direction)
         prior_high, prior_low = max(highs[-13:-1]), min(lows[-13:-1])
         last_high, last_low = highs[-1], lows[-1]
@@ -304,6 +308,8 @@ def chart_brain(asset, timeframe_minutes=15):
             return {
                 "decision": "VETO", "reason": f"{timeframe}m general technical confluence below threshold",
                 "source": "CHART", "provider": provider,
+                "early_direction": early_direction, "early_votes": early_votes,
+                "observed_at": time.time(),
                 "price": round(last, 10), "timeframe_minutes": timeframe,
                 "primary_source": primary_source, "context_source": context_source,
                 "checks": checks, "rsi": round(rsi, 2),
@@ -317,6 +323,7 @@ def chart_brain(asset, timeframe_minutes=15):
         return {
             "decision": direction, "direction": direction, "source": "CHART",
             "provider": provider, "price": round(last, 10),
+            "early_direction": early_direction, "early_votes": early_votes,
             "primary_source": primary_source, "context_source": context_source,
             "timeframe_minutes": timeframe, "primary_interval": primary_interval,
             "context_interval": context_interval, "evidence_quality": round(quality, 1),
