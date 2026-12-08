@@ -2955,12 +2955,40 @@ def main():
         # A session-level lock prevents two copies from recording the same run.
         # During Render rolling restarts, wait instead of crashing/restart-looping.
         lock_acquired = False
+        lock_wait_started = time.monotonic()
+        lock_handoff_attempted = False
         while not STOP:
             lock_acquired = bool(
                 conn.execute("SELECT pg_try_advisory_lock(781204993)").fetchone()[0]
             )
             if lock_acquired:
                 break
+            # A rolling deploy can leave the previous one-instance worker holding
+            # the session lock while the replacement waits forever. After 90s,
+            # release only older lock-holder sessions from this same Render
+            # container address; never terminate a peer from another host.
+            if not lock_handoff_attempted and time.monotonic() - lock_wait_started >= 90:
+                lock_handoff_attempted = True
+                try:
+                    old_holders = conn.execute("""
+                      SELECT DISTINCT owner.pid
+                      FROM pg_locks held
+                      JOIN pg_stat_activity owner ON owner.pid=held.pid
+                      JOIN pg_stat_activity current_conn ON current_conn.pid=pg_backend_pid()
+                      WHERE held.locktype='advisory' AND held.granted
+                        AND held.classid=0 AND held.objsubid=1
+                        AND held.objid IN (781204993,781204994)
+                        AND owner.pid<>current_conn.pid
+                        AND owner.client_addr IS NOT DISTINCT FROM current_conn.client_addr
+                        AND owner.backend_start < current_conn.backend_start
+                    """).fetchall()
+                    released = 0
+                    for (old_pid,) in old_holders:
+                        if conn.execute("SELECT pg_terminate_backend(%s)", (old_pid,)).fetchone()[0]:
+                            released += 1
+                    print(f"OBSIDIAN_LOCK_HANDOFF attempted=true old_sessions_released={released}", flush=True)
+                except Exception as exc:
+                    print(f"OBSIDIAN_LOCK_HANDOFF failed={type(exc).__name__} message={str(exc)[:160]}", flush=True)
             print("OBSIDIAN_LOCK_WAIT another worker owns the run; retrying in 5s", flush=True)
             for _ in range(5):
                 if STOP:
