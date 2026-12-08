@@ -2523,7 +2523,7 @@ def member_paper_background_loop():
                     time.sleep(5)
                 if STOP:
                     return
-                ensure_jarvis_schema(member_conn)
+                # Global worker startup has already prepared the shared journal schema.
                 print("JARVIS_CONTINUOUS_LEARNING_READY journal=persistent strategies=INITIAL,RISKY,SCALP,SNIPE,FLIP,HOLD assets=7 timeframes=5,15,60,240 mode=paper", flush=True)
                 member_ids = [row[0] for row in member_conn.execute("SELECT id FROM app_users WHERE status='active'").fetchall()]
                 ensure_strategy_accounts(member_conn, member_ids)
@@ -2682,12 +2682,14 @@ def main():
             print("OBSIDIAN_WORKER_STOPPED during_lock_wait=true", flush=True)
             return
         print("OBSIDIAN_LOCK_ACQUIRED", flush=True)
+        # Prepare all shared journals before starting background loops so
+        # schema changes never race the live scanner or member-paper thread.
+        initialize(conn)
         # Only the process that owns the global run lock may launch shared
-        # research/member background loops. During rolling deploys, standby
-        # instances wait here instead of duplicating provider traffic.
+        # research/member background loops. During Render rolling deploys,
+        # standby instances wait here instead of duplicating provider traffic.
         threading.Thread(target=market_research_refresh_loop, name="obsidian-web-research", daemon=True).start()
         threading.Thread(target=member_paper_background_loop, name="obsidian-member-paper", daemon=True).start()
-        initialize(conn)
         # Archive a prior run before this new test token; later restarts keep the current token.
         if FRESH_RUN and LAUNCH_TOKEN:
             previous = conn.execute("""
