@@ -23,7 +23,7 @@ from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from kraken_orderbook import register_kraken_assets, kraken_snapshot
 from cross_market_intel import cross_market_snapshot
-from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals
+from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals, legacy_bot_signal_report
 from website_three_brain import build_context_brain, adjudicate_three_brains
 from research_auth import internal_research_headers
 from jarvis_learning import (
@@ -366,23 +366,86 @@ def challenge_brain(asset, market):
     }
 
 
+_BOT_HISTORY_STATS_CACHE = {}
+_BOT_HISTORY_STATS_CACHE_LOCK = threading.Lock()
+
+
+def _legacy_bot_history_stats(conn, asset, timeframe):
+    key = (str(asset).upper(), str(int(timeframe)))
+    now = time.monotonic()
+    with _BOT_HISTORY_STATS_CACHE_LOCK:
+        cached = _BOT_HISTORY_STATS_CACHE.get(key)
+        if cached and now - cached[0] < 60.0:
+            return cached[1]
+    rows = conn.execute("""
+      SELECT bot,
+        COUNT(*) FILTER (WHERE outcome='WIN') AS wins,
+        COUNT(*) FILTER (WHERE outcome='LOSS') AS losses,
+        COUNT(*) FILTER (WHERE outcome='FLIP') AS flips
+      FROM jarvis_legacy_knowledge_events
+      WHERE upper(asset)=upper(%s) AND timeframe=%s
+        AND event_type='settled_outcome'
+        AND received_at > now() - interval '30 days'
+      GROUP BY bot
+    """, (asset, str(int(timeframe)))).fetchall()
+    stats = {}
+    for bot, wins, losses, flips in rows:
+        wins, losses, flips = int(wins or 0), int(losses or 0), int(flips or 0)
+        sample = wins + losses
+        stats[str(bot or "").lower()] = {
+            "wins": wins, "losses": losses, "flips": flips,
+            "sample": sample,
+            "win_rate": round(wins / sample * 100.0, 1) if sample else None,
+        }
+    with _BOT_HISTORY_STATS_CACHE_LOCK:
+        _BOT_HISTORY_STATS_CACHE[key] = (now, stats)
+    return stats
+
+
 def bot_brain_snapshot(conn, asset, timeframe):
-    """Read fresh signals from the existing Discord/site bots as an extra veto brain."""
+    """Read the old bots' fresh, horizon-specific evidence as a cautious context source."""
     try:
+        history = _legacy_bot_history_stats(conn, asset, timeframe)
         rows = conn.execute("""
-          SELECT payload, EXTRACT(EPOCH FROM (now() - received_at)) AS age_seconds
-          FROM website_signal_events
+          SELECT bot, side, initial_side, score, market_score, flip_risk,
+                 EXTRACT(EPOCH FROM (now() - received_at)) AS age_seconds
+          FROM jarvis_legacy_knowledge_events
           WHERE upper(asset)=upper(%s) AND timeframe=%s
+            AND event_type='market_snapshot'
             AND received_at > now() - interval '90 seconds'
           ORDER BY received_at DESC LIMIT 30
-        """, (asset, timeframe)).fetchall()
-    except Exception:
+        """, (asset, str(int(timeframe)))).fetchall()
+    except Exception as exc:
         return {
             "available": False, "fresh": False, "side": None,
             "source_count": 0, "sources": [],
-            "reason": "Existing bot signal history is not available",
+            "historical_reliability": {},
+            "reason": "Legacy bot knowledge feed is not available: " + type(exc).__name__,
         }
-    return adjudicate_bot_signals(rows, timeframe, max_age_seconds=90.0)
+    reports = []
+    non_eligible = 0
+    for bot, side, initial_side, score, market_score, flip_risk, age_seconds in rows:
+        bot_key = str(bot or "").lower()
+        event = {
+            "bot": bot_key, "side": side, "initial_side": initial_side,
+            "score": score, "market_score": market_score,
+            "flip_risk": flip_risk, "timeframe": int(timeframe),
+        }
+        report = legacy_bot_signal_report(event, history.get(bot_key, {}))
+        if report:
+            reports.append((report, age_seconds))
+        else:
+            non_eligible += 1
+    result = adjudicate_bot_signals(reports, timeframe, max_age_seconds=90.0)
+    result["historical_reliability"] = history
+    result["recent_bot_updates"] = len(rows)
+    result["recent_non_eligible_updates"] = non_eligible
+    if not reports:
+        result["reason"] = (
+            "Legacy bot feeds were read, but none met the separate asset/timeframe "
+            "history, direction, chart-score and flip-risk gates"
+        )
+    return result
 
 
 def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial=False):
