@@ -1146,7 +1146,13 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
         await asyncio.to_thread(write)
     except HTTPException:
         raise
-    except Exception:
+    except Exception as exc:
+        print(
+            "JARVIS_KNOWLEDGE_INGEST_FAILED "
+            f"bot={bot} asset={asset} timeframe={timeframe} event_type={event_type} "
+            f"error={type(exc).__name__}: {str(exc)[:240]}",
+            flush=True,
+        )
         raise HTTPException(status_code=503, detail="Jarvis knowledge store temporarily unavailable")
     return {"ok": True, "bot": bot, "asset": asset, "timeframe": timeframe}
 
