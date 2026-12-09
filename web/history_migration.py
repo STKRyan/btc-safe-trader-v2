@@ -1029,6 +1029,34 @@ def startup_restore_if_configured():
     """Restore once, then keep the new account incrementally synced from the read-only source."""
     if not os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip():
         return {"skipped": True}
+    # The full owner export is intentionally a one-time operation. Re-running it
+    # on every web restart makes the legacy 512 MiB service rebuild a large JSON
+    # snapshot and can OOM the source. The lightweight paged knowledge/SQLite
+    # sync below continues after the initial import.
+    try:
+        with _connect() as conn:
+            already_imported = (
+                _table_exists(conn, "jarvis_history_migration_runs")
+                and conn.execute(
+                    "SELECT 1 FROM jarvis_history_migration_runs "
+                    "WHERE migration_key='legacy_owner_history_v1'"
+                ).fetchone()
+            )
+    except Exception as exc:
+        print(
+            "Jarvis startup history-state check failed; skipping heavy export "
+            f"and starting incremental sync: {type(exc).__name__}",
+            flush=True,
+        )
+        _start_legacy_history_sync()
+        return {"skipped": True, "reason": "migration_state_unavailable"}
+    if already_imported:
+        print(
+            "Jarvis legacy owner history already imported; skipping heavy startup export",
+            flush=True,
+        )
+        _start_legacy_history_sync()
+        return {"skipped": True, "already_imported": True}
     result = restore_from_legacy()
     _start_legacy_history_sync()
     return result
