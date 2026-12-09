@@ -88,7 +88,6 @@ def jarvis_peer_context(asset, timeframe):
         # Archived Discord scanner outcomes are a separate long-run prior.
         # Corrected FLIPs stay separate and are not counted as losses or wins.
         archived=payload.get("historical_performance") or {}
-        archived=payload.get("historical_performance") or {}
         for record in archived.get("bots",[]) if isinstance(archived.get("bots",[]),list) else []:
             peer=str(record.get("bot","")).lower()
             if not peer or peer=="multi":continue
