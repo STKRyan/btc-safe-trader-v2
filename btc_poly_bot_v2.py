@@ -18,6 +18,7 @@ import sqlite3
 import sys
 import time
 from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Optional
 
 import requests
@@ -60,6 +61,138 @@ DB_PATH = os.getenv("BTC_BOT_DB", "btc_poly_v2.sqlite3")
 
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "BTC-Conservative-Paper-Bot/2.0"})
+
+JARVIS_KNOWLEDGE_URL = os.getenv("JARVIS_KNOWLEDGE_URL", "").strip()
+JARVIS_KNOWLEDGE_TOKEN = os.getenv("JARVIS_KNOWLEDGE_TOKEN", "").strip()
+_JARVIS_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="btc-jarvis-memory")
+_JARVIS_LAST_PUBLISH = {}
+_JARVIS_PEER_CACHE = {}
+_JARVIS_LAST_ERROR = 0.0
+
+def _jarvis_headers() -> dict:
+    return {"x-jarvis-token": JARVIS_KNOWLEDGE_TOKEN}
+
+def jarvis_peer_evidence(asset: str, minutes: int) -> dict:
+    """Read recent peer-brain evidence; stale or self-authored events never vote."""
+    key = (str(asset).upper(), int(minutes))
+    stamp = time.time()
+    cached = _JARVIS_PEER_CACHE.get(key)
+    if cached and stamp - cached[0] < 5:
+        return cached[1]
+    result = {"score": 0, "sources": [], "age_seconds": None}
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
+        return result
+    try:
+        response = SESSION.get(JARVIS_KNOWLEDGE_URL,
+            params={"asset": key[0], "timeframe": key[1], "limit": 24},
+            headers=_jarvis_headers(), timeout=1.8)
+        response.raise_for_status()
+        latest = {}
+        for event in response.json().get("events", []):
+            bot = str(event.get("bot", "")).lower()
+            side = str(event.get("side", "")).upper()
+            if bot in ("", "btc") or event.get("event_type") != "market_snapshot" or side not in ("UP", "DOWN"):
+                continue
+            try:
+                received = datetime.fromisoformat(str(event.get("received_at", "")).replace("Z", "+00:00"))
+                age = (datetime.now(timezone.utc) - received).total_seconds()
+            except Exception:
+                continue
+            if age < -15 or age > 180:
+                continue
+            if bot not in latest:
+                latest[bot] = {"side": side, "age_seconds": max(0, age)}
+        votes = sum(1 if item["side"] == "UP" else -1 for item in latest.values())
+        result = {"score": 1 if votes > 0 else -1 if votes < 0 else 0,
+                  "sources": sorted(latest.keys()),
+                  "age_seconds": round(min((v["age_seconds"] for v in latest.values()), default=0), 1)}
+    except Exception:
+        pass
+    _JARVIS_PEER_CACHE[key] = (stamp, result)
+    return result
+
+def _jarvis_post_btc_event(event: dict) -> None:
+    global _JARVIS_LAST_ERROR
+    try:
+        response = SESSION.post(JARVIS_KNOWLEDGE_URL, json=event,
+            headers=_jarvis_headers(), timeout=2.5)
+        response.raise_for_status()
+    except Exception as exc:
+        stamp = time.time()
+        if stamp - _JARVIS_LAST_ERROR > 60:
+            print("Jarvis BTC memory publish unavailable: " + type(exc).__name__, flush=True)
+            _JARVIS_LAST_ERROR = stamp
+
+def jarvis_publish_btc(conn, minutes: int, tech: dict, opinions: Optional[dict] = None,
+                       stats: Optional[dict] = None) -> None:
+    """Publish a compact BTC 5m/15m market snapshot without blocking the scan."""
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
+        return
+    minutes = int(minutes)
+    if minutes not in (5, 15):
+        return
+    stamp = time.time()
+    if stamp - _JARVIS_LAST_PUBLISH.get(minutes, 0) < 10:
+        return
+    _JARVIS_LAST_PUBLISH[minutes] = stamp
+    opinions = opinions or {}
+    side = str(tech.get("side", "WAIT")).upper()
+    if side not in ("UP", "DOWN"):
+        side = "WAIT"
+    row = conn.execute("SELECT initial_side, flip_count FROM btc_forecasts WHERE market_slug=? AND timeframe=? AND status='OPEN'",
+                       (market_slug(minutes), minutes)).fetchone()
+    features = {"rsi": float(tech.get("rsi", 50) or 50),
+        "move1": float(tech.get("move1", 0) or 0),
+        "move3": float(tech.get("move3", 0) or 0),
+        "move10": float(tech.get("move10", 0) or 0),
+        "volume_ratio": float(tech.get("vol_ratio", 0) or 0),
+        "range_position": float(tech.get("range_position", 50) or 50),
+        "range_pct": float(tech.get("range_pct", 0) or 0),
+        "last_price": float(tech.get("last_price", 0) or 0),
+        "flip_count": int(row["flip_count"] or 0) if row else 0,
+        "hold_meter": max(0, min(100, 100 - int(opinions.get("flip_risk", 50) or 50))),
+        "source_freshness": "live", "sample_interval_seconds": 1}
+    if stats:
+        features["polymarket_net_flow_pct"] = round(float(stats.get("imbalance", 0) or 0) * 100, 2)
+    event = {"bot": "btc", "asset": "BTC", "timeframe": minutes,
+        "event_type": "market_snapshot", "side": side,
+        "initial_side": str(row["initial_side"]) if row else side,
+        "score": max(-20, min(20, int(tech.get("score", 0) or 0))),
+        "market_score": max(-20, min(20, int(opinions.get("score", 0) or 0))),
+        "flip_risk": max(0, min(100, int(opinions.get("flip_risk", 50) or 50))),
+        "features": features}
+    try:
+        _JARVIS_POOL.submit(_jarvis_post_btc_event, event)
+    except RuntimeError:
+        pass
+
+def jarvis_publish_btc_settlement(row, outcome: str) -> None:
+    """Publish a resolved BTC window with its own original/current direction."""
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
+        return
+    try:
+        features = json.loads(row["features"] or "{}")
+        if not isinstance(features, dict): features = {}
+    except Exception:
+        features = {}
+    event = {"bot": "btc", "asset": "BTC", "timeframe": int(row["timeframe"]),
+        "event_type": "settled_outcome", "side": str(row["current_side"]),
+        "initial_side": str(row["initial_side"]),
+        "score": max(-20, min(20, int(features.get("score", 0) or 0))),
+        "market_score": 0, "flip_risk": 0, "outcome": outcome,
+        "features": {"rsi": float(features.get("rsi", 50) or 50),
+            "move1": float(features.get("move1", 0) or 0),
+            "move3": float(features.get("move3", 0) or 0),
+            "move10": float(features.get("move10", 0) or 0),
+            "volume_ratio": float(features.get("vol_ratio", 0) or 0),
+            "range_position": float(features.get("range_position", 50) or 50),
+            "last_price": float(features.get("last_price", 0) or 0),
+            "flip_count": int(row["flip_count"] or 0), "source_freshness": "settled"}}
+    try:
+        _JARVIS_POOL.submit(_jarvis_post_btc_event, event)
+    except RuntimeError:
+        pass
+
 
 
 def utc_now() -> datetime:
@@ -1264,6 +1397,7 @@ def resolve_btc_forecasts(conn: sqlite3.Connection) -> None:
                 (outcome, winning, utc_now().isoformat(), row["market_id"], row["timeframe"]),
             )
             conn.commit()
+            jarvis_publish_btc_settlement(row, outcome)
             print(f"BTC forecast resolved: {row['timeframe']}m {outcome} · flips={row['flip_count']}", flush=True)
         except Exception as exc:
             print(f"BTC forecast resolve error: {type(exc).__name__}: {exc}", flush=True)
@@ -1381,6 +1515,11 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
     side = "UP" if score >= 2 else "DOWN" if score <= -2 else "WAIT"
     primary = str(tech.get("side", "NEUTRAL"))
     agrees = side == primary and primary in ("UP", "DOWN")
+    peer = jarvis_peer_evidence("BTC", minutes)
+    if peer.get("score"):
+        score += int(peer["score"])
+        side = "UP" if score >= 2 else "DOWN" if score <= -2 else "WAIT"
+        agrees = side == primary and primary in ("UP", "DOWN")
     memory = btc_forecast_learning(conn, minutes)
     market_flips = 0
     if conn is not None and slug:
@@ -1392,6 +1531,8 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
     risk = 30
     if side != primary:
         risk += 22
+    if peer.get("score") and side != primary:
+        risk += 10
     if move1 * move3 < 0:
         risk += 12
     if (primary == "UP" and float(tech.get("rsi", 50)) >= 72) or (
@@ -1424,7 +1565,7 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
     )
     return {"side": side, "score": score, "agrees": agrees, "label": label,
             "flip_risk": risk, "market_flips": market_flips, "memory": memory,
-            "loss_guard":loss_guard,"debate": debate}
+            "loss_guard":loss_guard,"peer":peer,"debate": debate}
 
 def _live_market_odds(minutes: int) -> dict:
     """Cached current Polymarket UP/DOWN best-ask prices for dashboard meters."""
@@ -2074,6 +2215,8 @@ def scan_one(conn: sqlite3.Connection, minutes: int, tech: dict) -> None:
         return
     side = tech["side"]
     if side not in ("UP", "DOWN"):
+        neutral_opinion = second_opinion(tech, conn=conn, minutes=minutes, slug=slug)
+        jarvis_publish_btc(conn, minutes, tech, neutral_opinion)
         print(f"BTC {minutes}m neutral signal; no entry")
         wait_key = f"signal_v3:{slug}:{minutes}:WAIT"
         wait_message = (
@@ -2097,6 +2240,8 @@ def scan_one(conn: sqlite3.Connection, minutes: int, tech: dict) -> None:
     stats = book_stats(book) if book else None
     if not stats:
         print(f"No usable order book for {slug} {side}")
+        no_book_opinion = second_opinion(tech, conn=conn, minutes=minutes, slug=slug)
+        jarvis_publish_btc(conn, minutes, tech, no_book_opinion)
         hold, flip = hold_and_flip(0.0, int(tech["score"]), side, 0.0)
         alert_once(
             conn, f"status_v1:{slug}:{minutes}:NO_BOOK:{side}",
@@ -2109,6 +2254,7 @@ def scan_one(conn: sqlite3.Connection, minutes: int, tech: dict) -> None:
         )
         return
     opinions = second_opinion(tech, stats, conn=conn, minutes=minutes, slug=slug)
+    jarvis_publish_btc(conn, minutes, tech, opinions, stats)
     ask = stats["ask"]
     market_p = ask
     model_p = model_probability(int(tech["score"]), side)
