@@ -380,6 +380,7 @@ _BOT_HISTORY_STATS_CACHE_LOCK = threading.Lock()
 
 
 def _legacy_bot_history_stats(conn, asset, timeframe):
+    """Read recent bot outcomes for this exact market and horizon."""
     key = (str(asset).upper(), str(int(timeframe)))
     now = time.monotonic()
     with _BOT_HISTORY_STATS_CACHE_LOCK:
@@ -392,11 +393,11 @@ def _legacy_bot_history_stats(conn, asset, timeframe):
         COUNT(*) FILTER (WHERE outcome='LOSS') AS losses,
         COUNT(*) FILTER (WHERE outcome='FLIP') AS flips
       FROM jarvis_legacy_knowledge_events
-      WHERE upper(asset)=upper(%s) AND timeframe=%s
+      WHERE asset=%s AND timeframe=%s
         AND event_type='settled_outcome'
         AND received_at > now() - interval '30 days'
       GROUP BY bot
-    """, (asset, str(int(timeframe)))).fetchall()
+    """, (key[0], key[1])).fetchall()
     stats = {}
     for bot, wins, losses, flips in rows:
         wins, losses, flips = int(wins or 0), int(losses or 0), int(flips or 0)
@@ -406,51 +407,12 @@ def _legacy_bot_history_stats(conn, asset, timeframe):
             "sample": sample,
             "win_rate": round(wins / sample * 100.0, 1) if sample else None,
         }
-    # Prefer the original scanner's own settled forecast journal when it has
-    # enough evidence. FLIPs stay separate and never enter the WIN/LOSS denominator.
-    has_sqlite_archive = conn.execute(
-        "SELECT to_regclass('public.jarvis_legacy_scanner_rows')"
-    ).fetchone()[0]
-    if has_sqlite_archive:
-        archived = conn.execute("""
-          WITH latest AS (
-            SELECT DISTINCT ON (row_data->>'market_id', row_data->>'timeframe')
-              upper(COALESCE(row_data->>'asset','')) AS asset,
-              upper(COALESCE(row_data->>'outcome','')) AS outcome
-            FROM jarvis_legacy_scanner_rows
-            WHERE source_table='forecast_journal'
-              AND row_data->>'timeframe'=%s
-              AND COALESCE(row_data->>'market_id','') <> ''
-            ORDER BY row_data->>'market_id', row_data->>'timeframe', source_row_id DESC
-          )
-          SELECT CASE WHEN GROUPING(asset)=1 THEN '__GLOBAL__' ELSE asset END AS scope,
-            COUNT(*) FILTER (WHERE outcome='WIN') AS wins,
-            COUNT(*) FILTER (WHERE outcome='LOSS') AS losses,
-            COUNT(*) FILTER (WHERE outcome='FLIP') AS flips
-          FROM latest
-          WHERE outcome IN ('WIN','LOSS','FLIP')
-          GROUP BY GROUPING SETS ((asset),())
-        """, (str(int(timeframe)),)).fetchall()
-        archived_stats = {}
-        for scope, wins, losses, flips in archived:
-            wins, losses, flips = int(wins or 0), int(losses or 0), int(flips or 0)
-            sample = wins + losses
-            archived_stats[str(scope).upper()] = {
-                "wins": wins, "losses": losses, "flips": flips,
-                "sample": sample,
-                "win_rate": round(wins / sample * 100.0, 1) if sample else None,
-                "history_source": "original_forecast_journal",
-            }
-        local = archived_stats.get(key[0], {})
-        global_stats = archived_stats.get("__GLOBAL__", {})
-        if int(local.get("sample", 0)) >= 20:
-            stats["multi"] = local
-        elif int(global_stats.get("sample", 0)) >= 20:
-            stats["multi"] = global_stats
+    # The legacy multi scanner is qualified separately below by its original
+    # per-market INITIAL_MAJORITY/MAJORITY brain-vote journal. Do not rescan the
+    # entire forecast archive once per asset and timeframe here.
     with _BOT_HISTORY_STATS_CACHE_LOCK:
         _BOT_HISTORY_STATS_CACHE[key] = (now, stats)
     return stats
-
 
 _LEGACY_MARKET_OBSERVATION_CACHE = {}
 _LEGACY_MARKET_OBSERVATION_CACHE_LOCK = threading.Lock()
