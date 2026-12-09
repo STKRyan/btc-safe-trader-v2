@@ -503,8 +503,18 @@ def _legacy_market_observation_stats(conn, asset, timeframe, side):
         return {"sample": 0, "wins": 0, "losses": 0, "flips": 0, "non_loss_rate": None}
 
 
+_LEGACY_BRAIN_VOTE_CACHE = {}
+_LEGACY_BRAIN_VOTE_CACHE_LOCK = threading.Lock()
+
+
 def _legacy_brain_vote_stats(conn, asset, timeframe):
     """Read original per-brain WIN/LOSS history for this exact market and horizon."""
+    key = (str(asset).upper(), str(int(timeframe)))
+    now = time.monotonic()
+    with _LEGACY_BRAIN_VOTE_CACHE_LOCK:
+        cached = _LEGACY_BRAIN_VOTE_CACHE.get(key)
+        if cached and now - cached[0] < 60.0:
+            return cached[1]
     try:
         rows = conn.execute("""
           WITH latest AS (
@@ -513,7 +523,7 @@ def _legacy_brain_vote_stats(conn, asset, timeframe):
             WHERE source_table='brain_vote_journal'
               AND upper(row_data->>'asset')=upper(%s)
               AND row_data->>'timeframe'=%s
-            ORDER BY row_data->>'id',source_row_id DESC
+            ORDER BY row_data->>'id', row_data->>'timeframe', source_row_id DESC
           )
           SELECT upper(row_data->>'brain') AS brain,
                  count(*) FILTER (WHERE upper(row_data->>'result')='WIN') AS wins,
@@ -531,11 +541,12 @@ def _legacy_brain_vote_stats(conn, asset, timeframe):
                 "wins": wins, "losses": losses, "sample": sample,
                 "win_rate": round(100.0 * wins / sample, 1) if sample else None,
             }
+        with _LEGACY_BRAIN_VOTE_CACHE_LOCK:
+            _LEGACY_BRAIN_VOTE_CACHE[key] = (now, result)
         return result
     except Exception as exc:
         print(f"JARVIS_ORIGINAL_BRAIN_HISTORY_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
         return {}
-
 
 def _legacy_snipe_history_stats(conn, asset, timeframe):
     """Read the original Snipe journal without mixing assets or horizons."""
@@ -602,6 +613,29 @@ def bot_brain_snapshot(conn, asset, timeframe):
     """Read the old bots' fresh, horizon-specific evidence as a cautious context source."""
     try:
         history = _legacy_bot_history_stats(conn, asset, timeframe)
+        original_brain_history = _legacy_brain_vote_stats(conn, asset, timeframe)
+        # The legacy multi scanner's own broad 30-day bot journal mixes several
+        # strategies. Qualify its fresh initial-side updates with the exact
+        # market/horizon INITIAL_MAJORITY history instead; use MAJORITY only
+        # when the newer initial journal has fewer than 20 resolved examples.
+        majority_basis = "INITIAL_MAJORITY"
+        majority_history = original_brain_history.get("INITIAL_MAJORITY", {})
+        if int(majority_history.get("sample", 0) or 0) < 20:
+            broader = original_brain_history.get("MAJORITY", {})
+            if int(broader.get("sample", 0) or 0) >= 20:
+                majority_basis = "MAJORITY"
+                majority_history = broader
+        if int(majority_history.get("sample", 0) or 0) >= 20:
+            old_multi = history.get("multi", {})
+            history["multi"] = {
+                **old_multi,
+                "wins": int(majority_history.get("wins", 0) or 0),
+                "losses": int(majority_history.get("losses", 0) or 0),
+                "flips": int(old_multi.get("flips", 0) or 0),
+                "sample": int(majority_history.get("sample", 0) or 0),
+                "win_rate": majority_history.get("win_rate"),
+                "history_source": f"original_brain_vote_journal:{majority_basis}",
+            }
         rows = conn.execute("""
           SELECT bot, side, initial_side, score, market_score, flip_risk,
                  EXTRACT(EPOCH FROM (now() - received_at)) AS age_seconds
@@ -634,6 +668,11 @@ def bot_brain_snapshot(conn, asset, timeframe):
             non_eligible += 1
     result = adjudicate_bot_signals(reports, timeframe, max_age_seconds=90.0)
     result["historical_reliability"] = history
+    result["legacy_majority_history"] = {
+        "basis": majority_basis,
+        "sample": int(majority_history.get("sample", 0) or 0),
+        "win_rate": majority_history.get("win_rate"),
+    }
     result["recent_bot_updates"] = len(rows)
     result["recent_non_eligible_updates"] = non_eligible
     if not reports:
