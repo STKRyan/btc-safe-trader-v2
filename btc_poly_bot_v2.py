@@ -103,7 +103,7 @@ def jarvis_publish(event: dict, force: bool = False) -> None:
     """Publish only sanitized market evidence to the private shared knowledge service."""
     if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
         return
-    key=(str(event.get("asset","BTC")).upper(),int(event.get("timeframe",5)),str(event.get("event_type","market_snapshot")))
+    key=(str(event.get("bot","btc")).lower(),str(event.get("asset","BTC")).upper(),int(event.get("timeframe",5)),str(event.get("event_type","market_snapshot")))
     now=time.time()
     if not force and now-_JARVIS_LAST_PUBLISH.get(key,0)<10:
         return
@@ -2215,8 +2215,43 @@ def update_btc_channel_message(conn: sqlite3.Connection, webhook_env: str, state
     except Exception as exc:
         print(f"{state_prefix} Discord update failed: {type(exc).__name__}: {exc}")
 
+def publish_btc_live_context(tech: dict, opinions: dict, minutes: int) -> None:
+    """Send BTC Live market context to Jarvis without creating a duplicate vote.
+
+    Crypto Radar is the directional publisher. BTC Live contributes the live
+    price/indicator tape as a WAIT/context-only event so it cannot double-count
+    the same underlying BTC signal as a second independent brain.
+    """
+    side = str(tech.get("side") or "WAIT").upper()
+    summary = (
+        f"BTC Live {minutes}m dashboard: price {tech.get('last_price')}; "
+        f"directional chart reading {side}; RSI {tech.get('rsi')}; "
+        f"moves 1m/3m/10m {tech.get('move1')}/{tech.get('move3')}/{tech.get('move10')}; "
+        f"range position {tech.get('range_position')}; "
+        f"independent second opinion {opinions.get('side','WAIT')}; "
+        f"flip risk {opinions.get('flip_risk',50)}. "
+        "Context only; verify against live venue feeds."
+    )
+    jarvis_publish({
+        "bot": "btc_live", "asset": "BTC", "timeframe": int(minutes),
+        "event_type": "market_snapshot", "side": "WAIT", "initial_side": "WAIT",
+        "score": 0, "market_score": 0,
+        "flip_risk": int(opinions.get("flip_risk", 50) or 50),
+        "features": {
+            "discord_channel": "btc-live",
+            "discord_summary": summary[:480],
+            "last_price": tech.get("last_price"),
+            "change_5m_pct": tech.get("move3"),
+            "change_15m_pct": tech.get("horizon_move_pct"),
+            "range_position": tech.get("range_position"),
+            "source_freshness": "checked",
+        },
+    })
+
+
 def update_btc_live_channel(conn: sqlite3.Connection, tech: dict, opinions: dict) -> None:
     """Mirror the existing 5-minute BTC terminal into its Discord message."""
+    publish_btc_live_context(tech, opinions, 5)
     embed = _dashboard_embed(conn, tech, opinions, minutes=5, dashboard_name="BTC LIVE")
     update_btc_channel_message(conn, "DISCORD_BTC_LIVE_WEBHOOK_URL",
                                "btc_live_dashboard", embed, DISCORD_DASHBOARD_UPDATE_SECONDS)
@@ -2224,6 +2259,7 @@ def update_btc_live_channel(conn: sqlite3.Connection, tech: dict, opinions: dict
 
 def update_btc_15m_live_channel(conn: sqlite3.Connection, tech: dict, opinions: dict) -> None:
     """Create and refresh a separate 15-minute Polymarket BTC dashboard message."""
+    publish_btc_live_context(tech, opinions, 15)
     embed = _dashboard_embed(conn, tech, opinions, minutes=15, dashboard_name="BTC LIVE")
     update_btc_channel_message(conn, "DISCORD_BTC_LIVE_WEBHOOK_URL",
                                "btc_live_15m_dashboard", embed, DISCORD_DASHBOARD_UPDATE_SECONDS)
@@ -2354,7 +2390,14 @@ def scan_one(conn: sqlite3.Connection, minutes: int, tech: dict) -> None:
             "coinbase_net_flow_pct":coinbase.get("net_flow_pct"),
             "coinbase_imbalance":coinbase.get("imbalance"),
             "polymarket_net_flow_pct":flow.get("net_flow_pct"),
-            "source_freshness":"checked"}
+            "source_freshness":"checked",
+            "discord_channel":"crypto-radar",
+            "discord_summary":(
+                f"Crypto Radar BTC {minutes}m market snapshot: {tech.get('side','WAIT')} "
+                f"with chart score {tech.get('chart_score',tech.get('score',0))}; "
+                f"RSI {tech.get('rsi')}; short moves {tech.get('move1')} / {tech.get('move3')}; "
+                f"flip risk {opinions.get('flip_risk',50)}. Market feed evidence, not an instruction."
+            )}
     })
     ask = stats["ask"]
     market_p = ask
