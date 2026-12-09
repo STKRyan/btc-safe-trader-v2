@@ -2709,15 +2709,10 @@ def practice_performance(request: FastAPIRequest):
             # Preserve the original scanner's resolved INITIAL_MAJORITY record as
             # a separate historical baseline. Never blend it into the fresh run W/L.
             legacy_rows = conn.execute("""
-                SELECT row_data->>'asset', row_data->>'timeframe',
-                       count(*) FILTER (WHERE upper(row_data->>'result')='WIN'),
-                       count(*) FILTER (WHERE upper(row_data->>'result')='LOSS')
-                FROM jarvis_legacy_scanner_rows
-                WHERE source_table='brain_vote_journal'
-                  AND row_data->>'brain'='INITIAL_MAJORITY'
-                  AND upper(row_data->>'status')='RESOLVED'
-                  AND upper(row_data->>'result') IN ('WIN','LOSS')
-                GROUP BY row_data->>'asset', row_data->>'timeframe'
+                SELECT asset,timeframe,wins,losses
+                FROM jarvis_historical_performance_summary
+                WHERE report_type='initial_majority'
+                ORDER BY asset,timeframe
             """).fetchall()
             historical_baseline = {}
             for legacy_asset, legacy_tf, legacy_wins, legacy_losses in legacy_rows:
@@ -2729,13 +2724,9 @@ def practice_performance(request: FastAPIRequest):
                     "source": "archived_original_initial_majority",
                 }
             historical_totals = conn.execute("""
-                SELECT count(*) FILTER (WHERE upper(row_data->>'result')='WIN'),
-                       count(*) FILTER (WHERE upper(row_data->>'result')='LOSS'),
-                       count(*) FILTER (WHERE upper(row_data->>'result')='FLIP')
-                FROM jarvis_legacy_scanner_rows
-                WHERE source_table='brain_vote_journal'
-                  AND row_data->>'brain'='INITIAL_MAJORITY'
-                  AND upper(row_data->>'status')='RESOLVED'
+                SELECT COALESCE(sum(wins),0),COALESCE(sum(losses),0),COALESCE(sum(flips),0)
+                FROM jarvis_historical_performance_summary
+                WHERE report_type='initial_majority'
             """).fetchone()
             historical_wins, historical_losses, historical_flips = [int(v or 0) for v in historical_totals]
             historical_decisive = historical_wins + historical_losses
@@ -2747,14 +2738,10 @@ def practice_performance(request: FastAPIRequest):
                 "source": "archived_original_initial_majority",
             }
             historical_brains_rows = conn.execute("""
-                SELECT row_data->>'brain',
-                       count(*) FILTER (WHERE upper(row_data->>'result')='WIN'),
-                       count(*) FILTER (WHERE upper(row_data->>'result')='LOSS'),
-                       count(*) FILTER (WHERE upper(row_data->>'status')='OPEN')
-                FROM jarvis_legacy_scanner_rows
-                WHERE source_table='brain_vote_journal'
-                GROUP BY row_data->>'brain'
-                ORDER BY row_data->>'brain'
+                SELECT brain,wins,losses,open_count
+                FROM jarvis_historical_performance_summary
+                WHERE report_type='brain'
+                ORDER BY brain
             """).fetchall()
             historical_brains = []
             for brain_name, brain_wins, brain_losses, brain_open in historical_brains_rows:
@@ -2766,15 +2753,10 @@ def practice_performance(request: FastAPIRequest):
                     "win_rate": round(bw / decisive * 100, 2) if decisive else None,
                 })
             scanner_rows = conn.execute("""
-                SELECT row_data->>'asset', row_data->>'timeframe',
-                       count(*) FILTER (WHERE upper(row_data->>'outcome')='WIN'),
-                       count(*) FILTER (WHERE upper(row_data->>'outcome')='LOSS'),
-                       count(*) FILTER (WHERE upper(row_data->>'outcome')='FLIP')
-                FROM jarvis_legacy_scanner_rows
-                WHERE source_table='forecast_journal'
-                  AND upper(row_data->>'status')='RESOLVED'
-                GROUP BY row_data->>'asset', row_data->>'timeframe'
-                ORDER BY row_data->>'asset', row_data->>'timeframe'
+                SELECT asset,timeframe,wins,losses,flips
+                FROM jarvis_historical_performance_summary
+                WHERE report_type='forecast'
+                ORDER BY asset,timeframe
             """).fetchall()
             historical_scanner_markets = []
             scanner_wins = scanner_losses = scanner_flips = 0
