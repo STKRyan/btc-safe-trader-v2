@@ -1098,6 +1098,7 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
         from psycopg.types.json import Jsonb
         def write():
             with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+                conn.execute("SELECT pg_advisory_xact_lock(hashtext('jarvis_knowledge_ingest'))")
                 conn.execute("""
                     CREATE TABLE IF NOT EXISTS jarvis_knowledge_events (
                       id BIGSERIAL PRIMARY KEY,
