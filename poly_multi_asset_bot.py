@@ -3420,15 +3420,6 @@ def cycle(c):
                     "peer sources conflict" if initial_standpoint=="MIXED" else
                     "no clean directional chart edge yet"
                 )
-                # Restore the legacy fast directional forecast from the original main branch.
-                # This publishes a provisional chart call; paper-entry safeguards remain separate.
-                if (candidate_side not in ("UP","DOWN") and tech_side in ("UP","DOWN")
-                        and not (tech.get("peer_conflict") and max(int(tech.get("up_votes",0) or 0),int(tech.get("down_votes",0) or 0))<4)):
-                    side_votes=int(tech.get("up_votes",0) or 0) if tech_side=="UP" else int(tech.get("down_votes",0) or 0)
-                    opposite_votes=int(tech.get("down_votes",0) or 0) if tech_side=="UP" else int(tech.get("up_votes",0) or 0)
-                    if side_votes>=2 and side_votes>opposite_votes:
-                        candidate_side=tech_side
-                        flip_reason=f"EARLY TECHNICAL CALL {tech_side} · {side_votes}/5 votes · provisional directional evidence"
                 # A fresh, multi-source adaptive reversal takes priority over the
                 # initial snapshot so the forecast can correct itself immediately.
                 if adaptive_immediate and adaptive_side in ("UP","DOWN") and adaptive_side!=candidate_side:
