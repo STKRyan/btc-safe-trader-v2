@@ -93,7 +93,7 @@ _REMOTE_KNOWLEDGE_CACHE = {}
 _REMOTE_KNOWLEDGE_CACHE_LOCK = threading.Lock()
 _REMOTE_KNOWLEDGE_REFRESH_LOCK = threading.Lock()
 _REMOTE_KNOWLEDGE_LAST_REFRESH = 0.0
-_REMOTE_KNOWLEDGE_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="jarvis-peer-knowledge")
+_REMOTE_KNOWLEDGE_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="jarvis-peer-knowledge")
 _REMOTE_KNOWLEDGE_LOGGED = set()
 _REMOTE_KNOWLEDGE_LAST_ERROR = 0.0
 _REMOTE_KNOWLEDGE_ERROR_LOCK = threading.Lock()
@@ -110,7 +110,7 @@ def _fetch_remote_jarvis_knowledge(asset, timeframe):
             "x-jarvis-token": JARVIS_KNOWLEDGE_TOKEN,
             "Accept": "application/json",
         })
-        with urlopen(request, timeout=3) as response:
+        with urlopen(request, timeout=10) as response:
             payload = json.loads(response.read().decode("utf-8"))
         events = payload.get("events", []) if isinstance(payload, dict) else []
         if not isinstance(events, list):
@@ -148,7 +148,7 @@ def _schedule_remote_jarvis_knowledge_refresh():
         return
     now = time.monotonic()
     with _REMOTE_KNOWLEDGE_REFRESH_LOCK:
-        if now - _REMOTE_KNOWLEDGE_LAST_REFRESH < 15:
+        if now - _REMOTE_KNOWLEDGE_LAST_REFRESH < 45:
             return
         _REMOTE_KNOWLEDGE_LAST_REFRESH = now
     for remote_asset in ASSETS:
