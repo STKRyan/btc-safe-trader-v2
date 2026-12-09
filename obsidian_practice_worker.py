@@ -2532,7 +2532,7 @@ def scan_member_auto_paper_trades(conn):
                         previous_initial = initial_direction_cache.get((asset, timeframe)) if requested_strategy == "initial" else None
                         initial_reversal_pending = bool(
                             requested_strategy == "initial" and jarvis_initial_reversal_pending(
-                                previous_initial, evidence["direction"], votes, active, score, 80
+                                previous_initial, evidence["direction"], votes, active, score, 75
                             )
                         )
                         display_qualified = bool(
