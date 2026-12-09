@@ -643,7 +643,14 @@ def bot_brain_snapshot(conn, asset, timeframe):
     # so the shared packet keeps one fresh item per source/channel/market/window.
     discord_context_by_key = {}
     non_eligible = 0
-    for bot, side, initial_side, score, market_score, flip_risk, age_seconds, features in rows:
+    for row in rows:
+        # Production rows include JSONB features; older test/adapter rows may
+        # still return the original seven-column shape.
+        if len(row) >= 8:
+            bot, side, initial_side, score, market_score, flip_risk, age_seconds, features = row[:8]
+        else:
+            bot, side, initial_side, score, market_score, flip_risk, age_seconds = row[:7]
+            features = {}
         bot_key = str(bot or "").lower()
         features = features if isinstance(features, dict) else {}
         # Discord observations are shared as untrusted, timestamped context to
