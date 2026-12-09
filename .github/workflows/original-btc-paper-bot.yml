@@ -1,5 +1,7 @@
 name: Original BTC Paper Bot
 
+# Jarvis shared memory is authenticated by the repository secret below.
+
 on:
   push:
     paths:
