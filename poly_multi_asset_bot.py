@@ -52,7 +52,7 @@ def jarvis_peer_context(asset, timeframe):
         response=requests.get(JARVIS_KNOWLEDGE_URL,
             params={"asset":key[0],"timeframe":key[1],"limit":24},
             headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
-        response.raise_for_status();events=response.json().get("events",[])
+        response.raise_for_status();payload=response.json();events=payload.get("events",[])
         latest={}; settled={}
         for event in events:
             bot=str(event.get("bot","")).lower()
@@ -85,6 +85,26 @@ def jarvis_peer_context(asset, timeframe):
         trusted=[h for h in history.values() if h["sample"]>=10 and h["win_rate"] is not None]
         if trusted and sum(h["win_rate"] for h in trusted)/len(trusted)<45:
             score=0.0
+        # Archived Discord scanner outcomes are a separate long-run prior.
+        # Corrected FLIPs stay separate and are not counted as losses or wins.
+        archived=payload.get("historical_performance") or {}
+        forecast=archived.get("forecast") or {}
+        archive_sample=int(forecast.get("wins",0) or 0)+int(forecast.get("losses",0) or 0)
+        if archive_sample:
+            history["multi_archive"]={
+                "sample":archive_sample,"wins":int(forecast.get("wins",0) or 0),
+                "flips":int(forecast.get("flips",0) or 0),
+                "losses":int(forecast.get("losses",0) or 0),
+                "win_rate":forecast.get("win_rate")
+            }
+        majority=next((row for row in archived.get("brains",[]) if row.get("brain")=="INITIAL_MAJORITY"),None)
+        if majority and int(majority.get("sample",0) or 0):
+            history["multi_initial_majority"]={
+                "sample":int(majority.get("sample",0) or 0),
+                "wins":int(majority.get("wins",0) or 0),
+                "losses":int(majority.get("losses",0) or 0),
+                "win_rate":majority.get("win_rate")
+            }
         result={"events":list(latest.values()),"score":score,
                 "side":"UP" if score>0.25 else "DOWN" if score< -0.25 else "WAIT",
                 "sources":list(latest.keys()),"history":history}
@@ -1017,6 +1037,14 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     if peer_side in ("UP","DOWN"):
         if peer_side==side:support.append("peer Jarvis brain confirms "+peer_side+" from "+", ".join(peer_sources))
         else:objections.append("peer Jarvis brain disagrees: "+peer_side+" from "+", ".join(peer_sources))
+    historical=(peer_context.get("history") or {}).get("multi_initial_majority") or (peer_context.get("history") or {}).get("multi_archive") or {}
+    historical_sample=int(historical.get("sample",0) or 0)
+    historical_rate=historical.get("win_rate")
+    if historical_sample>=30 and historical_rate is not None:
+        if float(historical_rate)>=65:
+            support.append(f"archived {tf}m majority history {float(historical_rate):.1f}% from {historical_sample} resolved calls")
+        elif float(historical_rate)<50:
+            objections.append(f"archived {tf}m majority history weak at {float(historical_rate):.1f}% from {historical_sample} calls")
     if m1*sign>0 and m3*sign>0: support.append("1m/3m momentum aligned")
     else: objections.append("short momentum conflicts")
     if m10*sign>0: support.append("10m trend supports")
