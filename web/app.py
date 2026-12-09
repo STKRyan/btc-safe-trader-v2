@@ -1066,7 +1066,9 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
         "market_structure", "trend", "higher_high", "higher_low", "lower_high", "lower_low",
         # Discord text is stored only as quoted, untrusted market context. It is
         # never executable instruction and never overrides live exchange data.
-        "discord_summary", "discord_channel", "discord_message_id", "discord_guild"
+        "discord_summary", "discord_channel", "discord_message_id", "discord_guild",
+        "last_price", "change_5m_pct", "change_15m_pct", "range_high",
+        "range_low", "candle_count", "sample_interval_seconds", "price_change_pct"
     }
     for key, value in features.items():
         if key in allowed_feature_keys and isinstance(value, (str, int, float, bool, type(None))):
