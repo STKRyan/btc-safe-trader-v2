@@ -2437,10 +2437,17 @@ async function refreshPracticePerformance(){
   if(isOwner){
    const run=data.run;
    if(!run){
-    status.textContent='No Obsidian owner practice run has been recorded yet.';
-    kpis.innerHTML='<div class="empty">No owner practice run is currently recorded.</div>';
-    history.innerHTML='<tr><td colspan="7">No paper trades yet.</td></tr>';
-    if(breakdown)breakdown.innerHTML='<div class="empty">No settled timeframe results yet.</div>';
+    const summary=data.historical_summary||{},historical=data.historical_baseline||{},assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
+    const historicalCards=assets.flatMap(asset=>['5','15'].map(tf=>{
+     const x=(historical[asset]||{})[tf];
+     if(!x||!x.settled)return '';
+     return '<article class="master-kpi"><small>'+asset+' · '+tf+'M · HISTORICAL BASELINE</small><b>'+x.win_rate+'%</b><span>'+x.wins+'W · '+x.losses+'L · '+x.settled+' DECISIVE · ORIGINAL MAJORITY</span></article>';
+    })).join('');
+    const rate=summary.win_rate==null?'—':summary.win_rate+'%';
+    kpis.innerHTML='<article class="master-kpi"><small>HISTORICAL WIN RATE</small><b>'+rate+'</b></article><article class="master-kpi"><small>HISTORICAL WINS</small><b>'+Number(summary.wins||0).toLocaleString()+'</b></article><article class="master-kpi"><small>HISTORICAL LOSSES</small><b>'+Number(summary.losses||0).toLocaleString()+'</b></article><article class="master-kpi"><small>SETTLED · FLIPS SEPARATE</small><b>'+Number(summary.settled||0).toLocaleString()+' · '+Number(summary.flips||0)+' FLIPS</b></article>';
+    status.textContent='RESTORED ORIGINAL MAJORITY HISTORY · HISTORICAL BASELINE ONLY · NEW PRACTICE RUN NOT STARTED';
+    history.innerHTML='<tr><td colspan="7">No new practice-run trades yet. Historical Discord scanner results are shown above.</td></tr>';
+    if(breakdown)breakdown.innerHTML='<div class="master-section-label" style="grid-column:1/-1">RESTORED HISTORICAL ACCURACY · ORIGINAL MAJORITY · FLIPS EXCLUDED FROM WIN-RATE DENOMINATOR</div>'+historicalCards;
     return;
    }
    const rate=run.win_rate===null?'—':run.win_rate+'%';
