@@ -110,7 +110,7 @@ class TimeframeBrainTests(unittest.TestCase):
         self.assertEqual(result["side"], "UP")
 
 
-    def test_initial_forecast_does_not_reverse_on_a_non_unanimous_majority(self):
+    def test_initial_forecast_reverses_on_a_confirmed_two_of_three_majority(self):
         evidence = {
             "direction": "DOWN",
             "brain_consensus": {"votes": 2, "active_brains": 3},
@@ -118,9 +118,9 @@ class TimeframeBrainTests(unittest.TestCase):
             "flip_risk_meter_pct": 25,
             "secondary_veto": {},
         }
-        self.assertFalse(worker.initial_reversal_is_confirmed("UP", evidence))
+        self.assertTrue(worker.initial_reversal_is_confirmed("UP", evidence))
 
-    def test_initial_forecast_reverses_only_after_unanimous_high_quality_confirmation(self):
+    def test_unanimous_high_quality_confirmation_also_allows_reversal(self):
         evidence = {
             "direction": "DOWN",
             "brain_consensus": {"votes": 3, "active_brains": 3},
