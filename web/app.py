@@ -2705,9 +2705,7 @@ def practice_performance(request: FastAPIRequest):
                     FROM obsidian_practice_runs
                     ORDER BY started_at DESC LIMIT 1
                 """).fetchone()
-            if not run:
-                return {"ok": True, "run": None, "calls": []}
-            run_id,status,mode,target,started_at,finished_at = run
+            # Keep the archived original-majority record visible even before a new practice run exists.
             # Preserve the original scanner's resolved INITIAL_MAJORITY record as
             # a separate historical baseline. Never blend it into the fresh run W/L.
             legacy_rows = conn.execute("""
@@ -2730,6 +2728,28 @@ def practice_performance(request: FastAPIRequest):
                     "win_rate": round(legacy_wins / decisive * 100, 1) if decisive else None,
                     "source": "archived_original_initial_majority",
                 }
+            historical_totals = conn.execute("""
+                SELECT count(*) FILTER (WHERE upper(row_data->>'result')='WIN'),
+                       count(*) FILTER (WHERE upper(row_data->>'result')='LOSS'),
+                       count(*) FILTER (WHERE upper(row_data->>'result')='FLIP')
+                FROM jarvis_legacy_scanner_rows
+                WHERE source_table='brain_vote_journal'
+                  AND row_data->>'brain'='INITIAL_MAJORITY'
+                  AND upper(row_data->>'status')='RESOLVED'
+            """).fetchone()
+            historical_wins, historical_losses, historical_flips = [int(v or 0) for v in historical_totals]
+            historical_decisive = historical_wins + historical_losses
+            historical_summary = {
+                "wins": historical_wins, "losses": historical_losses,
+                "flips": historical_flips, "settled": historical_decisive + historical_flips,
+                "decisive": historical_decisive,
+                "win_rate": round(historical_wins / historical_decisive * 100, 1) if historical_decisive else None,
+                "source": "archived_original_initial_majority",
+            }
+            if not run:
+                return {"ok": True, "run": None, "historical_baseline": historical_baseline,
+                        "historical_summary": historical_summary, "calls": []}
+            run_id,status,mode,target,started_at,finished_at = run
             stats = conn.execute("""
                 SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
                        count(*) FILTER (WHERE outcome='WIN'),
@@ -2965,6 +2985,7 @@ def practice_performance(request: FastAPIRequest):
                 "breakdown": breakdown,
                 "timeframes": timeframes,
                 "historical_baseline": historical_baseline,
+                "historical_summary": historical_summary,
                 "calls": history,
             }
     except Exception as exc:
