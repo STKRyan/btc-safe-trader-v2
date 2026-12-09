@@ -452,10 +452,21 @@ def _legacy_bot_history_stats(conn, asset, timeframe):
     return stats
 
 
+_LEGACY_MARKET_OBSERVATION_CACHE = {}
+_LEGACY_MARKET_OBSERVATION_CACHE_LOCK = threading.Lock()
+
+
 def _legacy_market_observation_stats(conn, asset, timeframe, side):
     """Learn whether this asset/horizon/side historically survived settlement."""
+    side = str(side or "").upper()
     if side not in ("UP", "DOWN"):
         return {"sample": 0, "wins": 0, "losses": 0, "flips": 0, "non_loss_rate": None}
+    key = (str(asset).upper(), str(int(timeframe)), side)
+    now = time.monotonic()
+    with _LEGACY_MARKET_OBSERVATION_CACHE_LOCK:
+        cached = _LEGACY_MARKET_OBSERVATION_CACHE.get(key)
+        if cached and now - cached[0] < 60.0:
+            return cached[1]
     try:
         row = conn.execute("""
           WITH latest_forecast AS (
@@ -493,11 +504,14 @@ def _legacy_market_observation_stats(conn, asset, timeframe, side):
         """, (str(asset).upper(), str(int(timeframe)),
               str(asset).upper(), str(int(timeframe)), side)).fetchone()
         sample, wins, losses, flips = (int(v or 0) for v in row)
-        return {
+        result = {
             "sample": sample, "wins": wins, "losses": losses, "flips": flips,
             "non_loss_rate": round(100.0 * (wins + flips) / sample, 1) if sample else None,
             "history_source": "original_observations_joined_to_forecast_settlements",
         }
+        with _LEGACY_MARKET_OBSERVATION_CACHE_LOCK:
+            _LEGACY_MARKET_OBSERVATION_CACHE[key] = (now, result)
+        return result
     except Exception as exc:
         print(f"JARVIS_ORIGINAL_MARKET_HISTORY_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
         return {"sample": 0, "wins": 0, "losses": 0, "flips": 0, "non_loss_rate": None}
