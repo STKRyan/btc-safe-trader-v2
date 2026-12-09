@@ -71,6 +71,53 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
                 self.assertFalse(worker.specialist_market_allowed(asset, timeframe))
 
 
+class LegacyMajorityHistoryTests(unittest.TestCase):
+    def test_legacy_multi_brain_uses_asset_and_timeframe_majority_history(self):
+        class Cursor:
+            def fetchall(self):
+                return []
+
+        class Connection:
+            def execute(self, *_args):
+                return Cursor()
+
+        broad_history = {
+            "multi": {"wins": 765, "losses": 726, "flips": 438,
+                      "sample": 1491, "win_rate": 51.3},
+        }
+        original_history = {
+            "INITIAL_MAJORITY": {"wins": 30, "losses": 10, "sample": 40, "win_rate": 75.0},
+        }
+        with patch.object(worker, "_legacy_bot_history_stats", return_value=broad_history), \
+             patch.object(worker, "_legacy_brain_vote_stats", return_value=original_history):
+            result = worker.bot_brain_snapshot(Connection(), "BTC", 5)
+        self.assertEqual(result["legacy_majority_history"]["basis"], "INITIAL_MAJORITY")
+        self.assertEqual(result["historical_reliability"]["multi"]["win_rate"], 75.0)
+        self.assertEqual(
+            result["historical_reliability"]["multi"]["history_source"],
+            "original_brain_vote_journal:INITIAL_MAJORITY",
+        )
+
+    def test_legacy_multi_falls_back_to_majority_when_initial_sample_is_small(self):
+        class Cursor:
+            def fetchall(self):
+                return []
+
+        class Connection:
+            def execute(self, *_args):
+                return Cursor()
+
+        original_history = {
+            "INITIAL_MAJORITY": {"wins": 10, "losses": 0, "sample": 10, "win_rate": 100.0},
+            "MAJORITY": {"wins": 32, "losses": 8, "sample": 40, "win_rate": 80.0},
+        }
+        with patch.object(worker, "_legacy_bot_history_stats", return_value={"multi": {}}), \
+             patch.object(worker, "_legacy_brain_vote_stats", return_value=original_history):
+            result = worker.bot_brain_snapshot(Connection(), "BNB", 5)
+        self.assertEqual(result["legacy_majority_history"]["basis"], "MAJORITY")
+        self.assertEqual(result["historical_reliability"]["multi"]["win_rate"], 80.0)
+
+
 class InitialMajorityCallTests(unittest.TestCase):
     @patch.object(worker, "market_research_snapshot", return_value={"available": False})
     @patch.object(worker, "build_context_brain", return_value={
