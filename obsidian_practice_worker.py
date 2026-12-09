@@ -637,7 +637,17 @@ def bot_brain_snapshot(conn, asset, timeframe):
             "score": score, "market_score": market_score,
             "flip_risk": flip_risk, "timeframe": int(timeframe),
         }
-        report = legacy_bot_signal_report(event, history.get(bot_key, {}))
+        bot_history = history.get(bot_key, {})
+        # The original multi scanner's combined_score is a signed small
+        # integer, not a 0-100 confidence score. Its own per-market
+        # INITIAL_MAJORITY history supplies the reliability gate, so use
+        # a one-point directional floor only for that exact legacy source.
+        legacy_majority_source = str(bot_history.get("history_source") or "").startswith(
+            "original_brain_vote_journal:"
+        )
+        report = legacy_bot_signal_report(
+            event, bot_history, min_score=1.0 if bot_key == "multi" and legacy_majority_source else 3.0
+        )
         if report:
             reports.append((report, age_seconds))
         else:
