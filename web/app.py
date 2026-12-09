@@ -2799,7 +2799,9 @@ def practice_performance(request: FastAPIRequest):
             }
             if not run:
                 return {"ok": True, "run": None, "historical_baseline": historical_baseline,
-                        "historical_summary": historical_summary, "historical_brains": historical_brains,\n                        "historical_scanner_summary": historical_scanner_summary,\n                        "historical_scanner_markets": historical_scanner_markets, "calls": []}
+                        "historical_summary": historical_summary, "historical_brains": historical_brains,
+                        "historical_scanner_summary": historical_scanner_summary,
+                        "historical_scanner_markets": historical_scanner_markets, "calls": []}
             run_id,status,mode,target,started_at,finished_at = run
             stats = conn.execute("""
                 SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
@@ -3037,6 +3039,9 @@ def practice_performance(request: FastAPIRequest):
                 "timeframes": timeframes,
                 "historical_baseline": historical_baseline,
                 "historical_summary": historical_summary,
+                "historical_brains": historical_brains,
+                "historical_scanner_summary": historical_scanner_summary,
+                "historical_scanner_markets": historical_scanner_markets,
                 "calls": history,
             }
     except Exception as exc:
