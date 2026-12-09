@@ -639,7 +639,9 @@ def bot_brain_snapshot(conn, asset, timeframe):
             "reason": "Legacy bot knowledge feed is not available: " + type(exc).__name__,
         }
     reports = []
-    discord_context = []
+    # De-duplicate repeated updates from the two deployed multi-scanner workers
+    # so the shared packet keeps one fresh item per source/channel/market/window.
+    discord_context_by_key = {}
     non_eligible = 0
     for bot, side, initial_side, score, market_score, flip_risk, age_seconds, features in rows:
         bot_key = str(bot or "").lower()
@@ -649,7 +651,7 @@ def bot_brain_snapshot(conn, asset, timeframe):
         # was posted; only the existing per-source history/evidence gate can
         # admit a directional vote.
         if features.get("discord_channel") or features.get("discord_summary"):
-            discord_context.append({
+            context_item = {
                 "source": bot_key,
                 "channel": str(features.get("discord_channel") or "")[:80],
                 "guild": str(features.get("discord_guild") or "")[:80],
@@ -668,7 +670,14 @@ def bot_brain_snapshot(conn, asset, timeframe):
                     key: value for key, value in features.items()
                     if isinstance(value, (str, int, float, bool, type(None)))
                 },
-            })
+            }
+            context_key = (
+                bot_key,
+                context_item["channel"],
+                context_item["asset"],
+                context_item["timeframe"],
+            )
+            discord_context_by_key[context_key] = context_item
         event = {
             "bot": bot_key, "side": side, "initial_side": initial_side,
             "score": score, "market_score": market_score,
@@ -698,6 +707,10 @@ def bot_brain_snapshot(conn, asset, timeframe):
     }
     result["recent_bot_updates"] = len(rows)
     result["recent_non_eligible_updates"] = non_eligible
+    discord_context = sorted(
+        discord_context_by_key.values(),
+        key=lambda item: item.get("age_seconds", 0),
+    )
     result["discord_context"] = discord_context[:20]
     result["discord_context_count"] = len(discord_context)
     if not reports:
