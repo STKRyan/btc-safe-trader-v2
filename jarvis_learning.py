@@ -373,12 +373,14 @@ def strategy_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sa
     return rate >= 50.0, sample, round(rate, 1)
 
 
-def load_strategy_stats(conn, user_id, asset=None):
+def load_strategy_stats(conn, user_id, asset=None, reconcile=True):
     # Reconcile missing legacy settlements before reading market scoreboards.
-    # Existing journal rows are immutable; inserts are idempotent and preserve outcomes.
-    from jarvis_strategy_accounts import ensure_accounts
-    ensure_accounts(conn, [user_id])
-    sync_closed_positions_to_journal(conn, user_id, asset=asset)
+    # The dashboard calls this once per asset; callers can reconcile once up front
+    # and pass reconcile=False for subsequent read-only market summaries.
+    if reconcile:
+        from jarvis_strategy_accounts import ensure_accounts
+        ensure_accounts(conn, [user_id])
+        sync_closed_positions_to_journal(conn, user_id, asset=asset)
     result = {}
     for strategy in STRATEGIES:
         params = [user_id, strategy]
