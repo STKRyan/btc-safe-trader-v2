@@ -111,9 +111,10 @@ def jarvis_peer_context(asset: str, timeframe: int) -> dict:
                 "losses":int(majority.get("losses",0) or 0),
                 "win_rate":majority.get("win_rate")
             }
+        brain_history=archived.get("brains",[]) if isinstance(archived.get("brains",[]),list) else []
         result={"events":list(latest.values()),"score":score,
                 "side":"UP" if score>0 else "DOWN" if score<0 else "WAIT",
-                "sources":list(latest.keys()),"history":history}
+                "sources":list(latest.keys()),"history":history,"brain_history":brain_history}
     except Exception:
         pass
     _JARVIS_CACHE[key]=(now,result)
@@ -1548,6 +1549,14 @@ def second_opinion(tech: dict, stats: Optional[dict] = None,
             rate=float(history["win_rate"])
             if rate>=60: peer_history_notes.append(f"{peer_bot} shared record {rate:.0f}% across {history['sample']} settled calls")
             elif rate<45: peer_history_notes.append(f"{peer_bot} shared record weak at {rate:.0f}% across {history['sample']} calls")
+    brain_records=[row for row in peer_context.get("brain_history",[]) if int(row.get("sample",0) or 0)>=50 and row.get("win_rate") is not None]
+    if brain_records:
+        strongest=max(brain_records,key=lambda row:float(row.get("win_rate",0) or 0))
+        weakest=min(brain_records,key=lambda row:float(row.get("win_rate",0) or 0))
+        if float(strongest.get("win_rate",0) or 0)>=65:
+            peer_history_notes.append(f"best archived sub-brain {strongest.get('brain')} {float(strongest['win_rate']):.1f}% ({int(strongest['sample'])} calls)")
+        if float(weakest.get("win_rate",0) or 0)<45:
+            peer_history_notes.append(f"weak archived sub-brain {weakest.get('brain')} {float(weakest['win_rate']):.1f}% ({int(weakest['sample'])} calls)")
     flow = flow or {}; exchange = exchange or {}; coinbase = coinbase or {}
     # Polymarket live contract tape: only fresh prints on the selected outcome count.
     flow_age, quote_age = flow.get("trade_age"), flow.get("quote_age")
