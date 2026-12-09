@@ -94,7 +94,6 @@ def jarvis_peer_context(asset: str, timeframe: int) -> dict:
         # Prefer the archived multi-scanner record for its peer weight. It is
         # keyed to this exact asset/timeframe and keeps corrected FLIPs separate.
         archived=payload.get("historical_performance") or {}
-        archived=payload.get("historical_performance") or {}
         for record in archived.get("bots",[]) if isinstance(archived.get("bots",[]),list) else []:
             peer=str(record.get("bot","")).lower()
             if not peer or peer=="multi":continue
