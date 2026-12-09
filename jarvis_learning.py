@@ -9,10 +9,10 @@ STRATEGIES = ("INITIAL", "RISKY", "SNIPE", "SCALP", "FLIP", "HOLD")
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 
 
-def classify_outcome(net_return_pct: float, exit_reason: str | None = None) -> str:
+def classify_outcome(directional_return_pct: float, exit_reason: str | None = None) -> str:
     if str(exit_reason or "").upper() in {"CONFIRMED_REVERSAL_EXIT", "FLIP_EXIT", "MEMBER_FLIPPED"}:
         return "FLIP"
-    value = float(net_return_pct)
+    value = float(directional_return_pct)
     return "WIN" if value > 0 else ("LOSS" if value < 0 else "TIE")
 
 
@@ -277,13 +277,28 @@ def record_entry(conn, *, user_id, position_id, asset, timeframe, strategy,
 
 
 def record_exit(conn, *, user_id, position_id, exit_price, net_return_pct, exit_reason):
+    entry = conn.execute("""
+      SELECT original_direction,entry_price
+      FROM jarvis_strategy_journal
+      WHERE user_id=%s AND position_id=%s AND settled_at IS NULL
+      FOR UPDATE
+    """, (user_id, position_id)).fetchone()
+    if not entry:
+        return None
+    direction, entry_price = str(entry[0] or "").upper(), float(entry[1] or 0)
+    if entry_price > 0 and direction in ("UP", "DOWN"):
+        directional_return = (float(exit_price) / entry_price - 1.0) * 100.0
+        if direction == "DOWN":
+            directional_return = -directional_return
+    else:
+        directional_return = float(net_return_pct)
+    outcome = classify_outcome(directional_return, exit_reason)
     row = conn.execute("""
       UPDATE jarvis_strategy_journal
       SET exit_price=%s,net_return_pct=%s,outcome=%s,exit_reason=%s,settled_at=now()
       WHERE user_id=%s AND position_id=%s AND settled_at IS NULL
       RETURNING outcome
-    """, (float(exit_price), float(net_return_pct),
-          classify_outcome(net_return_pct, exit_reason), str(exit_reason or ""),
+    """, (float(exit_price), float(net_return_pct), outcome, str(exit_reason or ""),
           user_id, position_id)).fetchone()
     return row[0] if row else None
 
