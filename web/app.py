@@ -2488,7 +2488,7 @@ def _send_user_web_push(user_id: str, note: dict) -> int:
             subscriptions = conn.execute(
                 """SELECT p.endpoint,p.p256dh,p.auth
                    FROM jarvis_web_push_subscriptions p
-                   JOIN app_sessions s ON s.token_hash=p.session_token_hash
+                   JOIN app_sessions s ON encode(s.token_hash,'hex')=p.session_token_hash
                      AND s.revoked_at IS NULL AND s.expires_at > now()
                    JOIN app_users u ON u.id=p.user_id AND u.status='active'
                    WHERE p.user_id=%s ORDER BY p.updated_at DESC""",
@@ -2591,7 +2591,7 @@ async def jarvis_push_subscribe(request: FastAPIRequest):
         raise FastAPIHTTPException(status_code=400, detail="Browser subscription is incomplete")
     import psycopg
     from auth import _digest
-    session_hash = _digest(request.cookies.get("obsidian_session", ""))
+    session_hash = _digest(request.cookies.get("obsidian_session", "")).hex()
     with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
         conn.execute(
             """INSERT INTO jarvis_web_push_subscriptions
