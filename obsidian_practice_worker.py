@@ -508,7 +508,7 @@ def _legacy_brain_vote_stats(conn, asset, timeframe):
     try:
         rows = conn.execute("""
           WITH latest AS (
-            SELECT DISTINCT ON (row_data->>'id') row_data
+            SELECT DISTINCT ON (row_data->>'id', row_data->>'timeframe') row_data
             FROM jarvis_legacy_scanner_rows
             WHERE source_table='brain_vote_journal'
               AND upper(row_data->>'asset')=upper(%s)
@@ -857,12 +857,26 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             )
             learned_lean = jarvis_adaptive_lean_quality_floor(no_trade_learning, base=65.0, minimum_samples=10)
             majority_history = original_brain_history.get("INITIAL_MAJORITY", {})
+            majority_basis = "INITIAL_MAJORITY"
+            # When the newer initial-majority journal has too few resolved
+            # samples, fall back to the original scanner's broader MAJORITY
+            # journal for this exact asset and horizon. Never mix markets or TFs.
+            if int(majority_history.get("sample", 0)) < 30:
+                broader_history = original_brain_history.get("MAJORITY", {})
+                if int(broader_history.get("sample", 0)) >= 30:
+                    majority_history = broader_history
+                    majority_basis = "MAJORITY"
             if int(majority_history.get("sample", 0)) >= 30:
                 historical_rate = float(majority_history.get("win_rate") or 0)
                 if historical_rate < 60.0:
                     learned_lean["quality_floor"] = min(78.0, float(learned_lean.get("quality_floor", 65.0)) + 5.0)
                 elif historical_rate >= 75.0:
                     learned_lean["quality_floor"] = max(60.0, float(learned_lean.get("quality_floor", 65.0)) - 3.0)
+            learned_lean["historical_majority_basis"] = {
+                "brain": majority_basis,
+                "sample": int(majority_history.get("sample", 0) or 0),
+                "win_rate": majority_history.get("win_rate"),
+            }
             learned_lean["original_brain_history"] = original_brain_history
         except Exception as exc:
             print(f"JARVIS_NO_TRADE_LEARNING_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
@@ -1140,7 +1154,6 @@ def scalp_strategy_decision(asset, timeframe_minutes=5, conn=None):
             "evidence_score": quality, "reason": "Independent scalp market and chart evidence agree",
             "evidence_is_probability": False},
         "coinbase": coinbase, "okx": okx, "bot_brain": bot_brain,
-        "original_snipe_history": legacy_snipe_history,
         "venue_confirmations": sum(1 for value in (coinbase.get("decision"), okx.get("direction")) if value == direction),
         "snipe_candidate": False, "observed_at": utcnow().isoformat(),
         "evidence_is_probability": False,
