@@ -71,6 +71,33 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
                 self.assertFalse(worker.specialist_market_allowed(asset, timeframe))
 
 
+class RunScopedLearningGateTests(unittest.TestCase):
+    def test_learning_gate_only_reads_outcomes_from_the_active_run(self):
+        class Cursor:
+            def fetchall(self):
+                return [("LOSS",)] * 10
+
+        class Connection:
+            def __init__(self):
+                self.sql = None
+                self.params = None
+
+            def execute(self, sql, params):
+                self.sql = sql
+                self.params = params
+                return Cursor()
+
+        conn = Connection()
+        allowed, sample, rate = worker.learned_pattern_gate(
+            conn, "restored-run", "BTC", 5, "UP"
+        )
+        self.assertFalse(allowed)
+        self.assertEqual(sample, 10)
+        self.assertEqual(rate, 0.0)
+        self.assertIn("WHERE run_id=%s AND asset=%s", conn.sql)
+        self.assertEqual(conn.params, ("restored-run", "BTC", 5, "UP"))
+
+
 class LegacyMajorityHistoryTests(unittest.TestCase):
     def test_legacy_multi_brain_uses_asset_and_timeframe_majority_history(self):
         class Cursor:
