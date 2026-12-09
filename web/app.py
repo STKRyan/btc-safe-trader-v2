@@ -1123,25 +1123,9 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
                     VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 """, (bot,asset,timeframe,event_type,side,initial_side,score,market_score,flip_risk,
                       safe_event["outcome"],Jsonb(safe_features)))
-                # The practice worker reads the canonical legacy knowledge table.
-                # Mirror the same event there so Discord intelligence is actually
-                # present in every brain's shared evidence packet, not just UI chat.
-                source_id = str(event.get("source_id") or
-                                f"{bot}:{asset}:{timeframe}:{event_type}:{time.time_ns()}")[:240]
-                source_id = f"{source_id}:{asset}:{timeframe}:{event_type}"[:240]
-                conn.execute("""
-                    INSERT INTO jarvis_legacy_knowledge_events
-                    (source_id,received_at,bot,asset,timeframe,event_type,side,initial_side,
-                     score,market_score,flip_risk,outcome,features)
-                    VALUES(%s,now(),%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                    ON CONFLICT(source_id) DO UPDATE SET
-                      received_at=now(), side=EXCLUDED.side,
-                      initial_side=EXCLUDED.initial_side, score=EXCLUDED.score,
-                      market_score=EXCLUDED.market_score, flip_risk=EXCLUDED.flip_risk,
-                      outcome=EXCLUDED.outcome, features=EXCLUDED.features
-                """, (source_id,bot,asset,str(timeframe),event_type,side,initial_side,
-                      float(score),float(market_score),float(flip_risk),
-                      safe_event["outcome"],Jsonb(safe_features)))
+                # In production, jarvis_legacy_knowledge_events is a compatibility
+                # view over jarvis_knowledge_events. The worker reads that view,
+                # so the single insert above is the canonical shared-memory write.
                 conn.commit()
         await asyncio.to_thread(write)
     except HTTPException:
