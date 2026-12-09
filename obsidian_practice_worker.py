@@ -131,6 +131,8 @@ def _fetch_remote_jarvis_knowledge(asset, timeframe):
             if now - _REMOTE_KNOWLEDGE_LAST_ERROR > 60:
                 print(
                     f"JARVIS_REMOTE_KNOWLEDGE_UNAVAILABLE error={type(exc).__name__} "
+                    f"http_status={getattr(exc, 'code', None)} "
+                    f"url_host={urlsplit(JARVIS_KNOWLEDGE_URL).netloc if JARVIS_KNOWLEDGE_URL else 'unset'} "
                     f"url_configured={bool(JARVIS_KNOWLEDGE_URL)} token_configured={bool(JARVIS_KNOWLEDGE_TOKEN)}",
                     flush=True,
                 )
