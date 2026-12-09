@@ -13,6 +13,59 @@ from psycopg.types.json import Jsonb
 
 router = APIRouter()
 
+_LEGACY_ARCHIVE_SCHEMA_LOCK = threading.Lock()
+_LEGACY_ARCHIVE_SCHEMA_READY = set()
+
+
+def _legacy_db_identity(conn):
+    try:
+        info = conn.info
+        return (info.host, info.port, info.dbname, info.user)
+    except Exception:
+        return None
+
+
+def _ensure_legacy_archive_schema(conn):
+    """Create legacy archive tables/indexes once per database per process, not every 20s sync."""
+    identity = _legacy_db_identity(conn)
+    if identity is not None and identity in _LEGACY_ARCHIVE_SCHEMA_READY:
+        return
+    with _LEGACY_ARCHIVE_SCHEMA_LOCK:
+        if identity is not None and identity in _LEGACY_ARCHIVE_SCHEMA_READY:
+            return
+        conn.execute("""
+          CREATE TABLE IF NOT EXISTS jarvis_legacy_knowledge_events (
+            source_id TEXT PRIMARY KEY,
+            received_at TIMESTAMPTZ,
+            bot TEXT,
+            asset TEXT,
+            timeframe TEXT,
+            event_type TEXT,
+            side TEXT,
+            initial_side TEXT,
+            score DOUBLE PRECISION,
+            market_score DOUBLE PRECISION,
+            flip_risk DOUBLE PRECISION,
+            outcome TEXT,
+            features JSONB NOT NULL DEFAULT '{}'::jsonb
+          )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_asset_idx ON jarvis_legacy_knowledge_events(asset,timeframe,received_at DESC)")
+        conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_outcome_idx ON jarvis_legacy_knowledge_events(event_type,outcome)")
+        conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_bot_asset_tf_idx ON jarvis_legacy_knowledge_events(bot,asset,timeframe,event_type,received_at DESC)")
+        conn.execute("""
+          CREATE TABLE IF NOT EXISTS jarvis_legacy_scanner_rows (
+            source_id TEXT PRIMARY KEY,
+            source_row_id BIGINT NOT NULL UNIQUE,
+            source_table TEXT NOT NULL,
+            row_data JSONB NOT NULL,
+            received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+          )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_table_idx ON jarvis_legacy_scanner_rows(source_table,source_row_id)")
+        if identity is not None:
+            _LEGACY_ARCHIVE_SCHEMA_READY.add(identity)
+
 
 def _authorized(request: FastAPIRequest) -> None:
     expected = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
@@ -434,26 +487,7 @@ def _import_extended_engine_history(conn, payload):
 
 
 def _ensure_legacy_knowledge_events(conn):
-    conn.execute("""
-      CREATE TABLE IF NOT EXISTS jarvis_legacy_knowledge_events (
-        source_id TEXT PRIMARY KEY,
-        received_at TIMESTAMPTZ,
-        bot TEXT,
-        asset TEXT,
-        timeframe TEXT,
-        event_type TEXT,
-        side TEXT,
-        initial_side TEXT,
-        score DOUBLE PRECISION,
-        market_score DOUBLE PRECISION,
-        flip_risk DOUBLE PRECISION,
-        outcome TEXT,
-        features JSONB NOT NULL DEFAULT '{}'::jsonb
-      )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_asset_idx ON jarvis_legacy_knowledge_events(asset,timeframe,received_at DESC)")
-    conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_outcome_idx ON jarvis_legacy_knowledge_events(event_type,outcome)")
-    conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_bot_asset_tf_idx ON jarvis_legacy_knowledge_events(bot,asset,timeframe,event_type,received_at DESC)")
+    _ensure_legacy_archive_schema(conn)
 
 
 def _import_legacy_knowledge_events(conn, source, token):
@@ -728,16 +762,7 @@ def export_knowledge_events(request: FastAPIRequest, after_id: int = 0, limit: i
 
 def _import_legacy_sqlite_rows(conn, source, token):
     """Incrementally copy the original worker's SQLite journals as immutable evidence."""
-    conn.execute("""
-      CREATE TABLE IF NOT EXISTS jarvis_legacy_scanner_rows (
-        source_id TEXT PRIMARY KEY,
-        source_row_id BIGINT NOT NULL UNIQUE,
-        source_table TEXT NOT NULL,
-        row_data JSONB NOT NULL,
-        received_at TIMESTAMPTZ NOT NULL DEFAULT now()
-      )
-    """)
-    conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_table_idx ON jarvis_legacy_scanner_rows(source_table,source_row_id)")
+    _ensure_legacy_archive_schema(conn)
     after_id = int(conn.execute("SELECT COALESCE(MAX(source_row_id),0) FROM jarvis_legacy_scanner_rows").fetchone()[0] or 0)
     endpoint = source.rstrip("/").rsplit("/", 1)[0] + "/history-sqlite-rows"
     imported = 0
