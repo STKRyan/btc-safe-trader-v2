@@ -13,7 +13,7 @@ router = APIRouter()
 
 
 def _authorized(request: FastAPIRequest) -> None:
-    expected = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
+    expected = (os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN") or os.getenv("JARVIS_KNOWLEDGE_TOKEN") or "").strip()
     supplied = request.headers.get("x-jarvis-history-token", "").strip()
     if not expected or not supplied or not hmac.compare_digest(expected, supplied):
         raise HTTPException(status_code=404, detail="Not found")
@@ -692,7 +692,7 @@ def export_knowledge_events(request: FastAPIRequest, after_id: int = 0, limit: i
 
 def restore_from_legacy():
     source = os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip()
-    token = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
+    token = (os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN") or os.getenv("JARVIS_KNOWLEDGE_TOKEN") or "").strip()
     if not source or not token:
         return {"ok": False, "skipped": True, "reason": "legacy source not configured"}
     req = Request(source, headers={"x-jarvis-history-token": token}, method="GET")
