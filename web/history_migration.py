@@ -789,7 +789,7 @@ def _import_legacy_sqlite_rows(conn, source, token):
     pages = 0
     while True:
         req = Request(
-            endpoint + f"?after_id={after_id}&limit=500",
+            endpoint + f"?after_id={after_id}&limit=1000",
             headers={"x-jarvis-history-token": token},
             method="GET",
         )
