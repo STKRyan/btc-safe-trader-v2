@@ -1571,14 +1571,14 @@ def settle_due(conn, run_id):
             print(f"SETTLEMENT_RETRY id={call_id} error={type(exc).__name__}", flush=True)
 
 
-def learned_pattern_gate(conn, asset, timeframe, direction):
-    """Use only already-settled paper outcomes; block weak recurring patterns conservatively."""
+def learned_pattern_gate(conn, run_id, asset, timeframe, direction):
+    """Learn only from calls produced by this exact practice-engine run/version."""
     rows = conn.execute("""
       SELECT outcome FROM obsidian_practice_calls
-      WHERE asset=%s AND timeframe_minutes=%s AND direction=%s
+      WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s AND direction=%s
         AND outcome IN ('WIN','LOSS')
       ORDER BY settled_at DESC LIMIT 20
-    """, (asset, timeframe, direction)).fetchall()
+    """, (run_id, asset, timeframe, direction)).fetchall()
     sample = len(rows)
     if sample < 10:
         return True, sample, None
@@ -1666,7 +1666,7 @@ def scan_timeframe(conn, run_id, timeframe):
             if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
                 continue
             allowed, learning_sample, learning_rate = learned_pattern_gate(
-                conn, asset, timeframe, evidence["direction"]
+                conn, run_id, asset, timeframe, evidence["direction"]
             )
             if not allowed:
                 reason = f"Learned-pattern veto: {learning_rate}% over {learning_sample} recent same-direction outcomes; 65% required"
@@ -1750,7 +1750,7 @@ def scan_best_opportunity(conn, run_id):
                 previous_exit = latest_practice_exit(conn, run_id, asset, timeframe)
                 if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
                     continue
-                allowed, sample, rate = learned_pattern_gate(conn, asset, timeframe, evidence["direction"])
+                allowed, sample, rate = learned_pattern_gate(conn, run_id, asset, timeframe, evidence["direction"])
                 if not allowed:
                     jarvis_record_market_observation(
                         conn, asset=asset, timeframe=timeframe, reference_price=evidence.get("price"),
@@ -3133,8 +3133,8 @@ def main():
             """, (LAUNCH_TOKEN,)).fetchone()
             if previous:
                 settle_due(conn, previous[0])
-                conn.execute("UPDATE obsidian_practice_runs SET status='paused',finished_at=now() WHERE run_id=%s", (previous[0],))
-                print(f"OBSIDIAN_BASELINE_PAUSED run_id={previous[0]} reason=fresh_upgraded_test", flush=True)
+                conn.execute("UPDATE obsidian_practice_runs SET status='legacy_archived',finished_at=now() WHERE run_id=%s", (previous[0],))
+                print(f"OBSIDIAN_BASELINE_ARCHIVED run_id={previous[0]} reason=restored_engine_version", flush=True)
         run_id = active_run(conn)
         if not run_id:
             print("OBSIDIAN_PRACTICE_IDLE member_paper_engine=separate_worker_thread waiting_for_global_test_run=true", flush=True)
