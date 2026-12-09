@@ -2746,9 +2746,60 @@ def practice_performance(request: FastAPIRequest):
                 "win_rate": round(historical_wins / historical_decisive * 100, 1) if historical_decisive else None,
                 "source": "archived_original_initial_majority",
             }
+            historical_brains_rows = conn.execute("""
+                SELECT row_data->>'brain',
+                       count(*) FILTER (WHERE upper(row_data->>'result')='WIN'),
+                       count(*) FILTER (WHERE upper(row_data->>'result')='LOSS'),
+                       count(*) FILTER (WHERE upper(row_data->>'status')='OPEN')
+                FROM jarvis_legacy_scanner_rows
+                WHERE source_table='brain_vote_journal'
+                GROUP BY row_data->>'brain'
+                ORDER BY row_data->>'brain'
+            """).fetchall()
+            historical_brains = []
+            for brain_name, brain_wins, brain_losses, brain_open in historical_brains_rows:
+                bw, bl = int(brain_wins or 0), int(brain_losses or 0)
+                decisive = bw + bl
+                historical_brains.append({
+                    "brain": str(brain_name or "UNKNOWN"), "wins": bw, "losses": bl,
+                    "open": int(brain_open or 0), "settled": decisive,
+                    "win_rate": round(bw / decisive * 100, 2) if decisive else None,
+                })
+            scanner_rows = conn.execute("""
+                SELECT row_data->>'asset', row_data->>'timeframe',
+                       count(*) FILTER (WHERE upper(row_data->>'outcome')='WIN'),
+                       count(*) FILTER (WHERE upper(row_data->>'outcome')='LOSS'),
+                       count(*) FILTER (WHERE upper(row_data->>'outcome')='FLIP')
+                FROM jarvis_legacy_scanner_rows
+                WHERE source_table='forecast_journal'
+                  AND upper(row_data->>'status')='RESOLVED'
+                GROUP BY row_data->>'asset', row_data->>'timeframe'
+                ORDER BY row_data->>'asset', row_data->>'timeframe'
+            """).fetchall()
+            historical_scanner_markets = []
+            scanner_wins = scanner_losses = scanner_flips = 0
+            for asset_name, tf_name, sw, sl, sf in scanner_rows:
+                sw, sl, sf = int(sw or 0), int(sl or 0), int(sf or 0)
+                scanner_wins += sw
+                scanner_losses += sl
+                scanner_flips += sf
+                decisive = sw + sl
+                historical_scanner_markets.append({
+                    "asset": str(asset_name or "UNKNOWN"), "timeframe": str(tf_name or ""),
+                    "wins": sw, "losses": sl, "flips": sf,
+                    "settled": decisive + sf,
+                    "win_rate": round(sw / decisive * 100, 2) if decisive else None,
+                })
+            scanner_decisive = scanner_wins + scanner_losses
+            historical_scanner_summary = {
+                "wins": scanner_wins, "losses": scanner_losses, "flips": scanner_flips,
+                "settled": scanner_decisive + scanner_flips,
+                "win_rate": round(scanner_wins / scanner_decisive * 100, 2) if scanner_decisive else None,
+                "source": "archived_discord_forecast_journal",
+            }
             if not run:
                 return {"ok": True, "run": None, "historical_baseline": historical_baseline,
-                        "historical_summary": historical_summary, "calls": []}
+                        "historical_summary": historical_summary, "historical_brains": historical_brains,\n                        "historical_scanner_summary": historical_scanner_summary,\n                        "historical_scanner_markets": historical_scanner_markets, "calls": []}
             run_id,status,mode,target,started_at,finished_at = run
             stats = conn.execute("""
                 SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
