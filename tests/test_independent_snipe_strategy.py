@@ -97,6 +97,11 @@ class RunScopedLearningGateTests(unittest.TestCase):
         self.assertIn("WHERE run_id=%s AND asset=%s", conn.sql)
         self.assertEqual(conn.params, ("restored-run", "BTC", 5, "UP"))
 
+    def test_worker_detects_terminated_database_session(self):
+        self.assertTrue(worker._is_connection_closed_error(Exception("the connection is closed")))
+        self.assertTrue(worker._is_connection_closed_error(Exception("server closed the connection unexpectedly")))
+        self.assertFalse(worker._is_connection_closed_error(Exception("connection timeout expired")))
+
 
 class LegacyMajorityHistoryTests(unittest.TestCase):
     def test_legacy_multi_brain_uses_asset_and_timeframe_majority_history(self):
