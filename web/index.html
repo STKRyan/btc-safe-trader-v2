@@ -2457,8 +2457,9 @@ async function refreshPracticePerformance(){
    if(breakdown){
     const horizons=data.timeframes||{};
     const cards=[['5-MINUTE',horizons['5']],['15-MINUTE',horizons['15']],['1-HOUR',horizons['60']],['4-HOUR',horizons['240']],['12-HOUR',horizons['720']],['24-HOUR',horizons['1440']]];
-    const historical=data.historical_baseline||{},assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
-    const historicalCards=assets.flatMap(asset=>['5','15'].map(tf=>{
+    const historical=data.historical_baseline||{},historicalSummary=data.historical_summary||{},assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
+    const historicalTotal='<article class="master-kpi"><small>ORIGINAL MAJORITY · ALL MARKETS</small><b>'+(historicalSummary.win_rate==null?'—':historicalSummary.win_rate+'%')+'</b><span>'+Number(historicalSummary.wins||0).toLocaleString()+'W · '+Number(historicalSummary.losses||0).toLocaleString()+'L · '+Number(historicalSummary.settled||0).toLocaleString()+' DECISIVE · '+Number(historicalSummary.flips||0).toLocaleString()+' FLIPS SEPARATE</span></article>';
+    const historicalCards=historicalTotal+assets.flatMap(asset=>['5','15'].map(tf=>{
      const x=(historical[asset]||{})[tf];
      if(!x||!x.settled)return '';
      return '<article class="master-kpi"><small>'+asset+' · '+tf+'M · HISTORICAL BASELINE</small><b>'+x.win_rate+'%</b><span>'+x.wins+'W · '+x.losses+'L · '+x.settled+' SETTLED · ORIGINAL MAJORITY</span></article>';
