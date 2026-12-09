@@ -664,6 +664,10 @@ def bot_brain_snapshot(conn, asset, timeframe):
                 "flip_risk": float(flip_risk or 0),
                 "age_seconds": round(float(age_seconds or 0), 1),
                 "trust": "UNVERIFIED_CONTEXT_NOT_A_BRAIN_VOTE",
+                "features": {
+                    key: value for key, value in features.items()
+                    if isinstance(value, (str, int, float, bool, type(None)))
+                },
             })
         event = {
             "bot": bot_key, "side": side, "initial_side": initial_side,
