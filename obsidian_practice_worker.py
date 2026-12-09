@@ -734,8 +734,13 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             if conn is not None and timeframe in (5, 15) and candidate else
             {"sample": 0, "wins": 0, "losses": 0, "flips": 0, "non_loss_rate": None}
         )
+        history_sample = int(original_market_history.get("sample", 0) or 0)
+        historical_direction_ok = (
+            history_sample < 20
+            or float(original_market_history.get("non_loss_rate") or 0) >= 70.0
+        )
         effective_quality_floor = float(learned_lean.get("quality_floor", 65.0))
-        if int(original_market_history.get("sample", 0)) >= 20:
+        if history_sample >= 20:
             historical_non_loss = float(original_market_history.get("non_loss_rate") or 0)
             if historical_non_loss < 55.0:
                 effective_quality_floor = min(82.0, effective_quality_floor + 4.0)
@@ -782,6 +787,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             allow_lean and candidate and not conflict and vote_count >= 1
             and quality >= effective_quality_floor
             and not high_impact and not bot_conflict and not opposing_venue
+            and historical_direction_ok
         )
         consensus_data = dict(consensus or {})
         consensus_data.update({
@@ -1025,6 +1031,21 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         return None
 
     expected = consensus["direction"]
+    if conn is not None and timeframe in (5, 15):
+        directional_history = _legacy_market_observation_stats(conn, asset, timeframe, expected)
+        history_sample = int(directional_history.get("sample", 0) or 0)
+        history_rate = directional_history.get("non_loss_rate")
+        if history_sample >= 20 and (history_rate is None or float(history_rate) < 70.0):
+            reason = (
+                f"Historical {expected} outcomes are below the 70% gate "
+                f"({history_rate}% over {history_sample} observations)"
+            )
+            print(f"OBSIDIAN_HISTORICAL_DIRECTION_VETO asset={asset} tf={timeframe}m side={expected} sample={history_sample} non_loss_rate={history_rate}", flush=True)
+            record_wait(reason, reference_price, expected, {
+                "directional_history": directional_history,
+                "consensus": consensus,
+            })
+            return None
     if bot_brain.get("conflict") and not primary_initial:
         print(f"OBSIDIAN_3_BRAIN_VETO asset={asset} tf={timeframe}m reason=existing bot sources conflict", flush=True)
         record_wait(
@@ -1547,7 +1568,9 @@ def settle_due(conn, run_id):
             net = gross - 0.30
             notional_value = float(notional or 0)
             pnl = notional_value * net / 100.0
-            outcome = "WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE")
+            # Win rate measures whether the original direction was correct;
+            # fees remain in net_return_pct and realized_pnl, not the call score.
+            outcome = "WIN" if gross > 0 else ("LOSS" if gross < 0 else "TIE")
             conn.execute("""
               UPDATE obsidian_practice_calls
               SET exit_price=%s,gross_return_pct=%s,net_return_pct=%s,
@@ -1569,7 +1592,7 @@ def settle_due(conn, run_id):
                     "event_type": "WIN",
                     "importance": "high",
                     "title": f"JARVIS WIN CONFIRMED · {asset_name}",
-                    "body": f"INITIAL paper call settled positive. Net result: +${pnl:.2f}.",
+                    "body": f"INITIAL direction was correct at settlement. Net P/L after costs: ${pnl:.2f}.",
                     "asset": asset_name,
                     "strategy": "INITIAL",
                     "timeframe": f"{int(timeframe_minutes)}m",
@@ -1903,7 +1926,7 @@ def settle_member_paper_positions(conn):
             pnl = float(notional) * net / 100.0
             outcome = (
                 "FLIP" if exit_reason in ("CONFIRMED_REVERSAL_EXIT", "FLIP_EXIT", "MEMBER_FLIPPED")
-                else ("WIN" if pnl > 0 else ("LOSS" if pnl < 0 else "TIE"))
+                else ("WIN" if gross > 0 else ("LOSS" if gross < 0 else "TIE"))
             )
             with conn.transaction():
                 closed = conn.execute("""
@@ -2006,7 +2029,7 @@ def settle_member_paper_positions(conn):
                     "event_type": "WIN",
                     "importance": "high",
                     "title": f"JARVIS WIN CONFIRMED · {str(asset).upper()}",
-                    "body": f"{str(strategy).upper()} paper call settled positive. Net result: +${pnl:.2f}.",
+                    "body": f"{str(strategy).upper()} direction was correct at settlement. Net P/L after costs: ${pnl:.2f}.",
                     "asset": str(asset).upper(),
                     "strategy": str(strategy).upper(),
                     "timeframe": f"{int(timeframe)}m",
@@ -3055,6 +3078,68 @@ def apply_configured_one_time_premium_grant(conn):
         conn.execute("SELECT pg_advisory_unlock(781204995)")
 
 
+def reclassify_directional_paper_outcomes(conn):
+    """Align current paper scoreboards with Jarvis' directional WIN/LOSS definition."""
+    practice = conn.execute("""
+      UPDATE obsidian_practice_calls
+      SET outcome=CASE WHEN gross_return_pct>0 THEN 'WIN'
+                       WHEN gross_return_pct<0 THEN 'LOSS' ELSE 'TIE' END
+      WHERE settled_at IS NOT NULL AND gross_return_pct IS NOT NULL
+        AND outcome IN ('WIN','LOSS','TIE')
+        AND outcome IS DISTINCT FROM
+          CASE WHEN gross_return_pct>0 THEN 'WIN'
+               WHEN gross_return_pct<0 THEN 'LOSS' ELSE 'TIE' END
+    """).rowcount
+    member = conn.execute("""
+      UPDATE obsidian_member_paper_positions
+      SET outcome=CASE
+        WHEN exit_reason IN ('CONFIRMED_REVERSAL_EXIT','FLIP_EXIT','MEMBER_FLIPPED') THEN 'FLIP'
+        WHEN direction='UP' AND exit_price>entry_price THEN 'WIN'
+        WHEN direction='DOWN' AND exit_price<entry_price THEN 'WIN'
+        WHEN exit_price=entry_price THEN 'TIE'
+        ELSE 'LOSS' END
+      WHERE status='CLOSED' AND exit_price IS NOT NULL
+        AND outcome IN ('WIN','LOSS','FLIP','TIE')
+        AND outcome IS DISTINCT FROM CASE
+          WHEN exit_reason IN ('CONFIRMED_REVERSAL_EXIT','FLIP_EXIT','MEMBER_FLIPPED') THEN 'FLIP'
+          WHEN direction='UP' AND exit_price>entry_price THEN 'WIN'
+          WHEN direction='DOWN' AND exit_price<entry_price THEN 'WIN'
+          WHEN exit_price=entry_price THEN 'TIE'
+          ELSE 'LOSS' END
+    """).rowcount
+    journal = conn.execute("""
+      UPDATE jarvis_strategy_journal
+      SET outcome=CASE
+        WHEN exit_reason IN ('CONFIRMED_REVERSAL_EXIT','FLIP_EXIT','MEMBER_FLIPPED') THEN 'FLIP'
+        WHEN original_direction='UP' AND exit_price>entry_price THEN 'WIN'
+        WHEN original_direction='DOWN' AND exit_price<entry_price THEN 'WIN'
+        WHEN exit_price=entry_price THEN 'TIE'
+        ELSE 'LOSS' END
+      WHERE settled_at IS NOT NULL AND exit_price IS NOT NULL
+        AND outcome IN ('WIN','LOSS','FLIP','TIE')
+        AND outcome IS DISTINCT FROM CASE
+          WHEN exit_reason IN ('CONFIRMED_REVERSAL_EXIT','FLIP_EXIT','MEMBER_FLIPPED') THEN 'FLIP'
+          WHEN original_direction='UP' AND exit_price>entry_price THEN 'WIN'
+          WHEN original_direction='DOWN' AND exit_price<entry_price THEN 'WIN'
+          WHEN exit_price=entry_price THEN 'TIE'
+          ELSE 'LOSS' END
+    """).rowcount
+    events = conn.execute("""
+      UPDATE jarvis_strategy_account_events e
+      SET outcome=p.outcome
+      FROM obsidian_member_paper_positions p
+      WHERE e.user_id=p.user_id AND e.position_id=p.id
+        AND p.status='CLOSED' AND p.outcome IS NOT NULL
+        AND e.outcome IS DISTINCT FROM p.outcome
+    """).rowcount
+    print(
+        f"JARVIS_DIRECTIONAL_OUTCOMES_RECONCILED practice={practice} "
+        f"member={member} journal={journal} account_events={events} "
+        "pnl_preserved=true legacy_archive_preserved=true",
+        flush=True,
+    )
+
+
 def main():
     global STOP
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
@@ -3128,6 +3213,7 @@ def main():
         # Prepare all shared journals before starting background loops so
         # schema changes never race the live scanner or member-paper thread.
         initialize(conn)
+        reclassify_directional_paper_outcomes(conn)
         # Only the process that owns the global run lock may launch shared
         # research/member background loops. During Render rolling deploys,
         # standby instances wait here instead of duplicating provider traffic.
