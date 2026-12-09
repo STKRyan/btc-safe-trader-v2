@@ -85,6 +85,65 @@ def snipe_market_allowed(asset, timeframe):
 MEMBER_COINBASE_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "HYPE")
 STOP = False
 RESEARCH_URL = os.getenv("OBSIDIAN_MARKET_RESEARCH_URL", "https://jarvis-obsidian-web-new.onrender.com/api/v1/market/research")
+
+JARVIS_KNOWLEDGE_URL = os.getenv("JARVIS_KNOWLEDGE_URL", "").strip()
+JARVIS_KNOWLEDGE_TOKEN = os.getenv("JARVIS_KNOWLEDGE_TOKEN", "").strip()
+_REMOTE_KNOWLEDGE_CACHE = {}
+_REMOTE_KNOWLEDGE_CACHE_LOCK = threading.Lock()
+_REMOTE_KNOWLEDGE_REFRESH_LOCK = threading.Lock()
+_REMOTE_KNOWLEDGE_LAST_REFRESH = 0.0
+_REMOTE_KNOWLEDGE_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="jarvis-peer-knowledge")
+
+
+def _fetch_remote_jarvis_knowledge(asset, timeframe):
+    key = (str(asset).upper(), int(timeframe))
+    try:
+        separator = "&" if "?" in JARVIS_KNOWLEDGE_URL else "?"
+        url = JARVIS_KNOWLEDGE_URL + separator + urlencode({
+            "asset": key[0], "timeframe": key[1], "limit": 60,
+        })
+        request = Request(url, headers={
+            "x-jarvis-token": JARVIS_KNOWLEDGE_TOKEN,
+            "Accept": "application/json",
+        })
+        with urlopen(request, timeout=3) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        events = payload.get("events", []) if isinstance(payload, dict) else []
+        if not isinstance(events, list):
+            events = []
+        with _REMOTE_KNOWLEDGE_CACHE_LOCK:
+            _REMOTE_KNOWLEDGE_CACHE[key] = (time.monotonic(), events)
+    except Exception:
+        # The local restored archive and live exchange feeds remain available
+        # if the older Discord publisher endpoint is briefly unreachable.
+        return
+
+
+def _schedule_remote_jarvis_knowledge_refresh():
+    global _REMOTE_KNOWLEDGE_LAST_REFRESH
+    if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
+        return
+    now = time.monotonic()
+    with _REMOTE_KNOWLEDGE_REFRESH_LOCK:
+        if now - _REMOTE_KNOWLEDGE_LAST_REFRESH < 15:
+            return
+        _REMOTE_KNOWLEDGE_LAST_REFRESH = now
+    for remote_asset in ASSETS:
+        for remote_timeframe in SCAN_TIMEFRAMES:
+            _REMOTE_KNOWLEDGE_POOL.submit(
+                _fetch_remote_jarvis_knowledge, remote_asset, remote_timeframe
+            )
+
+
+def _remote_jarvis_knowledge_events(asset, timeframe):
+    _schedule_remote_jarvis_knowledge_refresh()
+    key = (str(asset).upper(), int(timeframe))
+    with _REMOTE_KNOWLEDGE_CACHE_LOCK:
+        cached = _REMOTE_KNOWLEDGE_CACHE.get(key)
+        return list(cached[1]) if cached else []
+
+
+
 RESEARCH_REFRESH_SECONDS = max(60, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECONDS", "90")))
 _RESEARCH_CACHE = {}
 _RESEARCH_LOCK = threading.Lock()
@@ -622,7 +681,7 @@ def bot_brain_snapshot(conn, asset, timeframe):
                 "win_rate": majority_history.get("win_rate"),
                 "history_source": f"original_brain_vote_journal:{majority_basis}",
             }
-        rows = conn.execute("""
+        rows = list(conn.execute("""
           SELECT bot, side, initial_side, score, market_score, flip_risk,
                  EXTRACT(EPOCH FROM (now() - received_at)) AS age_seconds, features
           FROM jarvis_legacy_knowledge_events
@@ -630,7 +689,53 @@ def bot_brain_snapshot(conn, asset, timeframe):
             AND event_type='market_snapshot'
             AND received_at > now() - interval '90 seconds'
           ORDER BY received_at DESC LIMIT 60
-        """, (asset, str(int(timeframe)))).fetchall()
+        """, (asset, str(int(timeframe)))).fetchall())
+        remote_events = _remote_jarvis_knowledge_events(asset, timeframe)
+        remote_counts = {}
+        remote_rows = []
+        now_utc = datetime.now(timezone.utc)
+        for remote_event in remote_events:
+            if not isinstance(remote_event, dict):
+                continue
+            remote_bot = str(remote_event.get("bot") or "").strip().lower()
+            remote_type = str(remote_event.get("event_type") or "").strip().lower()
+            if not remote_bot:
+                continue
+            if remote_type == "settled_outcome":
+                outcome = str(remote_event.get("outcome") or "").strip().upper()
+                if outcome not in ("WIN", "LOSS", "FLIP"):
+                    continue
+                counts = remote_counts.setdefault(remote_bot, {"wins": 0, "losses": 0, "flips": 0})
+                counts[{"WIN": "wins", "LOSS": "losses", "FLIP": "flips"}[outcome]] += 1
+            elif remote_type == "market_snapshot":
+                try:
+                    received_at = datetime.fromisoformat(
+                        str(remote_event.get("received_at") or "").replace("Z", "+00:00")
+                    )
+                    age_seconds = (now_utc - received_at).total_seconds()
+                except (TypeError, ValueError):
+                    continue
+                if age_seconds < -15 or age_seconds > 90:
+                    continue
+                features = remote_event.get("features")
+                remote_rows.append((
+                    remote_bot, remote_event.get("side"), remote_event.get("initial_side"),
+                    remote_event.get("score"), remote_event.get("market_score"),
+                    remote_event.get("flip_risk"), max(0.0, age_seconds),
+                    features if isinstance(features, dict) else {},
+                ))
+        for remote_bot, counts in remote_counts.items():
+            sample = counts["wins"] + counts["losses"]
+            remote_stats = {
+                **counts, "sample": sample,
+                "win_rate": round(100.0 * counts["wins"] / sample, 1) if sample else None,
+                "history_source": "live_shared_jarvis_knowledge",
+            }
+            local_stats = history.get(remote_bot, {})
+            if sample > int(local_stats.get("sample", 0) or 0):
+                history[remote_bot] = remote_stats
+        rows.extend(remote_rows)
+        rows.sort(key=lambda item: float(item[6] or 0))
     except Exception as exc:
         return {
             "available": False, "fresh": False, "side": None,
