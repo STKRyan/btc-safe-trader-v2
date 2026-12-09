@@ -98,6 +98,28 @@ class LegacyMajorityHistoryTests(unittest.TestCase):
             "original_brain_vote_journal:INITIAL_MAJORITY",
         )
 
+    def test_original_multi_signed_score_can_vote_with_strong_market_history(self):
+        class Cursor:
+            def fetchall(self):
+                return [("multi", "DOWN", "DOWN", -2, 0, 36, 15)]
+
+        class Connection:
+            def execute(self, *_args):
+                return Cursor()
+
+        broad_history = {"multi": {"wins": 765, "losses": 726, "flips": 438,
+                                   "sample": 1491, "win_rate": 51.3}}
+        original_history = {
+            "INITIAL_MAJORITY": {"wins": 30, "losses": 10, "sample": 40, "win_rate": 75.0},
+        }
+        with patch.object(worker, "_legacy_bot_history_stats", return_value=broad_history), \
+             patch.object(worker, "_legacy_brain_vote_stats", return_value=original_history):
+            result = worker.bot_brain_snapshot(Connection(), "BTC", 5)
+        self.assertTrue(result["available"])
+        self.assertEqual(result["side"], "DOWN")
+        self.assertEqual(result["sources"][0]["source"], "multi")
+        self.assertEqual(result["legacy_majority_history"]["win_rate"], 75.0)
+
     def test_legacy_multi_falls_back_to_majority_when_initial_sample_is_small(self):
         class Cursor:
             def fetchall(self):
