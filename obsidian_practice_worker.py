@@ -95,6 +95,16 @@ def stop_handler(_signum, _frame):
     STOP = True
 
 
+def _is_connection_closed_error(exc):
+    message = str(exc or "").lower()
+    return any(fragment in message for fragment in (
+        "connection is closed",
+        "connection already closed",
+        "server closed the connection unexpectedly",
+        "terminating connection due to administrator command",
+    ))
+
+
 signal.signal(signal.SIGTERM, stop_handler)
 signal.signal(signal.SIGINT, stop_handler)
 
@@ -3046,6 +3056,7 @@ def apply_configured_one_time_premium_grant(conn):
 
 
 def main():
+    global STOP
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
     # The web service applies numbered SQL migrations at startup. The worker
@@ -3163,6 +3174,17 @@ def main():
                 conn.execute("UPDATE obsidian_practice_runs SET last_scan_at=now() WHERE run_id=%s", (run_id,))
                 time.sleep(SCAN_SECONDS)
             except Exception as exc:
+                if _is_connection_closed_error(exc):
+                    # A rolling deploy deliberately terminates the previous
+                    # lock-holding DB session. Stop this entire process so its
+                    # member/research daemon threads cannot keep publishing
+                    # from a stale worker after the new instance takes over.
+                    STOP = True
+                    print(
+                        f"OBSIDIAN_LOCK_CONNECTION_LOST stopping_stale_worker error={type(exc).__name__}",
+                        flush=True,
+                    )
+                    raise SystemExit(1)
                 print(f"WORKER_LOOP_RETRY error={type(exc).__name__}", flush=True)
                 time.sleep(SCAN_SECONDS)
         if run_id and not STOP:
