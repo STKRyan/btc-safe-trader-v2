@@ -57,7 +57,8 @@ def jarvis_peer_context(asset: str, timeframe: int) -> dict:
             params={"asset":key[0],"timeframe":key[1],"limit":24},
             headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
         response.raise_for_status()
-        events=response.json().get("events",[])
+        payload=response.json()
+        events=payload.get("events",[])
         latest={}; settled={}
         for event in events:
             bot=str(event.get("bot","")).lower()
@@ -90,6 +91,26 @@ def jarvis_peer_context(asset: str, timeframe: int) -> dict:
         trusted=[h for h in history.values() if h["sample"]>=10 and h["win_rate"] is not None]
         if trusted and sum(h["win_rate"] for h in trusted)/len(trusted)<45:
             score=0.0
+        # Prefer the archived multi-scanner record for its peer weight. It is
+        # keyed to this exact asset/timeframe and keeps corrected FLIPs separate.
+        archived=payload.get("historical_performance") or {}
+        forecast=archived.get("forecast") or {}
+        archive_sample=int(forecast.get("wins",0) or 0)+int(forecast.get("losses",0) or 0)
+        if archive_sample:
+            history["multi"]={
+                "sample":archive_sample,"wins":int(forecast.get("wins",0) or 0),
+                "flips":int(forecast.get("flips",0) or 0),
+                "losses":int(forecast.get("losses",0) or 0),
+                "win_rate":forecast.get("win_rate")
+            }
+        majority=next((row for row in archived.get("brains",[]) if row.get("brain")=="INITIAL_MAJORITY"),None)
+        if majority and int(majority.get("sample",0) or 0):
+            history["multi_initial_majority"]={
+                "sample":int(majority.get("sample",0) or 0),
+                "wins":int(majority.get("wins",0) or 0),
+                "losses":int(majority.get("losses",0) or 0),
+                "win_rate":majority.get("win_rate")
+            }
         result={"events":list(latest.values()),"score":score,
                 "side":"UP" if score>0 else "DOWN" if score<0 else "WAIT",
                 "sources":list(latest.keys()),"history":history}
