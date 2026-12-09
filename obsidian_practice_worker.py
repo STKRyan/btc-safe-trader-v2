@@ -93,6 +93,9 @@ _REMOTE_KNOWLEDGE_CACHE_LOCK = threading.Lock()
 _REMOTE_KNOWLEDGE_REFRESH_LOCK = threading.Lock()
 _REMOTE_KNOWLEDGE_LAST_REFRESH = 0.0
 _REMOTE_KNOWLEDGE_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="jarvis-peer-knowledge")
+_REMOTE_KNOWLEDGE_LOGGED = set()
+_REMOTE_KNOWLEDGE_LAST_ERROR = 0.0
+_REMOTE_KNOWLEDGE_ERROR_LOCK = threading.Lock()
 
 
 def _fetch_remote_jarvis_knowledge(asset, timeframe):
@@ -113,7 +116,24 @@ def _fetch_remote_jarvis_knowledge(asset, timeframe):
             events = []
         with _REMOTE_KNOWLEDGE_CACHE_LOCK:
             _REMOTE_KNOWLEDGE_CACHE[key] = (time.monotonic(), events)
-    except Exception:
+            first_success = key not in _REMOTE_KNOWLEDGE_LOGGED
+            _REMOTE_KNOWLEDGE_LOGGED.add(key)
+        if first_success:
+            print(
+                f"JARVIS_REMOTE_KNOWLEDGE_READY asset={key[0]} tf={key[1]}m events={len(events)}",
+                flush=True,
+            )
+    except Exception as exc:
+        global _REMOTE_KNOWLEDGE_LAST_ERROR
+        now = time.monotonic()
+        with _REMOTE_KNOWLEDGE_ERROR_LOCK:
+            if now - _REMOTE_KNOWLEDGE_LAST_ERROR > 60:
+                print(
+                    f"JARVIS_REMOTE_KNOWLEDGE_UNAVAILABLE error={type(exc).__name__} "
+                    f"url_configured={bool(JARVIS_KNOWLEDGE_URL)} token_configured={bool(JARVIS_KNOWLEDGE_TOKEN)}",
+                    flush=True,
+                )
+                _REMOTE_KNOWLEDGE_LAST_ERROR = now
         # The local restored archive and live exchange feeds remain available
         # if the older Discord publisher endpoint is briefly unreachable.
         return
