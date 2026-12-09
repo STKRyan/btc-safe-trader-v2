@@ -686,7 +686,6 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
     veto/risk review remains visible as a dissent and raises flip risk; it does
     not erase a valid majority. Specialist strategies keep the strict gate.
     """
-    learned_lean = {"quality_floor": 65.0, "samples": 0, "missed_opportunity_rate_pct": None, "adjusted": False, "scope": "early_forecast_only"}
 
     def record_wait(reason, price=None, candidate_side=None, evidence=None):
         if conn is None:
@@ -729,23 +728,6 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             b1_quality if b1_side == candidate else 0.0,
             b2_quality if b2_side == candidate else 0.0,
         )
-        original_market_history = (
-            _legacy_market_observation_stats(conn, asset, timeframe, candidate)
-            if conn is not None and timeframe in (5, 15) and candidate else
-            {"sample": 0, "wins": 0, "losses": 0, "flips": 0, "non_loss_rate": None}
-        )
-        history_sample = int(original_market_history.get("sample", 0) or 0)
-        historical_direction_ok = (
-            history_sample < 20
-            or float(original_market_history.get("non_loss_rate") or 0) >= 70.0
-        )
-        effective_quality_floor = float(learned_lean.get("quality_floor", 65.0))
-        if history_sample >= 20:
-            historical_non_loss = float(original_market_history.get("non_loss_rate") or 0)
-            if historical_non_loss < 55.0:
-                effective_quality_floor = min(82.0, effective_quality_floor + 4.0)
-            elif historical_non_loss >= 72.0:
-                effective_quality_floor = max(58.0, effective_quality_floor - 2.0)
         b1_report = {
             "name": "BINANCE ORDER FLOW", "available": b1_side in ("UP", "DOWN"),
             "fresh": bool((brain1 or {}).get("observed_at")), "side": b1_side or None,
@@ -785,9 +767,7 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         # confirmed majority or an entry. Conflicting evidence still blocks it.
         lean = bool(
             allow_lean and candidate and not conflict and vote_count >= 1
-            and quality >= effective_quality_floor
-            and not high_impact and not bot_conflict and not opposing_venue
-            and historical_direction_ok
+            and quality >= 55 and not high_impact and not bot_conflict and not opposing_venue
         )
         consensus_data = dict(consensus or {})
         consensus_data.update({
@@ -816,8 +796,6 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             "flip_risk_meter_pct": 55 if lean else None,
             "risk_tier": "LEAN" if lean else "WATCH",
             "risk_reason": str(reason)[:240],
-            "adaptive_lean_learning": {**dict(learned_lean), "effective_quality_floor": round(effective_quality_floor, 1)},
-            "original_market_observation_history": original_market_history,
             "observed_at": (brain2 or {}).get("observed_at") or (brain1 or {}).get("observed_at") or utcnow().isoformat(),
             "evidence_is_probability": False,
         }
@@ -896,29 +874,6 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             no_trade_learning = jarvis_abstention_learning_summary(
                 conn, asset=asset, timeframe=timeframe, limit=10
             )
-            learned_lean = jarvis_adaptive_lean_quality_floor(no_trade_learning, base=65.0, minimum_samples=10)
-            majority_history = original_brain_history.get("INITIAL_MAJORITY", {})
-            majority_basis = "INITIAL_MAJORITY"
-            # When the newer initial-majority journal has too few resolved
-            # samples, fall back to the original scanner's broader MAJORITY
-            # journal for this exact asset and horizon. Never mix markets or TFs.
-            if int(majority_history.get("sample", 0)) < 30:
-                broader_history = original_brain_history.get("MAJORITY", {})
-                if int(broader_history.get("sample", 0)) >= 30:
-                    majority_history = broader_history
-                    majority_basis = "MAJORITY"
-            if int(majority_history.get("sample", 0)) >= 30:
-                historical_rate = float(majority_history.get("win_rate") or 0)
-                if historical_rate < 60.0:
-                    learned_lean["quality_floor"] = min(78.0, float(learned_lean.get("quality_floor", 65.0)) + 5.0)
-                elif historical_rate >= 75.0:
-                    learned_lean["quality_floor"] = max(60.0, float(learned_lean.get("quality_floor", 65.0)) - 3.0)
-            learned_lean["historical_majority_basis"] = {
-                "brain": majority_basis,
-                "sample": int(majority_history.get("sample", 0) or 0),
-                "win_rate": majority_history.get("win_rate"),
-            }
-            learned_lean["original_brain_history"] = original_brain_history
         except Exception as exc:
             print(f"JARVIS_NO_TRADE_LEARNING_READ_FAILED asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
     shared_evidence = {
