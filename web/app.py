@@ -1186,7 +1186,7 @@ async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: 
                 if cached and now_mono - cached[0] < 300:
                     historical = cached[1]
                 else:
-                    historical = {"forecast": {}, "brains": []}
+                    historical = {"forecast": {}, "brains": [], "bots": []}
                     try:
                         forecast = conn.execute("""
                             SELECT
@@ -1228,6 +1228,26 @@ async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: 
                             "wins": int(row[2] or 0), "losses": int(row[3] or 0),
                             "win_rate": round(100.0*int(row[2] or 0)/int(row[1] or 0),1) if int(row[1] or 0) else None
                         } for row in brain_rows]
+                        bot_rows = conn.execute("""
+                            SELECT bot, COALESCE(features->>'discord_channel','') AS channel,
+                              COUNT(*) FILTER (WHERE outcome='WIN') AS wins,
+                              COUNT(*) FILTER (WHERE outcome='FLIP') AS flips,
+                              COUNT(*) FILTER (WHERE outcome='LOSS') AS losses
+                            FROM jarvis_knowledge_events
+                            WHERE asset=%s AND timeframe=%s AND event_type='settled_outcome'
+                            GROUP BY bot, COALESCE(features->>'discord_channel','')
+                            ORDER BY bot, channel
+                        """, (asset,timeframe)).fetchall()
+                        historical["bots"] = [{
+                            "bot": row[0], "channel": row[1],
+                            "wins": int(row[2] or 0), "flips": int(row[3] or 0),
+                            "losses": int(row[4] or 0),
+                            "sample": int(row[2] or 0) + int(row[4] or 0),
+                            "settled": int(row[2] or 0) + int(row[3] or 0) + int(row[4] or 0),
+                            "win_rate": round(100.0*int(row[2] or 0)/(int(row[2] or 0)+int(row[4] or 0)),1)
+                                if int(row[2] or 0)+int(row[4] or 0) else None,
+                            "win_rate_basis": "WIN / (WIN + LOSS); corrected FLIP outcomes reported separately"
+                        } for row in bot_rows]
                     except Exception as history_error:
                         print("JARVIS_HISTORICAL_PERFORMANCE_UNAVAILABLE error={}".format(type(history_error).__name__), flush=True)
                     with _JARVIS_HISTORICAL_CACHE_LOCK:
