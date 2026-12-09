@@ -2681,6 +2681,28 @@ def practice_performance(request: FastAPIRequest):
             if not run:
                 return {"ok": True, "run": None, "calls": []}
             run_id,status,mode,target,started_at,finished_at = run
+            # Preserve the original scanner's resolved INITIAL_MAJORITY record as
+            # a separate historical baseline. Never blend it into the fresh run W/L.
+            legacy_rows = conn.execute("""
+                SELECT row_data->>'asset', row_data->>'timeframe',
+                       count(*) FILTER (WHERE upper(row_data->>'result')='WIN'),
+                       count(*) FILTER (WHERE upper(row_data->>'result')='LOSS')
+                FROM jarvis_legacy_scanner_rows
+                WHERE source_table='brain_vote_journal'
+                  AND row_data->>'brain'='INITIAL_MAJORITY'
+                  AND upper(row_data->>'status')='RESOLVED'
+                  AND upper(row_data->>'result') IN ('WIN','LOSS')
+                GROUP BY row_data->>'asset', row_data->>'timeframe'
+            """).fetchall()
+            historical_baseline = {}
+            for legacy_asset, legacy_tf, legacy_wins, legacy_losses in legacy_rows:
+                legacy_wins, legacy_losses = int(legacy_wins or 0), int(legacy_losses or 0)
+                decisive = legacy_wins + legacy_losses
+                historical_baseline.setdefault(str(legacy_asset).upper(), {})[str(legacy_tf)] = {
+                    "wins": legacy_wins, "losses": legacy_losses, "settled": decisive,
+                    "win_rate": round(legacy_wins / decisive * 100, 1) if decisive else None,
+                    "source": "archived_original_initial_majority",
+                }
             stats = conn.execute("""
                 SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
                        count(*) FILTER (WHERE outcome='WIN'),
@@ -2915,6 +2937,7 @@ def practice_performance(request: FastAPIRequest):
                 },
                 "breakdown": breakdown,
                 "timeframes": timeframes,
+                "historical_baseline": historical_baseline,
                 "calls": history,
             }
     except Exception as exc:
