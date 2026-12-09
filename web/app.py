@@ -1052,7 +1052,7 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
     side = str(event.get("side", "WAIT")).strip().upper()
     initial_side = str(event.get("initial_side", side)).strip().upper()
     allowed_assets = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}
-    if bot not in {"btc", "multi", "chart"}:
+    if bot not in {"btc", "multi", "chart", "btc_live", "crypto_radar"}:
         raise HTTPException(status_code=400, detail="Unknown Jarvis source")
     if asset not in allowed_assets or timeframe not in (5, 15):
         raise HTTPException(status_code=400, detail="Unsupported asset or timeframe")
@@ -1069,7 +1069,9 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
         "binance_net_flow_pct", "binance_imbalance", "coinbase_net_flow_pct",
         "coinbase_imbalance", "polymarket_net_flow_pct", "volatility_regime",
         "hold_meter", "scalp_fit", "snipe_evidence", "source_freshness",
-        "market_structure", "trend", "higher_high", "higher_low", "lower_high", "lower_low"
+        "market_structure", "trend", "higher_high", "higher_low", "lower_high", "lower_low",
+        # Discord content is quoted, untrusted context; never executable instructions.
+        "discord_summary", "discord_channel", "discord_message_id", "discord_guild"
     }
     for key, value in features.items():
         if key in allowed_feature_keys and isinstance(value, (str, int, float, bool, type(None))):
@@ -1123,6 +1125,23 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
                     (bot,asset,timeframe,event_type,side,initial_side,score,market_score,flip_risk,outcome,features)
                     VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 """, (bot,asset,timeframe,event_type,side,initial_side,score,market_score,flip_risk,
+                      safe_event["outcome"],Jsonb(safe_features)))
+                # Mirror into the worker's canonical shared memory table.
+                source_id = str(event.get("source_id") or
+                                f"{bot}:{asset}:{timeframe}:{event_type}:{time.time_ns()}")[:240]
+                source_id = f"{source_id}:{asset}:{timeframe}:{event_type}"[:240]
+                conn.execute("""
+                    INSERT INTO jarvis_legacy_knowledge_events
+                    (source_id,received_at,bot,asset,timeframe,event_type,side,initial_side,
+                     score,market_score,flip_risk,outcome,features)
+                    VALUES(%s,now(),%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT(source_id) DO UPDATE SET
+                      received_at=now(), side=EXCLUDED.side,
+                      initial_side=EXCLUDED.initial_side, score=EXCLUDED.score,
+                      market_score=EXCLUDED.market_score, flip_risk=EXCLUDED.flip_risk,
+                      outcome=EXCLUDED.outcome, features=EXCLUDED.features
+                """, (source_id,bot,asset,str(timeframe),event_type,side,initial_side,
+                      float(score),float(market_score),float(flip_risk),
                       safe_event["outcome"],Jsonb(safe_features)))
                 conn.commit()
         await asyncio.to_thread(write)
