@@ -43,12 +43,19 @@ class OwnerPaperPreferenceFallbackTests(unittest.TestCase):
         self.assertIn("scalp_strategy_decision(asset, timeframe, conn)", scalp_branch)
         self.assertNotIn("high_flip_fallback_decision", scalp_branch)
 
-    def test_specialist_strategy_scans_are_btc_only_on_five_and_fifteen(self):
+    def test_scalp_and_flip_are_btc_only_while_snipe_covers_all_seven(self):
         source = Path(worker.__file__).read_text(encoding="utf-8")
-        self.assertIn('if requested_strategy in ("scalp", "snipe", "flip") and asset != "BTC":', source)
-        self.assertIn('if requested_strategy in ("scalp", "snipe", "flip") and not specialist_market_allowed(asset, timeframe):', source)
+        self.assertIn('if requested_strategy in ("scalp", "flip") and asset != "BTC":', source)
+        self.assertIn('if requested_strategy in ("scalp", "flip") and not specialist_market_allowed(asset, timeframe):', source)
         self.assertIn('if closed and flip_evidence and specialist_market_allowed(asset, timeframe):', source)
         self.assertIn('if specialist_market_allowed(display_asset, display_tf)', source)
+        self.assertIn('if asset not in MEMBER_ASSETS or timeframe not in (5, 15):', source)
+
+    def test_snipe_market_gate_allows_all_seven_assets_on_fast_horizons(self):
+        for asset in ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"):
+            self.assertTrue(worker.snipe_market_allowed(asset, 5))
+            self.assertTrue(worker.snipe_market_allowed(asset, 15))
+            self.assertFalse(worker.snipe_market_allowed(asset, 60))
 
     def test_member_scanner_honors_five_second_refresh_setting(self):
         source = Path(worker.__file__).read_text(encoding="utf-8")
