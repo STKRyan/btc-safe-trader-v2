@@ -2437,17 +2437,22 @@ async function refreshPracticePerformance(){
   if(isOwner){
    const run=data.run;
    if(!run){
-    const summary=data.historical_summary||{},historical=data.historical_baseline||{},assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
-    const historicalCards=assets.flatMap(asset=>['5','15'].map(tf=>{
+    const historical=data.historical_baseline||{},historicalSummary=data.historical_summary||{},scanner=data.historical_scanner_summary||{},assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
+    const historicalTotal='<article class="master-kpi"><small>ORIGINAL MAJORITY · ALL MARKETS</small><b>'+(historicalSummary.win_rate==null?'—':historicalSummary.win_rate+'%')+'</b><span>'+Number(historicalSummary.wins||0).toLocaleString()+'W · '+Number(historicalSummary.losses||0).toLocaleString()+'L · '+Number(historicalSummary.settled||0).toLocaleString()+' DECISIVE · FLIPS SEPARATE</span></article>';
+    const scannerTotal='<article class="master-kpi"><small>DISCORD MULTI-SCANNER · ALL SETTLED FORECASTS</small><b>'+(scanner.win_rate==null?'—':scanner.win_rate+'%')+'</b><span>'+Number(scanner.wins||0).toLocaleString()+'W · '+Number(scanner.losses||0).toLocaleString()+'L · '+Number(scanner.flips||0).toLocaleString()+' FLIPS · '+Number(scanner.settled||0).toLocaleString()+' TOTAL</span></article>';
+    const baselineCards=assets.flatMap(asset=>['5','15'].map(tf=>{
      const x=(historical[asset]||{})[tf];
      if(!x||!x.settled)return '';
-     return '<article class="master-kpi"><small>'+asset+' · '+tf+'M · HISTORICAL BASELINE</small><b>'+x.win_rate+'%</b><span>'+x.wins+'W · '+x.losses+'L · '+x.settled+' DECISIVE · ORIGINAL MAJORITY</span></article>';
+     return '<article class="master-kpi"><small>'+asset+' · '+tf+'M · ORIGINAL MAJORITY</small><b>'+x.win_rate+'%</b><span>'+x.wins+'W · '+x.losses+'L · '+x.settled+' DECISIVE</span></article>';
     })).join('');
+    const brainCards=(data.historical_brains||[]).map(x=>'<article class="master-kpi"><small>'+escapeHtml(x.brain)+' · ARCHIVED BRAIN VOTES</small><b>'+(x.win_rate==null?'—':x.win_rate+'%')+'</b><span>'+Number(x.wins||0).toLocaleString()+'W · '+Number(x.losses||0).toLocaleString()+'L · '+Number(x.open||0).toLocaleString()+' OPEN · '+Number(x.settled||0).toLocaleString()+' SETTLED</span></article>').join('');
+    const scannerCards=(data.historical_scanner_markets||[]).map(x=>'<article class="master-kpi"><small>'+escapeHtml(x.asset)+' · '+escapeHtml(x.timeframe)+'M · DISCORD SCANNER</small><b>'+(x.win_rate==null?'—':x.win_rate+'%')+'</b><span>'+Number(x.wins||0).toLocaleString()+'W · '+Number(x.losses||0).toLocaleString()+'L · '+Number(x.flips||0).toLocaleString()+' FLIPS</span></article>').join('');
+    const historicalCards=historicalTotal+scannerTotal+baselineCards;
     const rate=summary.win_rate==null?'—':summary.win_rate+'%';
     kpis.innerHTML='<article class="master-kpi"><small>HISTORICAL WIN RATE</small><b>'+rate+'</b></article><article class="master-kpi"><small>HISTORICAL WINS</small><b>'+Number(summary.wins||0).toLocaleString()+'</b></article><article class="master-kpi"><small>HISTORICAL LOSSES</small><b>'+Number(summary.losses||0).toLocaleString()+'</b></article><article class="master-kpi"><small>SETTLED · FLIPS SEPARATE</small><b>'+Number(summary.settled||0).toLocaleString()+' · '+Number(summary.flips||0)+' FLIPS</b></article>';
     status.textContent='RESTORED ORIGINAL MAJORITY HISTORY · HISTORICAL BASELINE ONLY · NEW PRACTICE RUN NOT STARTED';
     history.innerHTML='<tr><td colspan="7">No new practice-run trades yet. Historical Discord scanner results are shown above.</td></tr>';
-    if(breakdown)breakdown.innerHTML='<div class="master-section-label" style="grid-column:1/-1">RESTORED HISTORICAL ACCURACY · ORIGINAL MAJORITY · FLIPS EXCLUDED FROM WIN-RATE DENOMINATOR</div>'+historicalCards;
+    if(breakdown)breakdown.innerHTML='<div class="master-section-label" style="grid-column:1/-1">RESTORED HISTORICAL SCOREBOARDS · ORIGINAL MAJORITY + DISCORD MULTI-SCANNER</div>'+historicalCards+'<div class="master-section-label" style="grid-column:1/-1">ALL ARCHIVED BRAIN VOTES · INDIVIDUAL BRAIN ACCURACY</div>'+brainCards+'<div class="master-section-label" style="grid-column:1/-1">DISCORD MULTI-SCANNER · ASSET AND TIMEFRAME RESULTS</div>'+scannerCards;
     return;
    }
    const rate=run.win_rate===null?'—':run.win_rate+'%';
@@ -2457,15 +2462,19 @@ async function refreshPracticePerformance(){
    if(breakdown){
     const horizons=data.timeframes||{};
     const cards=[['5-MINUTE',horizons['5']],['15-MINUTE',horizons['15']],['1-HOUR',horizons['60']],['4-HOUR',horizons['240']],['12-HOUR',horizons['720']],['24-HOUR',horizons['1440']]];
-    const historical=data.historical_baseline||{},historicalSummary=data.historical_summary||{},assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
-    const historicalTotal='<article class="master-kpi"><small>ORIGINAL MAJORITY · ALL MARKETS</small><b>'+(historicalSummary.win_rate==null?'—':historicalSummary.win_rate+'%')+'</b><span>'+Number(historicalSummary.wins||0).toLocaleString()+'W · '+Number(historicalSummary.losses||0).toLocaleString()+'L · '+Number(historicalSummary.settled||0).toLocaleString()+' DECISIVE · '+Number(historicalSummary.flips||0).toLocaleString()+' FLIPS SEPARATE</span></article>';
-    const historicalCards=historicalTotal+assets.flatMap(asset=>['5','15'].map(tf=>{
+    const historical=data.historical_baseline||{},historicalSummary=data.historical_summary||{},scanner=data.historical_scanner_summary||{},assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
+    const historicalTotal='<article class="master-kpi"><small>ORIGINAL MAJORITY · ALL MARKETS</small><b>'+(historicalSummary.win_rate==null?'—':historicalSummary.win_rate+'%')+'</b><span>'+Number(historicalSummary.wins||0).toLocaleString()+'W · '+Number(historicalSummary.losses||0).toLocaleString()+'L · '+Number(historicalSummary.settled||0).toLocaleString()+' DECISIVE · FLIPS SEPARATE</span></article>';
+    const scannerTotal='<article class="master-kpi"><small>DISCORD MULTI-SCANNER · ALL SETTLED FORECASTS</small><b>'+(scanner.win_rate==null?'—':scanner.win_rate+'%')+'</b><span>'+Number(scanner.wins||0).toLocaleString()+'W · '+Number(scanner.losses||0).toLocaleString()+'L · '+Number(scanner.flips||0).toLocaleString()+' FLIPS · '+Number(scanner.settled||0).toLocaleString()+' TOTAL</span></article>';
+    const baselineCards=assets.flatMap(asset=>['5','15'].map(tf=>{
      const x=(historical[asset]||{})[tf];
      if(!x||!x.settled)return '';
-     return '<article class="master-kpi"><small>'+asset+' · '+tf+'M · HISTORICAL BASELINE</small><b>'+x.win_rate+'%</b><span>'+x.wins+'W · '+x.losses+'L · '+x.settled+' SETTLED · ORIGINAL MAJORITY</span></article>';
+     return '<article class="master-kpi"><small>'+asset+' · '+tf+'M · ORIGINAL MAJORITY</small><b>'+x.win_rate+'%</b><span>'+x.wins+'W · '+x.losses+'L · '+x.settled+' DECISIVE</span></article>';
     })).join('');
+    const brainCards=(data.historical_brains||[]).map(x=>'<article class="master-kpi"><small>'+escapeHtml(x.brain)+' · ARCHIVED BRAIN VOTES</small><b>'+(x.win_rate==null?'—':x.win_rate+'%')+'</b><span>'+Number(x.wins||0).toLocaleString()+'W · '+Number(x.losses||0).toLocaleString()+'L · '+Number(x.open||0).toLocaleString()+' OPEN · '+Number(x.settled||0).toLocaleString()+' SETTLED</span></article>').join('');
+    const scannerCards=(data.historical_scanner_markets||[]).map(x=>'<article class="master-kpi"><small>'+escapeHtml(x.asset)+' · '+escapeHtml(x.timeframe)+'M · DISCORD SCANNER</small><b>'+(x.win_rate==null?'—':x.win_rate+'%')+'</b><span>'+Number(x.wins||0).toLocaleString()+'W · '+Number(x.losses||0).toLocaleString()+'L · '+Number(x.flips||0).toLocaleString()+' FLIPS</span></article>').join('');
+    const historicalCards=historicalTotal+scannerTotal+baselineCards;
     const currentCards=cards.map(([label,x])=>{x=x||{settled:0,wins:0,losses:0,open:0,win_rate:null,current_streak:0,best_win_streak:0};const streak=x.current_streak?x.current_streak+' '+(x.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';return '<article class="master-kpi"><small>NEW RUN · '+label+'</small><b>'+(x.win_rate===null?'—':x.win_rate+'%')+'</b><span>'+x.wins+'W · '+x.losses+'L · '+x.open+' OPEN · '+x.settled+' SETTLED · STREAK '+streak+' · BEST '+x.best_win_streak+'</span></article>';}).join('');
-    breakdown.innerHTML='<div class="master-section-label" style="grid-column:1/-1">RESTORED HISTORICAL ACCURACY · ORIGINAL MAJORITY</div>'+historicalCards+'<div class="master-section-label" style="grid-column:1/-1">CURRENT PRACTICE RUN · SEPARATE LIVE SCORE</div>'+currentCards;
+    breakdown.innerHTML='<div class="master-section-label" style="grid-column:1/-1">RESTORED HISTORICAL SCOREBOARDS · ORIGINAL MAJORITY + DISCORD MULTI-SCANNER</div>'+historicalCards+'<div class="master-section-label" style="grid-column:1/-1">ALL ARCHIVED BRAIN VOTES · INDIVIDUAL BRAIN ACCURACY</div>'+brainCards+'<div class="master-section-label" style="grid-column:1/-1">DISCORD MULTI-SCANNER · ASSET AND TIMEFRAME RESULTS</div>'+scannerCards+'<div class="master-section-label" style="grid-column:1/-1">CURRENT PRACTICE RUN · SEPARATE LIVE SCORE</div>'+currentCards;
    }
    history.innerHTML=(data.calls||[]).map(c=>{
     const fmt=v=>v===null||v===undefined?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
