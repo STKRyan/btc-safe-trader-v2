@@ -7,6 +7,7 @@ import os
 import threading
 import time
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 
 from fastapi import APIRouter, HTTPException, Request as FastAPIRequest
 from psycopg.types.json import Jsonb
@@ -844,8 +845,12 @@ def restore_from_legacy():
         import json
         with urlopen(req, timeout=45) as response:
             payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        raise RuntimeError(f"Could not read the legacy history source: HTTP {exc.code}") from exc
+    except URLError as exc:
+        raise RuntimeError(f"Could not reach the legacy history source: {type(exc.reason).__name__}") from exc
     except Exception as exc:
-        raise RuntimeError("Could not read the legacy history source") from exc
+        raise RuntimeError(f"Could not read the legacy history source: {type(exc).__name__}") from exc
     if payload.get("format") != "jarvis-history-v1":
         raise RuntimeError("Legacy history format did not match")
     print("Jarvis legacy source row counts: " + str({k: len(payload.get(k, [])) for k in ("journal","account_events","positions","engine_5m","engine_15m","engine_5m_risk","engine_15m_risk","engine_generic","engine_5m_quick","engine_15m_quick","practice_runs","practice_calls")}), flush=True)
