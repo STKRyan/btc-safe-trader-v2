@@ -73,9 +73,9 @@ def jarvis_peer_context(asset, timeframe):
             wins=sum(e.get("outcome")=="WIN" for e in rows)
             flips=sum(e.get("outcome")=="FLIP" for e in rows)
             losses=sum(e.get("outcome")=="LOSS" for e in rows)
-            decisive=wins+flips+losses
-            history[bot]={"sample":decisive,"wins":wins,"flips":flips,"losses":losses,
-                "win_rate":round(100*(wins+flips)/decisive,1) if decisive else None}
+            decisive=wins+losses
+            history[bot]={"sample":decisive,"settled":wins+flips+losses,"wins":wins,"flips":flips,"losses":losses,
+                "win_rate":round(100*wins/decisive,1) if decisive else None}
         score=0.0
         for bot,event in latest.items():
             h=history.get(bot,{})
@@ -88,6 +88,21 @@ def jarvis_peer_context(asset, timeframe):
         # Archived Discord scanner outcomes are a separate long-run prior.
         # Corrected FLIPs stay separate and are not counted as losses or wins.
         archived=payload.get("historical_performance") or {}
+        archived=payload.get("historical_performance") or {}
+        for record in archived.get("bots",[]) if isinstance(archived.get("bots",[]),list) else []:
+            peer=str(record.get("bot","")).lower()
+            if not peer or peer=="multi":continue
+            prior=history.get(peer,{})
+            if int(record.get("settled",0) or 0)>=int(prior.get("settled",0) or 0):
+                history[peer]={
+                    "sample":int(record.get("sample",0) or 0),
+                    "settled":int(record.get("settled",0) or 0),
+                    "wins":int(record.get("wins",0) or 0),
+                    "flips":int(record.get("flips",0) or 0),
+                    "losses":int(record.get("losses",0) or 0),
+                    "win_rate":record.get("win_rate"),
+                    "channel":record.get("channel","")
+                }
         forecast=archived.get("forecast") or {}
         archive_sample=int(forecast.get("wins",0) or 0)+int(forecast.get("losses",0) or 0)
         if archive_sample:
