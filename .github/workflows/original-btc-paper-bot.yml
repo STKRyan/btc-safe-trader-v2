@@ -108,6 +108,8 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_BTC_WEBHOOK_URL }}
           DISCORD_BTC_LIVE_WEBHOOK_URL: ${{ secrets.DISCORD_BTC_LIVE_WEBHOOK_URL }}
           BTC_BOT_DB: data/btc_poly_v2.sqlite3
+          JARVIS_KNOWLEDGE_URL: https://obsidian-live-market-intelligence.onrender.com/api/v1/jarvis/knowledge
+          JARVIS_KNOWLEDGE_TOKEN: ${{ secrets.JARVIS_KNOWLEDGE_TOKEN }}
         run: |
           mkdir -p data
           python btc_poly_bot_v2.py --duration 240
