@@ -2852,7 +2852,16 @@ def cycle(c):
                         "coinbase_net_flow_pct":coinbase.get("net_flow_pct"),
                         "coinbase_imbalance":coinbase.get("imbalance"),
                         "volatility_regime":exchange.get("volatility_regime"),
-                        "source_freshness":"checked"}
+                        "source_freshness":"checked",
+                        "discord_channel":"btc-bot",
+                        "discord_summary":(
+                            f"Multi-asset BTC bot {asset} {tf}m market update: "
+                            f"{forecast_side if forecast_side in ('UP','DOWN') else 'WAIT'}; "
+                            f"chart score {tech.get('score',0)}; RSI {tech.get('rsi')}; "
+                            f"flow imbalance {exchange.get('imbalance')}; "
+                            f"flip risk {flip_risk(decision_tech,forecast_side,float(exchange.get('imbalance',0) or 0)) if forecast_side in ('UP','DOWN') else 50}. "
+                            "Market evidence; verify against live venues."
+                        )}
                 })
                 action=maybe_enter(c,asset,tf,m,decision_tech,defer_entry=True)
                 lr=learning_adjustment(c,asset,tf)
