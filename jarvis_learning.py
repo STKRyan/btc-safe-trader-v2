@@ -111,8 +111,8 @@ def ensure_schema(conn):
 
 
 def initial_reversal_pending(previous_direction, current_direction, votes, active_brains,
-                             evidence_score, minimum_score=80.0):
-    """Require every active brain, at least two brains, and strong quality to reverse."""
+                             evidence_score, minimum_score=75.0):
+    """Hold a reversal only until two independent brains form a strong majority."""
     previous = str(previous_direction or "").upper()
     current = str(current_direction or "").upper()
     if not previous or current not in ("UP", "DOWN") or current == previous:
@@ -123,7 +123,8 @@ def initial_reversal_pending(previous_direction, current_direction, votes, activ
         score = float(evidence_score or 0)
     except (TypeError, ValueError):
         return True
-    return votes != active or active < 2 or score < float(minimum_score)
+    # A 2-of-3 majority is sufficient; unanimity is not required.
+    return active < 2 or votes < 2 or votes <= active / 2 or score < float(minimum_score)
 
 
 def counterfactual_market_move(reference_price, current_price, candidate_side=None, threshold_pct=0.20):
