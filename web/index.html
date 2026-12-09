@@ -2450,7 +2450,14 @@ async function refreshPracticePerformance(){
    if(breakdown){
     const horizons=data.timeframes||{};
     const cards=[['5-MINUTE',horizons['5']],['15-MINUTE',horizons['15']],['1-HOUR',horizons['60']],['4-HOUR',horizons['240']],['12-HOUR',horizons['720']],['24-HOUR',horizons['1440']]];
-    breakdown.innerHTML=cards.map(([label,x])=>{x=x||{settled:0,wins:0,losses:0,open:0,win_rate:null,current_streak:0,best_win_streak:0};const streak=x.current_streak?x.current_streak+' '+(x.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';return '<article class="master-kpi"><small>'+label+'</small><b>'+(x.win_rate===null?'—':x.win_rate+'%')+'</b><span>'+x.wins+'W · '+x.losses+'L · '+x.open+' OPEN · '+x.settled+' SETTLED · STREAK '+streak+' · BEST '+x.best_win_streak+'</span></article>';}).join('');
+    const historical=data.historical_baseline||{},assets=['BTC','ETH','SOL','XRP','DOGE','BNB','HYPE'];
+    const historicalCards=assets.flatMap(asset=>['5','15'].map(tf=>{
+     const x=(historical[asset]||{})[tf];
+     if(!x||!x.settled)return '';
+     return '<article class="master-kpi"><small>'+asset+' · '+tf+'M · HISTORICAL BASELINE</small><b>'+x.win_rate+'%</b><span>'+x.wins+'W · '+x.losses+'L · '+x.settled+' SETTLED · ORIGINAL MAJORITY</span></article>';
+    })).join('');
+    const currentCards=cards.map(([label,x])=>{x=x||{settled:0,wins:0,losses:0,open:0,win_rate:null,current_streak:0,best_win_streak:0};const streak=x.current_streak?x.current_streak+' '+(x.current_streak_type==='WIN'?'WINS':'LOSSES'):'—';return '<article class="master-kpi"><small>NEW RUN · '+label+'</small><b>'+(x.win_rate===null?'—':x.win_rate+'%')+'</b><span>'+x.wins+'W · '+x.losses+'L · '+x.open+' OPEN · '+x.settled+' SETTLED · STREAK '+streak+' · BEST '+x.best_win_streak+'</span></article>';}).join('');
+    breakdown.innerHTML='<div class="master-section-label" style="grid-column:1/-1">RESTORED HISTORICAL ACCURACY · ORIGINAL MAJORITY</div>'+historicalCards+'<div class="master-section-label" style="grid-column:1/-1">CURRENT PRACTICE RUN · SEPARATE LIVE SCORE</div>'+currentCards;
    }
    history.innerHTML=(data.calls||[]).map(c=>{
     const fmt=v=>v===null||v===undefined?'—':Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
