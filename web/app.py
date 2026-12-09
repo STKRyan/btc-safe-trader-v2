@@ -33,6 +33,8 @@ from market_research_sources import coinpaprika_context_from_tickers
 FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
 GOLD_FEED_TOKEN = os.getenv("OBSIDIAN_GOLD_FEED_TOKEN", "").strip()
 JARVIS_KNOWLEDGE_TOKEN = os.getenv("JARVIS_KNOWLEDGE_TOKEN", "").strip()
+_JARVIS_HISTORICAL_CACHE = {}
+_JARVIS_HISTORICAL_CACHE_LOCK = threading.Lock()
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 GETODDS_API_KEY = (os.getenv("GETODDS_API_KEY") or os.getenv("ODDS_API_KEY") or "").strip()
 STATYX_API_KEY = os.getenv("STATYX_API_KEY", "").strip()
@@ -1172,13 +1174,67 @@ async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: 
                 """, (asset,timeframe)).fetchall()
                 rows = snapshots + outcomes
                 rows.sort(key=lambda r:r[9],reverse=True)
-                return [{
+                events = [{
                     "bot":r[0],"event_type":r[1],"side":r[2],"initial_side":r[3],
                     "score":r[4],"market_score":r[5],"flip_risk":r[6],"outcome":r[7],
                     "features":r[8] or {},"received_at":r[9].isoformat()
                 } for r in rows]
-        events = await asyncio.to_thread(read)
-        return {"ok":True,"asset":asset,"timeframe":timeframe,"events":events}
+                cache_key = (asset, timeframe)
+                now_mono = time.monotonic()
+                with _JARVIS_HISTORICAL_CACHE_LOCK:
+                    cached = _JARVIS_HISTORICAL_CACHE.get(cache_key)
+                if cached and now_mono - cached[0] < 300:
+                    historical = cached[1]
+                else:
+                    historical = {"forecast": {}, "brains": []}
+                    try:
+                        forecast = conn.execute("""
+                            SELECT
+                              COUNT(*) FILTER (WHERE row_data->>'status'='RESOLVED'
+                                AND row_data->>'outcome' IN ('WIN','FLIP','LOSS')) AS sample,
+                              COUNT(*) FILTER (WHERE row_data->>'status'='RESOLVED'
+                                AND row_data->>'outcome'='WIN') AS wins,
+                              COUNT(*) FILTER (WHERE row_data->>'status'='RESOLVED'
+                                AND row_data->>'outcome'='FLIP') AS flips,
+                              COUNT(*) FILTER (WHERE row_data->>'status'='RESOLVED'
+                                AND row_data->>'outcome'='LOSS') AS losses
+                            FROM jarvis_legacy_scanner_rows
+                            WHERE source_table='forecast_journal'
+                              AND row_data->>'asset'=%s AND row_data->>'timeframe'=%s
+                        """, (asset,str(timeframe))).fetchone()
+                        if forecast:
+                            wins, flips, losses = int(forecast[1] or 0), int(forecast[2] or 0), int(forecast[3] or 0)
+                            decisive = wins + losses
+                            historical["forecast"] = {
+                                "sample": int(forecast[0] or 0), "wins": wins,
+                                "flips": flips, "losses": losses,
+                                "win_rate": round(100.0*wins/decisive,1) if decisive else None,
+                                "win_rate_basis": "WIN / (WIN + LOSS); corrected FLIP outcomes reported separately"
+                            }
+                        brain_rows = conn.execute("""
+                            SELECT row_data->>'brain' AS brain,
+                              COUNT(*) FILTER (WHERE row_data->>'result' IN ('WIN','LOSS')) AS sample,
+                              COUNT(*) FILTER (WHERE row_data->>'result'='WIN') AS wins,
+                              COUNT(*) FILTER (WHERE row_data->>'result'='LOSS') AS losses
+                            FROM jarvis_legacy_scanner_rows
+                            WHERE source_table='brain_vote_journal'
+                              AND row_data->>'asset'=%s AND row_data->>'timeframe'=%s
+                              AND row_data->>'status'='RESOLVED'
+                            GROUP BY row_data->>'brain'
+                            ORDER BY row_data->>'brain'
+                        """, (asset,str(timeframe))).fetchall()
+                        historical["brains"] = [{
+                            "brain": row[0], "sample": int(row[1] or 0),
+                            "wins": int(row[2] or 0), "losses": int(row[3] or 0),
+                            "win_rate": round(100.0*int(row[2] or 0)/int(row[1] or 0),1) if int(row[1] or 0) else None
+                        } for row in brain_rows]
+                    except Exception as history_error:
+                        print("JARVIS_HISTORICAL_PERFORMANCE_UNAVAILABLE error={}".format(type(history_error).__name__), flush=True)
+                    with _JARVIS_HISTORICAL_CACHE_LOCK:
+                        _JARVIS_HISTORICAL_CACHE[cache_key] = (now_mono, historical)
+                return events, historical
+        events, historical = await asyncio.to_thread(read)
+        return {"ok":True,"asset":asset,"timeframe":timeframe,"events":events,"historical_performance":historical}
     except Exception:
         raise HTTPException(status_code=503, detail="Jarvis knowledge store temporarily unavailable")
 
