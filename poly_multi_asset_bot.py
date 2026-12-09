@@ -105,9 +105,10 @@ def jarvis_peer_context(asset, timeframe):
                 "losses":int(majority.get("losses",0) or 0),
                 "win_rate":majority.get("win_rate")
             }
+        brain_history=archived.get("brains",[]) if isinstance(archived.get("brains",[]),list) else []
         result={"events":list(latest.values()),"score":score,
                 "side":"UP" if score>0.25 else "DOWN" if score< -0.25 else "WAIT",
-                "sources":list(latest.keys()),"history":history}
+                "sources":list(latest.keys()),"history":history,"brain_history":brain_history}
     except Exception:pass
     _JARVIS_CACHE[key]=(stamp,result);return result
 
@@ -1037,7 +1038,9 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
     if peer_side in ("UP","DOWN"):
         if peer_side==side:support.append("peer Jarvis brain confirms "+peer_side+" from "+", ".join(peer_sources))
         else:objections.append("peer Jarvis brain disagrees: "+peer_side+" from "+", ".join(peer_sources))
-    historical=(peer_context.get("history") or {}).get("multi_initial_majority") or (peer_context.get("history") or {}).get("multi_archive") or {}
+    historical=(peer_context.get("history") or {}).get("multi_initial_majority") or {}
+    if int(historical.get("sample",0) or 0)<30:
+        historical=(peer_context.get("history") or {}).get("multi_archive") or historical
     historical_sample=int(historical.get("sample",0) or 0)
     historical_rate=historical.get("win_rate")
     if historical_sample>=30 and historical_rate is not None:
@@ -1045,6 +1048,14 @@ def second_brain(tech, stats, side, c=None, asset="BTC", tf=5, market_id=None, f
             support.append(f"archived {tf}m majority history {float(historical_rate):.1f}% from {historical_sample} resolved calls")
         elif float(historical_rate)<50:
             objections.append(f"archived {tf}m majority history weak at {float(historical_rate):.1f}% from {historical_sample} calls")
+    brain_records=[row for row in peer_context.get("brain_history",[]) if row.get("brain")!="INITIAL_MAJORITY" and int(row.get("sample",0) or 0)>=50 and row.get("win_rate") is not None]
+    if brain_records:
+        strongest=max(brain_records,key=lambda row:float(row.get("win_rate",0) or 0))
+        weakest=min(brain_records,key=lambda row:float(row.get("win_rate",0) or 0))
+        if float(strongest.get("win_rate",0) or 0)>=65:
+            support.append(f"best archived sub-brain {strongest.get('brain')} {float(strongest['win_rate']):.1f}% ({int(strongest['sample'])} calls)")
+        if float(weakest.get("win_rate",0) or 0)<45:
+            objections.append(f"weak archived sub-brain {weakest.get('brain')} {float(weakest['win_rate']):.1f}% ({int(weakest['sample'])} calls)")
     if m1*sign>0 and m3*sign>0: support.append("1m/3m momentum aligned")
     else: objections.append("short momentum conflicts")
     if m10*sign>0: support.append("10m trend supports")
