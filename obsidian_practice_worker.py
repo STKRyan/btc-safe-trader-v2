@@ -465,6 +465,8 @@ def _legacy_market_observation_stats(conn, asset, timeframe, side):
                    upper(row_data->>'outcome') AS outcome
             FROM jarvis_legacy_scanner_rows
             WHERE source_table='forecast_journal'
+              AND upper(row_data->>'asset')=upper(%s)
+              AND row_data->>'timeframe'=%s
             ORDER BY row_data->>'market_id',row_data->>'timeframe',source_row_id DESC
           ),
           linked_observations AS (
@@ -488,7 +490,8 @@ def _legacy_market_observation_stats(conn, asset, timeframe, side):
                  count(*) FILTER(WHERE outcome='FLIP') AS flips
           FROM linked_observations
           WHERE side=upper(%s) AND outcome IN ('WIN','LOSS','FLIP')
-        """, (str(asset).upper(), str(int(timeframe)), side)).fetchone()
+        """, (str(asset).upper(), str(int(timeframe)),
+              str(asset).upper(), str(int(timeframe)), side)).fetchone()
         sample, wins, losses, flips = (int(v or 0) for v in row)
         return {
             "sample": sample, "wins": wins, "losses": losses, "flips": flips,
