@@ -1229,14 +1229,15 @@ async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: 
                             "win_rate": round(100.0*int(row[2] or 0)/int(row[1] or 0),1) if int(row[1] or 0) else None
                         } for row in brain_rows]
                         bot_rows = conn.execute("""
-                            SELECT bot, COALESCE(features->>'discord_channel','') AS channel,
+                            SELECT bot,
+                              string_agg(DISTINCT COALESCE(features->>'discord_channel',''), ',') AS channel,
                               COUNT(*) FILTER (WHERE outcome='WIN') AS wins,
                               COUNT(*) FILTER (WHERE outcome='FLIP') AS flips,
                               COUNT(*) FILTER (WHERE outcome='LOSS') AS losses
                             FROM jarvis_knowledge_events
                             WHERE asset=%s AND timeframe=%s AND event_type='settled_outcome'
-                            GROUP BY bot, COALESCE(features->>'discord_channel','')
-                            ORDER BY bot, channel
+                            GROUP BY bot
+                            ORDER BY bot
                         """, (asset,timeframe)).fetchall()
                         historical["bots"] = [{
                             "bot": row[0], "channel": row[1],
