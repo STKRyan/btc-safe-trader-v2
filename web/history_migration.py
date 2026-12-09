@@ -63,6 +63,24 @@ def _ensure_legacy_archive_schema(conn):
           )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_table_idx ON jarvis_legacy_scanner_rows(source_table,source_row_id)")
+        # These partial expression indexes make per-asset/timeframe history reads
+        # seek directly into the archived journal instead of rescanning every
+        # legacy row for each of the 14 live market lanes.
+        conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_forecast_market_tf_idx
+          ON jarvis_legacy_scanner_rows
+          ((upper(row_data->>'asset')), (row_data->>'timeframe'),
+           (row_data->>'market_id'), source_row_id DESC)
+          WHERE source_table='forecast_journal'""")
+        conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_brain_vote_market_tf_idx
+          ON jarvis_legacy_scanner_rows
+          ((upper(row_data->>'asset')), (row_data->>'timeframe'),
+           (row_data->>'id'), source_row_id DESC)
+          WHERE source_table='brain_vote_journal'""")
+        conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_observation_market_tf_idx
+          ON jarvis_legacy_scanner_rows
+          ((upper(row_data->>'asset')), (row_data->>'timeframe'),
+           (row_data->>'id'), source_row_id DESC)
+          WHERE source_table='observations'""")
         if identity is not None:
             _LEGACY_ARCHIVE_SCHEMA_READY.add(identity)
 
