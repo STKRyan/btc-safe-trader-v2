@@ -124,10 +124,10 @@ class JarvisLearningTests(unittest.TestCase):
         self.assertEqual(insufficient["quality_floor"], 65.0)
         self.assertFalse(insufficient["adjusted"])
 
-    def test_initial_reversal_requires_all_active_brains_and_strong_score(self):
+    def test_initial_reversal_uses_two_of_three_majority_and_minimum_score(self):
         self.assertFalse(initial_reversal_pending("UP", "DOWN", 2, 2, 85))
-        self.assertTrue(initial_reversal_pending("UP", "DOWN", 2, 3, 90))
-        self.assertTrue(initial_reversal_pending("UP", "DOWN", 2, 2, 79))
+        self.assertFalse(initial_reversal_pending("UP", "DOWN", 2, 3, 90))
+        self.assertTrue(initial_reversal_pending("UP", "DOWN", 2, 2, 74))
         self.assertFalse(initial_reversal_pending("UP", "UP", 2, 3, 70))
 
 
