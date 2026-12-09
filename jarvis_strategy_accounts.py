@@ -5,6 +5,20 @@ or deletes prior performance evidence. This module never places live orders.
 """
 from __future__ import annotations
 
+import threading
+
+_SCHEMA_LOCK = threading.Lock()
+_SCHEMA_READY = set()
+
+
+def _schema_identity(conn):
+    try:
+        info = conn.info
+        return (info.host, info.port, info.dbname, info.user)
+    except Exception:
+        return None
+
+
 STRATEGIES = ("initial", "risky", "scalp", "snipe", "flip", "hold")
 STARTING_BALANCE_USD = 100.0
 PROFIT_GOAL_USD = 500.0
@@ -13,36 +27,43 @@ MAX_STAKE_USD = 10.0
 
 
 def ensure_accounts(conn, user_ids):
-    conn.execute("""
-      CREATE TABLE IF NOT EXISTS jarvis_strategy_accounts (
-        user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-        strategy TEXT NOT NULL CHECK (strategy IN ('initial','risky','scalp','snipe','flip','hold')),
-        starting_balance NUMERIC(14,2) NOT NULL DEFAULT 100.00,
-        profit_goal NUMERIC(14,2) NOT NULL DEFAULT 500.00,
-        baseline_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        performance_reset_at TIMESTAMPTZ,
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        PRIMARY KEY(user_id,strategy)
-      )
-    """)
-    conn.execute("ALTER TABLE jarvis_strategy_accounts ADD COLUMN IF NOT EXISTS performance_reset_at TIMESTAMPTZ")
-    conn.execute("ALTER TABLE jarvis_strategy_accounts ADD COLUMN IF NOT EXISTS display_reset_v2_at TIMESTAMPTZ")
-    conn.execute("""
-      CREATE TABLE IF NOT EXISTS jarvis_strategy_account_events (
-        id BIGSERIAL PRIMARY KEY,
-        user_id UUID NOT NULL,
-        strategy TEXT NOT NULL,
-        position_id UUID NOT NULL,
-        asset TEXT NOT NULL,
-        pnl NUMERIC(16,8) NOT NULL,
-        outcome TEXT NOT NULL,
-        exit_reason TEXT,
-        recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-        UNIQUE(user_id,strategy,position_id)
-      )
-    """)
-    conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_strategy_account_events_stats_idx
-      ON jarvis_strategy_account_events(user_id,strategy,recorded_at DESC)""")
+    user_ids = list(user_ids or [])
+    identity = _schema_identity(conn)
+    if identity is None or identity not in _SCHEMA_READY:
+        with _SCHEMA_LOCK:
+            if identity is None or identity not in _SCHEMA_READY:
+                conn.execute("""
+                  CREATE TABLE IF NOT EXISTS jarvis_strategy_accounts (
+                    user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
+                    strategy TEXT NOT NULL CHECK (strategy IN ('initial','risky','scalp','snipe','flip','hold')),
+                    starting_balance NUMERIC(14,2) NOT NULL DEFAULT 100.00,
+                    profit_goal NUMERIC(14,2) NOT NULL DEFAULT 500.00,
+                    baseline_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    performance_reset_at TIMESTAMPTZ,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    PRIMARY KEY(user_id,strategy)
+                  )
+                """)
+                conn.execute("ALTER TABLE jarvis_strategy_accounts ADD COLUMN IF NOT EXISTS performance_reset_at TIMESTAMPTZ")
+                conn.execute("ALTER TABLE jarvis_strategy_accounts ADD COLUMN IF NOT EXISTS display_reset_v2_at TIMESTAMPTZ")
+                conn.execute("""
+                  CREATE TABLE IF NOT EXISTS jarvis_strategy_account_events (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id UUID NOT NULL,
+                    strategy TEXT NOT NULL,
+                    position_id UUID NOT NULL,
+                    asset TEXT NOT NULL,
+                    pnl NUMERIC(16,8) NOT NULL,
+                    outcome TEXT NOT NULL,
+                    exit_reason TEXT,
+                    recorded_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    UNIQUE(user_id,strategy,position_id)
+                  )
+                """)
+                conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_strategy_account_events_stats_idx
+                  ON jarvis_strategy_account_events(user_id,strategy,recorded_at DESC)""")
+                if identity is not None:
+                    _SCHEMA_READY.add(identity)
     for user_id in user_ids:
         for strategy in STRATEGIES:
             conn.execute("""
@@ -50,17 +71,14 @@ def ensure_accounts(conn, user_ids):
               VALUES(%s,%s) ON CONFLICT(user_id,strategy) DO NOTHING
             """, (user_id, strategy))
 
-    # Apply the requested independent $500 profit target to every existing and new strategy ledger.
-    # This changes only each ledger's target; it does not reset balances, PnL, trades, wins, losses, or streak history.
+    # Update only the requesting members' account goals; never rewrite other members' rows.
     conn.execute("""
       UPDATE jarvis_strategy_accounts
       SET profit_goal=%s
-      WHERE profit_goal IS DISTINCT FROM %s
-    """, (PROFIT_GOAL_USD, PROFIT_GOAL_USD))
+      WHERE user_id = ANY(%s) AND profit_goal IS DISTINCT FROM %s
+    """, (PROFIT_GOAL_USD, user_ids, PROFIT_GOAL_USD))
 
     # Historical strategy performance is cumulative. Never create a new display baseline.
-
-
 def sync_closed_positions(conn):
     """Idempotently import post-baseline closes into the matching isolated ledger."""
     conn.execute("""
