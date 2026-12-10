@@ -34,9 +34,6 @@ FEED_TOKEN = os.getenv("WEBSITE_FEED_TOKEN", "").strip()
 GOLD_FEED_TOKEN = os.getenv("OBSIDIAN_GOLD_FEED_TOKEN", "").strip()
 JARVIS_KNOWLEDGE_TOKEN = os.getenv("JARVIS_KNOWLEDGE_TOKEN", "").strip()
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
-_JARVIS_HISTORY_SUMMARY_CACHE = {"at": 0.0, "value": None}
-_JARVIS_HISTORY_SUMMARY_LOCK = threading.Lock()
-_JARVIS_HISTORY_SUMMARY_TTL = 60.0
 GETODDS_API_KEY = (os.getenv("GETODDS_API_KEY") or os.getenv("ODDS_API_KEY") or "").strip()
 STATYX_API_KEY = os.getenv("STATYX_API_KEY", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
@@ -1183,89 +1180,9 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
     return {"ok": True, "bot": bot, "asset": asset, "timeframe": timeframe}
 
 
-def _jarvis_historical_performance(conn):
-    now = time.monotonic()
-    with _JARVIS_HISTORY_SUMMARY_LOCK:
-        cached = _JARVIS_HISTORY_SUMMARY_CACHE["value"]
-        if cached is not None and now - _JARVIS_HISTORY_SUMMARY_CACHE["at"] < _JARVIS_HISTORY_SUMMARY_TTL:
-            return cached
-
-    summary = {
-        "bots": [],
-        "forecast": {"wins": 0, "losses": 0, "flips": 0, "win_rate": None},
-        "brains": [],
-    }
-    try:
-        bot_rows = conn.execute("""
-            SELECT lower(bot),
-                   COUNT(*) FILTER (WHERE outcome='WIN'),
-                   COUNT(*) FILTER (WHERE outcome='FLIP'),
-                   COUNT(*) FILTER (WHERE outcome='LOSS')
-            FROM jarvis_legacy_knowledge_events
-            WHERE event_type='settled_outcome'
-            GROUP BY lower(bot)
-        """).fetchall()
-        for row in bot_rows:
-            bot = str(row[0] or "").lower()
-            wins, flips, losses = (int(row[1] or 0), int(row[2] or 0), int(row[3] or 0))
-            sample = wins + losses
-            summary["bots"].append({
-                "bot": bot,
-                "channel": {"btc": "BTC Bot", "btc_live": "BTC Live", "multi": "Multi Scanner"}.get(bot, bot),
-                "sample": sample,
-                "settled": wins + flips + losses,
-                "wins": wins,
-                "flips": flips,
-                "losses": losses,
-                "win_rate": round(100.0 * wins / sample, 1) if sample else None,
-            })
-
-        forecast_row = conn.execute("""
-            SELECT COALESCE(SUM(wins),0), COALESCE(SUM(losses),0), COALESCE(SUM(flips),0)
-            FROM jarvis_historical_performance_summary
-            WHERE report_type='forecast'
-        """).fetchone()
-        if forecast_row:
-            wins, losses, flips = (int(forecast_row[0] or 0), int(forecast_row[1] or 0), int(forecast_row[2] or 0))
-            sample = wins + losses
-            summary["forecast"] = {
-                "wins": wins,
-                "losses": losses,
-                "flips": flips,
-                "win_rate": round(100.0 * wins / sample, 1) if sample else None,
-            }
-
-        brain_rows = conn.execute("""
-            SELECT brain, wins, losses, flips
-            FROM jarvis_historical_performance_summary
-            WHERE report_type='brain'
-            ORDER BY brain
-        """).fetchall()
-        for row in brain_rows:
-            brain = str(row[0] or "")
-            wins, losses, flips = (int(row[1] or 0), int(row[2] or 0), int(row[3] or 0))
-            sample = wins + losses
-            summary["brains"].append({
-                "brain": brain,
-                "sample": sample,
-                "settled": wins + losses + flips,
-                "wins": wins,
-                "losses": losses,
-                "flips": flips,
-                "win_rate": round(100.0 * wins / sample, 1) if sample else None,
-            })
-    except Exception as exc:
-        print("JARVIS_HISTORICAL_SUMMARY_UNAVAILABLE " + type(exc).__name__ + ": " + str(exc)[:200], flush=True)
-
-    with _JARVIS_HISTORY_SUMMARY_LOCK:
-        _JARVIS_HISTORY_SUMMARY_CACHE["at"] = now
-        _JARVIS_HISTORY_SUMMARY_CACHE["value"] = summary
-    return summary
-
-
 @app.get("/api/v1/jarvis/knowledge")
 async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: int, limit: int = 24):
-    """Private read path for compact peer evidence and archived performance."""
+    """Private read path for recent peer evidence and settled learning."""
     if not _jarvis_authorized(request):
         raise HTTPException(status_code=401, detail="Jarvis knowledge authentication failed")
     asset = asset.strip().upper()
@@ -1279,39 +1196,30 @@ async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: 
         def read():
             with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
                 snapshots = conn.execute("""
-                    SELECT bot,event_type,side,initial_side,score,market_score,flip_risk,outcome,received_at
+                    SELECT bot,event_type,side,initial_side,score,market_score,flip_risk,outcome,features,received_at
                     FROM jarvis_legacy_knowledge_events
                     WHERE asset=%s AND timeframe=%s AND event_type='market_snapshot'
                       AND received_at > now() - interval '2 hours'
                     ORDER BY received_at DESC LIMIT %s
                 """, (asset,str(timeframe),limit)).fetchall()
                 outcomes = conn.execute("""
-                    SELECT bot,event_type,side,initial_side,score,market_score,flip_risk,outcome,received_at
+                    SELECT bot,event_type,side,initial_side,score,market_score,flip_risk,outcome,features,received_at
                     FROM jarvis_legacy_knowledge_events
                     WHERE asset=%s AND timeframe=%s AND event_type='settled_outcome'
                       AND received_at > now() - interval '30 days'
                     ORDER BY received_at DESC LIMIT 60
                 """, (asset,str(timeframe))).fetchall()
                 rows = snapshots + outcomes
-                rows.sort(key=lambda r:r[8],reverse=True)
-                events = [{
+                rows.sort(key=lambda r:r[9],reverse=True)
+                return [{
                     "bot":r[0],"event_type":r[1],"side":r[2],"initial_side":r[3],
                     "score":r[4],"market_score":r[5],"flip_risk":r[6],"outcome":r[7],
-                    "received_at":r[8].isoformat()
+                    "features":r[8] or {},"received_at":r[9].isoformat()
                 } for r in rows]
-                return events, _jarvis_historical_performance(conn)
-        events, historical_performance = await asyncio.to_thread(read)
-        return {
-            "ok": True,
-            "asset": asset,
-            "timeframe": timeframe,
-            "events": events,
-            "historical_performance": historical_performance,
-        }
-    except Exception as exc:
-        print("JARVIS_KNOWLEDGE_READ_FAILED " + type(exc).__name__ + ": " + str(exc)[:240], flush=True)
+        events = await asyncio.to_thread(read)
+        return {"ok":True,"asset":asset,"timeframe":timeframe,"events":events}
+    except Exception:
         raise HTTPException(status_code=503, detail="Jarvis knowledge store temporarily unavailable")
-
 
 
 def _request_json(url: str, headers: dict | None = None):
