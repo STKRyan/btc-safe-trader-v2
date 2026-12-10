@@ -1172,9 +1172,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         directional_history = _legacy_market_observation_stats(conn, asset, timeframe, expected)
         history_sample = int(directional_history.get("sample", 0) or 0)
         history_rate = directional_history.get("non_loss_rate")
-        if history_sample >= 20 and (history_rate is None or float(history_rate) < 70.0):
+        if history_sample >= 20 and (history_rate is None or float(history_rate) < 65.0):
             reason = (
-                f"Historical {expected} outcomes are below the 70% gate "
+                f"Historical {expected} outcomes are below the 65% historical non-loss floor "
                 f"({history_rate}% over {history_sample} observations)"
             )
             print(f"OBSIDIAN_HISTORICAL_DIRECTION_VETO asset={asset} tf={timeframe}m side={expected} sample={history_sample} non_loss_rate={history_rate}", flush=True)
