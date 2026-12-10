@@ -44,14 +44,14 @@ def jarvis_peer_context(asset, timeframe):
     """Read fresh market verdicts from the other Jarvis bot(s)."""
     key=(str(asset).upper(),int(timeframe)); stamp=time.time()
     cached=_JARVIS_CACHE.get(key)
-    if cached and stamp-cached[0]<8:return cached[1]
+    if cached and stamp-cached[0]<30:return cached[1]
     result={"events":[],"score":0,"side":"WAIT","sources":[]}
     if not JARVIS_KNOWLEDGE_URL or not JARVIS_KNOWLEDGE_TOKEN:
         _JARVIS_CACHE[key]=(stamp,result);return result
     try:
         response=requests.get(JARVIS_KNOWLEDGE_URL,
             params={"asset":key[0],"timeframe":key[1],"limit":24},
-            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
+            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=5.0)
         response.raise_for_status();payload=response.json();events=payload.get("events",[])
         latest={}; settled={}
         for event in events:
@@ -132,7 +132,7 @@ def _send_jarvis_knowledge_event(event, stamp):
     global _JARVIS_LAST_ERROR
     try:
         response=requests.post(JARVIS_KNOWLEDGE_URL,json=event,
-            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=2.5)
+            headers={"x-jarvis-token":JARVIS_KNOWLEDGE_TOKEN},timeout=5.0)
         response.raise_for_status()
     except Exception:
         if stamp-_JARVIS_LAST_ERROR>60:
