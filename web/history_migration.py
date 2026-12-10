@@ -1095,14 +1095,27 @@ def _start_legacy_history_sync():
 
 
 def startup_restore_if_configured():
-    """Restore once, then keep the new account incrementally synced from the read-only source."""
-    if not os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip():
+    """Restore once under a distributed lock, then start the single incremental sync owner."""
+    source = os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip()
+    if not source:
         return {"skipped": True}
-    # The full owner export is intentionally a one-time operation. Re-running it
-    # on every web restart makes the legacy 512 MiB service rebuild a large JSON
-    # snapshot and can OOM the source. The lightweight paged knowledge/SQLite
-    # sync below continues after the initial import.
+    lock_key = "jarvis_legacy_history_sync_v1"
+    lock_conn = None
+    acquired = False
     try:
+        lock_conn = _connect()
+        lock_conn.autocommit = True
+        acquired = bool(lock_conn.execute(
+            "SELECT pg_try_advisory_lock(hashtext(%s)::bigint)",
+            (lock_key,),
+        ).fetchone()[0])
+        if not acquired:
+            print("Jarvis startup restore is owned by another instance; incremental sync will wait for the shared lock", flush=True)
+            _start_legacy_history_sync()
+            return {"skipped": True, "reason": "restore_or_sync_owned_elsewhere"}
+        # The full owner export is intentionally a one-time operation. The shared
+        # advisory lock prevents two Render instances from both seeing an uncommitted
+        # migration marker and importing the same multi-hundred-thousand-row archive.
         with _connect() as conn:
             already_imported = (
                 _table_exists(conn, "jarvis_history_migration_runs")
@@ -1111,21 +1124,24 @@ def startup_restore_if_configured():
                     "WHERE migration_key='legacy_owner_history_v1'"
                 ).fetchone()
             )
-    except Exception as exc:
-        print(
-            "Jarvis startup history-state check failed; skipping heavy export "
-            f"and starting incremental sync: {type(exc).__name__}",
-            flush=True,
-        )
+        if already_imported:
+            print("Jarvis legacy owner history already imported; skipping heavy startup export", flush=True)
+            _start_legacy_history_sync()
+            return {"skipped": True, "already_imported": True}
+        result = restore_from_legacy()
         _start_legacy_history_sync()
-        return {"skipped": True, "reason": "migration_state_unavailable"}
-    if already_imported:
-        print(
-            "Jarvis legacy owner history already imported; skipping heavy startup export",
-            flush=True,
-        )
-        _start_legacy_history_sync()
-        return {"skipped": True, "already_imported": True}
-    result = restore_from_legacy()
-    _start_legacy_history_sync()
-    return result
+        return result
+    finally:
+        if lock_conn is not None:
+            if acquired:
+                try:
+                    lock_conn.execute(
+                        "SELECT pg_advisory_unlock(hashtext(%s)::bigint)",
+                        (lock_key,),
+                    )
+                except Exception:
+                    pass
+            try:
+                lock_conn.close()
+            except Exception:
+                pass
