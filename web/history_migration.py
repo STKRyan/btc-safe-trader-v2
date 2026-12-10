@@ -800,6 +800,100 @@ def export_knowledge_events(request: FastAPIRequest, after_id: int = 0, limit: i
 
 
 
+def _refresh_historical_performance_summary(conn):
+    """Rebuild compact performance totals after the raw SQLite archive is complete."""
+    if not _table_exists(conn, "jarvis_historical_performance_summary"):
+        return {"skipped": True, "reason": "summary_table_missing"}
+    count_row = conn.execute(
+        "SELECT count(*) FROM jarvis_legacy_scanner_rows"
+    ).fetchone()
+    scanner_rows = int((count_row[0] if count_row else 0) or 0)
+    prior = conn.execute(
+        "SELECT imported_counts FROM jarvis_history_migration_runs "
+        "WHERE migration_key='legacy_historical_performance_summary_v2'"
+    ).fetchone()
+    prior_counts = prior[0] if prior else {}
+    if isinstance(prior_counts, str):
+        try:
+            prior_counts = json.loads(prior_counts)
+        except Exception:
+            prior_counts = {}
+    if isinstance(prior_counts, dict) and int(prior_counts.get("scanner_rows", -1)) == scanner_rows:
+        return {"skipped": True, "scanner_rows": scanner_rows}
+
+    conn.execute("TRUNCATE TABLE jarvis_historical_performance_summary")
+    conn.execute("""
+      WITH source AS MATERIALIZED (
+        SELECT
+          source_table,
+          row_data->>'asset' AS asset,
+          row_data->>'timeframe' AS timeframe,
+          row_data->>'brain' AS brain,
+          upper(row_data->>'status') AS status,
+          upper(row_data->>'result') AS result,
+          upper(row_data->>'outcome') AS outcome
+        FROM jarvis_legacy_scanner_rows
+        WHERE source_table IN ('brain_vote_journal','forecast_journal')
+      )
+      INSERT INTO jarvis_historical_performance_summary
+        (report_type,asset,timeframe,brain,wins,losses,flips,open_count)
+      SELECT
+        'initial_majority',asset,timeframe,NULL,
+        count(*) FILTER (WHERE result='WIN'),
+        count(*) FILTER (WHERE result='LOSS'),
+        count(*) FILTER (WHERE result='FLIP'),
+        0
+      FROM source
+      WHERE source_table='brain_vote_journal'
+        AND brain='INITIAL_MAJORITY'
+        AND status='RESOLVED'
+        AND result IN ('WIN','LOSS','FLIP')
+      GROUP BY asset,timeframe
+
+      UNION ALL
+
+      SELECT
+        'brain',NULL,NULL,brain,
+        count(*) FILTER (WHERE result='WIN'),
+        count(*) FILTER (WHERE result='LOSS'),
+        count(*) FILTER (WHERE result='FLIP'),
+        count(*) FILTER (WHERE status='OPEN')
+      FROM source
+      WHERE source_table='brain_vote_journal'
+      GROUP BY brain
+
+      UNION ALL
+
+      SELECT
+        'forecast',asset,timeframe,NULL,
+        count(*) FILTER (WHERE outcome='WIN'),
+        count(*) FILTER (WHERE outcome='LOSS'),
+        count(*) FILTER (WHERE outcome='FLIP'),
+        0
+      FROM source
+      WHERE source_table='forecast_journal'
+        AND status='RESOLVED'
+      GROUP BY asset,timeframe
+    """)
+    summary_row = conn.execute(
+        "SELECT count(*) FROM jarvis_historical_performance_summary"
+    ).fetchone()
+    result = {
+        "scanner_rows": scanner_rows,
+        "summary_rows": int((summary_row[0] if summary_row else 0) or 0),
+    }
+    conn.execute(
+        """INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts)
+           VALUES('legacy_historical_performance_summary_v2',%s)
+           ON CONFLICT(migration_key) DO UPDATE
+           SET completed_at=now(), imported_counts=EXCLUDED.imported_counts""",
+        (Jsonb(result),),
+    )
+    conn.commit()
+    print("Jarvis historical performance summary refreshed: " + json.dumps(result), flush=True)
+    return result
+
+
 def _import_legacy_sqlite_rows(conn, source, token):
     """Incrementally copy the original worker's SQLite journals as immutable evidence."""
     _ensure_legacy_archive_schema(conn)
@@ -852,7 +946,14 @@ def _import_legacy_sqlite_rows(conn, source, token):
         print(f"Jarvis original SQLite journal import progress: {after_id}/{total}; page={pages}", flush=True)
         if not page.get("has_more"):
             break
-    result = {"inserted": imported, "source_total": total or 0, "pages": pages, "last_source_row_id": after_id}
+    summary_result = _refresh_historical_performance_summary(conn)
+    result = {
+        "inserted": imported,
+        "source_total": total or 0,
+        "pages": pages,
+        "last_source_row_id": after_id,
+        "performance_summary": summary_result,
+    }
     conn.execute(
         """INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts)
            VALUES('legacy_original_sqlite_journals_v1',%s)
