@@ -3819,12 +3819,24 @@ def export_original_sqlite_history():
 
 
 def sqlite_history_export_loop():
-    # The source SQLite journal continues to change as markets settle.
-    # source_id is a content hash, so identical rows are idempotent; changed
-    # versions are preserved and the new worker selects the newest row per ID.
-    while True:
-        export_original_sqlite_history()
-        time.sleep(300)
+    """Run the bulk archive export only when explicitly enabled.
+
+    Jarvis now backfills the existing legacy archive directly. Reposting every
+    SQLite row every five minutes overloaded the old web service and is not
+    needed for live learning: market events continue through the knowledge
+    endpoint and WebSocket feed independently.
+    """
+    enabled = os.getenv("JARVIS_SQLITE_HISTORY_EXPORT_ENABLED", "false").strip().lower() in {
+        "1", "true", "yes", "on"
+    }
+    if not enabled:
+        print(
+            "JARVIS_SQLITE_HISTORY_EXPORT disabled; legacy archive is being "
+            "backfilled by Jarvis web; live knowledge and WebSocket feeds remain enabled",
+            flush=True,
+        )
+        return
+    export_original_sqlite_history()
 
 
 def main():
