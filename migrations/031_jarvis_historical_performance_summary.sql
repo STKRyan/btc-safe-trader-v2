@@ -43,7 +43,7 @@ SELECT
     brain,
     count(*) FILTER (WHERE result='WIN')::bigint AS wins,
     count(*) FILTER (WHERE result='LOSS')::bigint AS losses,
-    0::bigint AS flips,
+    count(*) FILTER (WHERE result='FLIP')::bigint AS flips,
     count(*) FILTER (WHERE status='OPEN')::bigint AS open_count
 FROM source
 WHERE source_table='brain_vote_journal'
