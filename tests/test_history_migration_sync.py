@@ -155,6 +155,16 @@ class IncrementalHistorySyncTests(unittest.TestCase):
         self.assertIn("ON CONFLICT(source_id) DO NOTHING", insert_sql[0])
         self.assertEqual(conn.commits, 2)
 
+    def test_performance_summary_refresh_rebuilds_and_counts_flips(self):
+        conn = _Connection()
+        with patch.object(hm, "_table_exists", return_value=True):
+            result = hm._refresh_historical_performance_summary(conn)
+        self.assertEqual(result, {"scanner_rows": 0, "summary_rows": 0})
+        sql = "\n".join(statement for statement, _ in conn.statements)
+        self.assertIn("TRUNCATE TABLE jarvis_historical_performance_summary", sql)
+        self.assertIn("count(*) FILTER (WHERE result='FLIP')", sql)
+        self.assertIn("legacy_historical_performance_summary_v2", sql)
+
     def test_practice_history_checks_existing_settled_call_before_insert(self):
         conn = _Connection()
         payload = {
