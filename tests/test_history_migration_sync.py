@@ -122,6 +122,31 @@ class IncrementalHistorySyncTests(unittest.TestCase):
         restore.assert_called_once_with()
         start_sync.assert_called_once_with()
 
+    def test_sqlite_archive_import_uses_bulk_idempotent_insert(self):
+        conn = _Connection()
+        page = {
+            "rows": [{
+                "id": 101,
+                "source_id": "legacy-row-101",
+                "source_table": "observations",
+                "row_data": {"asset": "BTC", "timeframe": "5"},
+            }],
+            "total": 791293,
+            "has_more": False,
+        }
+        with patch.object(hm, "_ensure_legacy_archive_schema"):
+            with patch.object(hm, "urlopen", return_value=io.BytesIO(json.dumps(page).encode())):
+                result = hm._import_legacy_sqlite_rows(
+                    conn, "https://legacy.example/api/v1/internal/history-export", "test-token"
+                )
+        self.assertEqual(result, {
+            "inserted": 1, "source_total": 791293, "pages": 1, "last_source_row_id": 101
+        })
+        insert_sql = [sql for sql, _ in conn.statements if "jsonb_to_recordset" in sql]
+        self.assertEqual(len(insert_sql), 1)
+        self.assertIn("ON CONFLICT(source_id) DO NOTHING", insert_sql[0])
+        self.assertEqual(conn.commits, 2)
+
     def test_practice_history_checks_existing_settled_call_before_insert(self):
         conn = _Connection()
         payload = {
