@@ -512,7 +512,7 @@ def _ensure_legacy_knowledge_events(conn):
 def _import_legacy_knowledge_events(conn, source, token):
     _ensure_legacy_knowledge_events(conn)
     after_id = int(conn.execute(
-        "SELECT COALESCE(MAX(CASE WHEN source_id ~ '^[0-9]+"
+        "SELECT COALESCE(MAX(CASE WHEN source_id SIMILAR TO '[0-9]+' THEN source_id::bigint END),0) FROM jarvis_legacy_knowledge_events"
     ).fetchone()[0] or 0)
     endpoint = source.rstrip("/").rsplit("/", 1)[0] + "/history-knowledge-events"
     imported = 0
@@ -1060,8 +1060,6 @@ def startup_restore_if_configured():
     result = restore_from_legacy()
     _start_legacy_history_sync()
     return result
- THEN source_id::bigint END),0) FROM jarvis_legacy_knowledge_events"
-    ).fetchone()[0] or 0)
     endpoint = source.rstrip("/").rsplit("/", 1)[0] + "/history-knowledge-events"
     imported = 0
     total = None
@@ -1260,7 +1258,7 @@ def _verified_scoreboards(conn, user_id):
           SELECT bot,asset,timeframe,received_at,upper(COALESCE(outcome,'')),source_id
           FROM jarvis_legacy_knowledge_events
           WHERE event_type='settled_outcome'
-          ORDER BY received_at DESC,source_id::bigint DESC
+          ORDER BY received_at DESC,source_id DESC
         """).fetchall()
         by_bot = {}
         by_bot_7d = {}
