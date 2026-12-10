@@ -50,29 +50,38 @@ async def _ensure_jarvis_knowledge_schema():
 
     def ensure_schema():
         import psycopg
-        with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS jarvis_knowledge_events (
-                  id BIGSERIAL PRIMARY KEY,
-                  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                  bot TEXT NOT NULL,
-                  asset TEXT NOT NULL,
-                  timeframe INTEGER NOT NULL,
-                  event_type TEXT NOT NULL,
-                  side TEXT NOT NULL,
-                  initial_side TEXT NOT NULL,
-                  score INTEGER NOT NULL,
-                  market_score INTEGER NOT NULL,
-                  flip_risk INTEGER NOT NULL,
-                  outcome TEXT,
-                  features JSONB NOT NULL DEFAULT '{}'::jsonb
-                )
-            """)
-            conn.execute("""
-                CREATE INDEX IF NOT EXISTS jarvis_knowledge_lookup_idx
-                ON jarvis_knowledge_events(asset,timeframe,received_at DESC)
-            """)
-            conn.commit()
+        # Use autocommit and create large-table indexes concurrently so startup
+        # never holds a write-blocking DDL lock against live Jarvis event traffic.
+        with psycopg.connect(DATABASE_URL, connect_timeout=3, autocommit=True) as conn:
+            table_exists = conn.execute(
+                "SELECT to_regclass('public.jarvis_knowledge_events')"
+            ).fetchone()[0]
+            if table_exists is None:
+                conn.execute("""
+                    CREATE TABLE jarvis_knowledge_events (
+                      id BIGSERIAL PRIMARY KEY,
+                      received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                      bot TEXT NOT NULL,
+                      asset TEXT NOT NULL,
+                      timeframe INTEGER NOT NULL,
+                      event_type TEXT NOT NULL,
+                      side TEXT NOT NULL,
+                      initial_side TEXT NOT NULL,
+                      score INTEGER NOT NULL,
+                      market_score INTEGER NOT NULL,
+                      flip_risk INTEGER NOT NULL,
+                      outcome TEXT,
+                      features JSONB NOT NULL DEFAULT '{}'::jsonb
+                    )
+                """)
+            index_exists = conn.execute(
+                "SELECT to_regclass('public.jarvis_knowledge_lookup_idx')"
+            ).fetchone()[0]
+            if index_exists is None:
+                conn.execute("""
+                    CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_knowledge_lookup_idx
+                    ON jarvis_knowledge_events(asset,timeframe,received_at DESC)
+                """)
 
     try:
         await asyncio.to_thread(ensure_schema)
