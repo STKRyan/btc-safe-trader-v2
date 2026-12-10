@@ -1914,8 +1914,45 @@ def scan_best_opportunity(conn, run_id):
             if has_open_practice_call(conn, run_id, asset, timeframe):
                 continue
             try:
-                evidence = three_brain_decision(asset, timeframe, conn)
+                # The shared practice scanner owns Jarvis's primary INITIAL calls.
+                # Use the dedicated Initial decision mode (65 evidence floor) rather
+                # than the stricter 80-point specialist default. A fallback LEAN is
+                # forecast-only and must never become a paper entry.
+                evidence = three_brain_decision(
+                    asset, timeframe, conn, primary_initial=True,
+                )
                 if not evidence:
+                    continue
+                consensus = evidence.get("brain_consensus") or {}
+                secondary = evidence.get("secondary_veto") or {}
+                votes = int(consensus.get("votes", 0) or 0)
+                active_brains = int(consensus.get("active_brains", 0) or 0)
+                evidence_score = float(evidence.get("evidence_score") or 0)
+                flip_risk = float(evidence.get("flip_risk_meter_pct") or 0)
+                safety_reasons = [
+                    name for name, blocked in (
+                        ("high_impact_news", secondary.get("high_impact_news_risk")),
+                        ("existing_bot_conflict", secondary.get("bot_conflict")),
+                        ("opposing_venue", secondary.get("opposing_venue")),
+                        ("high_flip_risk", flip_risk >= 60),
+                    ) if blocked
+                ]
+                if (not consensus.get("confirmed") or votes < 2
+                        or active_brains < 2 or votes <= active_brains / 2
+                        or evidence_score < 65):
+                    print(
+                        f"OBSIDIAN_INITIAL_ENTRY_HELD asset={asset} tf={timeframe}m "
+                        f"reason=needs_confirmed_2_of_3 votes={votes}/{active_brains} "
+                        f"evidence={evidence_score:.1f}",
+                        flush=True,
+                    )
+                    continue
+                if safety_reasons:
+                    print(
+                        f"OBSIDIAN_INITIAL_ENTRY_HELD asset={asset} tf={timeframe}m "
+                        f"reason={','.join(safety_reasons)} flip_risk={flip_risk:.1f}",
+                        flush=True,
+                    )
                     continue
                 previous_exit = latest_practice_exit(conn, run_id, asset, timeframe)
                 if previous_exit and not reentry_allowed(previous_exit[0], utcnow()):
