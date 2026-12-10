@@ -2326,7 +2326,7 @@ def initial_reversal_is_confirmed(previous_direction, evidence):
     # Confirmed reversal path: a fresh majority can correct the old call.
     # Do not require unanimity: one dissenting brain must not freeze a wrong side.
     # Hard safety vetoes above still block news, bot-conflict, and opposing-venue risk.
-    if active in (2, 3) and votes > active / 2 and votes >= 2 and score >= 75 and flip_risk < 60:
+    if active in (2, 3) and votes > active / 2 and votes >= 2 and score >= 65 and flip_risk < 60:
         return True
 
     # A lone brain cannot reverse an existing call. Keep it under review until
@@ -2751,7 +2751,7 @@ def scan_member_auto_paper_trades(conn):
                         previous_initial = initial_direction_cache.get((asset, timeframe)) if requested_strategy == "initial" else None
                         initial_reversal_pending = bool(
                             requested_strategy == "initial" and jarvis_initial_reversal_pending(
-                                previous_initial, evidence["direction"], votes, active, score, 75
+                                previous_initial, evidence["direction"], votes, active, score, 65
                             )
                         )
                         display_qualified = bool(
@@ -2804,7 +2804,7 @@ def scan_member_auto_paper_trades(conn):
                                     ) if active_veto
                                 )
                                 if initial_safety_veto else (
-                                    "Initial direction remains anchored; reversal requires unanimous available brains and 80 evidence."
+                                    "Reversal held only until a fresh 2-of-3 majority reaches the 65 evidence floor with no hard safety veto."
                                     if initial_reversal_pending else (
                                         "" if display_qualified else str(strategy_reason or "Independent strategy confirmation is not complete.")
                                     )
