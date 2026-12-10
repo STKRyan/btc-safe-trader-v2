@@ -44,6 +44,47 @@ app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None
 app.include_router(history_migration_router)
 
 @app.on_event("startup")
+async def _ensure_jarvis_knowledge_schema():
+    if not DATABASE_URL:
+        return
+
+    def ensure_schema():
+        import psycopg
+        with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS jarvis_knowledge_events (
+                  id BIGSERIAL PRIMARY KEY,
+                  received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                  bot TEXT NOT NULL,
+                  asset TEXT NOT NULL,
+                  timeframe INTEGER NOT NULL,
+                  event_type TEXT NOT NULL,
+                  side TEXT NOT NULL,
+                  initial_side TEXT NOT NULL,
+                  score INTEGER NOT NULL,
+                  market_score INTEGER NOT NULL,
+                  flip_risk INTEGER NOT NULL,
+                  outcome TEXT,
+                  features JSONB NOT NULL DEFAULT '{}'::jsonb
+                )
+            """)
+            conn.execute("""
+                CREATE INDEX IF NOT EXISTS jarvis_knowledge_lookup_idx
+                ON jarvis_knowledge_events(asset,timeframe,received_at DESC)
+            """)
+            conn.commit()
+
+    try:
+        await asyncio.to_thread(ensure_schema)
+    except Exception as exc:
+        print(
+            "Jarvis knowledge schema startup check failed: "
+            + type(exc).__name__ + ": " + str(exc)[:300],
+            flush=True,
+        )
+
+
+@app.on_event("startup")
 async def _start_legacy_jarvis_history_restore():
     # Only the new production service has LEGACY_HISTORY_EXPORT_URL configured.
     if not os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip():
@@ -1101,27 +1142,6 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
         from psycopg.types.json import Jsonb
         def write():
             with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
-                conn.execute("""
-                    CREATE TABLE IF NOT EXISTS jarvis_knowledge_events (
-                      id BIGSERIAL PRIMARY KEY,
-                      received_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-                      bot TEXT NOT NULL,
-                      asset TEXT NOT NULL,
-                      timeframe INTEGER NOT NULL,
-                      event_type TEXT NOT NULL,
-                      side TEXT NOT NULL,
-                      initial_side TEXT NOT NULL,
-                      score INTEGER NOT NULL,
-                      market_score INTEGER NOT NULL,
-                      flip_risk INTEGER NOT NULL,
-                      outcome TEXT,
-                      features JSONB NOT NULL DEFAULT '{}'::jsonb
-                    )
-                """)
-                conn.execute("""
-                    CREATE INDEX IF NOT EXISTS jarvis_knowledge_lookup_idx
-                    ON jarvis_knowledge_events(asset,timeframe,received_at DESC)
-                """)
                 conn.execute("""
                     INSERT INTO jarvis_knowledge_events
                     (bot,asset,timeframe,event_type,side,initial_side,score,market_score,flip_risk,outcome,features)
