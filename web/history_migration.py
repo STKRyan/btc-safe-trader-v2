@@ -1060,63 +1060,6 @@ def startup_restore_if_configured():
     result = restore_from_legacy()
     _start_legacy_history_sync()
     return result
-    endpoint = source.rstrip("/").rsplit("/", 1)[0] + "/history-knowledge-events"
-    imported = 0
-    total = None
-    pages = 0
-    while True:
-        req = Request(
-            endpoint + f"?after_id={after_id}&limit=2500",
-            headers={"x-jarvis-history-token": token},
-            method="GET",
-        )
-        with urlopen(req, timeout=45) as response:
-            page = json.loads(response.read().decode("utf-8"))
-        rows = page.get("rows") or []
-        total = int(page.get("total") or 0)
-        if not rows:
-            break
-        values = []
-        for r in rows:
-            features = r.get("features") or {}
-            if isinstance(features, str):
-                try:
-                    features = json.loads(features)
-                except Exception:
-                    features = {"raw": features}
-            values.append((
-                str(r.get("id")), r.get("received_at"), r.get("bot"),
-                r.get("asset"), r.get("timeframe"), r.get("event_type"),
-                r.get("side"), r.get("initial_side"), r.get("score"),
-                r.get("market_score"), r.get("flip_risk"), r.get("outcome"),
-                Jsonb(features),
-            ))
-        cur = conn.cursor()
-        cur.executemany("""
-          INSERT INTO jarvis_legacy_knowledge_events
-            (source_id,received_at,bot,asset,timeframe,event_type,side,initial_side,
-             score,market_score,flip_risk,outcome,features)
-          VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-          ON CONFLICT(source_id) DO NOTHING
-        """, values)
-        imported += max(0, int(cur.rowcount or 0))
-        after_id = max(int(r.get("id") or 0) for r in rows)
-        pages += 1
-        conn.commit()
-        print(f"Jarvis legacy knowledge import progress: {after_id}/{total} source_id; page={pages}", flush=True)
-        if not page.get("has_more"):
-            break
-    counts = {"inserted": imported, "source_total": total or 0, "pages": pages, "last_source_id": after_id}
-    conn.execute(
-        """INSERT INTO jarvis_history_migration_runs(migration_key,imported_counts)
-           VALUES('legacy_owner_knowledge_events_v1',%s)
-           ON CONFLICT(migration_key) DO UPDATE
-           SET completed_at=now(), imported_counts=EXCLUDED.imported_counts""",
-        (Jsonb(counts),),
-    )
-    return counts
-
-
 def _restore_full_strategy_history(conn, user_id):
     """Undo the old specialist display cutoff without deleting or rewriting any trade."""
     prior = conn.execute(
