@@ -27,64 +27,73 @@ def _legacy_db_identity(conn):
 
 
 def _ensure_legacy_archive_schema(conn):
-    """Create legacy archive tables/indexes once per database per process, not every 20s sync."""
+    """Create archive schema safely without holding write-blocking DDL locks during imports."""
     identity = _legacy_db_identity(conn)
     if identity is not None and identity in _LEGACY_ARCHIVE_SCHEMA_READY:
         return
     with _LEGACY_ARCHIVE_SCHEMA_LOCK:
         if identity is not None and identity in _LEGACY_ARCHIVE_SCHEMA_READY:
             return
-        conn.execute("""
-          CREATE TABLE IF NOT EXISTS jarvis_legacy_knowledge_events (
-            source_id TEXT PRIMARY KEY,
-            received_at TIMESTAMPTZ,
-            bot TEXT,
-            asset TEXT,
-            timeframe TEXT,
-            event_type TEXT,
-            side TEXT,
-            initial_side TEXT,
-            score DOUBLE PRECISION,
-            market_score DOUBLE PRECISION,
-            flip_risk DOUBLE PRECISION,
-            outcome TEXT,
-            features JSONB NOT NULL DEFAULT '{}'::jsonb
-          )
-        """)
-        conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_asset_idx ON jarvis_legacy_knowledge_events(asset,timeframe,received_at DESC)")
-        conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_outcome_idx ON jarvis_legacy_knowledge_events(event_type,outcome)")
-        conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_knowledge_bot_asset_tf_idx ON jarvis_legacy_knowledge_events(bot,asset,timeframe,event_type,received_at DESC)")
-        conn.execute("""
-          CREATE TABLE IF NOT EXISTS jarvis_legacy_scanner_rows (
-            source_id TEXT PRIMARY KEY,
-            source_row_id BIGINT NOT NULL UNIQUE,
-            source_table TEXT NOT NULL,
-            row_data JSONB NOT NULL,
-            received_at TIMESTAMPTZ NOT NULL DEFAULT now()
-          )
-        """)
-        conn.execute("CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_table_idx ON jarvis_legacy_scanner_rows(source_table,source_row_id)")
-        # These partial expression indexes make per-asset/timeframe history reads
-        # seek directly into the archived journal instead of rescanning every
-        # legacy row for each of the 14 live market lanes.
-        conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_forecast_market_tf_idx
-          ON jarvis_legacy_scanner_rows
-          ((upper(row_data->>'asset')), (row_data->>'timeframe'),
-           (row_data->>'market_id'), source_row_id DESC)
-          WHERE source_table='forecast_journal'""")
-        conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_brain_vote_market_tf_idx
-          ON jarvis_legacy_scanner_rows
-          ((upper(row_data->>'asset')), (row_data->>'timeframe'),
-           (row_data->>'id'), source_row_id DESC)
-          WHERE source_table='brain_vote_journal'""")
-        conn.execute("""CREATE INDEX IF NOT EXISTS jarvis_legacy_scanner_observation_market_tf_idx
-          ON jarvis_legacy_scanner_rows
-          ((upper(row_data->>'asset')), (row_data->>'timeframe'),
-           (row_data->>'id'), source_row_id DESC)
-          WHERE source_table='observations'""")
+        # End any read transaction before toggling autocommit. Concurrent index builds
+        # allow the live Discord/worker event stream to keep writing during backfill.
+        was_autocommit = conn.autocommit
+        if not was_autocommit:
+            conn.commit()
+            conn.autocommit = True
+        try:
+            conn.execute("""
+              CREATE TABLE IF NOT EXISTS jarvis_legacy_knowledge_events (
+                source_id TEXT PRIMARY KEY,
+                received_at TIMESTAMPTZ,
+                bot TEXT,
+                asset TEXT,
+                timeframe TEXT,
+                event_type TEXT,
+                side TEXT,
+                initial_side TEXT,
+                score DOUBLE PRECISION,
+                market_score DOUBLE PRECISION,
+                flip_risk DOUBLE PRECISION,
+                outcome TEXT,
+                features JSONB NOT NULL DEFAULT '{}'::jsonb
+              )
+            """)
+            conn.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_knowledge_asset_idx ON jarvis_legacy_knowledge_events(asset,timeframe,received_at DESC)")
+            conn.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_knowledge_outcome_idx ON jarvis_legacy_knowledge_events(event_type,outcome)")
+            conn.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_knowledge_bot_asset_tf_idx ON jarvis_legacy_knowledge_events(bot,asset,timeframe,event_type,received_at DESC)")
+            conn.execute("""
+              CREATE TABLE IF NOT EXISTS jarvis_legacy_scanner_rows (
+                source_id TEXT PRIMARY KEY,
+                source_row_id BIGINT NOT NULL UNIQUE,
+                source_table TEXT NOT NULL,
+                row_data JSONB NOT NULL,
+                received_at TIMESTAMPTZ NOT NULL DEFAULT now()
+              )
+            """)
+            conn.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_scanner_table_idx ON jarvis_legacy_scanner_rows(source_table,source_row_id)")
+            # These partial expression indexes make per-asset/timeframe history reads
+            # seek directly into the archived journal instead of rescanning every
+            # legacy row for each of the 14 live market lanes.
+            conn.execute("""CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_scanner_forecast_market_tf_idx
+              ON jarvis_legacy_scanner_rows
+              ((upper(row_data->>'asset')), (row_data->>'timeframe'),
+               (row_data->>'market_id'), source_row_id DESC)
+              WHERE source_table='forecast_journal'""")
+            conn.execute("""CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_scanner_brain_vote_market_tf_idx
+              ON jarvis_legacy_scanner_rows
+              ((upper(row_data->>'asset')), (row_data->>'timeframe'),
+               (row_data->>'id'), source_row_id DESC)
+              WHERE source_table='brain_vote_journal'""")
+            conn.execute("""CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_scanner_observation_market_tf_idx
+              ON jarvis_legacy_scanner_rows
+              ((upper(row_data->>'asset')), (row_data->>'timeframe'),
+               (row_data->>'id'), source_row_id DESC)
+              WHERE source_table='observations'""")
+        finally:
+            if not was_autocommit:
+                conn.autocommit = False
         if identity is not None:
             _LEGACY_ARCHIVE_SCHEMA_READY.add(identity)
-
 
 def _authorized(request: FastAPIRequest) -> None:
     expected = (os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN") or os.getenv("JARVIS_KNOWLEDGE_TOKEN") or "").strip()
