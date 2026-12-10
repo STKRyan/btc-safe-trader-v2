@@ -36,10 +36,15 @@ def _ensure_legacy_archive_schema(conn):
             return
         # End any read transaction before toggling autocommit. Concurrent index builds
         # allow the live Discord/worker event stream to keep writing during backfill.
-        was_autocommit = conn.autocommit
-        if not was_autocommit:
+        supports_autocommit = hasattr(conn, "autocommit")
+        was_autocommit = getattr(conn, "autocommit", False)
+        if supports_autocommit and not was_autocommit:
             conn.commit()
             conn.autocommit = True
+        index_create = (
+            "{index_create}"
+            if supports_autocommit else "{index_create}"
+        )
         try:
             conn.execute("""
               CREATE TABLE IF NOT EXISTS jarvis_legacy_knowledge_events (
@@ -58,9 +63,9 @@ def _ensure_legacy_archive_schema(conn):
                 features JSONB NOT NULL DEFAULT '{}'::jsonb
               )
             """)
-            conn.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_knowledge_asset_idx ON jarvis_legacy_knowledge_events(asset,timeframe,received_at DESC)")
-            conn.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_knowledge_outcome_idx ON jarvis_legacy_knowledge_events(event_type,outcome)")
-            conn.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_knowledge_bot_asset_tf_idx ON jarvis_legacy_knowledge_events(bot,asset,timeframe,event_type,received_at DESC)")
+            conn.execute("{index_create} jarvis_legacy_knowledge_asset_idx ON jarvis_legacy_knowledge_events(asset,timeframe,received_at DESC)")
+            conn.execute("{index_create} jarvis_legacy_knowledge_outcome_idx ON jarvis_legacy_knowledge_events(event_type,outcome)")
+            conn.execute("{index_create} jarvis_legacy_knowledge_bot_asset_tf_idx ON jarvis_legacy_knowledge_events(bot,asset,timeframe,event_type,received_at DESC)")
             conn.execute("""
               CREATE TABLE IF NOT EXISTS jarvis_legacy_scanner_rows (
                 source_id TEXT PRIMARY KEY,
@@ -70,27 +75,27 @@ def _ensure_legacy_archive_schema(conn):
                 received_at TIMESTAMPTZ NOT NULL DEFAULT now()
               )
             """)
-            conn.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_scanner_table_idx ON jarvis_legacy_scanner_rows(source_table,source_row_id)")
+            conn.execute("{index_create} jarvis_legacy_scanner_table_idx ON jarvis_legacy_scanner_rows(source_table,source_row_id)")
             # These partial expression indexes make per-asset/timeframe history reads
             # seek directly into the archived journal instead of rescanning every
             # legacy row for each of the 14 live market lanes.
-            conn.execute("""CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_scanner_forecast_market_tf_idx
+            conn.execute("""{index_create} jarvis_legacy_scanner_forecast_market_tf_idx
               ON jarvis_legacy_scanner_rows
               ((upper(row_data->>'asset')), (row_data->>'timeframe'),
                (row_data->>'market_id'), source_row_id DESC)
               WHERE source_table='forecast_journal'""")
-            conn.execute("""CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_scanner_brain_vote_market_tf_idx
+            conn.execute("""{index_create} jarvis_legacy_scanner_brain_vote_market_tf_idx
               ON jarvis_legacy_scanner_rows
               ((upper(row_data->>'asset')), (row_data->>'timeframe'),
                (row_data->>'id'), source_row_id DESC)
               WHERE source_table='brain_vote_journal'""")
-            conn.execute("""CREATE INDEX CONCURRENTLY IF NOT EXISTS jarvis_legacy_scanner_observation_market_tf_idx
+            conn.execute("""{index_create} jarvis_legacy_scanner_observation_market_tf_idx
               ON jarvis_legacy_scanner_rows
               ((upper(row_data->>'asset')), (row_data->>'timeframe'),
                (row_data->>'id'), source_row_id DESC)
               WHERE source_table='observations'""")
         finally:
-            if not was_autocommit:
+            if supports_autocommit and not was_autocommit:
                 conn.autocommit = False
         if identity is not None:
             _LEGACY_ARCHIVE_SCHEMA_READY.add(identity)
@@ -183,8 +188,8 @@ def _ensure_practice_history_tables(conn):
         realized_pnl NUMERIC(16,8) NOT NULL DEFAULT 0
       )
     """)
-    conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_alltime_idx ON obsidian_practice_calls(settled_at DESC, outcome)")
-    conn.execute("CREATE INDEX IF NOT EXISTS obsidian_practice_calls_run_idx ON obsidian_practice_calls(run_id, outcome)")
+    conn.execute("{index_create} obsidian_practice_calls_alltime_idx ON obsidian_practice_calls(settled_at DESC, outcome)")
+    conn.execute("{index_create} obsidian_practice_calls_run_idx ON obsidian_practice_calls(run_id, outcome)")
 
 
 def _import_practice_history(conn, payload):
@@ -453,7 +458,7 @@ def _ensure_engine_table(conn, table):
         opened_at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ
       )
     """)
-    conn.execute(f"CREATE INDEX IF NOT EXISTS {table}_legacy_sync_idx ON {table}(asset,strategy,direction,opened_at)")
+    conn.execute(f"{index_create} {table}_legacy_sync_idx ON {table}(asset,strategy,direction,opened_at)")
 
 
 def _insert_engine(conn, rows, table):
