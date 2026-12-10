@@ -1179,7 +1179,11 @@ async def ingest_jarvis_knowledge(request: FastAPIRequest):
             f"error={type(exc).__name__}: {str(exc)[:240]}",
             flush=True,
         )
-        raise HTTPException(status_coddef _jarvis_historical_performance(conn):
+        raise HTTPException(status_code=503, detail="Jarvis knowledge store temporarily unavailable")
+    return {"ok": True, "bot": bot, "asset": asset, "timeframe": timeframe}
+
+
+def _jarvis_historical_performance(conn):
     now = time.monotonic()
     with _JARVIS_HISTORY_SUMMARY_LOCK:
         cached = _JARVIS_HISTORY_SUMMARY_CACHE["value"]
@@ -1307,9 +1311,7 @@ async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: 
     except Exception as exc:
         print("JARVIS_KNOWLEDGE_READ_FAILED " + type(exc).__name__ + ": " + str(exc)[:240], flush=True)
         raise HTTPException(status_code=503, detail="Jarvis knowledge store temporarily unavailable")
-,"events":events}
-    except Exception:
-        raise HTTPException(status_code=503, detail="Jarvis knowledge store temporarily unavailable")
+
 
 
 def _request_json(url: str, headers: dict | None = None):
