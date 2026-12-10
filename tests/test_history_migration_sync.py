@@ -138,12 +138,17 @@ class IncrementalHistorySyncTests(unittest.TestCase):
             "has_more": False,
         }
         with patch.object(hm, "_ensure_legacy_archive_schema"):
-            with patch.object(hm, "urlopen", return_value=io.BytesIO(json.dumps(page).encode())):
-                result = hm._import_legacy_sqlite_rows(
-                    conn, "https://legacy.example/api/v1/internal/history-export", "test-token"
-                )
+            with patch.object(hm, "_refresh_historical_performance_summary", return_value={"skipped": True}):
+                with patch.object(hm, "urlopen", return_value=io.BytesIO(json.dumps(page).encode())):
+                    result = hm._import_legacy_sqlite_rows(
+                        conn, "https://legacy.example/api/v1/internal/history-export", "test-token"
+                    )
         self.assertEqual(result, {
-            "inserted": 1, "source_total": 791293, "pages": 1, "last_source_row_id": 101
+            "inserted": 1,
+            "source_total": 791293,
+            "pages": 1,
+            "last_source_row_id": 101,
+            "performance_summary": {"skipped": True},
         })
         insert_sql = [sql for sql, _ in conn.statements if "jsonb_to_recordset" in sql]
         self.assertEqual(len(insert_sql), 1)
