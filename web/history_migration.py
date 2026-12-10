@@ -1004,7 +1004,7 @@ def _legacy_history_sync_loop():
     knowledge_interval = max(10, int(os.getenv("JARVIS_LEGACY_KNOWLEDGE_SYNC_SECONDS", "20")))
     owner_interval = max(120, int(os.getenv("JARVIS_LEGACY_OWNER_SYNC_SECONDS", "1800")))
     last_owner_sync = time.monotonic()
-    print(f"Jarvis legacy history sync loop started knowledge_interval={knowledge_interval}s owner_interval={owner_interval}s", flush=True)
+    print(f"Jarvis legacy history sync loop started knowledge_interval={knowledge_interval}s owner_interval={owner_interval}s source_configured={bool(os.getenv('LEGACY_HISTORY_EXPORT_URL', '').strip())} token_configured={bool((os.getenv('JARVIS_HISTORY_MIGRATION_TOKEN') or os.getenv('JARVIS_KNOWLEDGE_TOKEN') or '').strip())}", flush=True)
     while True:
         try:
             now = time.monotonic()
@@ -1019,7 +1019,7 @@ def _legacy_history_sync_loop():
                 }, default=str), flush=True)
             else:
                 source = os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip()
-                token = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
+                token = (os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN") or os.getenv("JARVIS_KNOWLEDGE_TOKEN") or "").strip()
                 with _connect() as conn:
                     result = _import_legacy_knowledge_events(conn, source, token)
                     sqlite_result = _import_legacy_sqlite_rows(conn, source, token)
@@ -1493,7 +1493,7 @@ def _legacy_history_sync_loop():
     knowledge_interval = max(10, int(os.getenv("JARVIS_LEGACY_KNOWLEDGE_SYNC_SECONDS", "20")))
     owner_interval = max(120, int(os.getenv("JARVIS_LEGACY_OWNER_SYNC_SECONDS", "1800")))
     last_owner_sync = time.monotonic()
-    print(f"Jarvis legacy history sync loop started knowledge_interval={knowledge_interval}s owner_interval={owner_interval}s", flush=True)
+    print(f"Jarvis legacy history sync loop started knowledge_interval={knowledge_interval}s owner_interval={owner_interval}s source_configured={bool(os.getenv('LEGACY_HISTORY_EXPORT_URL', '').strip())} token_configured={bool((os.getenv('JARVIS_HISTORY_MIGRATION_TOKEN') or os.getenv('JARVIS_KNOWLEDGE_TOKEN') or '').strip())}", flush=True)
     while True:
         try:
             now = time.monotonic()
@@ -1508,7 +1508,7 @@ def _legacy_history_sync_loop():
                 }, default=str), flush=True)
             else:
                 source = os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip()
-                token = os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN", "").strip()
+                token = (os.getenv("JARVIS_HISTORY_MIGRATION_TOKEN") or os.getenv("JARVIS_KNOWLEDGE_TOKEN") or "").strip()
                 with _connect() as conn:
                     result = _import_legacy_knowledge_events(conn, source, token)
                     sqlite_result = _import_legacy_sqlite_rows(conn, source, token)
