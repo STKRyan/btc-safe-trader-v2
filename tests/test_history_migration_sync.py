@@ -49,6 +49,12 @@ class _Connection:
     def commit(self):
         self.commits += 1
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        return False
+
 
 class IncrementalHistorySyncTests(unittest.TestCase):
     def test_knowledge_import_continues_after_prior_migration(self):
@@ -107,9 +113,11 @@ class IncrementalHistorySyncTests(unittest.TestCase):
 
     def test_startup_restore_starts_live_sync_after_successful_restore(self):
         with patch.dict("os.environ", {"LEGACY_HISTORY_EXPORT_URL": "https://legacy.example/api/v1/internal/history-export"}):
-            with patch.object(hm, "restore_from_legacy", return_value={"ok": True}) as restore:
-                with patch.object(hm, "_start_legacy_history_sync") as start_sync:
-                    result = hm.startup_restore_if_configured()
+            with patch.object(hm, "_connect", return_value=_Connection()):
+                with patch.object(hm, "_table_exists", return_value=False):
+                    with patch.object(hm, "restore_from_legacy", return_value={"ok": True}) as restore:
+                        with patch.object(hm, "_start_legacy_history_sync") as start_sync:
+                            result = hm.startup_restore_if_configured()
         self.assertEqual(result, {"ok": True})
         restore.assert_called_once_with()
         start_sync.assert_called_once_with()
