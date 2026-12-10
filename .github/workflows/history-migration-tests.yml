@@ -20,3 +20,5 @@ jobs:
         run: python -m py_compile web/history_migration.py web/app.py
       - name: Test incremental and idempotent history sync
         run: python -m unittest discover -s tests -p "test_history_migration_sync.py" -v
+      - name: Test dashboard UI and JavaScript wiring
+        run: python -m unittest discover -s tests -p "test_dashboard_html.py" -v
