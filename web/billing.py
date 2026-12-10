@@ -274,9 +274,9 @@ def admin_stripe_status(request: FastAPIRequest):
         },
         "plans": {
             "free": {"amount_cents": 0, "currency": "USD", "access_days": 0},
-            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "interval_count": 1, "interval_label": "1 month", "trial_days": PLANS["standard"]["trial_days"]},
-            "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "interval_count": 1, "interval_label": "1 month", "trial_days": PLANS["premium"]["trial_days"]},
-            "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "interval_count": 1, "interval_label": "1 month", "trial_days": PLANS["insane"]["trial_days"]},
+            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "interval_count": 2, "interval_label": "2 months", "trial_days": PLANS["standard"]["trial_days"]},
+            "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "interval_count": 2, "interval_label": "2 months", "trial_days": PLANS["premium"]["trial_days"]},
+            "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "interval_count": 2, "interval_label": "2 months", "trial_days": PLANS["insane"]["trial_days"]},
         },
         "note": "Prices are created inline when a member starts checkout; saved Stripe Products and Prices are not required for this integration.",
     }
@@ -289,9 +289,9 @@ def public_plans():
         "ok": True,
         "currency": "USD",
         "interval": "month",
-        "interval_count": 1,
-        "interval_label": "1 month",
-        "trial_disclosure": "Each paid plan starts with a 24-hour free trial. No subscription payment is taken today. At the end of the trial, the selected plan renews monthly at its displayed price unless the member cancels.",
+        "interval_count": 2,
+        "interval_label": "2 months",
+        "trial_disclosure": "Each paid plan starts with a 24-hour free trial. No subscription payment is taken today. At the end of the trial, the selected plan renews every 2 months at its displayed price unless the member cancels.",
         "cancellation_policy": "Members can cancel at any time through Account > Manage subscription. Cancellation stops future renewals; access remains available through the paid or trial period end.",
         "plans": {
             "free": {"name": "Free", "amount_cents": 0, "access_days": 0,
@@ -332,7 +332,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
     # Stripe also displays its native trial/recurring price summary before confirmation.
     checkout_disclosure = (
         "24-hour free trial. No subscription charge today. After the trial, "
-        f"${product['amount'] / 100:.2f} USD every month until you cancel. "
+        f"${product['amount'] / 100:.2f} USD every 2 months until you cancel. "
         "Cancel anytime from Account > Manage subscription before renewal to stop future charges."
     )
     fields = {
@@ -342,7 +342,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "line_items[0][price_data][unit_amount]": str(product["amount"]),
         "line_items[0][price_data][product_data][name]": product["name"],
         "line_items[0][price_data][recurring][interval]": "month",
-        "line_items[0][price_data][recurring][interval_count]": "1",
+        "line_items[0][price_data][recurring][interval_count]": "2",
         "line_items[0][quantity]": "1",
         "payment_method_collection": "always",
         "billing_address_collection": "auto",
