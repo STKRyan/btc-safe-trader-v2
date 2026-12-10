@@ -6426,23 +6426,26 @@ body.member-insane .direction.up,body.member-insane .direction.down{border-color
  const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=value};
  async function load(){
   try{
-   const response=await fetch("/api/v1/paper/dashboard",{credentials:"same-origin",cache:"no-store"});
+   const isOwner=document.body.classList.contains("member-owner");
+   const endpoint=isOwner?"/api/v1/practice/performance":"/api/v1/paper/dashboard";
+   const response=await fetch(endpoint,{credentials:"same-origin",cache:"no-store"});
    const data=await response.json().catch(()=>({}));
    if(response.status===401){
     put("siteSettledCount","SIGN IN");put("siteWinRate","—");put("siteOutcomeMix","—");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
-    const note=document.getElementById("siteSettledNote");if(note)note.textContent="Sign in to view your private verified paper record";return;
+    const note=document.getElementById("siteSettledNote");if(note)note.textContent="Sign in to view verified paper performance";return;
    }
-   if(!response.ok)throw new Error(data.detail||"Personal performance feed unavailable");
-   const a=data.account||{};
+   if(!response.ok)throw new Error(data.detail||"Verified performance feed unavailable");
+   const a=isOwner?(data.run||data.all_time||{}):(data.account||{});
    const wins=Number(a.wins||0),losses=Number(a.losses||0),flips=Number(a.flips||0),ties=Number(a.ties||0);
-   put("siteSettledCount",String(Number(a.closed||0)));
+   const settled=Number(a.settled??a.closed??(wins+losses+flips+ties));
+   put("siteSettledCount",String(settled));
    put("siteWinRate",a.win_rate==null?"NO SAMPLE":Number(a.win_rate).toFixed(1)+"%");const outcomeTotal=wins+losses+flips;const mixPct=value=>outcomeTotal?Math.round(value/outcomeTotal*100):0;put("siteOutcomeMix",outcomeTotal?`W ${mixPct(wins)}% · F ${mixPct(flips)}% · L ${mixPct(losses)}%`:"NO SETTLED SAMPLE");
    const streak=Number(a.current_streak||0),kind=String(a.current_streak_type||"").toUpperCase();
    put("siteCurrentStreak",streak?(streak+" "+(kind==="LOSS"?"LOSSES":"WINS")):"0");
    put("siteBestStreak",String(Number(a.best_win_streak||0)));
    put("siteOpenPaper",String(Number(a.open||0)));
    const note=document.getElementById("siteSettledNote");
-   if(note)note.textContent=wins+"W · "+losses+"L · "+flips+" FLIPS · "+ties+" TIES · "+String(data.plan||"").toUpperCase()+" PRIVATE PAPER ACCOUNT";
+   if(note)note.textContent=isOwner?"CURRENT JARVIS RUN · "+wins+"W · "+losses+"L · "+flips+" FLIPS · "+ties+" TIES · OPEN "+Number(a.open||0):wins+"W · "+losses+"L · "+flips+" FLIPS · "+ties+" TIES · "+String(data.plan||"").toUpperCase()+" PRIVATE PAPER ACCOUNT";
   }catch(_){
    put("siteSettledCount","UNAVAILABLE");put("siteWinRate","UNAVAILABLE");put("siteOutcomeMix","—");put("siteCurrentStreak","—");put("siteBestStreak","—");put("siteOpenPaper","—");
    const note=document.getElementById("siteSettledNote");if(note)note.textContent="Could not load verified personal results · retrying";
