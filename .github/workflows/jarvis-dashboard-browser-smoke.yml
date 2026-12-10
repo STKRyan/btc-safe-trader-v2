@@ -1,0 +1,31 @@
+name: Jarvis dashboard browser smoke
+
+on:
+  push:
+    branches:
+      - test/jarvis-dashboard-smoke
+  workflow_dispatch:
+
+jobs:
+  mobile-dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out dashboard
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Playwright
+        run: npm install --no-save playwright
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Exercise dashboard controls on mobile viewport
+        run: node tests/dashboard_browser_smoke.cjs
+        env:
+          DASHBOARD_URL: https://jarvis-obsidian-web-new.onrender.com
