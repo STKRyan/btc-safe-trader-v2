@@ -1178,14 +1178,14 @@ async def read_jarvis_knowledge(request: FastAPIRequest, asset: str, timeframe: 
                 snapshots = conn.execute("""
                     SELECT bot,event_type,side,initial_side,score,market_score,flip_risk,outcome,features,received_at
                     FROM jarvis_legacy_knowledge_events
-                    WHERE upper(asset)=upper(%s) AND timeframe=%s AND event_type='market_snapshot'
+                    WHERE asset=%s AND timeframe=%s AND event_type='market_snapshot'
                       AND received_at > now() - interval '2 hours'
                     ORDER BY received_at DESC LIMIT %s
                 """, (asset,str(timeframe),limit)).fetchall()
                 outcomes = conn.execute("""
                     SELECT bot,event_type,side,initial_side,score,market_score,flip_risk,outcome,features,received_at
                     FROM jarvis_legacy_knowledge_events
-                    WHERE upper(asset)=upper(%s) AND timeframe=%s AND event_type='settled_outcome'
+                    WHERE asset=%s AND timeframe=%s AND event_type='settled_outcome'
                       AND received_at > now() - interval '30 days'
                     ORDER BY received_at DESC LIMIT 60
                 """, (asset,str(timeframe))).fetchall()
