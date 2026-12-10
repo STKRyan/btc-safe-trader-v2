@@ -464,7 +464,7 @@ def _ensure_engine_table(conn, table):
         opened_at TIMESTAMPTZ NOT NULL DEFAULT now(), closed_at TIMESTAMPTZ
       )
     """)
-    conn.execute(f"{index_create} {table}_legacy_sync_idx ON {table}(asset,strategy,direction,opened_at)")
+    conn.execute(f"CREATE INDEX IF NOT EXISTS {table}_legacy_sync_idx ON {table}(asset,strategy,direction,opened_at)")
 
 
 def _insert_engine(conn, rows, table):
@@ -531,9 +531,10 @@ def _ensure_legacy_knowledge_events(conn):
 
 def _import_legacy_knowledge_events(conn, source, token):
     _ensure_legacy_knowledge_events(conn)
-    after_id = int(conn.execute(
+    after_row = conn.execute(
         "SELECT COALESCE(MAX(CASE WHEN source_id SIMILAR TO '[0-9]+' THEN source_id::bigint END),0) FROM jarvis_legacy_knowledge_events"
-    ).fetchone()[0] or 0)
+    ).fetchone()
+    after_id = int((after_row[0] if after_row else 0) or 0)
     endpoint = source.rstrip("/").rsplit("/", 1)[0] + "/history-knowledge-events"
     imported = 0
     total = None
