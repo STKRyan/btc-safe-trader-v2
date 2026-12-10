@@ -803,7 +803,10 @@ def export_knowledge_events(request: FastAPIRequest, after_id: int = 0, limit: i
 def _import_legacy_sqlite_rows(conn, source, token):
     """Incrementally copy the original worker's SQLite journals as immutable evidence."""
     _ensure_legacy_archive_schema(conn)
-    after_id = int(conn.execute("SELECT COALESCE(MAX(source_row_id),0) FROM jarvis_legacy_scanner_rows").fetchone()[0] or 0)
+    after_row = conn.execute(
+        "SELECT COALESCE(MAX(source_row_id),0) FROM jarvis_legacy_scanner_rows"
+    ).fetchone()
+    after_id = int((after_row[0] if after_row else 0) or 0)
     endpoint = source.rstrip("/").rsplit("/", 1)[0] + "/history-sqlite-rows"
     imported = 0
     total = None
@@ -828,16 +831,20 @@ def _import_legacy_sqlite_rows(conn, source, token):
                     data = json.loads(data)
                 except Exception:
                     data = {"raw": data}
-            values.append((
-                str(row.get("source_id") or ""), int(row.get("id") or 0),
-                str(row.get("source_table") or ""), Jsonb(data),
-            ))
-        cur = conn.cursor()
-        cur.executemany("""
+            values.append({
+                "source_id": str(row.get("source_id") or ""),
+                "source_row_id": int(row.get("id") or 0),
+                "source_table": str(row.get("source_table") or ""),
+                "row_data": data,
+            })
+        cur = conn.execute("""
           INSERT INTO jarvis_legacy_scanner_rows(source_id,source_row_id,source_table,row_data)
-          VALUES(%s,%s,%s,%s)
+          SELECT source_id,source_row_id,source_table,row_data
+          FROM jsonb_to_recordset(%s::jsonb) AS imported(
+            source_id TEXT, source_row_id BIGINT, source_table TEXT, row_data JSONB
+          )
           ON CONFLICT(source_id) DO NOTHING
-        """, values)
+        """, (Jsonb(values),))
         imported += max(0, int(cur.rowcount or 0))
         after_id = max(int(row.get("id") or 0) for row in rows)
         pages += 1
@@ -853,8 +860,8 @@ def _import_legacy_sqlite_rows(conn, source, token):
            SET completed_at=now(), imported_counts=EXCLUDED.imported_counts""",
         (Jsonb(result),),
     )
+    conn.commit()
     return result
-
 
 def restore_from_legacy():
     source = os.getenv("LEGACY_HISTORY_EXPORT_URL", "").strip()
@@ -1000,12 +1007,54 @@ _LEGACY_SYNC_THREAD_LOCK = threading.Lock()
 
 
 def _legacy_history_sync_loop():
-    """Keep the new account's legacy mirror current without touching the source account."""
+    """Keep one distributed owner syncing the read-only source into this database."""
     knowledge_interval = max(10, int(os.getenv("JARVIS_LEGACY_KNOWLEDGE_SYNC_SECONDS", "20")))
     owner_interval = max(120, int(os.getenv("JARVIS_LEGACY_OWNER_SYNC_SECONDS", "1800")))
     last_owner_sync = time.monotonic()
+    lock_key = "jarvis_legacy_history_sync_v1"
+    lock_conn = None
     print(f"Jarvis legacy history sync loop started knowledge_interval={knowledge_interval}s owner_interval={owner_interval}s source_configured={bool(os.getenv('LEGACY_HISTORY_EXPORT_URL', '').strip())} token_configured={bool((os.getenv('JARVIS_HISTORY_MIGRATION_TOKEN') or os.getenv('JARVIS_KNOWLEDGE_TOKEN') or '').strip())}", flush=True)
     while True:
+        # Render rolling deploys briefly run old and new instances together. A
+        # PostgreSQL advisory lock ensures only one instance performs the backfill.
+        if lock_conn is None:
+            candidate = None
+            try:
+                candidate = _connect()
+                candidate.autocommit = True
+                acquired = candidate.execute(
+                    "SELECT pg_try_advisory_lock(hashtext(%s)::bigint)",
+                    (lock_key,),
+                ).fetchone()[0]
+                if acquired:
+                    lock_conn = candidate
+                    print("Jarvis legacy history sync distributed lock acquired", flush=True)
+                else:
+                    candidate.close()
+                    print("Jarvis legacy history sync held by another instance; this instance will wait", flush=True)
+                    time.sleep(knowledge_interval)
+                    continue
+            except Exception as exc:
+                if candidate is not None:
+                    try:
+                        candidate.close()
+                    except Exception:
+                        pass
+                print("Jarvis legacy history sync lock unavailable: " + type(exc).__name__, flush=True)
+                time.sleep(knowledge_interval)
+                continue
+        try:
+            # Keep the session-level advisory lock alive and detect a dropped DB connection.
+            lock_conn.execute("SELECT 1")
+        except Exception as exc:
+            try:
+                lock_conn.close()
+            except Exception:
+                pass
+            lock_conn = None
+            print("Jarvis legacy history sync lock connection lost: " + type(exc).__name__, flush=True)
+            time.sleep(knowledge_interval)
+            continue
         try:
             now = time.monotonic()
             if now - last_owner_sync >= owner_interval:
@@ -1031,7 +1080,6 @@ def _legacy_history_sync_loop():
         except Exception as exc:
             print("Jarvis live legacy history sync failed: " + type(exc).__name__ + ": " + str(exc)[:300], flush=True)
         time.sleep(knowledge_interval)
-
 
 def _start_legacy_history_sync():
     global _LEGACY_SYNC_THREAD
