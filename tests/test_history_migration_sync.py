@@ -1,7 +1,7 @@
 import io
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from web import history_migration as hm
 
@@ -113,7 +113,10 @@ class IncrementalHistorySyncTests(unittest.TestCase):
 
     def test_startup_restore_starts_live_sync_after_successful_restore(self):
         with patch.dict("os.environ", {"LEGACY_HISTORY_EXPORT_URL": "https://legacy.example/api/v1/internal/history-export"}):
-            with patch.object(hm, "_connect", return_value=_Connection()):
+            lock_conn = MagicMock()
+            lock_conn.autocommit = True
+            lock_conn.execute.return_value.fetchone.return_value = (True,)
+            with patch.object(hm, "_connect", side_effect=[lock_conn, _Connection()]):
                 with patch.object(hm, "_table_exists", return_value=False):
                     with patch.object(hm, "restore_from_legacy", return_value={"ok": True}) as restore:
                         with patch.object(hm, "_start_legacy_history_sync") as start_sync:
