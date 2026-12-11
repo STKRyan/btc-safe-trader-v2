@@ -142,8 +142,8 @@ def monetization_readiness():
 @router.get("/robots.txt", response_class=PlainTextResponse)
 def robots_txt():
     return PlainTextResponse(
-        "User-agent: *\\nAllow: /learn\\nDisallow: /api/\\n"
-        "Sitemap: https://jarvis-enterprises-web.onrender.com/sitemap.xml\\n"
+        "User-agent: *\nAllow: /learn\nDisallow: /api/\n"
+        "Sitemap: https://jarvis-enterprises-web.onrender.com/sitemap.xml\n"
     )
 
 
