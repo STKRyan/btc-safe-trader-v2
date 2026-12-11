@@ -458,14 +458,6 @@ def login(body: LoginBody):
         if not accepted:
             _audit(conn, "auth_login", "failure", email)
             login_failed = not login_pending
-        elif row[4]:
-            challenge = secrets.token_urlsafe(32)
-            conn.execute(
-                """INSERT INTO app_mfa_challenges(id,user_id,challenge_hash,expires_at)
-                   VALUES(%s,%s,%s,now() + interval '5 minutes')""",
-                (str(uuid.uuid4()), str(row[0]), _digest(challenge)),
-            )
-            _audit(conn, "auth_login", "notice", email, {"mfa_required": True})
         else:
             _audit(conn, "auth_login", "success", email)
             user_id = str(row[0])
@@ -483,8 +475,6 @@ def login(body: LoginBody):
         )
     if login_failed:
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
-    if challenge:
-        return {"ok": True, "mfa_required": True, "challenge": challenge, "expires_in": 300}
     if raw_session is None or user_id is None:
         raise HTTPException(status_code=401, detail="Email or password is incorrect")
     response = JSONResponse({"ok": True, "user": {"id": user_id, "email": email}})
