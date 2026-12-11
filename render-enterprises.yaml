@@ -28,32 +28,14 @@ services:
       - key: JARVIS_CHAT_MODEL
         value: gemini-3.8-flash
       - key: AUTH_TOKEN_PEPPER
-        sync: false
+        generateValue: true
       - key: AUTH_CSRF_SECRET
-        sync: false
+        generateValue: true
       - key: AUTH_MFA_ENCRYPTION_KEY
         sync: false
       - key: ACCOUNT_VAULT_ENCRYPTION_KEY
         sync: false
-      - key: AUTH_FROM_EMAIL
-        sync: false
-      - key: BREVO_API_KEY
-        sync: false
-      - key: RESEND_API_KEY
-        sync: false
       - key: GEMINI_API_KEY
-        sync: false
-      - key: STRIPE_SECRET_KEY
-        sync: false
-      - key: STRIPE_WEBHOOK_SECRET
-        sync: false
-      - key: STRIPE_PORTAL_CONFIGURATION_ID
-        sync: false
-      - key: VAPID_CLAIMS_EMAIL
-        sync: false
-      - key: VAPID_PRIVATE_KEY
-        sync: false
-      - key: VAPID_PUBLIC_KEY
         sync: false
 
 databases:
