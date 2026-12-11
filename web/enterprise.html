@@ -97,6 +97,16 @@
 
       <section class="panel owner-panel" id="owner-section" hidden>
         <div class="panel-head"><div><span class="eyebrow">PRIVATE ADMINISTRATION</span><h2>Owner command center</h2></div><span class="source-tag">OWNER ONLY</span></div>
+        <div class="owner-revenue-panel">
+          <div class="owner-revenue-head"><b>REVENUE SNAPSHOT</b><button id="owner-revenue-refresh" type="button">Refresh</button></div>
+          <div class="owner-revenue-grid">
+            <div><small>Estimated gross MRR</small><b id="owner-mrr">—</b></div>
+            <div><small>Active subscriptions</small><b id="owner-subscriptions">—</b></div>
+            <div><small>Referral commissions pending</small><b id="owner-referral-pending">—</b></div>
+            <div><small>Referral commissions paid</small><b id="owner-referral-paid">—</b></div>
+          </div>
+          <small id="owner-monetization-status">Advertising and sponsor readiness will appear here. Ad revenue is reported by the publisher, not estimated by Jarvis.</small>
+        </div>
         <p class="subscription-intro">Search members by name, username or email. Grant Standard, Premium or Insane access for 24 hours, 48 hours or any custom duration in hours. Temporary access expires automatically and does not alter Stripe billing.</p>
         <div class="owner-search-row"><input id="member-search" type="search" autocomplete="off" placeholder="Search member name or email"><button class="primary-btn" id="member-search-button" type="button">Search members</button></div>
         <div id="member-results" class="member-results"><div class="empty-row">Search for a registered member to manage access.</div></div>
