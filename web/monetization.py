@@ -216,6 +216,8 @@ def owner_revenue_overview(request: FastAPIRequest):
         "referral_commissions_pending_cents": int(referral[0] or 0),
         "referral_commissions_paid_cents": int(referral[1] or 0),
         "adsense_connected": bool(os.getenv("ADSENSE_CLIENT_ID", "").strip() and os.getenv("ADSENSE_LEARN_SLOT", "").strip()),
+        "sponsor_configured": bool(os.getenv("JARVIS_SPONSOR_NAME", "").strip() and os.getenv("JARVIS_SPONSOR_URL", "").strip().startswith("https://")),
+        "affiliate_program_configured": bool(os.getenv("JARVIS_AFFILIATE_NAME", "").strip() and os.getenv("JARVIS_AFFILIATE_URL", "").strip().startswith("https://") and os.getenv("JARVIS_AFFILIATE_DISCLOSURE", "").strip()),
         "adsense_revenue_reporting_connected": False,
         "note": "MRR is a gross estimate from active plan prices, not collected cash or net revenue. Ad revenue must be read from the publisher account."
     }
