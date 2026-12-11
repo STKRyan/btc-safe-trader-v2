@@ -18,6 +18,7 @@
     <button class="nav" data-view="intelligence"><i>⌁</i> Intelligence</button>
     <button class="nav" data-view="performance"><i>▥</i> Performance</button>
     <button class="nav" data-view="subscription"><i>✧</i> Subscription <span class="nav-live">PLANS</span></button>
+    <button class="nav" id="owner-nav" data-view="owner" hidden><i>♛</i> Owner controls</button>
     <div class="side-label side-spacer">SYSTEM</div>
     <button class="nav" data-view="alerts"><i>♧</i> Alert center</button>
     <button class="nav" data-view="settings"><i>⚙</i> Preferences</button>
@@ -90,6 +91,20 @@
           <article class="subscription-card"><span class="eyebrow">FULL POWER</span><h3>Insane</h3><div class="subscription-price">$35<span>/ month</span></div><p>All premium tools with the most selective strategy profile and enhanced risk controls.</p><button class="primary-btn plan-button" data-plan="insane">Start 24-hour trial</button></article>
         </div>
         <div class="subscription-actions"><span>Payments, receipts and recurring billing are handled securely by Stripe.</span><button class="outline-btn" id="manage-subscription">Manage subscription</button></div>
+      </section>
+
+      <section class="panel owner-panel" id="owner-section" hidden>
+        <div class="panel-head"><div><span class="eyebrow">PRIVATE ADMINISTRATION</span><h2>Owner command center</h2></div><span class="source-tag">OWNER ONLY</span></div>
+        <p class="subscription-intro">Search members by name, username or email. Grant Standard, Premium or Insane access for a chosen number of hours. Temporary access expires automatically and does not alter Stripe billing.</p>
+        <div class="owner-search-row"><input id="member-search" type="search" autocomplete="off" placeholder="Search member name or email"><button class="primary-btn" id="member-search-button" type="button">Search members</button></div>
+        <div id="member-results" class="member-results"><div class="empty-row">Search for a registered member to manage access.</div></div>
+        <form id="owner-grant-form" class="owner-grant-form">
+          <label>Member email<input id="grant-member-email" type="email" required placeholder="Select a member or enter their email"></label>
+          <label>Access tier<select id="grant-member-plan"><option value="standard">Standard</option><option value="premium" selected>Premium</option><option value="insane">Insane</option></select></label>
+          <label>Duration in hours<input id="grant-member-hours" type="number" min="1" max="87600" value="24" required></label>
+          <button class="primary-btn" type="submit">Grant timed access</button>
+        </form>
+        <div id="owner-admin-status" class="owner-admin-status" role="status"></div>
       </section>
       <footer class="footer"><span>JARVIS ENTERPRISES</span><span>Accuracy before activity · Protection before profit · Evidence before confidence</span><span id="footer-status">PAPER ONLY</span></footer>
     </div>
