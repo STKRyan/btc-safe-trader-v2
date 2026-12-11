@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#090d15"><meta name="description" content="Jarvis Enterprises — independent digital-asset market intelligence and paper trading.">
+<title>Jarvis Enterprises | Market Intelligence</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/enterprise.css">
+</head>
+<body>
+<div class="app-shell">
+  <aside class="sidebar">
+    <a class="brand" href="#"><span class="brand-mark">J</span><span><b>JARVIS</b><small>ENTERPRISES</small></span></a>
+    <div class="side-label">WORKSPACE</div>
+    <button class="nav active" data-view="terminal"><i>◫</i> Market terminal</button>
+    <button class="nav" data-view="arena"><i>◉</i> Paper arena <span class="nav-live">LIVE</span></button>
+    <button class="nav" data-view="intelligence"><i>⌁</i> Intelligence</button>
+    <button class="nav" data-view="performance"><i>▥</i> Performance</button>
+    <div class="side-label side-spacer">SYSTEM</div>
+    <button class="nav" data-view="alerts"><i>♧</i> Alert center</button>
+    <button class="nav" data-view="settings"><i>⚙</i> Preferences</button>
+    <div class="sidebar-bottom">
+      <div class="system-card"><span class="pulse"></span><span><b id="connection-label">Connecting</b><small id="connection-sub">Checking market feeds</small></span></div>
+      <button class="account" id="account-button"><span class="avatar">R</span><span><b id="account-name">Guest session</b><small id="account-plan">Sign in to unlock your workspace</small></span><span class="account-more">···</span></button>
+    </div>
+  </aside>
+  <main class="main">
+    <header class="topbar">
+      <div class="mobile-brand"><span class="brand-mark">J</span><b>JARVIS ENTERPRISES</b></div>
+      <div class="crumb"><span>MARKETS</span><b>/</b><strong id="crumb-market">BTC / USDT</strong></div>
+      <div class="top-actions"><span class="mode-pill"><span class="pulse"></span> PAPER MODE</span><button class="icon-btn" id="alerts-button" aria-label="Notifications">♧<em id="alert-count">0</em></button><button class="sign-btn" id="signin-button">Sign in</button></div>
+    </header>
+    <section class="ticker-strip" id="ticker-strip"><div class="ticker-placeholder">Connecting to live market prices…</div></section>
+    <div class="content">
+      <section class="market-heading">
+        <div><div class="eyebrow">LIVE MARKET INTELLIGENCE <span class="live-dot"></span></div><h1><span id="selected-asset">BTC</span><small>/ USDT</small></h1><div class="market-sub"><span id="market-price">—</span><span id="market-change" class="muted">Waiting for quote</span><span class="source-tag">BINANCE SPOT</span></div></div>
+        <div class="market-controls"><div class="segmented"><button class="active" data-interval="1m">1m</button><button data-interval="5m">5m</button><button data-interval="15m">15m</button><button data-interval="1h">1h</button></div><button class="outline-btn" id="research-button">⌕ Market research</button></div>
+      </section>
+      <section class="metric-grid">
+        <article class="metric"><span>RSI · 14</span><b id="rsi-value">—</b><small id="rsi-state">Awaiting candles</small><div class="mini-track"><i id="rsi-bar"></i></div></article>
+        <article class="metric"><span>24H VOLUME</span><b id="volume-value">—</b><small>Quote volume · USD</small></article>
+        <article class="metric"><span>MARKET STRUCTURE</span><b id="structure-value">—</b><small id="structure-note">Higher highs / lows</small></article>
+        <article class="metric"><span>ORDER FLOW</span><b id="flow-value">—</b><small id="flow-note">Bid / ask pressure</small></article>
+        <article class="metric"><span>WHALE ACTIVITY</span><b id="whale-value">—</b><small id="whale-note">Executed large trades</small></article>
+      </section>
+      <div class="dashboard-grid">
+        <section class="panel chart-panel">
+          <div class="panel-head"><div><span class="eyebrow">PRICE ACTION</span><h2>Market chart <span class="chart-live">LIVE</span></h2></div><div class="chart-legend"><span><i class="legend-line"></i> Price</span><span><i class="legend-dash"></i> VWAP / guide</span></div></div>
+          <div class="chart-wrap"><canvas id="price-chart" aria-label="Live market price chart"></canvas><div class="chart-empty" id="chart-empty">Waiting for verified candle data</div></div>
+          <div class="chart-foot"><span id="chart-range">—</span><span id="chart-updated">No candle feed yet</span></div>
+        </section>
+        <section class="panel order-panel">
+          <div class="panel-head"><div><span class="eyebrow">LEVEL 2 MARKET DEPTH</span><h2>Order book</h2></div><span class="source-tag">LIVE FEED</span></div>
+          <div class="book-head"><span>PRICE (USDT)</span><span>SIZE</span><span>TOTAL</span></div>
+          <div class="book-side asks" id="asks"><div class="book-empty">Awaiting ask depth</div></div>
+          <div class="book-mid"><b id="book-mid-price">—</b><small id="book-spread">Spread unavailable</small></div>
+          <div class="book-side bids" id="bids"><div class="book-empty">Awaiting bid depth</div></div>
+          <div class="depth-foot"><span>Bid depth <b id="bid-depth">—</b></span><span>Ask depth <b id="ask-depth">—</b></span></div>
+          <div class="wall-note" id="wall-note">Wall alerts require trade-through confirmation; disappearing orders are not counted as executed breaks.</div>
+        </section>
+      </div>
+      <section class="panel calls-panel">
+        <div class="panel-head"><div><span class="eyebrow">INDEPENDENT DECISION ENGINES</span><h2>Market calls</h2></div><div class="tf-tabs"><button class="active" data-timeframe="5">5 MIN BRAIN</button><button data-timeframe="15">15 MIN BRAIN</button></div></div>
+        <div class="calls-grid">
+          <article class="call-card primary"><div class="call-title"><span>INITIAL CALL</span><b id="initial-state" class="state-wait">WAITING</b></div><div class="call-direction" id="initial-direction">—</div><div class="call-reason" id="initial-reason">Waiting for a fresh, confirmed directional decision.</div><div class="confidence"><span>Evidence score</span><b id="initial-score">—</b></div><div class="meter"><i id="initial-meter"></i></div><div class="call-meta"><span>Entry <b id="initial-entry">—</b></span><span>Invalidation <b id="initial-stop">—</b></span></div></article>
+          <article class="call-card"><div class="call-title"><span>🎯 SNIPE</span><b id="snipe-state" class="state-wait">SCANNING</b></div><div class="call-direction small" id="snipe-direction">—</div><div class="call-reason" id="snipe-reason">Specialist entry setup</div><div class="confidence"><span>Setup quality</span><b id="snipe-score">—</b></div><div class="meter"><i id="snipe-meter"></i></div></article>
+          <article class="call-card"><div class="call-title"><span>⚡ SCALP</span><b id="scalp-state" class="state-wait">SCANNING</b></div><div class="call-direction small" id="scalp-direction">—</div><div class="call-reason" id="scalp-reason">Short-horizon entry and exit</div><div class="confidence"><span>Setup quality</span><b id="scalp-score">—</b></div><div class="meter"><i id="scalp-meter"></i></div></article>
+          <article class="call-card hold-card"><div class="call-title"><span>HOLD METER</span><b id="hold-state" class="state-wait">NO POSITION</b></div><div class="hold-value" id="hold-value">—</div><div class="hold-track"><i id="hold-meter"></i></div><div class="call-reason" id="hold-reason">Hold only while fresh evidence supports the trade thesis.</div><div class="hold-footer"><span>Flip risk <b id="flip-risk">—</b></span><span>Thesis <b id="thesis-state">—</b></span></div></article>
+        </div>
+        <div class="decision-footer"><span id="decision-updated">No confirmed call received yet</span><span>5m and 15m histories are isolated</span></div>
+      </section>
+      <section class="panel arena-panel" id="arena-section">
+        <div class="panel-head"><div><span class="eyebrow">SIMULATED EXECUTION · NO REAL ORDERS</span><h2>Paper trading arena <span class="chart-live">LIVE VIEW</span></h2></div><div class="arena-balance"><small>VIRTUAL EQUITY</small><b id="paper-equity">Sign in to load</b></div></div>
+        <div class="arena-stats"><div><small>REALIZED P/L</small><b id="paper-realized">—</b></div><div><small>OPEN POSITIONS</small><b id="paper-open">—</b></div><div><small>UNREALIZED P/L</small><b id="paper-unrealized">—</b></div><div><small>VERIFIED WIN RATE</small><b id="paper-winrate">—</b></div></div>
+        <div class="positions-wrap"><div class="table-head"><span>MARKET / SIDE</span><span>ENTRY → MARK</span><span>SIZE</span><span>HOLD TIME</span><span>LIVE P/L</span><span>STATUS</span></div><div id="positions-list" class="positions-list"><div class="empty-row">Your live paper positions will appear here when the paper engine opens them.</div></div></div>
+        <div class="arena-note">Paper results are simulated and include estimated costs where configured. Historical performance is shown only after settlement.</div>
+      </section>
+      <section class="lower-grid">
+        <section class="panel alerts-panel"><div class="panel-head"><div><span class="eyebrow">MARKET EVENTS</span><h2>Live event feed</h2></div><span class="source-tag">TIMESTAMPED</span></div><div id="event-feed" class="event-feed"><div class="empty-row">Waiting for market events…</div></div></section>
+        <section class="panel learning-panel"><div class="panel-head"><div><span class="eyebrow">ADAPTIVE MARKET MEMORY</span><h2>Learning activity</h2></div><span class="source-tag">5M / 15M</span></div><div class="learning-row"><span class="learn-icon">↗</span><div><b>Market-specific calibration</b><small>Learning from settled calls, flips and invalidated theses</small></div><b id="learning-samples">—</b></div><div class="learning-row"><span class="learn-icon">⌁</span><div><b>External research</b><small id="research-state">Source-linked market context</small></div><button class="text-btn" id="open-research">Explore</button></div><div class="learning-row"><span class="learn-icon">◷</span><div><b>Last intelligence update</b><small id="learning-updated">Awaiting verified data</small></div></div><div class="learning-disclaimer">New evidence can change a call. Unsettled calls do not count as wins or losses.</div></section>
+      </section>
+      <footer class="footer"><span>JARVIS ENTERPRISES</span><span>Accuracy before activity · Protection before profit · Evidence before confidence</span><span id="footer-status">PAPER ONLY</span></footer>
+    </div>
+  </main>
+</div>
+<button class="chat-launch" id="chat-launch"><span class="chat-spark">✦</span><span>Chat with Jarvis</span><i class="chat-dot"></i></button>
+<aside class="chat-drawer" id="chat-drawer" aria-hidden="true"><div class="chat-head"><div><span class="eyebrow">ENTERPRISE ASSISTANT</span><h3>Ask anything</h3></div><button id="chat-close" class="icon-btn">×</button></div><div class="chat-context">Jarvis can explain the active market, calls, order flow, research and paper positions. Answers use the available dashboard context.</div><div class="chat-messages" id="chat-messages"><div class="chat-bubble bot">Welcome. Ask me about a market, a signal, a chart pattern, or what changed in the latest decision.</div></div><form id="chat-form" class="chat-form"><input id="chat-input" autocomplete="off" maxlength="3000" placeholder="Ask Jarvis anything…" required><button type="submit">Send</button></form><div class="chat-foot">Market context may be delayed or unavailable. No profit is guaranteed.</div></aside>
+<div class="modal-backdrop" id="login-modal" hidden><div class="login-card"><button class="modal-close" id="login-close">×</button><span class="eyebrow">JARVIS ENTERPRISES</span><h2>Welcome back</h2><p>Sign in to access your private market terminal and paper arena.</p><form id="login-form"><label>Email<input type="email" id="login-email" required autocomplete="username"></label><label>Password<input type="password" id="login-password" required autocomplete="current-password"></label><div class="login-error" id="login-error"></div><button class="primary-btn" type="submit">Sign in securely</button></form><small>Account verification and security checks remain enabled.</small></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/assets/enterprise.js" defer></script>
+</body></html>
