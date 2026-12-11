@@ -2812,7 +2812,7 @@ def enterprise_paper_live(request: FastAPIRequest):
                 "created_at": r[7].isoformat() if r[7] else None,
                 "settled_at": r[8].isoformat() if r[8] else None,
             } for r in history_rows]
-        symbols = sorted({str(p["asset"]).upper()+"USDT" for p in positions if p["asset"]})
+        symbols = sorted({str(p["asset"]).upper()+"USDT" for p in positions if str(p["asset"] or "").upper() in {"BTC","ETH","SOL","XRP","DOGE","BNB","HYPE"}})
         prices = {}
         if symbols:
             try:
