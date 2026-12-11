@@ -296,11 +296,11 @@ def public_plans():
             "free": {"name": "Free", "amount_cents": 0, "access_days": 0,
                      "description": "Basic dashboard access to BTC, ETH and SOL. No card or subscription required."},
             "standard": {"name": PLANS["standard"]["name"], "amount_cents": PLANS["standard"]["amount"], "trial_days": PLANS["standard"]["trial_days"],
-                         "description": "BTC, ETH, SOL and XRP plus Gold and Silver market tracking, basic signals and personal practice history."},
+                         "description": "BTC, ETH, SOL and XRP only, with 5-minute and 15-minute calls, core signals and personal paper-trading history."},
             "premium": {"name": PLANS["premium"]["name"], "amount_cents": PLANS["premium"]["amount"], "trial_days": PLANS["premium"]["trial_days"],
-                        "description": "All seven crypto markets plus Gold and Silver, advanced radar, deeper multi-brain confirmation, order-book analysis, Combo Maker and Parlay Builder."},
+                        "description": "All seven crypto markets, 5-minute and 15-minute calls, advanced order-flow, order-book and whale context, deeper confirmation and premium workspace tools."},
             "insane": {"name": PLANS["insane"]["name"], "amount_cents": PLANS["insane"]["amount"], "trial_days": PLANS["insane"]["trial_days"],
-                       "description": "All Premium markets and tools with a more selective high-risk strategy profile and strict evidence and risk controls."},
+                       "description": "All seven markets and Premium intelligence, with the most selective evidence thresholds, enhanced confirmation and advanced risk controls."},
         },
     }
 
@@ -333,7 +333,7 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "line_items[0][price_data][unit_amount]": str(product["amount"]),
         "line_items[0][price_data][product_data][name]": product["name"],
         "line_items[0][price_data][recurring][interval]": "month",
-        "line_items[0][price_data][recurring][interval_count]": "2",
+        "line_items[0][price_data][recurring][interval_count]": "1",
         "line_items[0][quantity]": "1",
         "payment_method_collection": "always",
         "billing_address_collection": "auto",
