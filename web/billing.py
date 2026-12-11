@@ -33,6 +33,7 @@ class MembershipGrantBody(BaseModel):
     email: str
     plan: str
     duration_days: int | None = Field(default=30, ge=1, le=3650)
+    duration_hours: int | None = Field(default=None, ge=1, le=87600)
     note: str | None = None
 
 
@@ -41,7 +42,7 @@ class MembershipRevokeBody(BaseModel):
 
 
 class PremiumWindowGrantBody(BaseModel):
-    hours: int = Field(ge=24, le=48)
+    hours: int = Field(ge=1, le=87600)
     plan: str = "premium"
     everyone: bool = True
     email: str | None = None
@@ -507,6 +508,7 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
         raise HTTPException(status_code=400, detail="Choose Standard, Premium, or Insane")
     note = (body.note or "").strip()[:200]
     duration_days = body.duration_days
+    duration_hours = body.duration_hours
     with _db() as conn:
         member = conn.execute(
             "SELECT id,status,email_verified_at FROM app_users WHERE lower(email)=%s",
@@ -519,21 +521,25 @@ def grant_membership(body: MembershipGrantBody, request: FastAPIRequest,
         grant = conn.execute(
             """INSERT INTO app_membership_grants(user_id,plan,granted_by,granted_at,expires_at,note)
                VALUES(%s,%s,%s,now(),
-                 CASE WHEN %s IS NULL THEN NULL ELSE now() + make_interval(days => %s) END,%s)
+                 CASE WHEN %s IS NOT NULL THEN now() + make_interval(hours => %s)
+                      WHEN %s IS NOT NULL THEN now() + make_interval(days => %s)
+                      ELSE NULL END,%s)
                ON CONFLICT(user_id) DO UPDATE SET plan=EXCLUDED.plan,granted_by=EXCLUDED.granted_by,
                  granted_at=now(),expires_at=EXCLUDED.expires_at,note=EXCLUDED.note
                RETURNING expires_at""",
-            (member[0], plan, owner["id"], duration_days, duration_days, note),
+            (member[0], plan, owner["id"], duration_hours, duration_hours,
+             duration_days, duration_days, note),
         ).fetchone()
         conn.execute(
             """INSERT INTO app_security_audit(user_id,event_type,outcome,metadata)
                VALUES(%s,'membership.granted','success',%s::jsonb)""",
             (member[0], json.dumps({"plan": plan, "granted_by": owner["id"],
                                     "duration_days": duration_days,
+                                    "duration_hours": duration_hours,
                                     "expires_at": grant[0].isoformat() if grant and grant[0] else None})),
         )
     return {"ok": True, "email": email, "plan": plan, "status": "granted",
-            "duration_days": duration_days,
+            "duration_days": duration_days, "duration_hours": duration_hours,
             "expires_at": grant[0].isoformat() if grant and grant[0] else None}
 
 
@@ -545,8 +551,8 @@ def grant_premium_window(body: PremiumWindowGrantBody, request: FastAPIRequest,
     owner = _current_user(request)
     _require_owner(owner)
     plan = (body.plan or "premium").strip().lower()
-    if body.hours not in (24, 48):
-        raise HTTPException(status_code=400, detail="Choose a 24 or 48 hour access window")
+    if not 1 <= body.hours <= 87600:
+        raise HTTPException(status_code=400, detail="Choose an access window between 1 hour and 10 years")
     if plan not in PLANS:
         raise HTTPException(status_code=400, detail="Choose Standard, Premium, or Insane")
     if not body.everyone and not body.email:
