@@ -3043,6 +3043,10 @@ def enterprise_paper_engine(request: FastAPIRequest):
         realized_pnl = float(realized or 0)
         wins_value = int(wins or 0)
         losses_value = int(losses or 0)
+        flips_value = int(flips or 0)
+        # W/F/L percentages share one denominator so the three rates total 100%.
+        # Ties are displayed separately and excluded from this outcome mix.
+        outcome_sample = wins_value + flips_value + losses_value
         return {
             "ok": True, "paper_only": True, "source": "member_paper_positions",
             "run": {
@@ -3050,9 +3054,13 @@ def enterprise_paper_engine(request: FastAPIRequest):
                 "started_at": started_at.isoformat() if started_at else None,
                 "target_settled": int(settled or 0), "settled": int(settled or 0),
                 "wins": wins_value, "losses": losses_value,
-                "flips": int(flips or 0), "ties": int(ties or 0),
+                "flips": flips_value, "ties": int(ties or 0),
                 "open": int(open_count or 0),
-                "win_rate": round(wins_value / (wins_value + losses_value) * 100, 1)
+                "outcome_sample": outcome_sample,
+                "win_rate": round(wins_value / outcome_sample * 100, 1) if outcome_sample else None,
+                "flip_rate": round(flips_value / outcome_sample * 100, 1) if outcome_sample else None,
+                "loss_rate": round(losses_value / outcome_sample * 100, 1) if outcome_sample else None,
+                "directional_win_rate": round(wins_value / (wins_value + losses_value) * 100, 1)
                     if wins_value + losses_value else None,
                 "current_win_streak": current_streak,
                 "best_win_streak": best_streak,
