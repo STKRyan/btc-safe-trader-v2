@@ -867,6 +867,10 @@ def bot_brain_snapshot(conn, asset, timeframe):
             non_eligible += 1
     result = adjudicate_bot_signals(reports, timeframe, max_age_seconds=90.0)
     result["historical_reliability"] = history
+    # Bring the imported Discord brain-vote journal's per-brain, per-market,
+    # per-timeframe WIN/LOSS calibration into the shared evidence packet.
+    # These are historical reliability references, never fresh directional votes.
+    result["original_brain_reliability"] = original_brain_history
     result["legacy_majority_history"] = {
         "basis": majority_basis,
         "sample": int(majority_history.get("sample", 0) or 0),
@@ -2029,9 +2033,20 @@ def scan_best_opportunity(conn, run_id):
                         and fallback_votes > fallback_active / 2
                         and fallback_quality >= 65.0
                     ):
+                        # Mark the independently re-verified majority as confirmed.
+                        # Without this, the next gate rejected it solely because the
+                        # original adjudicator had abstained before the fallback ran.
+                        consensus["confirmed"] = True
+                        consensus["direction"] = candidate_side
+                        consensus["votes"] = fallback_votes
+                        consensus["active_brains"] = fallback_active
+                        consensus["evidence_score"] = round(fallback_quality, 1)
+                        consensus["reason"] = "Independent fresh two-brain majority verified by primary fallback"
                         votes = fallback_votes
                         active_brains = fallback_active
                         evidence_score = max(evidence_score, fallback_quality)
+                        evidence["evidence_score"] = round(evidence_score, 1)
+                        evidence["direction"] = candidate_side
                         print(
                             f"OBSIDIAN_PRIMARY_FALLBACK_MAJORITY asset={asset} "
                             f"tf={timeframe}m side={candidate_side} "
