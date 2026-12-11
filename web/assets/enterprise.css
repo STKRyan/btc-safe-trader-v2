@@ -76,3 +76,8 @@ button:focus-visible,.nav:focus-visible{outline:2px solid var(--cyan);outline-of
  .arena-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.positions-wrap{overflow-x:auto}.table-head,.position-row{min-width:650px}.subscription-grid{grid-template-columns:1fr}.subscription-card{padding:18px}
 }
 @media(max-width:390px){.calls-grid{grid-template-columns:1fr}.call-card.primary{grid-column:auto}.metric{padding:11px}.metric>b{font-size:17px}.market-heading h1{font-size:24px}}
+
+/* Strategy cards: keep all reference levels readable on narrow screens. */
+.call-meta{flex-wrap:wrap;justify-content:flex-start;gap:10px 18px;align-items:flex-start}
+.call-meta>span{min-width:78px;flex:1 1 78px}
+.call-meta b{overflow-wrap:anywhere}
