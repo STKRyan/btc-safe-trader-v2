@@ -9,7 +9,7 @@
 .owner-grant-form{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;margin-top:16px;padding:16px;border:1px solid #203348;border-radius:14px;background:#0c1622}
 .owner-grant-form label{display:grid;gap:7px;color:#8fa3b8;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
 .member-results{display:grid;gap:8px}
-.member-result{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:13px 14px;border:1px solid #203348;border-radius:12px;background:#0c1622}
+.member-result{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:12px;padding:13px 14px;border:1px solid #203348;border-radius:12px;background:#0c1622}
 .member-result b{display:block;color:#e8f2fb;font-size:13px}
 .member-result small{display:block;color:#8196aa;margin-top:4px}
 .member-tier{color:#6de0d0;font:11px "DM Mono",monospace;text-transform:uppercase}
