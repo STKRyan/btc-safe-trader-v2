@@ -163,3 +163,11 @@ body[data-plan="insane"] .panel{border-color:#6b294a}
 body[data-plan="insane"] .subscription-card.featured{border-color:#55d8d2}
 @media(max-width:1100px){.radar-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.radar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.commodity-grid{grid-template-columns:1fr}.combo-builder{flex-wrap:wrap}.combo-builder>div{flex-basis:100%}}
+
+/* Each paid tier has its own visual identity; feature gates are enforced separately. */
+body[data-plan="free"] .brand-mark{background:#26364a;color:#b9c7d8;box-shadow:none}
+body[data-plan="standard"] .brand-mark{background:linear-gradient(145deg,#d5a64b,#80602d);color:#111}
+body[data-plan="standard"] .mode-pill{border-color:#d5a64b;color:#e6c67e}
+body[data-plan="premium"] .brand-mark{background:linear-gradient(145deg,#55d8d2,#256e85);color:#06131b;box-shadow:0 0 24px #55d8d255}
+body[data-plan="insane"] .brand-mark{background:linear-gradient(145deg,#ff477e,#7d2cff);color:#fff;box-shadow:0 0 28px #ff477e66}
+body[data-plan="insane"] .mode-pill{background:linear-gradient(90deg,#36152c,#1c1830);border-color:#ff4f83;color:#ff9cbd}
