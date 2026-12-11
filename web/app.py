@@ -172,14 +172,14 @@ async def require_member_for_market_data(request, call_next):
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health" or path == "/api/v1/billing/health"
         or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/") or path == "/api/v1/market/overview"
-        or path == "/api/v1/market/history" or path == "/api/v1/jarvis/knowledge" or path == "/api/v1/version" or path in ("/api/v1/internal/history-export", "/api/v1/internal/history-restore", "/api/v1/internal/history-knowledge-events", "/api/v1/internal/sqlite-history-ingest", "/api/v1/internal/history-sqlite-rows") or internal_research
+        or path == "/api/v1/market/history" or path == "/api/v1/enterprise/paper/live" or path == "/api/v1/jarvis/knowledge" or path == "/api/v1/version" or path in ("/api/v1/internal/history-export", "/api/v1/internal/history-restore", "/api/v1/internal/history-knowledge-events", "/api/v1/internal/sqlite-history-ingest", "/api/v1/internal/history-sqlite-rows") or internal_research
     ):
         access = await asyncio.to_thread(_member_access, request.cookies.get("obsidian_session", ""))
         if not access["valid"]:
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Sign in and verify your email to access Obsidian."}, status_code=401)
         plan = access["plan"]
-        path_requires_standard = path in ("/api/v1/commodities/15m", "/api/v1/practice/performance") or path.startswith("/api/v1/paper/")
+        path_requires_standard = path in ("/api/v1/commodities/15m", "/api/v1/practice/performance", "/api/v1/enterprise/paper/live") or path.startswith("/api/v1/paper/")
         path_requires_premium = (
             path in ("/api/v1/market/research",
                      "/api/v1/research", "/api/v1/parlays/games", "/api/v1/parlays/status")
@@ -2737,6 +2737,129 @@ async def ingest_jarvis_worker_notification(request: FastAPIRequest):
         viewer_user_ids.pop(client, None)
     pushed = await asyncio.to_thread(_send_user_web_push, recipient_user_id, safe_note)
     return {"ok": True, "delivered": delivered, "pushed": pushed}
+
+
+@app.get("/api/v1/enterprise/paper/live")
+def enterprise_paper_live(request: FastAPIRequest):
+    """Read-only, member-visible snapshot of Jarvis's shared paper practice run."""
+    from fastapi import HTTPException as FastAPIHTTPException
+    access = _member_access(request.cookies.get("obsidian_session", ""))
+    if not access.get("valid"):
+        raise FastAPIHTTPException(status_code=401, detail="Sign in to view the live paper arena.")
+    if access.get("plan") not in ("standard", "premium", "insane"):
+        raise FastAPIHTTPException(status_code=403, detail="The live paper arena is available with Standard and above.")
+    if not DATABASE_URL:
+        raise FastAPIHTTPException(status_code=503, detail="Paper arena database is not configured.")
+    try:
+        import psycopg
+        with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
+            run = conn.execute("""
+                SELECT run_id,status,mode,target_settled,started_at
+                FROM obsidian_practice_runs
+                WHERE status='running' ORDER BY started_at DESC LIMIT 1
+            """).fetchone()
+            if not run:
+                run = conn.execute("""
+                    SELECT run_id,status,mode,target_settled,started_at
+                    FROM obsidian_practice_runs ORDER BY started_at DESC LIMIT 1
+                """).fetchone()
+            if not run:
+                return {"ok": True, "paper_only": True, "run": None, "positions": [], "calls": []}
+            run_id,status,mode,target,started_at = run
+            stats = conn.execute("""
+                SELECT count(*) FILTER (WHERE outcome IS NOT NULL),
+                       count(*) FILTER (WHERE outcome='WIN'),
+                       count(*) FILTER (WHERE outcome='LOSS'),
+                       count(*) FILTER (WHERE outcome='FLIP'),
+                       count(*) FILTER (WHERE outcome='TIE'),
+                       count(*) FILTER (WHERE outcome IS NULL),
+                       COALESCE(sum(realized_pnl),0)
+                FROM obsidian_practice_calls WHERE run_id=%s
+            """, (run_id,)).fetchone()
+            settled,wins,losses,flips,ties,opened = [int(v or 0) for v in stats[:6]]
+            realized = float(stats[6] or 0)
+            rows = conn.execute("""
+                SELECT asset,timeframe_minutes,direction,entry_price,position_notional,
+                       stop_price,target_price,peak_return_pct,entry_at,settle_at
+                FROM obsidian_practice_calls
+                WHERE run_id=%s AND outcome IS NULL ORDER BY entry_at DESC LIMIT 25
+            """, (run_id,)).fetchall()
+            positions = []
+            for row in rows:
+                asset,tf,direction,entry,notional,stop,target,peak,entry_at,settle_at = row
+                positions.append({
+                    "asset": asset, "timeframe": int(tf), "direction": direction,
+                    "entry": float(entry) if entry is not None else None,
+                    "notional": float(notional) if notional is not None else None,
+                    "stop": float(stop) if stop is not None else None,
+                    "target": float(target) if target is not None else None,
+                    "peak_pct": float(peak or 0),
+                    "entry_at": entry_at.isoformat() if entry_at else None,
+                    "settle_at": settle_at.isoformat() if settle_at else None,
+                })
+            history_rows = conn.execute("""
+                SELECT asset,timeframe_minutes,direction,entry_price,exit_price,
+                       net_return_pct,outcome,created_at,settled_at
+                FROM obsidian_practice_calls WHERE run_id=%s
+                ORDER BY created_at DESC LIMIT 20
+            """, (run_id,)).fetchall()
+            history = [{
+                "asset": r[0], "timeframe": int(r[1]), "direction": r[2],
+                "entry": float(r[3]) if r[3] is not None else None,
+                "exit": float(r[4]) if r[4] is not None else None,
+                "net_pct": float(r[5]) if r[5] is not None else None,
+                "outcome": r[6],
+                "created_at": r[7].isoformat() if r[7] else None,
+                "settled_at": r[8].isoformat() if r[8] else None,
+            } for r in history_rows]
+        symbols = sorted({str(p["asset"]).upper()+"USDT" for p in positions if p["asset"]})
+        prices = {}
+        if symbols:
+            try:
+                quotes = _request_json("https://data-api.binance.vision/api/v3/ticker/price?"+urlencode({"symbols":json.dumps(symbols)}))
+                prices = {str(q.get("symbol")):float(q.get("price")) for q in quotes if isinstance(q,dict) and q.get("price")}
+            except Exception:
+                prices = {}
+        now = datetime.now(timezone.utc)
+        unrealized = 0.0
+        for position in positions:
+            mark = prices.get(str(position["asset"]).upper()+"USDT")
+            entry = position.get("entry")
+            notional = position.get("notional") or 0
+            gross_pct = None
+            if mark and entry and entry > 0:
+                gross_pct = ((mark/entry)-1)*100
+                if str(position["direction"]).upper() == "DOWN":
+                    gross_pct = -gross_pct
+                net_pct = gross_pct - 0.30
+                position["mark_price"] = mark
+                position["net_return_pct"] = round(net_pct,4)
+                position["unrealized_pnl"] = round(notional*net_pct/100,4)
+                unrealized += position["unrealized_pnl"]
+            else:
+                position["mark_price"] = None
+                position["net_return_pct"] = None
+                position["unrealized_pnl"] = None
+            position["held_seconds"] = max(0,int((now-entry_at.replace(tzinfo=timezone.utc) if entry_at and entry_at.tzinfo is None else now-entry_at).total_seconds())) if entry_at else None
+        return {
+            "ok": True, "paper_only": True,
+            "run": {
+                "status": status, "mode": mode, "target_settled": int(target or 0),
+                "started_at": started_at.isoformat() if started_at else None,
+                "settled": settled, "wins": wins, "losses": losses, "flips": flips,
+                "ties": ties, "open": opened,
+                "win_rate": round(wins/(wins+losses)*100,1) if wins+losses else None,
+                "paper_balance": round(100.0+realized+unrealized,2),
+                "realized_pnl": round(realized,4), "unrealized_pnl": round(unrealized,4),
+            },
+            "positions": positions, "calls": history,
+            "note": "Simulated positions only. Live marks use fresh public spot quotes; missing marks are shown as unavailable."
+        }
+    except FastAPIHTTPException:
+        raise
+    except Exception as exc:
+        print("Enterprise paper snapshot unavailable: " + type(exc).__name__, flush=True)
+        raise FastAPIHTTPException(status_code=503, detail="Live paper arena is temporarily unavailable.")
 
 
 @app.get("/api/v1/practice/performance")
