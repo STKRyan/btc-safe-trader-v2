@@ -43,7 +43,9 @@ JARVIS_CHAT_MODEL = os.getenv("JARVIS_CHAT_MODEL", "gemini-3.8-flash").strip()
 _JARVIS_CHAT_RATE = {}
 _JARVIS_CHAT_RATE_LOCK = threading.Lock()
 app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None)
+from billing import router as billing_router
 app.include_router(history_migration_router)
+app.include_router(billing_router)
 
 @app.on_event("startup")
 async def _start_legacy_jarvis_history_restore():
