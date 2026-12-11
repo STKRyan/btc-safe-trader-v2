@@ -19,9 +19,9 @@ from auth import _current_user, _require_csrf, _db
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 PLANS = {
-    "standard": {"amount": 1500, "name": "Obsidian Standard", "trial_days": 1},
-    "premium": {"amount": 2500, "name": "Obsidian Premium", "trial_days": 1},
-    "insane": {"amount": 3500, "name": "Obsidian Insane", "trial_days": 1},
+    "standard": {"amount": 1500, "name": "Jarvis Enterprises Standard", "trial_days": 1},
+    "premium": {"amount": 2500, "name": "Jarvis Enterprises Premium", "trial_days": 1},
+    "insane": {"amount": 3500, "name": "Jarvis Enterprises Insane", "trial_days": 1},
 }
 
 
@@ -274,9 +274,9 @@ def admin_stripe_status(request: FastAPIRequest):
         },
         "plans": {
             "free": {"amount_cents": 0, "currency": "USD", "access_days": 0},
-            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "interval_count": 2, "interval_label": "2 months", "trial_days": PLANS["standard"]["trial_days"]},
-            "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "interval_count": 2, "interval_label": "2 months", "trial_days": PLANS["premium"]["trial_days"]},
-            "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "interval_count": 2, "interval_label": "2 months", "trial_days": PLANS["insane"]["trial_days"]},
+            "standard": {"amount_cents": PLANS["standard"]["amount"], "currency": "USD", "interval": "month", "interval_count": 1, "interval_label": "1 month", "trial_days": PLANS["standard"]["trial_days"]},
+            "premium": {"amount_cents": PLANS["premium"]["amount"], "currency": "USD", "interval": "month", "interval_count": 1, "interval_label": "1 month", "trial_days": PLANS["premium"]["trial_days"]},
+            "insane": {"amount_cents": PLANS["insane"]["amount"], "currency": "USD", "interval": "month", "interval_count": 1, "interval_label": "1 month", "trial_days": PLANS["insane"]["trial_days"]},
         },
         "note": "Prices are created inline when a member starts checkout; saved Stripe Products and Prices are not required for this integration.",
     }
@@ -289,8 +289,8 @@ def public_plans():
         "ok": True,
         "currency": "USD",
         "interval": "month",
-        "interval_count": 2,
-        "interval_label": "2 months",
+        "interval_count": 1,
+        "interval_label": "1 month",
         "plans": {
             "free": {"name": "Free", "amount_cents": 0, "access_days": 0,
                      "description": "Basic dashboard access to BTC, ETH and SOL. No card or subscription required."},
@@ -345,13 +345,13 @@ def create_checkout(body: CheckoutBody, request: FastAPIRequest, x_csrf_token: s
         "cancel_url": base + "/?billing=cancelled",
         "allow_promotion_codes": "true",
     }
-    if plan in ("standard", "premium"):
+    if plan in ("standard", "premium", "insane"):
         # Charge the $1 processing fee immediately; it is not recurring and is
         # separate from the 24-hour trial on the monthly subscription.
         fields.update({
             "line_items[1][price_data][currency]": "usd",
             "line_items[1][price_data][unit_amount]": "100",
-            "line_items[1][price_data][product_data][name]": "One-time account processing fee",
+            "line_items[1][price_data][product_data][name]": "One-time account activation fee",
             "line_items[1][quantity]": "1",
         })
     if trial_days:
