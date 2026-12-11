@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import html
 import os
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request as FastAPIRequest
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
+from auth import _current_user, _db
 
 router = APIRouter(tags=["public monetization"])
 
@@ -184,3 +185,37 @@ def sitemap_xml():
     body += "".join("<url><loc>" + html.escape(url) + "</loc></url>" for url in urls)
     body += "</urlset>"
     return Response(content=body, media_type="application/xml")
+
+
+@router.get("/api/v1/monetization/admin/overview")
+def owner_revenue_overview(request: FastAPIRequest):
+    user = _current_user(request)
+    if not user.get("is_owner"):
+        raise HTTPException(status_code=403, detail="Owner access is required")
+    plan_prices = {"standard": 1500, "premium": 2500, "insane": 3500}
+    with _db() as conn:
+        plan_rows = conn.execute(
+            """SELECT plan,count(*) FROM app_billing_accounts
+               WHERE status IN ('active','trialing')
+               GROUP BY plan"""
+        ).fetchall()
+        referral = conn.execute(
+            """SELECT COALESCE(sum(commission_amount_cents) FILTER (WHERE status IN ('pending','approved')),0),
+                      COALESCE(sum(commission_amount_cents) FILTER (WHERE status='paid'),0)
+               FROM app_referral_commissions"""
+        ).fetchone()
+    counts = {str(plan): int(count) for plan, count in plan_rows}
+    active = sum(counts.values())
+    estimated_mrr = sum(plan_prices.get(plan, 0) * count for plan, count in counts.items())
+    return {
+        "ok": True,
+        "active_paid_subscriptions": active,
+        "plan_counts": counts,
+        "estimated_gross_mrr_cents": estimated_mrr,
+        "estimated_gross_mrr_usd": round(estimated_mrr / 100.0, 2),
+        "referral_commissions_pending_cents": int(referral[0] or 0),
+        "referral_commissions_paid_cents": int(referral[1] or 0),
+        "adsense_connected": bool(os.getenv("ADSENSE_CLIENT_ID", "").strip() and os.getenv("ADSENSE_LEARN_SLOT", "").strip()),
+        "adsense_revenue_reporting_connected": False,
+        "note": "MRR is a gross estimate from active plan prices, not collected cash or net revenue. Ad revenue must be read from the publisher account."
+    }
