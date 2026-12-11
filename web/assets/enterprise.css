@@ -91,3 +91,12 @@ button:focus-visible,.nav:focus-visible{outline:2px solid var(--cyan);outline-of
 .owner-revenue-grid b{display:block;margin-top:7px;color:#f0f8ff;font:700 19px 'DM Mono';overflow-wrap:anywhere}
 .owner-revenue-panel>small{color:#8fa6ba;font-size:10px;line-height:1.5}
 @media(max-width:650px){.owner-revenue-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.owner-revenue-grid b{font-size:16px}}
+
+/* Settled outcome mix: W/F/L rates use the same denominator. */
+.arena-stats{grid-template-columns:repeat(6,minmax(0,1fr))}
+.arena-stats em{display:block;margin-top:5px;font:9px 'DM Mono';font-style:normal;color:#8192a5}
+.arena-stats .outcome-win b{color:var(--green)}
+.arena-stats .outcome-flip b{color:var(--orange)}
+.arena-stats .outcome-loss b{color:var(--red)}
+@media(max-width:1200px){.arena-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:560px){.arena-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
