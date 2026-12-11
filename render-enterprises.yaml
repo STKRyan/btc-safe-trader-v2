@@ -22,7 +22,7 @@ services:
       - key: AUTH_EMAIL_VERIFICATION_REQUIRED
         value: "true"
       - key: AUTH_REGISTRATION_ENABLED
-        value: "false"
+        value: "true"
       - key: STRIPE_LIVE_MODE_REQUIRED
         value: "false"
       - key: JARVIS_CHAT_MODEL
