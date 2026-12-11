@@ -12,24 +12,34 @@
 <div class="app-shell">
   <aside class="sidebar">
     <a class="brand" href="#"><span class="brand-mark">J</span><span><b>JARVIS</b><small>ENTERPRISES</small></span></a>
-    <div class="side-label">WORKSPACE</div>
+    <div class="side-label">MARKETS</div>
     <button class="nav active" data-view="terminal"><i>◫</i> Market terminal</button>
-    <button class="nav" data-view="arena"><i>◉</i> Paper arena <span class="nav-live">LIVE</span></button>
-    <button class="nav" data-view="intelligence"><i>⌁</i> Intelligence</button>
-    <a class="nav" href="/learn" target="_blank" rel="noopener"><i>✧</i> Learning center</a>
+    <button class="nav" data-view="five"><i>◷</i> 5-minute market <span class="nav-live">5M</span></button>
+    <button class="nav" data-view="fifteen"><i>◷</i> 15-minute market <span class="nav-live">15M</span></button>
+    <div class="side-label side-spacer">TRADING</div>
+    <button class="nav" data-view="arena"><i>◉</i> Paper arena <span class="nav-live">PAPER</span></button>
+    <button class="nav" data-view="parlays"><i>♧</i> Parlays</button>
+    <button class="nav" data-view="live"><i>↗</i> Live trading <span class="nav-live">LOCKED</span></button>
     <button class="nav" data-view="performance"><i>▥</i> Performance</button>
-    <button class="nav" data-view="subscription"><i>✧</i> Subscription <span class="nav-live">PLANS</span></button>
-    <button class="nav" id="owner-nav" data-view="owner" hidden><i>♛</i> Owner controls</button>
-    <div class="side-label side-spacer">SYSTEM</div>
+    <div class="side-label side-spacer">INTELLIGENCE</div>
+    <button class="nav" data-view="intelligence"><i>⌁</i> Research & learning</button>
+    <a class="nav" href="/learn" target="_blank" rel="noopener"><i>✧</i> Learning center</a>
     <button class="nav" data-view="alerts"><i>♧</i> Alert center</button>
-    <button class="nav" data-view="settings"><i>⚙</i> Preferences</button>
+    <button class="nav" data-view="support"><i>?</i> Support</button>
+    <div class="side-label side-spacer">ACCOUNT</div>
+    <button class="nav" data-view="subscription"><i>✧</i> Subscription</button>
+    <button class="nav" data-view="settings"><i>⚙</i> Settings</button>
+    <button class="nav" data-view="account"><i>●</i> Account</button>
+    <button class="nav" id="owner-nav" data-view="owner" hidden><i>♛</i> Owner controls</button>
     <div class="sidebar-bottom">
       <div class="system-card"><span class="pulse"></span><span><b id="connection-label">Connecting</b><small id="connection-sub">Checking market feeds</small></span></div>
       <button class="account" id="account-button"><span class="avatar">R</span><span><b id="account-name">Guest session</b><small id="account-plan">Sign in to unlock your workspace</small></span><span class="account-more">···</span></button>
     </div>
   </aside>
+  <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
   <main class="main">
     <header class="topbar">
+      <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false"><span></span><span></span><span></span></button>
       <div class="mobile-brand"><span class="brand-mark">J</span><b>JARVIS ENTERPRISES</b></div>
       <div class="crumb"><span>MARKETS</span><b>/</b><strong id="crumb-market">BTC / USDT</strong></div>
       <div class="top-actions"><span class="mode-pill"><span class="pulse"></span> PAPER MODE</span><button class="icon-btn" id="alerts-button" aria-label="Notifications">♧<em id="alert-count">0</em></button><button class="sign-btn" id="signin-button">Sign in</button></div>
@@ -63,7 +73,7 @@
           <div class="wall-note" id="wall-note">Wall alerts require trade-through confirmation; disappearing orders are not counted as executed breaks.</div>
         </section>
       </div>
-      <section class="panel calls-panel">
+      <section class="panel calls-panel" id="calls-section">
         <div class="panel-head"><div><span class="eyebrow">INDEPENDENT DECISION ENGINES</span><h2>Market calls</h2></div><div class="tf-tabs"><button class="active" data-timeframe="5">5 MIN BRAIN</button><button data-timeframe="15">15 MIN BRAIN</button></div></div>
         <div class="calls-grid">
           <article class="call-card primary"><div class="call-title"><span>INITIAL CALL</span><b id="initial-state" class="state-wait">WAITING</b></div><div class="call-direction" id="initial-direction">—</div><div class="call-reason" id="initial-reason">Waiting for a fresh, confirmed directional decision.</div><div class="confidence"><span>Evidence score</span><b id="initial-score">—</b></div><div class="meter"><i id="initial-meter"></i></div><div class="call-meta"><span>Entry reference <b id="initial-entry">—</b></span><span>Invalidation <b id="initial-stop">—</b></span><span>Target <b id="initial-target">—</b></span><span>Buy pressure <b id="initial-buy-pressure">—</b></span><span>Sell pressure <b id="initial-sell-pressure">—</b></span></div><small id="initial-entry-note" class="call-reason">Entry is a reference only until a separate strategy trigger confirms an entry.</small></article>
@@ -95,6 +105,20 @@
         <div class="subscription-actions"><span>Payments, receipts and recurring billing are handled securely by Stripe.</span><button class="outline-btn" id="manage-subscription">Manage subscription</button></div>
       </section>
 
+      <section class="panel extra-section" id="parlays-section" hidden>
+        <div class="panel-head"><div><span class="eyebrow">SPORTS & MULTI-LEG WORKSPACE</span><h2>Parlays</h2></div><span class="source-tag">NOT CONNECTED</span></div>
+        <p class="subscription-intro">This area is reserved for the Jarvis practice parlay wheel, risky multi-leg builder, today's picks and settled practice history.</p>
+        <div class="extra-status"><b>Parlay engine is not connected to this website yet.</b><span>No picks, odds, results or win rates are being invented or displayed as live data.</span></div>
+      </section>
+      <section class="panel extra-section" id="live-section" hidden>
+        <div class="panel-head"><div><span class="eyebrow">EXECUTION & RISK CONTROLS</span><h2>Live trading</h2></div><span class="source-tag">DISABLED</span></div>
+        <div class="extra-status warning"><b>Real-money execution is currently disabled.</b><span>Jarvis remains in read-only market monitoring and paper-trading mode. No exchange orders or member API keys are used here. This page will not enable live orders without a separate security, permissions and risk review and your explicit approval.</span></div>
+      </section>
+      <section class="panel extra-section" id="support-section" hidden>
+        <div class="panel-head"><div><span class="eyebrow">HELP & ASSISTANCE</span><h2>Support</h2></div><span class="source-tag">JARVIS ASSISTANT</span></div>
+        <p class="subscription-intro">Ask Jarvis about the dashboard, market data, paper calls or account features. For account-specific billing or access issues, include no passwords, payment details or API secrets in chat.</p>
+        <button class="primary-btn" id="support-chat-button" type="button">Open Jarvis support chat</button>
+      </section>
       <section class="panel owner-panel" id="owner-section" hidden>
         <div class="panel-head"><div><span class="eyebrow">PRIVATE ADMINISTRATION</span><h2>Owner command center</h2></div><span class="source-tag">OWNER ONLY</span></div>
         <div class="owner-revenue-panel">
