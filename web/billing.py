@@ -468,7 +468,7 @@ def admin_members(request: FastAPIRequest, search: str = ""):
     with _db() as conn:
         _ensure_temporary_grants(conn)
         rows = conn.execute(
-            """SELECT u.email,u.status,
+            """SELECT u.email,u.status,COALESCE(p.display_name,''),COALESCE(p.username,''),
                       CASE
                         WHEN g.plan='insane' OR (b.status IN ('active','trialing') AND b.plan='insane') OR tg.plan='insane' THEN 'insane'
                         WHEN g.plan='premium' OR (b.status IN ('active','trialing') AND b.plan='premium') OR tg.plan='premium' THEN 'premium'
@@ -478,20 +478,24 @@ def admin_members(request: FastAPIRequest, search: str = ""):
                            WHEN g.user_id IS NOT NULL THEN 'manual'
                            WHEN b.status IN ('active','trialing') THEN 'stripe'
                            ELSE 'free' END AS source,
-                      b.status,COALESCE(tg.expires_at,g.expires_at),FALSE
+                      b.status,COALESCE(tg.expires_at,g.expires_at)
                FROM app_users u
+               LEFT JOIN app_user_profiles p ON p.user_id=u.id
                LEFT JOIN app_temporary_membership_grants tg ON tg.user_id=u.id AND tg.expires_at > now()
                LEFT JOIN app_membership_grants g ON g.user_id=u.id
                     AND (g.expires_at IS NULL OR g.expires_at > now())
                LEFT JOIN app_billing_accounts b ON b.user_id=u.id
-               WHERE (%s='' OR lower(u.email)=%s OR lower(u.email) LIKE %s)
+               WHERE (%s='' OR lower(u.email)=%s OR lower(u.email) LIKE %s
+                      OR lower(COALESCE(p.display_name,'')) LIKE %s
+                      OR lower(COALESCE(p.username,'')) LIKE %s)
                ORDER BY CASE WHEN lower(u.email)=%s THEN 0 ELSE 1 END, u.created_at DESC
                LIMIT 50""",
-            (term, term, pattern, term),
+            (term, term, pattern, pattern, pattern, term),
         ).fetchall()
     return {"ok": True, "members": [
-        {"email": row[0], "account_status": row[1], "plan": row[2], "source": row[3],
-         "billing_status": row[4], "expires_at": row[5].isoformat() if row[5] else None}
+        {"email": row[0], "account_status": row[1], "display_name": row[2], "username": row[3],
+         "plan": row[4], "source": row[5], "billing_status": row[6],
+         "expires_at": row[7].isoformat() if row[7] else None}
         for row in rows
     ]}
 
