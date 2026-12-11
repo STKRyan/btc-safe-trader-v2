@@ -3000,6 +3000,17 @@ def scan_member_auto_paper_trades(conn):
                             )))
                             plan_multiple = {"snipe": 1.8, "scalp": 1.25}.get(requested_strategy, 1.5)
                             plan_sign = 1 if evidence["direction"] == "UP" else -1
+                            flow_packet = (((evidence.get("brain1") or {}).get("shared_evidence") or {}).get("binance_flow") or {})
+                            pressure_inputs = []
+                            for raw_pressure in (flow_packet.get("flow_imbalance"), flow_packet.get("book_imbalance")):
+                                try:
+                                    if raw_pressure is not None:
+                                        pressure_inputs.append(max(-1.0, min(1.0, float(raw_pressure))))
+                                except (TypeError, ValueError):
+                                    pass
+                            pressure_imbalance = sum(pressure_inputs) / len(pressure_inputs) if pressure_inputs else None
+                            buy_pressure_pct = round(50.0 + 50.0 * pressure_imbalance, 1) if pressure_imbalance is not None else None
+                            sell_pressure_pct = round(100.0 - buy_pressure_pct, 1) if buy_pressure_pct is not None else None
                             planned_entry = plan_price if display_qualified and plan_price > 0 else None
                             planned_target = (
                                 plan_price * (1 + plan_sign * plan_stop_pct * plan_multiple / 100.0)
@@ -3063,6 +3074,13 @@ def scan_member_auto_paper_trades(conn):
                                 "risk_tier": str(evidence.get("risk_tier") or "STANDARD"),
                                 "risk_reason": str(evidence.get("risk_reason") or ""),
                                 "planned_entry_price": planned_entry,
+                                "entry_price": planned_entry,
+                                "buy_pct": buy_pressure_pct,
+                                "buy_pressure_pct": buy_pressure_pct,
+                                "sell_pct": sell_pressure_pct,
+                                "sell_pressure_pct": sell_pressure_pct,
+                                "pressure_basis": "Average of live executed-flow and displayed-order-book imbalance; not win probability",
+                                "entry_status": "REFERENCE ONLY · PAPER ENTRY REQUIRES STRATEGY TRIGGER" if planned_entry is not None else "WAIT · ENTRY NOT QUALIFIED",
                                 "planned_target_price": planned_target,
                                 "planned_stop_price": planned_stop,
                                 "safe_exit_price": planned_target,
