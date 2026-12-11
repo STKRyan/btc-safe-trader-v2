@@ -8,7 +8,7 @@ from __future__ import annotations
 import html
 import os
 from fastapi import APIRouter
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response
 
 router = APIRouter(tags=["public monetization"])
 
@@ -77,7 +77,7 @@ def _ads_markup() -> str:
     )
 
 
-def _page(title: str, description: str, intro: str, sections: list[tuple[str, str]]) -> str:
+def _page(slug: str, title: str, description: str, intro: str, sections: list[tuple[str, str]]) -> str:
     cards = "".join(
         f'<section><h2>{html.escape(heading)}</h2><p>{html.escape(body)}</p></section>'
         for heading, body in sections
@@ -89,7 +89,7 @@ def _page(title: str, description: str, intro: str, sections: list[tuple[str, st
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)} | Jarvis Enterprises</title><meta name="description" content="{html.escape(description, quote=True)}">
-<meta name="robots" content="index,follow"><link rel="canonical" href="https://jarvis-enterprises-web.onrender.com/learn">
+<meta name="robots" content="index,follow"><link rel="canonical" href="https://jarvis-enterprises-web.onrender.com/learn/{html.escape(slug, quote=True)}">
 <style>
 :root{{color-scheme:dark}}*{{box-sizing:border-box}}body{{margin:0;background:#07111e;color:#e9f2fc;font:16px/1.7 Inter,system-ui,sans-serif}}
 header,main,footer{{width:min(920px,calc(100% - 32px));margin:auto}}header{{padding:32px 0 18px;border-bottom:1px solid #24364c}}header a{{color:#6de4f4;text-decoration:none;font-weight:800;letter-spacing:.12em;font-size:12px}}
@@ -121,7 +121,7 @@ def learning_guide(slug: str):
     item = GUIDES.get(slug)
     if not item:
         return HTMLResponse("<h1>Guide not found</h1>", status_code=404)
-    return HTMLResponse(_page(item["title"], item["description"], item["intro"], item["sections"]))
+    return HTMLResponse(_page(slug, item["title"], item["description"], item["intro"], item["sections"]))
 
 
 @router.get("/api/v1/monetization/readiness")
@@ -137,3 +137,22 @@ def monetization_readiness():
         "affiliate_program_configured": bool(os.getenv("JARVIS_AFFILIATE_DISCLOSURE", "").strip()),
         "note": "Advertising requires publisher approval and valid ad-unit IDs. No ads are rendered in private dashboards or assistant chats."
     })
+
+
+@router.get("/robots.txt", response_class=PlainTextResponse)
+def robots_txt():
+    return PlainTextResponse(
+        "User-agent: *\\nAllow: /learn\\nDisallow: /api/\\n"
+        "Sitemap: https://jarvis-enterprises-web.onrender.com/sitemap.xml\\n"
+    )
+
+
+@router.get("/sitemap.xml")
+def sitemap_xml():
+    urls = ["https://jarvis-enterprises-web.onrender.com/learn"] + [
+        "https://jarvis-enterprises-web.onrender.com/learn/" + slug for slug in GUIDES
+    ]
+    body = '<?xml version="1.0" encoding="UTF-8"?>' + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+    body += "".join("<url><loc>" + html.escape(url) + "</loc></url>" for url in urls)
+    body += "</urlset>"
+    return Response(content=body, media_type="application/xml")
