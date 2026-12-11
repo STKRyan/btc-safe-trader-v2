@@ -2247,7 +2247,7 @@ def _jarvis_gemini_interaction(prompt: str) -> dict:
         raise RuntimeError("assistant_provider_unavailable") from None
     answer = str(result.get("output_text") or "").strip()
     # Keep the member-facing assistant white-labeled as Jarvis; remove provider attribution if appended as a trailing signature.
-    answer = re.sub(r"(?im)(?:\s*[\r\n]+|\s+)(?:[-—|]\s*)?(?:powered by\s+)?(?:ChatGPT|OpenAI)\s*[.!]?\s*$", "", answer).strip()
+    answer = re.sub(r"(?im)(?:\s*[\r\n]+|\s+)(?:[-—|]\s*)?(?:(?:powered by|visit|learn more at|source:)\s+)?(?:https?://)?(?:www\.)?(?:chatgpt\.com|openai\.com|ChatGPT|OpenAI)\s*[.!]?\s*$", "", answer).strip()
     citations = []
     for step in result.get("steps") or []:
         if step.get("type") != "model_output":
