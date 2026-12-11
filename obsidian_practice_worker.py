@@ -1974,6 +1974,7 @@ def scan_timeframe(conn, run_id, timeframe):
 def scan_best_opportunity(conn, run_id):
     """Compare all supported horizons before choosing one paper entry."""
     options = []
+    fast_lane = False
     for timeframe in SCAN_TIMEFRAMES:
         for asset in ASSETS:
             if STOP:
@@ -2104,9 +2105,27 @@ def scan_best_opportunity(conn, run_id):
                     "bot_confirmations": int(evidence.get("bot_brain", {}).get("support_count", 0) or 0),
                     "venue_confirmations": int(evidence.get("venue_confirmations", 0) or 0),
                 })
+                # Fast lane: publish a high-quality, unanimous fresh majority
+                # without waiting for the remaining 13 markets. All normal risk,
+                # learned-pattern, and opposing-venue vetoes have already passed.
+                if (
+                    active_brains >= 2 and votes == active_brains
+                    and evidence_score >= 85.0 and flip_risk < 35.0
+                    and not safety_reasons
+                ):
+                    fast_lane = True
+                    print(
+                        f"OBSIDIAN_FAST_LANE asset={asset} tf={timeframe}m "
+                        f"votes={votes}/{active_brains} evidence={evidence_score:.1f} "
+                        f"flip_risk={flip_risk:.1f}; remaining markets deferred",
+                        flush=True,
+                    )
+                    break
             except Exception as exc:
                 conn.execute("UPDATE obsidian_practice_runs SET error_count=error_count+1 WHERE run_id=%s", (run_id,))
                 print(f"SCAN_RETRY asset={asset} tf={timeframe}m error={type(exc).__name__}", flush=True)
+        if fast_lane:
+            break
     if not options:
         print("OBSIDIAN_NO_QUALIFIED_OPPORTUNITY horizons=5,15m; sitting out", flush=True)
         return
