@@ -1,0 +1,63 @@
+# Separate Jarvis Enterprises web application.
+# This Blueprint intentionally creates no second trading worker.
+services:
+  - type: web
+    name: jarvis-enterprises-web
+    runtime: python
+    repo: https://github.com/STKRyan/btc-safe-trader-v2.git
+    branch: jarvis-enterprises-foundation
+    region: ohio
+    plan: free
+    buildCommand: pip install -r requirements-web.txt
+    startCommand: uvicorn app:app --app-dir web --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: master-trader-prod-db
+          property: connectionString
+      - key: OBSIDIAN_OWNER_EMAIL
+        value: rneal024@gmail.com
+      - key: APP_BASE_URL
+        value: https://jarvis-enterprises-web.onrender.com
+      - key: AUTH_EMAIL_VERIFICATION_REQUIRED
+        value: "true"
+      - key: AUTH_REGISTRATION_ENABLED
+        value: "false"
+      - key: STRIPE_LIVE_MODE_REQUIRED
+        value: "false"
+      - key: JARVIS_CHAT_MODEL
+        value: gemini-3.8-flash
+      - key: AUTH_TOKEN_PEPPER
+        sync: false
+      - key: AUTH_CSRF_SECRET
+        sync: false
+      - key: AUTH_MFA_ENCRYPTION_KEY
+        sync: false
+      - key: ACCOUNT_VAULT_ENCRYPTION_KEY
+        sync: false
+      - key: AUTH_FROM_EMAIL
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false
+      - key: STRIPE_PORTAL_CONFIGURATION_ID
+        sync: false
+      - key: VAPID_CLAIMS_EMAIL
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+
+databases:
+  - name: master-trader-prod-db
+    plan: free
+    region: ohio
+    postgresMajorVersion: 18
