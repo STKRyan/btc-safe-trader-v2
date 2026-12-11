@@ -2181,14 +2181,14 @@ def settle_member_paper_positions(conn):
     """Settle member paper positions at stops, targets, expiry, or a confirmed reversal."""
     rows = conn.execute("""
       SELECT id,user_id,asset,symbol,direction,strategy,timeframe_minutes,entry_price,stop_price,
-             target_price,notional,expires_at
+             target_price,notional,expires_at,reasoning
       FROM obsidian_member_paper_positions
       WHERE status='OPEN'
       ORDER BY opened_at LIMIT 500
     """).fetchall()
     now = utcnow()
     reversal_cache = {}
-    for position_id, user_id, asset, symbol, direction, strategy, timeframe, entry_price, stop_price, target_price, notional, expires_at in rows:
+    for position_id, user_id, asset, symbol, direction, strategy, timeframe, entry_price, stop_price, target_price, notional, expires_at, reasoning in rows:
         try:
             ticker = fetch_json("ticker/price", {"symbol": symbol})
             live_price = float(ticker.get("price") or 0)
@@ -2211,6 +2211,56 @@ def settle_member_paper_positions(conn):
                 elif live_price <= target:
                     exit_reason, exit_price = "TAKE_PROFIT", target
                 gross = ((entry - exit_price) / entry) * 100.0
+
+            # Protect a profitable move with the same conservative trailing rule
+            # used by the global practice engine. Peak return is persisted in the
+            # position's JSONB reasoning so a worker restart cannot erase it.
+            hold_state = dict(reasoning) if isinstance(reasoning, dict) else {}
+            hold_meta = dict(hold_state.get("hold_protection") or {})
+            had_hold_meta = bool(hold_meta)
+            prior_peak = float(hold_meta.get("peak_return_pct") or 0.0)
+            peak_return = max(prior_peak, gross)
+            stop_distance_pct = abs(entry - stop) / entry * 100.0 if entry > 0 else 0.0
+            trail_arm_pct = max(stop_distance_pct * 0.75, 0.15)
+            trail_gap_pct = max(stop_distance_pct * 0.50, 0.15)
+            trailing_armed = bool(stop_distance_pct > 0 and peak_return >= trail_arm_pct)
+            trail_stop_return_pct = peak_return - trail_gap_pct if trailing_armed else None
+            trail_stop_price = (
+                entry * (1.0 + trail_stop_return_pct / 100.0)
+                if trailing_armed and direction == "UP"
+                else entry * (1.0 - trail_stop_return_pct / 100.0)
+                if trailing_armed else None
+            )
+            was_armed = bool(hold_meta.get("trailing_armed"))
+            hold_meta.update({
+                "peak_return_pct": round(peak_return, 4),
+                "trailing_armed": trailing_armed,
+                "trail_arm_pct": round(trail_arm_pct, 4),
+                "trail_gap_pct": round(trail_gap_pct, 4),
+                "trailing_stop_return_pct": round(trail_stop_return_pct, 4)
+                    if trail_stop_return_pct is not None else None,
+                "trailing_stop_price": round(trail_stop_price, 8)
+                    if trail_stop_price is not None else None,
+                "updated_at": now.isoformat(),
+            })
+            hold_state["hold_protection"] = hold_meta
+            if exit_reason is None and trailing_armed and gross <= trail_stop_return_pct:
+                exit_reason = "TRAILING_PROTECTION"
+                exit_price = live_price
+            elif exit_reason is None and (peak_return > prior_peak + 0.01 or not had_hold_meta):
+                with conn.transaction():
+                    conn.execute(
+                        """UPDATE obsidian_member_paper_positions
+                           SET reasoning=%s WHERE id=%s AND status='OPEN'""",
+                        (Jsonb(hold_state), position_id),
+                    )
+            if trailing_armed and not was_armed:
+                print(
+                    f"MEMBER_PAPER_TRAIL_ARMED asset={asset} tf={timeframe}m "
+                    f"strategy={strategy} peak={peak_return:.3f}% "
+                    f"trail={trail_stop_return_pct:.3f}%",
+                    flush=True,
+                )
 
             # A verified opposite three-brain decision is an independent SELL/EXIT
             # instruction even before the preset stop, target, or time horizon.
@@ -2251,10 +2301,12 @@ def settle_member_paper_positions(conn):
                 closed = conn.execute("""
                   UPDATE obsidian_member_paper_positions
                   SET status='CLOSED',exit_price=%s,realized_pnl=%s,
-                      net_return_pct=%s,outcome=%s,exit_reason=%s,closed_at=now()
+                      net_return_pct=%s,outcome=%s,exit_reason=%s,closed_at=now(),
+                      reasoning=%s
                   WHERE id=%s AND status='OPEN'
                   RETURNING id
-                """, (exit_price, pnl, net, outcome, exit_reason, position_id)).fetchone()
+                """, (exit_price, pnl, net, outcome, exit_reason,
+                      Jsonb(hold_state), position_id)).fetchone()
                 journal_outcome = jarvis_record_exit(
                     conn, user_id=user_id, position_id=position_id,
                     exit_price=exit_price, net_return_pct=net,
