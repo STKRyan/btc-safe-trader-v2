@@ -171,6 +171,14 @@ RESEARCH_REFRESH_SECONDS = max(60, int(os.getenv("OBSIDIAN_RESEARCH_REFRESH_SECO
 _RESEARCH_CACHE = {}
 _RESEARCH_LOCK = threading.Lock()
 
+# Shared short-lived cache prevents duplicate depth/trade requests when the
+# same symbol is evaluated on both 5m and 15m horizons. On transient exchange
+# throttling, only very recent last-good snapshots may be reused.
+_MARKET_DATA_CACHE = {}
+_MARKET_DATA_CACHE_LOCK = threading.Lock()
+_MARKET_DATA_CACHE_TTL = 5.0
+_MARKET_DATA_STALE_MAX = 10.0
+
 
 def stop_handler(_signum, _frame):
     global STOP
@@ -290,10 +298,34 @@ def market_research_refresh_loop():
 
 
 def fetch_json(path, params):
+    key = (str(path), tuple(sorted((str(k), str(v)) for k, v in params.items())))
+    now = time.monotonic()
+    with _MARKET_DATA_CACHE_LOCK:
+        cached = _MARKET_DATA_CACHE.get(key)
+        if cached and now - cached[0] <= _MARKET_DATA_CACHE_TTL:
+            return cached[1]
     url = BASE + path + "?" + urlencode(params)
     req = Request(url, headers={"User-Agent": "Obsidian-Practice/1.0", "Accept": "application/json"})
-    with urlopen(req, timeout=8) as response:
-        return json.loads(response.read().decode("utf-8"))
+    try:
+        with urlopen(req, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        with _MARKET_DATA_CACHE_LOCK:
+            _MARKET_DATA_CACHE[key] = (time.monotonic(), payload)
+        return payload
+    except Exception as exc:
+        # Never turn a rate-limit response into fabricated evidence. A brief
+        # last-good snapshot can bridge a transient outage; older data abstains.
+        with _MARKET_DATA_CACHE_LOCK:
+            cached = _MARKET_DATA_CACHE.get(key)
+        age = time.monotonic() - cached[0] if cached else None
+        if cached and age is not None and age <= _MARKET_DATA_STALE_MAX:
+            print(
+                f"OBSIDIAN_MARKET_DATA_LAST_GOOD path={path} age_seconds={age:.1f} "
+                f"error={type(exc).__name__} status={getattr(exc, 'code', None)}",
+                flush=True,
+            )
+            return cached[1]
+        raise
 
 
 def market_evidence_quality(up_votes, down_votes, aligned_strengths):
@@ -946,12 +978,37 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             allow_lean and candidate and not conflict and vote_count >= 1
             and quality >= 55 and not high_impact and not bot_conflict and not opposing_venue
         )
+        # A fallback can still certify a genuine 2-of-2 majority when the
+        # full adjudicator abstained because the context brain was unavailable.
+        # One-brain LEANs remain forecast-only and can never become entries.
+        supporting_quality = [
+            float(report.get("confidence") or 0)
+            for report in active_reports
+            if str(report.get("side") or "").upper() == candidate
+        ]
+        majority_quality = (
+            sum(supporting_quality) / len(supporting_quality)
+            if supporting_quality else 0.0
+        )
+        confirmed_majority = bool(
+            allow_lean and candidate and vote_count >= 2
+            and vote_count > active / 2
+            and majority_quality >= 65.0
+            and not high_impact
+        )
         consensus_data = dict(consensus or {})
         consensus_data.update({
-            "confirmed": False, "direction": candidate if lean else None,
-            "votes": vote_count if lean else 0,
-            "active_brains": active if lean else 0,
-            "reason": str(reason)[:220],
+            "confirmed": confirmed_majority,
+            "direction": candidate if (confirmed_majority or lean) else None,
+            "votes": vote_count if (confirmed_majority or lean) else 0,
+            "active_brains": active if (confirmed_majority or lean) else 0,
+            "evidence_score": round(majority_quality, 1) if confirmed_majority else (
+                round(quality, 1) if lean else 0.0
+            ),
+            "reason": (
+                f"{vote_count}/{active} available brains confirm {candidate}"
+                if confirmed_majority else str(reason)[:220]
+            ),
         })
         secondary_veto = {
             "high_impact_news_risk": high_impact,
