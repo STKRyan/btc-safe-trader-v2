@@ -18,8 +18,8 @@
     <button class="nav" data-view="fifteen"><i>◷</i> 15-minute market <span class="nav-live">15M</span></button>
     <div class="side-label side-spacer">TRADING</div>
     <button class="nav" data-view="arena"><i>◉</i> Paper arena <span class="nav-live">PAPER</span></button>
-    <button class="nav" data-view="parlays"><i>♧</i> Parlays</button>
-    <button class="nav" data-view="live"><i>↗</i> Live trading <span class="nav-live">LOCKED</span></button>
+    <button class="nav" id="parlays-nav" data-view="parlays"><i>♧</i> Parlays</button>
+    <button class="nav" id="live-nav" data-view="live"><i>↗</i> Live trader workspace <span class="nav-live">PAPER</span></button>
     <button class="nav" data-view="performance"><i>▥</i> Performance</button>
     <div class="side-label side-spacer">INTELLIGENCE</div>
     <button class="nav" data-view="intelligence"><i>⌁</i> Research & learning</button>
@@ -122,8 +122,8 @@
         <div class="extra-status"><b>Parlay engine is not connected to this website yet.</b><span>No picks, odds, results or win rates are being invented or displayed as live data.</span></div>
       </section>
       <section class="panel extra-section" id="live-section" hidden>
-        <div class="panel-head"><div><span class="eyebrow">EXECUTION & RISK CONTROLS</span><h2>Live trading</h2></div><span class="source-tag">DISABLED</span></div>
-        <div class="extra-status warning"><b>Real-money execution is currently disabled.</b><span>Jarvis remains in read-only market monitoring and paper-trading mode. No exchange orders or member API keys are used here. This page will not enable live orders without a separate security, permissions and risk review and your explicit approval.</span></div>
+        <div class="panel-head"><div><span class="eyebrow">EXECUTION & RISK CONTROLS</span><h2>Live trader workspace</h2></div><span class="source-tag">LIVE MONITORING · PAPER ONLY</span></div>
+        <div class="extra-status warning"><b>Premium and Insane unlock the live trader workspace.</b><span>Live market monitoring and simulated trade management are available here. Real-money exchange execution remains disabled; no exchange orders or member API keys are used. A separate security, permissions and risk review plus your explicit approval would be required before any real orders.</span></div>
       </section>
       <section class="panel extra-section" id="support-section" hidden>
         <div class="panel-head"><div><span class="eyebrow">HELP & ASSISTANCE</span><h2>Support</h2></div><span class="source-tag">JARVIS ASSISTANT</span></div>
