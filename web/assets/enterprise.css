@@ -136,3 +136,30 @@ button:focus-visible,.nav:focus-visible{outline:2px solid var(--cyan);outline-of
  .topbar{justify-content:space-between}
  .crumb{display:none}
 }
+
+/* Distinct membership workspaces */
+body[data-plan="free"] .premium-radar,body[data-plan="free"] .commodity-panel{display:none}
+body[data-plan="standard"] .premium-radar,body[data-plan="standard"] .commodity-panel{display:none}
+body[data-plan="premium"] .app-shell{--tier-accent:#55d8d2}
+body[data-plan="premium"] .brand-mark,body[data-plan="premium"] .mode-pill{border-color:#55d8d2}
+body[data-plan="insane"] .app-shell{--tier-accent:#ff4f83}
+body[data-plan="insane"] .brand-mark{background:linear-gradient(145deg,#ff477e,#7d2cff);box-shadow:0 0 28px #ff477e55}
+body[data-plan="insane"] .mode-pill{border-color:#ff4f83;color:#ff9cbd}
+body[data-plan="insane"] .panel{border-color:#6b294a}
+.premium-radar,.commodity-panel{margin-bottom:18px}
+.radar-note{margin:0 0 14px;color:var(--muted);font-size:12px}
+.radar-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.radar-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:132px;padding:14px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#13283a,#0b1724);color:var(--text);text-align:left;cursor:pointer}
+.radar-card.selected{border-color:#55d8d2;box-shadow:0 0 0 1px #55d8d255,0 10px 30px #0005}
+.radar-rank{font:10px "DM Mono",monospace;color:var(--muted)}
+.radar-asset{font-size:17px}.radar-side{font-size:13px;color:#7fe2d8}.radar-score{font:12px "DM Mono",monospace}.radar-status{font-size:10px;color:var(--muted)}
+.combo-builder{display:flex;align-items:center;gap:14px;margin-top:14px;padding:13px 15px;border:1px solid var(--line);border-radius:13px;background:#0b1724}
+.combo-builder>div{display:flex;flex:1;flex-direction:column;gap:4px}.combo-builder small{color:var(--muted);font-size:11px}.combo-builder>span{font:12px "DM Mono",monospace;color:#7fe2d8}
+.commodity-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.commodity-card{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:13px;background:#0d1b29}
+.commodity-card b{font-size:12px;color:var(--muted)}.commodity-card strong{font:700 22px "DM Mono",monospace}.commodity-card small{color:#7fe2d8}
+.tier-points{display:grid;gap:5px;padding-left:18px;color:var(--muted);font-size:12px}
+.insane-tier{border-color:#8a3159!important;background:linear-gradient(155deg,#271427,#101723 68%)}
+body[data-plan="insane"] .subscription-card.featured{border-color:#55d8d2}
+@media(max-width:1100px){.radar-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.radar-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.commodity-grid{grid-template-columns:1fr}.combo-builder{flex-wrap:wrap}.combo-builder>div{flex-basis:100%}}
