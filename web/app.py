@@ -44,8 +44,10 @@ _JARVIS_CHAT_RATE = {}
 _JARVIS_CHAT_RATE_LOCK = threading.Lock()
 app = FastAPI(title="Obsidian Live Market Stream", docs_url=None, redoc_url=None)
 from billing import router as billing_router
+from monetization import router as monetization_router
 app.include_router(history_migration_router)
 app.include_router(billing_router)
+app.include_router(monetization_router)
 
 @app.on_event("startup")
 async def _start_legacy_jarvis_history_restore():
