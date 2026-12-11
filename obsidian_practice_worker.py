@@ -203,6 +203,43 @@ def utcnow():
     return datetime.now(timezone.utc)
 
 
+def _post_json_with_retry(url, payload, headers, timeout=20, attempts=2):
+    """Retry transient service/network failures; never retry permanent 4xx responses."""
+    last_error = None
+    for attempt in range(max(1, int(attempts))):
+        try:
+            req = Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            with urlopen(req, timeout=timeout) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            if not isinstance(result, dict):
+                raise RuntimeError("Service returned a non-object JSON response")
+            return result
+        except Exception as exc:
+            last_error = exc
+            status = getattr(exc, "code", None)
+            reason = getattr(exc, "reason", None)
+            transient = (
+                status in (408, 425, 429, 500, 502, 503, 504)
+                or isinstance(exc, TimeoutError)
+                or isinstance(reason, TimeoutError)
+                or isinstance(reason, OSError)
+            )
+            if not transient or attempt + 1 >= max(1, int(attempts)):
+                raise
+            print(
+                f"JARVIS_SERVICE_POST_RETRY attempt={attempt + 1} "
+                f"status={status or 'network'} error={type(exc).__name__}",
+                flush=True,
+            )
+            time.sleep(0.75 * (attempt + 1))
+    raise last_error
+
+
 def _fetch_market_research(asset):
     try:
         url = RESEARCH_URL + "?" + urlencode({"asset": asset})
@@ -2686,9 +2723,7 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
         print(f"JARVIS_INITIAL_PUBLISH_SKIPPED asset={asset} tf={timeframe}m reason=service_auth_not_configured", flush=True)
         return False
     try:
-        req = Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-        with urlopen(req, timeout=15) as response:
-            result = json.loads(response.read().decode("utf-8"))
+        result = _post_json_with_retry(url, payload, headers, timeout=25, attempts=2)
         if result.get("ok"):
             last_sent[cooldown_key] = time.time()
             publish_initial_market_call._last_sent = last_sent
