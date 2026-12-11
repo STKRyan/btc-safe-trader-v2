@@ -58,6 +58,6 @@ services:
 
 databases:
   - name: master-trader-prod-db
-    plan: free
+    plan: 0.1c-256mb
     region: ohio
     postgresMajorVersion: 18
