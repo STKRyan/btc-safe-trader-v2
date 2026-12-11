@@ -927,16 +927,9 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         if b2_side not in ("UP", "DOWN"):
             b2_side = str((brain2 or {}).get("early_direction") or "").upper()
         b3_side = str((brain3 or {}).get("side") or (brain3 or {}).get("direction") or "").upper()
-        sides = [side for side in (b1_side, b2_side) if side in ("UP", "DOWN")]
-        conflict = len(set(sides)) > 1
-        candidate = None if conflict or not sides else sides[0]
         b1_quality = float((brain1 or {}).get("evidence_quality") or 0)
         b2_quality = float((brain2 or {}).get("evidence_quality") or 0)
         b3_quality = float((brain3 or {}).get("confidence") or (brain3 or {}).get("evidence_quality") or 0)
-        quality = max(
-            b1_quality if b1_side == candidate else 0.0,
-            b2_quality if b2_side == candidate else 0.0,
-        )
         b1_report = {
             "name": "BINANCE ORDER FLOW", "available": b1_side in ("UP", "DOWN"),
             "fresh": bool((brain1 or {}).get("observed_at")), "side": b1_side or None,
@@ -960,7 +953,20 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
             and str(report.get("side") or "").upper() in ("UP", "DOWN")
         ]
         active = len(active_reports)
-        vote_count = sum(str(report.get("side") or "").upper() == candidate for report in active_reports)
+        up_votes = sum(str(report.get("side") or "").upper() == "UP" for report in active_reports)
+        down_votes = sum(str(report.get("side") or "").upper() == "DOWN" for report in active_reports)
+        candidate = "UP" if up_votes > down_votes else ("DOWN" if down_votes > up_votes else None)
+        conflict = bool(up_votes and down_votes and candidate is None)
+        vote_count = up_votes if candidate == "UP" else (down_votes if candidate == "DOWN" else 0)
+        supporting_reports = [
+            report for report in active_reports
+            if str(report.get("side") or "").upper() == candidate
+        ]
+        quality = (
+            sum(float(report.get("confidence") or report.get("evidence_quality") or 0)
+                for report in supporting_reports) / len(supporting_reports)
+            if supporting_reports else 0.0
+        )
         high_impact = bool(
             (b3_report or {}).get("high_impact_news_risk")
             or ((b3_report or {}).get("research") or {}).get("high_impact_news_risk")
