@@ -16,3 +16,63 @@
 .member-result button{border:1px solid #31475d;background:#132235;color:#dce8f4;border-radius:8px;padding:8px 10px;font:inherit;font-size:11px}
 .owner-admin-status{min-height:20px;margin-top:10px;color:#7ddac8;font-size:12px}
 @media(max-width:760px){.owner-search-row{grid-template-columns:1fr}.owner-grant-form{grid-template-columns:1fr 1fr}.owner-grant-form label:first-child{grid-column:1/-1}.owner-grant-form button{grid-column:1/-1}.member-result{grid-template-columns:1fr auto}.member-tier{grid-column:1}.member-result button{grid-column:2;grid-row:1/3}}
+
+
+/* JARVIS FUTURE TERMINAL — responsive visual refresh */
+:root{--bg:#070b14;--panel:#0e1a2a;--panel2:#13243a;--line:#29445e;--muted:#9bb0c5;--text:#f3f8ff;--cyan:#65f2e5;--gold:#ffd58a;--green:#58e6a8;--red:#ff788f;--violet:#a99aff}
+body{background:radial-gradient(ellipse at 80% -8%,#17445a 0,transparent 36%),radial-gradient(ellipse at 8% 28%,#24214a55 0,transparent 40%),var(--bg);color:var(--text)}
+.sidebar{background:linear-gradient(180deg,#0b1625,#080e19);border-color:#263e56}
+.brand-mark{background:linear-gradient(145deg,#82fff0,#4b91c4 60%,#9a87ff);box-shadow:0 0 28px #65f2e544}
+.brand small,.eyebrow{color:#77e9df}
+.nav.active{background:linear-gradient(90deg,#163c4b,#192b42);box-shadow:inset 2px 0 var(--cyan),0 0 22px #65f2e511}
+.nav.active i{color:var(--cyan)}
+.topbar{background:#091321e8;border-color:#29445e}
+.mode-pill,.source-tag{background:#0c292a;border-color:#2d706a;color:#83f5e5}
+.pulse,.live-dot{background:var(--green);box-shadow:0 0 0 4px #58e6a81c,0 0 14px #58e6a8a8}
+.ticker-strip{background:#091522;border-color:#263f57}
+.ticker{transition:background .18s}
+.ticker:hover,.ticker.selected{background:linear-gradient(140deg,#17394d,#172b43);box-shadow:inset 0 -2px var(--cyan)}
+.ticker.selected b{color:var(--cyan)}
+.market-heading h1{letter-spacing:-1.2px;text-shadow:0 0 25px #65f2e522}
+.segmented{background:#0a1624;border:1px solid #29445e;border-radius:12px;padding:4px}
+.segmented button{border-radius:8px;color:#a2b8cb}
+.segmented button.active{background:linear-gradient(135deg,#174b56,#293d68);color:#a4fff3;box-shadow:0 0 18px #65f2e522}
+.metric,.panel,.subscription-card{background:linear-gradient(150deg,#13263b,#0b1625 78%);border:1px solid #2b4762;box-shadow:0 14px 36px #0003,inset 0 1px #ffffff0b}
+.metric{border-radius:16px;transition:transform .18s,border-color .18s}
+.metric:hover,.call-card:hover{transform:translateY(-2px);border-color:#5a9ca3}
+.metric span,.call-title span{color:#a4bbcf}
+.metric>b{color:#f3f8ff}
+.panel{border-radius:19px}
+.panel-head{border-bottom:1px solid #294158}
+.chart-panel,.order-panel{background:linear-gradient(145deg,#11283b,#0b1625)}
+.chart-wrap{background:linear-gradient(180deg,#0b1d2d,#091421);border:1px solid #29445b;border-radius:14px}
+.chart-live{color:#83f5df;background:#0b302e;border:1px solid #28665e;border-radius:20px;padding:4px 8px}
+.book-mid{background:linear-gradient(90deg,#123b3c,#18314a);border:1px solid #32716b;border-radius:10px}
+.book-mid b{color:#91f6e5}
+.calls-panel{position:relative;overflow:hidden;background:linear-gradient(145deg,#142a40,#0b1625 76%);border-color:#3a5b75}
+.calls-panel:before{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,#65f2e5,#a99aff,transparent)}
+.tf-tabs{display:flex;gap:6px;background:#091522;border:1px solid #29445e;padding:4px;border-radius:12px}
+.tf-tabs button{border:1px solid transparent;border-radius:8px;padding:9px 13px;background:transparent;color:#a3b8cb;font:700 10px 'DM Mono';letter-spacing:.5px}
+.tf-tabs button.active{background:linear-gradient(135deg,#174d57,#293e69);border-color:#3b8587;color:#a6fff1;box-shadow:0 0 20px #65f2e51c}
+.call-card{background:linear-gradient(155deg,#162a40,#0d1928 78%);border:1px solid #304c66;border-radius:16px;transition:transform .18s,border-color .18s}
+.call-card.primary{background:linear-gradient(145deg,#17404c,#14263d 75%);border-color:#438f8b;box-shadow:0 0 28px #65f2e514,inset 0 1px #ffffff10}
+.call-card.primary .call-direction{color:#96fff0;text-shadow:0 0 20px #65f2e533}
+.call-reason,.call-meta,.hold-footer{color:#a5b9cb}
+.meter,.hold-track{background:#22394e;border-radius:99px;overflow:hidden}
+.meter i{background:linear-gradient(90deg,#54aee0,#65f2e5,#a8f3b7);box-shadow:0 0 12px #65f2e577}
+.confidence b,.hold-value{color:#8df6e7}
+.arena-stats>div{background:#0d1b2b;border:1px solid #29445d;border-radius:13px;padding:13px}
+.event-icon,.learn-icon{background:#173747;color:#80f4e5;border:1px solid #316a75}
+.subscription-card.featured{border-color:#65b9b0;box-shadow:0 0 0 1px #65f2e51c,0 18px 42px #0004}
+button,.nav,.ticker,.call-card{ -webkit-tap-highlight-color:transparent }
+button:focus-visible,.nav:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+@media(min-width:1500px){.content{padding:32px 42px 48px}.metric{padding:19px}.panel{padding:22px}}
+@media(max-width:1100px){.content{padding:22px 20px 32px}.sidebar{width:205px}.main{margin-left:205px}.metric-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){
+ .sidebar{display:none}.main{margin-left:0}.topbar{height:56px;padding:0 13px}.mobile-brand{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:1px}.mobile-brand .brand-mark{width:29px;height:29px;font-size:18px}.crumb{display:none}.top-actions{gap:7px}.mode-pill{font-size:8px;padding:5px 8px}.sign-btn{padding:8px 10px}
+ .ticker{min-width:132px;padding:11px 13px}.content{padding:18px 12px 28px}.market-heading{align-items:flex-start;gap:14px;flex-direction:column}.market-heading h1{font-size:27px}.market-controls{width:100%;display:flex;gap:8px;flex-wrap:wrap}.segmented{display:flex;flex:1;justify-content:space-between}.segmented button{flex:1;padding:8px 6px}.outline-btn{flex:1}
+ .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.metric{padding:13px;min-width:0}.metric>b{font-size:19px}.dashboard-grid,.lower-grid{grid-template-columns:1fr;gap:12px}.panel{padding:14px;border-radius:16px}.panel-head{gap:10px;align-items:flex-start}.panel-head h2{font-size:17px}.chart-wrap{height:250px}.order-panel{min-height:unset}
+ .calls-panel .panel-head{flex-direction:column}.tf-tabs{width:100%}.tf-tabs button{flex:1;padding:10px 7px;font-size:9px}.calls-grid{grid-template-columns:1fr 1fr;gap:9px}.call-card{padding:12px;min-width:0}.call-card.primary{grid-column:1/-1}.call-title{gap:5px;flex-wrap:wrap}.call-title span{font-size:9px}.call-direction{font-size:25px}.call-reason{font-size:11px;line-height:1.45}.call-meta{gap:8px;flex-wrap:wrap}.decision-footer{gap:8px;flex-wrap:wrap;font-size:10px}
+ .arena-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.positions-wrap{overflow-x:auto}.table-head,.position-row{min-width:650px}.subscription-grid{grid-template-columns:1fr}.subscription-card{padding:18px}
+}
+@media(max-width:390px){.calls-grid{grid-template-columns:1fr}.call-card.primary{grid-column:auto}.metric{padding:11px}.metric>b{font-size:17px}.market-heading h1{font-size:24px}}
