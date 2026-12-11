@@ -77,6 +77,34 @@ def _ads_markup() -> str:
     )
 
 
+def _sponsor_markup() -> str:
+    name = os.getenv("JARVIS_SPONSOR_NAME", "").strip()
+    url = os.getenv("JARVIS_SPONSOR_URL", "").strip()
+    copy = os.getenv("JARVIS_SPONSOR_COPY", "").strip()
+    if not name or not url.startswith("https://"):
+        return ""
+    return (
+        '<aside class="ad-wrap"><small>SPONSORED</small><p><b>' + html.escape(name) +
+        '</b> · ' + html.escape(copy or "A Jarvis partner.") +
+        ' <a href="' + html.escape(url, quote=True) +
+        '" rel="sponsored nofollow noopener" target="_blank">Learn more</a></p></aside>'
+    )
+
+
+def _affiliate_markup() -> str:
+    name = os.getenv("JARVIS_AFFILIATE_NAME", "").strip()
+    url = os.getenv("JARVIS_AFFILIATE_URL", "").strip()
+    disclosure = os.getenv("JARVIS_AFFILIATE_DISCLOSURE", "").strip()
+    if not name or not url.startswith("https://") or not disclosure:
+        return ""
+    return (
+        '<aside class="ad-wrap"><small>PARTNER RESOURCE</small><p>' +
+        html.escape(disclosure) + ' <a href="' + html.escape(url, quote=True) +
+        '" rel="sponsored nofollow noopener" target="_blank">' +
+        html.escape(name) + '</a></p></aside>'
+    )
+
+
 def _page(slug: str, title: str, description: str, intro: str, sections: list[tuple[str, str]]) -> str:
     cards = "".join(
         f'<section><h2>{html.escape(heading)}</h2><p>{html.escape(body)}</p></section>'
@@ -97,7 +125,7 @@ h1{{font-size:clamp(30px,6vw,48px);line-height:1.12;margin:26px 0 12px}}.dek{{co
 section{{padding:22px 0;border-bottom:1px solid #203047}}h2{{font-size:22px;margin:0 0 8px;color:#77e4ef}}p{{margin:0;color:#c5d2e0}}.ad-wrap{{margin:26px 0;padding:12px;border:1px dashed #34465b;border-radius:12px;min-height:90px}}.ad-wrap small{{display:block;color:#8297ab;font-size:10px;letter-spacing:.15em;margin-bottom:8px}}
 nav{{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}}nav a{{color:#a9e8f0;border:1px solid #2a485c;border-radius:999px;padding:7px 12px;text-decoration:none;font-size:13px}}footer{{padding:20px 0 36px;color:#8094a8;font-size:12px}}
 </style></head><body><header><a href="/">JARVIS ENTERPRISES</a> · <a href="/learn">LEARNING CENTER</a></header>
-<main><h1>{html.escape(title)}</h1><p class="dek">{html.escape(description)}</p><div class="intro">{html.escape(intro)}</div>{_ads_markup()}{cards}
+<main><h1>{html.escape(title)}</h1><p class="dek">{html.escape(description)}</p><div class="intro">{html.escape(intro)}</div>{_sponsor_markup()}{_affiliate_markup()}{_ads_markup()}{cards}
 <h2>Explore more</h2><nav>{links}</nav></main><footer>Educational information only. Not investment advice. Market data and order-book snapshots can change rapidly; no strategy or win rate is guaranteed.</footer></body></html>"""
 
 
@@ -112,7 +140,7 @@ def learning_center():
 <meta name="robots" content="index,follow"><style>body{{margin:0;background:#07111e;color:#e9f2fc;font:16px/1.7 system-ui}}main{{width:min(900px,calc(100% - 32px));margin:36px auto}}a{{color:#73e2ed}}li{{padding:18px 0;border-bottom:1px solid #25364b}}p{{color:#a9bacb}}.ad-wrap{{margin:26px 0;padding:12px;border:1px dashed #34465b;border-radius:12px;min-height:90px}}.ad-wrap small{{display:block;color:#8297ab;font-size:10px;letter-spacing:.15em}}</style></head>
 <body><main><a href="/">JARVIS ENTERPRISES</a><h1>Market Intelligence Learning Center</h1>
 <p>Clear, practical explanations of market structure, order books, liquidity, entries, exits, and trading risk. These guides are written to help readers understand the evidence behind a market decision—not to promise a result.</p>
-{_ads_markup()}<ul>{links}</ul><p>Educational information only. Not investment advice.</p></main></body></html>"""
+{_sponsor_markup()}{_affiliate_markup()}{_ads_markup()}<ul>{links}</ul><p>Educational information only. Not investment advice.</p></main></body></html>"""
     return HTMLResponse(body)
 
 
@@ -133,8 +161,8 @@ def monetization_readiness():
         "ads_configured": client.startswith("ca-pub-") and slot.isdigit(),
         "ads_enabled": client.startswith("ca-pub-") and slot.isdigit(),
         "ad_placement": "public_learning_pages_only",
-        "sponsor_configured": bool(os.getenv("JARVIS_SPONSOR_NAME", "").strip() and os.getenv("JARVIS_SPONSOR_URL", "").strip()),
-        "affiliate_program_configured": bool(os.getenv("JARVIS_AFFILIATE_DISCLOSURE", "").strip()),
+        "sponsor_configured": bool(os.getenv("JARVIS_SPONSOR_NAME", "").strip() and os.getenv("JARVIS_SPONSOR_URL", "").strip().startswith("https://")) ,
+        "affiliate_program_configured": bool(os.getenv("JARVIS_AFFILIATE_NAME", "").strip() and os.getenv("JARVIS_AFFILIATE_URL", "").strip().startswith("https://") and os.getenv("JARVIS_AFFILIATE_DISCLOSURE", "").strip()),
         "note": "Advertising requires publisher approval and valid ad-unit IDs. No ads are rendered in private dashboards or assistant chats."
     })
 
