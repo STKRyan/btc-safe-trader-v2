@@ -2896,120 +2896,166 @@ def enterprise_paper_live(request: FastAPIRequest):
 
 @app.get("/api/v1/enterprise/paper/engine")
 def enterprise_paper_engine(request: FastAPIRequest):
-    """Live shared paper-trade ledger from the continuously running 5m/15m strategy engines."""
+    """Member-private live paper ledger for the active 5m and 15m markets."""
     from fastapi import HTTPException as FastAPIHTTPException
     access = _member_access(request.cookies.get("obsidian_session", ""))
     if not access.get("valid"):
-        raise FastAPIHTTPException(status_code=401, detail="Sign in to view the live paper arena.")
+        raise FastAPIHTTPException(status_code=401, detail="Sign in to view your live paper arena.")
     plan = str(access.get("plan") or "free")
     if plan not in ("standard", "premium", "insane"):
         raise FastAPIHTTPException(status_code=403, detail="The live paper arena is available with Standard and above.")
+    user_id = str(access.get("user_id") or "").strip()
+    if not user_id:
+        raise FastAPIHTTPException(status_code=401, detail="Your member session could not be verified.")
     if not DATABASE_URL:
         raise FastAPIHTTPException(status_code=503, detail="Paper engine database is not configured.")
     allowed_assets = ["BTC", "ETH", "SOL", "XRP"] if plan == "standard" else list(_LIVE_CRYPTO_ASSETS)
     try:
         import psycopg
-        union_sql = """
-            SELECT asset,strategy,direction,entry_price,target_price,stop_price,entry_score,
-                   status,outcome,realized_pct,opened_at,closed_at,5 AS timeframe,'QUICK' AS profile
-            FROM jarvis_strategy_trades_5m
-            UNION ALL
-            SELECT asset,strategy,direction,entry_price,target_price,stop_price,entry_score,
-                   status,outcome,realized_pct,opened_at,closed_at,5,'RISK_HOLD'
-            FROM jarvis_strategy_trades_5m_risk_hold
-            UNION ALL
-            SELECT asset,strategy,direction,entry_price,target_price,stop_price,entry_score,
-                   status,outcome,realized_pct,opened_at,closed_at,15,'QUICK'
-            FROM jarvis_strategy_trades_15m
-            UNION ALL
-            SELECT asset,strategy,direction,entry_price,target_price,stop_price,entry_score,
-                   status,outcome,realized_pct,opened_at,closed_at,15,'RISK_HOLD'
-            FROM jarvis_strategy_trades_15m_risk_hold
-        """
         with psycopg.connect(DATABASE_URL, connect_timeout=5) as conn:
             stats = conn.execute(
-                f"""WITH all_trades AS ({union_sql})
-                    SELECT count(*) FILTER (WHERE status='CLOSED' AND outcome IS NOT NULL),
-                           count(*) FILTER (WHERE status='CLOSED' AND outcome='WIN'),
-                           count(*) FILTER (WHERE status='CLOSED' AND outcome='LOSS'),
-                           count(*) FILTER (WHERE status='CLOSED' AND outcome='FLIP'),
-                           count(*) FILTER (WHERE status='CLOSED' AND outcome='TIE'),
-                           count(*) FILTER (WHERE status='OPEN'),
-                           COALESCE(sum(realized_pct) FILTER (WHERE status='CLOSED'),0),
-                           min(opened_at)
-                    FROM all_trades WHERE asset = ANY(%s)""",
-                (allowed_assets,),
+                """SELECT count(*) FILTER (WHERE status='CLOSED' AND outcome IS NOT NULL),
+                          count(*) FILTER (WHERE status='CLOSED' AND outcome='WIN'),
+                          count(*) FILTER (WHERE status='CLOSED' AND outcome='LOSS'),
+                          count(*) FILTER (WHERE status='CLOSED' AND outcome='FLIP'),
+                          count(*) FILTER (WHERE status='CLOSED' AND outcome='TIE'),
+                          count(*) FILTER (WHERE status='OPEN'),
+                          COALESCE(sum(realized_pnl) FILTER (WHERE status='CLOSED'),0),
+                          min(opened_at)
+                   FROM obsidian_member_paper_positions
+                   WHERE user_id=%s::uuid AND asset=ANY(%s) AND timeframe_minutes IN (5,15)""",
+                (user_id, allowed_assets),
             ).fetchone()
             open_rows = conn.execute(
-                f"""WITH all_trades AS ({union_sql})
-                    SELECT asset,strategy,direction,entry_price,target_price,stop_price,
-                           entry_score,opened_at,timeframe,profile
-                    FROM all_trades WHERE status='OPEN' AND asset = ANY(%s)
-                    ORDER BY opened_at DESC LIMIT 40""",
-                (allowed_assets,),
+                """SELECT asset,strategy,direction,entry_price,target_price,stop_price,
+                          notional,opened_at,timeframe_minutes
+                   FROM obsidian_member_paper_positions
+                   WHERE user_id=%s::uuid AND status='OPEN'
+                     AND asset=ANY(%s) AND timeframe_minutes IN (5,15)
+                   ORDER BY opened_at DESC LIMIT 40""",
+                (user_id, allowed_assets),
             ).fetchall()
             history_rows = conn.execute(
-                f"""WITH all_trades AS ({union_sql})
-                    SELECT asset,strategy,direction,entry_price,target_price,realized_pct,
-                           outcome,opened_at,closed_at,timeframe,profile
-                    FROM all_trades WHERE status='CLOSED' AND asset = ANY(%s)
-                    ORDER BY closed_at DESC NULLS LAST LIMIT 30""",
-                (allowed_assets,),
+                """SELECT asset,strategy,direction,entry_price,exit_price,net_return_pct,
+                          outcome,opened_at,closed_at,timeframe_minutes,exit_reason
+                   FROM obsidian_member_paper_positions
+                   WHERE user_id=%s::uuid AND status='CLOSED'
+                     AND outcome IS NOT NULL AND asset=ANY(%s)
+                     AND timeframe_minutes IN (5,15)
+                   ORDER BY closed_at DESC NULLS LAST,created_at DESC LIMIT 30""",
+                (user_id, allowed_assets),
             ).fetchall()
+            outcome_rows = conn.execute(
+                """SELECT outcome FROM obsidian_member_paper_positions
+                   WHERE user_id=%s::uuid AND status='CLOSED'
+                     AND outcome IN ('WIN','LOSS','FLIP','TIE')
+                     AND asset=ANY(%s) AND timeframe_minutes IN (5,15)
+                   ORDER BY closed_at DESC NULLS LAST,created_at DESC""",
+                (user_id, allowed_assets),
+            ).fetchall()
+
         settled,wins,losses,flips,ties,open_count,realized,started_at = stats
-        positions = []
+        current_streak = 0
+        for item in outcome_rows:
+            outcome = str(item[0] or "").upper()
+            if outcome == "WIN":
+                current_streak += 1
+            elif outcome == "LOSS":
+                break
+        best_streak = 0
+        streak_run = 0
+        for item in reversed(outcome_rows):
+            outcome = str(item[0] or "").upper()
+            if outcome == "WIN":
+                streak_run += 1
+                best_streak = max(best_streak, streak_run)
+            elif outcome == "LOSS":
+                streak_run = 0
+
         symbols = sorted({str(row[0]).upper()+"USDT" for row in open_rows})
         prices = {}
         if symbols:
             try:
-                quotes = _request_json("https://data-api.binance.vision/api/v3/ticker/price?"+urlencode({"symbols":json.dumps(symbols)}))
-                prices = {str(q.get("symbol")):float(q.get("price")) for q in quotes if isinstance(q,dict) and q.get("price")}
+                quotes = _request_json(
+                    "https://data-api.binance.vision/api/v3/ticker/price?"
+                    + urlencode({"symbols": json.dumps(symbols)})
+                )
+                prices = {
+                    str(q.get("symbol")): float(q.get("price"))
+                    for q in quotes if isinstance(q, dict) and q.get("price")
+                }
             except Exception:
                 prices = {}
+
+        positions = []
         unrealized = 0.0
         now = datetime.now(timezone.utc)
         for row in open_rows:
-            asset,strategy,direction,entry,target,stop,score,opened_at,tf,profile = row
+            asset,strategy,direction,entry,target,stop,notional,opened_at,tf = row
+            entry_value = float(entry) if entry is not None else None
+            notional_value = float(notional or 0)
             mark = prices.get(str(asset).upper()+"USDT")
-            pnl = None
-            if mark and entry and float(entry)>0:
-                signed_pct = (mark/float(entry)-1)*100*(1 if str(direction).upper()=="UP" else -1)
-                pnl = round(signed_pct,4)
-                unrealized += pnl
+            unrealized_pnl = None
+            net_pct = None
+            if mark and entry_value and entry_value > 0:
+                gross_pct = (mark / entry_value - 1.0) * 100.0
+                if str(direction).upper() == "DOWN":
+                    gross_pct = -gross_pct
+                net_pct = gross_pct - 0.30
+                unrealized_pnl = round(notional_value * net_pct / 100.0, 4)
+                unrealized += unrealized_pnl
             positions.append({
-                "asset":asset,"strategy":strategy,"profile":profile,"timeframe":int(tf),
-                "direction":direction,"entry":float(entry),"mark_price":mark,
-                "notional":100.0,"target":float(target),"stop":float(stop),
-                "evidence_score":int(score),"unrealized_pnl":pnl,
-                "held_seconds":max(0,int((now-(opened_at.replace(tzinfo=timezone.utc) if opened_at and opened_at.tzinfo is None else opened_at)).total_seconds())) if opened_at else None,
+                "asset": asset, "strategy": str(strategy or "").upper(),
+                "profile": "MEMBER_PAPER", "timeframe": int(tf),
+                "direction": direction, "entry": entry_value,
+                "mark_price": mark, "notional": notional_value,
+                "target": float(target) if target is not None else None,
+                "stop": float(stop) if stop is not None else None,
+                "net_return_pct": round(net_pct, 4) if net_pct is not None else None,
+                "unrealized_pnl": unrealized_pnl,
+                "held_seconds": max(0, int((now - (opened_at.replace(tzinfo=timezone.utc)
+                    if opened_at and opened_at.tzinfo is None else opened_at)).total_seconds()))
+                    if opened_at else None,
             })
+
         history = [{
-            "asset":row[0],"strategy":row[1],"direction":row[2],"entry":float(row[3]),
-            "target":float(row[4]),"net_pct":float(row[5] or 0),"outcome":row[6],
-            "created_at":row[7].isoformat() if row[7] else None,
-            "settled_at":row[8].isoformat() if row[8] else None,
-            "timeframe":int(row[9]),"profile":row[10],
+            "asset": row[0], "strategy": str(row[1] or "").upper(),
+            "direction": row[2], "entry": float(row[3]) if row[3] is not None else None,
+            "exit": float(row[4]) if row[4] is not None else None,
+            "net_pct": float(row[5]) if row[5] is not None else None,
+            "outcome": row[6],
+            "created_at": row[7].isoformat() if row[7] else None,
+            "settled_at": row[8].isoformat() if row[8] else None,
+            "timeframe": int(row[9]), "exit_reason": row[10],
         } for row in history_rows]
         realized_pnl = float(realized or 0)
+        wins_value = int(wins or 0)
+        losses_value = int(losses or 0)
         return {
-            "ok":True,"paper_only":True,"source":"live_strategy_engine",
-            "run":{
-                "status":"running","mode":"CONTINUOUS_5M_15M_PAPER","started_at":started_at.isoformat() if started_at else None,
-                "target_settled":int(settled or 0),"settled":int(settled or 0),
-                "wins":int(wins or 0),"losses":int(losses or 0),"flips":int(flips or 0),
-                "ties":int(ties or 0),"open":len(positions),
-                "win_rate":round(int(wins or 0)/(int(wins or 0)+int(losses or 0))*100,1) if int(wins or 0)+int(losses or 0) else None,
-                "paper_balance":round(100+realized_pnl+unrealized,2),
-                "realized_pnl":round(realized_pnl,4),"unrealized_pnl":round(unrealized,4),
+            "ok": True, "paper_only": True, "source": "member_paper_positions",
+            "run": {
+                "status": "running", "mode": "MEMBER_5M_15M_PAPER",
+                "started_at": started_at.isoformat() if started_at else None,
+                "target_settled": int(settled or 0), "settled": int(settled or 0),
+                "wins": wins_value, "losses": losses_value,
+                "flips": int(flips or 0), "ties": int(ties or 0),
+                "open": int(open_count or 0),
+                "win_rate": round(wins_value / (wins_value + losses_value) * 100, 1)
+                    if wins_value + losses_value else None,
+                "current_win_streak": current_streak,
+                "best_win_streak": best_streak,
+                "paper_balance": round(100.0 + realized_pnl + unrealized, 2),
+                "realized_pnl": round(realized_pnl, 4),
+                "unrealized_pnl": round(unrealized, 4),
             },
-            "positions":positions,"calls":history,"markets":allowed_assets,
-            "note":"Live simulated strategy-engine records only. $100 virtual notional per strategy position; paper accounting is illustrative, not actual account funds."
+            "positions": positions, "calls": history, "markets": allowed_assets,
+            "note": "Only this member's own simulated 5m/15m positions are shown. Results are paper-only; estimated costs are included in settled and marked returns."
         }
     except FastAPIHTTPException:
         raise
     except Exception as exc:
-        print("Enterprise live strategy paper ledger unavailable: " + type(exc).__name__, flush=True)
-        raise FastAPIHTTPException(status_code=503, detail="The live strategy paper ledger is temporarily unavailable.")
+        print("Enterprise member paper ledger unavailable: " + type(exc).__name__, flush=True)
+        raise FastAPIHTTPException(status_code=503, detail="Your live member paper ledger is temporarily unavailable.")
 
 
 @app.get("/api/v1/practice/performance")
