@@ -2928,7 +2928,7 @@ def enterprise_paper_engine(request: FastAPIRequest):
             ).fetchone()
             open_rows = conn.execute(
                 """SELECT asset,strategy,direction,entry_price,target_price,stop_price,
-                          notional,opened_at,timeframe_minutes
+                          notional,opened_at,timeframe_minutes,reasoning
                    FROM obsidian_member_paper_positions
                    WHERE user_id=%s::uuid AND status='OPEN'
                      AND asset=ANY(%s) AND timeframe_minutes IN (5,15)
@@ -2991,9 +2991,18 @@ def enterprise_paper_engine(request: FastAPIRequest):
         unrealized = 0.0
         now = datetime.now(timezone.utc)
         for row in open_rows:
-            asset,strategy,direction,entry,target,stop,notional,opened_at,tf = row
+            asset,strategy,direction,entry,target,stop,notional,opened_at,tf,reasoning = row
             entry_value = float(entry) if entry is not None else None
             notional_value = float(notional or 0)
+            hold_meta = (reasoning or {}).get("hold_protection", {}) if isinstance(reasoning, dict) else {}
+            trailing_armed = bool(hold_meta.get("trailing_armed"))
+            trailing_stop = (
+                float(hold_meta.get("trailing_stop_price"))
+                if trailing_armed and hold_meta.get("trailing_stop_price") is not None else None
+            )
+            effective_stop = trailing_stop if trailing_stop is not None else (
+                float(stop) if stop is not None else None
+            )
             mark = prices.get(str(asset).upper()+"USDT")
             unrealized_pnl = None
             net_pct = None
@@ -3010,7 +3019,8 @@ def enterprise_paper_engine(request: FastAPIRequest):
                 "direction": direction, "entry": entry_value,
                 "mark_price": mark, "notional": notional_value,
                 "target": float(target) if target is not None else None,
-                "stop": float(stop) if stop is not None else None,
+                "stop": effective_stop, "trailing_armed": trailing_armed,
+                "peak_return_pct": float(hold_meta.get("peak_return_pct") or 0),
                 "net_return_pct": round(net_pct, 4) if net_pct is not None else None,
                 "unrealized_pnl": unrealized_pnl,
                 "held_seconds": max(0, int((now - (opened_at.replace(tzinfo=timezone.utc)
