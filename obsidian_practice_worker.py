@@ -1985,6 +1985,54 @@ def scan_best_opportunity(conn, run_id):
                 votes = int(consensus.get("votes", 0) or 0)
                 active_brains = int(consensus.get("active_brains", 0) or 0)
                 evidence_score = float(evidence.get("evidence_score") or 0)
+
+                # The adjudicator can abstain when context brain 3 is unavailable
+                # even though two fresh independent technical brains agree. Verify
+                # that case directly from the same evidence packet; do not promote
+                # a one-brain lean, stale vote, or conflicting majority.
+                if not bool(consensus.get("confirmed")):
+                    reports = [
+                        evidence.get("brain1") or {},
+                        evidence.get("brain2") or {},
+                        evidence.get("brain3") or {},
+                    ]
+                    active_reports = [
+                        report for report in reports
+                        if report.get("available")
+                        and report.get("fresh") is not False
+                        and str(report.get("side") or "").upper() in ("UP", "DOWN")
+                    ]
+                    candidate_side = str(evidence.get("direction") or "").upper()
+                    supporting_reports = [
+                        report for report in active_reports
+                        if str(report.get("side") or "").upper() == candidate_side
+                    ]
+                    supporting_quality = [
+                        float(report.get("confidence") or report.get("evidence_quality") or 0)
+                        for report in supporting_reports
+                    ]
+                    fallback_quality = (
+                        sum(supporting_quality) / len(supporting_quality)
+                        if supporting_quality else 0.0
+                    )
+                    fallback_votes = len(supporting_reports)
+                    fallback_active = len(active_reports)
+                    if (
+                        candidate_side in ("UP", "DOWN")
+                        and fallback_votes >= 2
+                        and fallback_votes > fallback_active / 2
+                        and fallback_quality >= 65.0
+                    ):
+                        votes = fallback_votes
+                        active_brains = fallback_active
+                        evidence_score = max(evidence_score, fallback_quality)
+                        print(
+                            f"OBSIDIAN_PRIMARY_FALLBACK_MAJORITY asset={asset} "
+                            f"tf={timeframe}m side={candidate_side} "
+                            f"votes={votes}/{active_brains} quality={fallback_quality:.1f}",
+                            flush=True,
+                        )
+
                 flip_risk = float(evidence.get("flip_risk_meter_pct") or 0)
                 safety_reasons = [
                     name for name, blocked in (
