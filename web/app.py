@@ -366,6 +366,33 @@ async def _process_strategy_event(event: dict, timeframe: int = 5):
             merged = dict(quick_plan)
             merged["quick_exit"] = exit_view(quick_plan)
             merged["risk_hold"] = exit_view(risk_plan)
+            # Guardian is a third, deterministic veto layer. It does not invent
+            # a direction or open trades; it requires agreement, fresh depth,
+            # tight spread and strong evidence from both independent profiles.
+            q_score = float(quick_plan.get("evidence_pct") or 0)
+            r_score = float(risk_plan.get("evidence_pct") or 0)
+            same_direction = str(quick_plan.get("direction") or "") == str(risk_plan.get("direction") or "")
+            both_books = bool(quick_plan.get("book_confirmed")) and bool(risk_plan.get("book_confirmed"))
+            spread_bps = quick_plan.get("spread_bps")
+            spread_ok = spread_bps is not None and float(spread_bps) <= 12.0
+            guardian_score = min(99, round(min(q_score, r_score) * 0.72
+                + (12 if same_direction else 0) + (10 if both_books else 0)
+                + (6 if spread_ok else 0)))
+            guardian_reasons = []
+            if not same_direction: guardian_reasons.append("QUICK and RISK HOLD disagree")
+            if not both_books: guardian_reasons.append("fresh directional order-book confirmation is missing")
+            if not spread_ok: guardian_reasons.append("spread is wider than the Guardian limit")
+            if min(q_score, r_score) < 75: guardian_reasons.append("one or both evidence scores are below 75")
+            guardian_approved = same_direction and both_books and spread_ok and min(q_score, r_score) >= 75 and guardian_score >= 82
+            merged["guardian"] = {
+                "brain": "GUARDIAN VETO",
+                "approved": guardian_approved,
+                "status": "CONFIRMED" if guardian_approved else "VETO · WAIT",
+                "direction": quick_plan.get("direction") if same_direction else "CONFLICT",
+                "score": guardian_score,
+                "reason": "All independent checks agree; paper entry may be considered." if guardian_approved
+                    else "; ".join(guardian_reasons) or "Combined evidence did not clear the Guardian threshold.",
+            }
             combined_plans.append(merged)
         result = dict(quick)
         result["strategies"] = combined_plans
