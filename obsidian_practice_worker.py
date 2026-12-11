@@ -2596,6 +2596,33 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
     if time.time() - float(last_sent.get(cooldown_key, 0) or 0) < 30:
         return False
     risk = int(evidence.get("flip_risk_meter_pct") or 0)
+    # Publish an explicit, non-executable reference plan with every initial call.
+    # The entry is a spot reference only until a separate strategy trigger opens
+    # a paper position; never imply that a signal event itself filled an order.
+    try:
+        reference_entry = float(evidence.get("price") or 0)
+        stop_distance_pct = max(0.05, min(5.0, float(evidence.get("suggested_stop_distance_pct") or 0.5)))
+    except (TypeError, ValueError):
+        reference_entry, stop_distance_pct = 0.0, 0.5
+    direction_sign = 1.0 if direction == "UP" else -1.0
+    target_distance_pct = 1.5 * stop_distance_pct + 0.75
+    entry_price = round(reference_entry, 10) if reference_entry > 0 else None
+    stop_price = round(reference_entry * (1.0 - direction_sign * stop_distance_pct / 100.0), 10) if reference_entry > 0 else None
+    target_price = round(reference_entry * (1.0 + direction_sign * target_distance_pct / 100.0), 10) if reference_entry > 0 else None
+    shared = ((evidence.get("brain1") or {}).get("shared_evidence") or {})
+    flow = (shared.get("binance_flow") or {})
+    flow_imbalance = flow.get("flow_imbalance")
+    book_imbalance = flow.get("book_imbalance")
+    pressure_values = []
+    for raw in (flow_imbalance, book_imbalance):
+        try:
+            if raw is not None:
+                pressure_values.append(max(-1.0, min(1.0, float(raw))))
+        except (TypeError, ValueError):
+            pass
+    pressure_imbalance = sum(pressure_values) / len(pressure_values) if pressure_values else None
+    buy_pressure_pct = round(50.0 + 50.0 * pressure_imbalance, 1) if pressure_imbalance is not None else None
+    sell_pressure_pct = round(100.0 - buy_pressure_pct, 1) if buy_pressure_pct is not None else None
     payload = {
         "type": "signal_update",
         "source": "JARVIS_INITIAL_THREE_BRAIN",
@@ -2623,6 +2650,17 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
         "down_evidence": score if direction == "DOWN" else 0,
         "initial_up_evidence_pct": score if direction == "UP" else 0,
         "initial_down_evidence_pct": score if direction == "DOWN" else 0,
+        "entry_price": entry_price,
+        "buy_in_price": entry_price,
+        "entry_status": "REFERENCE ONLY · WAIT FOR SEPARATE ENTRY TRIGGER",
+        "stop_price": stop_price,
+        "target_price": target_price,
+        "target_distance_pct": round(target_distance_pct, 3) if entry_price is not None else None,
+        "buy_percentage": buy_pressure_pct,
+        "sell_percentage": sell_pressure_pct,
+        "buy_pressure_pct": buy_pressure_pct,
+        "sell_pressure_pct": sell_pressure_pct,
+        "pressure_basis": "Average of live executed-flow and displayed-order-book imbalance; not win probability",
         "flip_risk": risk,
         "market_status": ("LIVE INITIAL WATCH" if is_watch else "LIVE INITIAL LEAN" if is_lean else "LIVE THREE-BRAIN INITIAL"),
         "initial_status": ("WATCH · BRAIN CONFIRMATION PENDING" if is_watch else
