@@ -6998,7 +6998,7 @@ body:before{background:radial-gradient(ellipse at 18% 35%,#ff183322,transparent 
  const fmt=n=>Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
  const key='jarvis_kings_5candle_paper_v1';
  let candles=[],call=null,busy=false,openTrade=null,spot=null;
- let journal=[];try{journal=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(journal))journal=[]}catch(e){journal=[]}
+ let journal=[];try{journal=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(journal))journal=[];const savedOpen=journal.find(t=>t&&t.result==='OPEN');if(savedOpen)openTrade={...savedOpen}}catch(e){journal=[]}
  function save(){try{localStorage.setItem(key,JSON.stringify(journal.slice(0,100)))}catch(e){$('k5TradeMessage').textContent='Local storage is unavailable; this journal may not persist after closing the page.'}}
  function renderJournal(){
   const rows=journal.slice(0,20);
@@ -7012,13 +7012,13 @@ body:before{background:radial-gradient(ellipse at 18% 35%,#ff183322,transparent 
   const rect=canvas.getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1),w=Math.max(320,rect.width),h=Math.max(200,rect.height||310);
   canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
   const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
-  const view=candles.slice(-36),lo=Math.min(...view.map(c=>c.low)),hi=Math.max(...view.map(c=>c.high)),pad=(hi-lo)*.08||1,min=lo-pad,max=hi+pad;
+  const view=candles.slice(-36),lo=Math.min(...view.map(c=>c.low),spot||Infinity),hi=Math.max(...view.map(c=>c.high),spot||0),pad=(hi-lo)*.08||1,min=lo-pad,max=hi+pad;
   const y=v=>h-24-(v-min)/(max-min)*(h-42),left=8,top=12,plotW=w-62,plotH=h-42;
   ctx.strokeStyle='#243548';ctx.lineWidth=1;
   for(let i=0;i<5;i++){const yy=top+i*plotH/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(left+plotW,yy);ctx.stroke();ctx.fillStyle='#8193a9';ctx.font='9px system-ui';ctx.fillText(fmt(max-(max-min)*i/4),left+plotW+5,yy+3)}
   const step=plotW/view.length,cw=Math.max(3,step*.58);
   view.forEach((c,i)=>{const x=left+i*step+step/2,up=c.close>=c.open,col=up?'#35ff9a':'#ff5574';ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(c.high));ctx.lineTo(x,y(c.low));ctx.stroke();const yy=Math.min(y(c.open),y(c.close)),bh=Math.max(2,Math.abs(y(c.open)-y(c.close)));ctx.fillRect(x-cw/2,yy,cw,bh)});
-  const last=view[view.length-1];ctx.setLineDash([4,4]);ctx.strokeStyle='#e7edf7aa';ctx.beginPath();ctx.moveTo(left,y(last.close));ctx.lineTo(left+plotW,y(last.close));ctx.stroke();ctx.setLineDash([]);
+  ctx.setLineDash([4,4]);ctx.strokeStyle='#e7edf7aa';ctx.beginPath();ctx.moveTo(left,y(spot||view[view.length-1].close));ctx.lineTo(left+plotW,y(spot||view[view.length-1].close));ctx.stroke();ctx.setLineDash([]);
  }
  function renderCandles(five){
   $('k5Candles').innerHTML=five.map((c,i)=>{const up=c.close>c.open,down=c.close<c.open,col=up?'#35ff9a':down?'#ff647e':'#ffc66d';return '<div class="k5-candle"><b style="color:'+col+'">CANDLE '+(i+1)+' · '+(up?'UP':down?'DOWN':'FLAT')+'</b><span>O '+fmt(c.open)+'<br>H '+fmt(c.high)+'<br>L '+fmt(c.low)+'<br>C '+fmt(c.close)+'<br>VOL '+Number(c.volume).toFixed(3)+'</span></div>'}).join('');
@@ -7084,7 +7084,7 @@ body:before{background:radial-gradient(ellipse at 18% 35%,#ff183322,transparent 
   }finally{busy=false}
  }
  $('k5Stake').addEventListener('change',()=>{});
- $('k5Target').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5));renderCall()}});
+ $('k5Target').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5),spot);renderCall()}});
  $('k5SnipeTarget').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5));renderCall()}});
  $('k5Refresh').addEventListener('click',load);
  $('k5OpenTrade').addEventListener('click',()=>{
