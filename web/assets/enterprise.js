@@ -7,9 +7,9 @@
  const data=(rows||[]).filter(r=>[r.open,r.high,r.low,r.close].every(v=>Number.isFinite(Number(v))));
  if(!data.length){label.textContent="No verified candle data";return}
  const high=Math.max(...data.map(r=>Number(r.high))),low=Math.min(...data.map(r=>Number(r.low))),pad=(high-low)*.12||Math.abs(high)*.001||1,min=low-pad,max=high+pad;
- const top=8,bottom=h-10,step=w/data.length,cw=Math.max(2,Math.min(7,step*.58)),y=v=>bottom-(v-min)/(max-min)*(bottom-top);
+ const top=8,bottom=h-28,step=w/data.length,cw=Math.max(2,Math.min(7,step*.58)),y=v=>bottom-(v-min)/(max-min)*(bottom-top),volTop=h-22,volMax=Math.max(1,...data.map(r=>Number(r.volume||0)));
  ctx.strokeStyle="#243449";ctx.lineWidth=1;for(let k=0;k<3;k++){const yy=top+(bottom-top)*k/2;ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(w,yy);ctx.stroke()}
- data.forEach((r,i)=>{const o=Number(r.open),cl=Number(r.close),up=cl>=o,x=(i+.5)*step,co=up?"#35d99b":"#ff6379";ctx.strokeStyle=co;ctx.fillStyle=co;ctx.beginPath();ctx.moveTo(x,y(Number(r.high)));ctx.lineTo(x,y(Number(r.low)));ctx.stroke();const t=y(Math.max(o,cl)),b=y(Math.min(o,cl));ctx.fillRect(x-cw/2,t,cw,Math.max(1.5,b-t))});
+ data.forEach((r,i)=>{const o=Number(r.open),cl=Number(r.close),up=cl>=o,x=(i+.5)*step,co=up?"#35d99b":"#ff6379";ctx.strokeStyle=co;ctx.fillStyle=co;ctx.beginPath();ctx.moveTo(x,y(Number(r.high)));ctx.lineTo(x,y(Number(r.low)));ctx.stroke();const t=y(Math.max(o,cl)),b=y(Math.min(o,cl));ctx.fillRect(x-cw/2,t,cw,Math.max(1.5,b-t));const v=Number(r.volume||0);ctx.globalAlpha=.55;ctx.fillRect(x-cw/2,volTop+(1-v/volMax)*16,cw,Math.max(1,(v/volMax)*16));ctx.globalAlpha=1});
  const last=data[data.length-1];label.textContent="Last "+(last.closed?"closed":"forming")+" candle · "+fmt(Number(last.close),Number(last.close)<1?6:2);
  stamp.textContent=new Date(Number(last.close_time||last.open_time)).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit",second:"2-digit"});
  const price=$("board-"+asset+"-price");if(price)price.textContent=money(Number(last.close));
