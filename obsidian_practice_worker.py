@@ -61,7 +61,7 @@ MAX_CALLS = max(TARGET_SETTLED, min(1_000_000, int(os.getenv("PRACTICE_MAX_CALLS
 LAUNCH_TOKEN = os.getenv("PRACTICE_LAUNCH_TOKEN", "").strip()
 FRESH_RUN = os.getenv("PRACTICE_FRESH_RUN", "false").strip().lower() == "true"
 SCAN_SECONDS = max(5, int(os.getenv("PRACTICE_SCAN_SECONDS", "5")))
-SCAN_TIMEFRAMES = (5, 15)  # Keep the active strategy focused on the requested fast horizons.
+SCAN_TIMEFRAMES = (15, 5)  # Keep the active strategy focused on the requested fast horizons.
 BASE = "https://data-api.binance.vision/api/v3/"
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")  # Seven-market global Jarvis scanner.
 MEMBER_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
@@ -1915,11 +1915,11 @@ def latest_practice_exit(conn, run_id, asset, timeframe):
     """, (run_id, asset, int(timeframe))).fetchone()
 
 
-def select_best_horizon_candidate(options, fifteen_minute_preference_gap=2.0):
-    """Prefer the steadier 15m setup when its risk-adjusted score is nearly tied.
+def select_best_horizon_candidate(options, fifteen_minute_preference_gap=8.0):
+    """Prioritize the steadier 15m setup unless a 5m setup is materially stronger.
 
     The 5m scanner remains fully active and wins whenever its score leads by
-    more than the small preference margin.
+    by more than the configured preference margin.
     """
     if not options:
         return None
