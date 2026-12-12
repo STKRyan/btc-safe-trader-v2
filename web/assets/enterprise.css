@@ -294,3 +294,6 @@ body[data-plan="free"] .calls-layout{grid-template-columns:minmax(0,1.55fr) minm
 .call-direction.action-buy{color:#55f2b0!important;text-shadow:0 0 18px #55f2b055}
 .call-direction.action-sell{color:#ff668f!important;text-shadow:0 0 18px #ff668f55}
 .call-direction.action-wait{color:#ffbf69!important}
+
+/* Independent 5m / 15m performance cards */
+.timeframe-performance{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 16px}.timeframe-performance-card{border:1px solid #273747;background:linear-gradient(135deg,#111923,#0a1119);border-radius:12px;padding:13px 15px;min-width:0}.timeframe-performance-card.priority{border-color:#36df8a;box-shadow:inset 0 0 22px rgba(40,220,130,.08),0 0 16px rgba(40,220,130,.08)}.timeframe-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#b9c8d8;font-size:10px;font-weight:800;letter-spacing:.12em}.timeframe-card-top b{font-size:22px;color:#45ef9a;letter-spacing:0}.timeframe-card-stats{font-size:12px;font-weight:800;color:#e8f0f7;margin-top:8px}.timeframe-performance-card small{display:block;color:#8798aa;font-size:9px;margin-top:5px;line-height:1.5}@media(max-width:560px){.timeframe-performance{grid-template-columns:1fr}.timeframe-performance-card.priority{order:-1}}
