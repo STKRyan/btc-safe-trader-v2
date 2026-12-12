@@ -3371,7 +3371,7 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
     try:
         import psycopg
         from auth import _digest
-        from jarvis_learning import load_strategy_stats, ASSETS
+        from jarvis_learning import load_strategy_stats, strategy_stats
         from jarvis_strategy_accounts import load_all_accounts
         def read():
             with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
@@ -3382,14 +3382,46 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
                 ).fetchone()
                 if not user:
                     raise FastAPIHTTPException(status_code=401, detail="Session expired")
-                legacy = load_strategy_stats(conn, user[0], asset=requested_asset, timeframe=timeframe)
+                if plan == "free":
+                    # Free members receive only the shared engine's settled
+                    # Initial / Flip / Hold paper outcomes, never specialist calls.
+                    trade_table = "jarvis_strategy_trades_5m" if int(timeframe or 5) == 5 else "jarvis_strategy_trades_15m"
+                    def shared_market(symbol):
+                        primary = conn.execute(
+                            """SELECT outcome FROM obsidian_practice_calls
+                               WHERE upper(asset)=upper(%s) AND timeframe_minutes=%s
+                                 AND upper(strategy)='PRIMARY' AND settled_at IS NOT NULL
+                                 AND upper(outcome) IN ('WIN','LOSS','FLIP','TIE')
+                               ORDER BY settled_at DESC LIMIT 500""",
+                            (symbol, int(timeframe or 5)),
+                        ).fetchall()
+                        flip = conn.execute(
+                            f"""SELECT outcome FROM {trade_table}
+                                WHERE upper(asset)=upper(%s) AND upper(strategy)='FLIP'
+                                  AND status='CLOSED' AND upper(outcome) IN ('WIN','LOSS','FLIP','TIE')
+                                ORDER BY closed_at DESC LIMIT 500""", (symbol,)
+                        ).fetchall()
+                        hold = conn.execute(
+                            f"""SELECT outcome FROM {trade_table}
+                                WHERE upper(asset)=upper(%s) AND upper(strategy)='HOLD'
+                                  AND status='CLOSED' AND upper(outcome) IN ('WIN','LOSS','FLIP','TIE')
+                                ORDER BY closed_at DESC LIMIT 500""", (symbol,)
+                        ).fetchall()
+                        return {
+                            "INITIAL": strategy_stats(primary),
+                            "FLIP": strategy_stats(flip),
+                            "HOLD": strategy_stats(hold),
+                        }
+                    markets = {symbol: shared_market(symbol) for symbol in visible_assets}
+                    return markets[requested_asset], {}, markets
+                personal = load_strategy_stats(conn, user[0], asset=requested_asset, timeframe=timeframe)
                 accounts = load_all_accounts(conn, user[0])
                 markets = {symbol: load_strategy_stats(conn, user[0], asset=symbol, timeframe=timeframe) for symbol in visible_assets}
-                return legacy, accounts, markets
+                return personal, accounts, markets
         stats, accounts, markets = await asyncio.to_thread(read)
-        return {"ok": True, "scope": "member_private", "asset": requested_asset,
-                "timeframe": timeframe, "strategies": stats, "accounts": accounts, "markets": markets,
-                "learning_mode": "paper_outcomes_only",
+        return {"ok": True, "scope": "shared_engine_paper_outcomes" if plan == "free" else "member_private",
+                "asset": requested_asset, "timeframe": timeframe, "strategies": stats,
+                "accounts": accounts, "markets": markets, "learning_mode": "paper_outcomes_only",
                 "performance_reset": "full_historical_strategy_records_including_flips"}
     except HTTPException:
         raise
