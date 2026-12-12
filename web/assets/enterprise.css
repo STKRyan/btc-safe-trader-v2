@@ -171,3 +171,22 @@ body[data-plan="standard"] .mode-pill{border-color:#d5a64b;color:#e6c67e}
 body[data-plan="premium"] .brand-mark{background:linear-gradient(145deg,#55d8d2,#256e85);color:#06131b;box-shadow:0 0 24px #55d8d255}
 body[data-plan="insane"] .brand-mark{background:linear-gradient(145deg,#ff477e,#7d2cff);color:#fff;box-shadow:0 0 28px #ff477e66}
 body[data-plan="insane"] .mode-pill{background:linear-gradient(90deg,#36152c,#1c1830);border-color:#ff4f83;color:#ff9cbd}
+
+/* Jarvis strategy terminal refresh: one unified call stack + independent score column. */
+.chart-tools{display:flex;gap:6px}.chart-tools button{border:1px solid #2a3a4c;background:#101a27;color:#91a2b5;border-radius:7px;padding:7px 11px;font:700 9px 'DM Mono'}.chart-tools button.active{border-color:#42c9c0;background:#123039;color:#a8fff0}
+.calls-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(230px,.65fr);gap:13px;align-items:start}
+.call-stack{display:flex;flex-direction:column;gap:9px;min-width:0}
+.call-stack .call-card{padding:15px 16px;background:linear-gradient(120deg,#111e2b,#0d1723);border-color:#263a4c}
+.call-stack .call-card.primary{background:linear-gradient(125deg,#142e35,#101c2a);border-color:#347068}
+.call-stack .call-direction{margin:8px 0 4px;font-size:24px}
+.call-stack .call-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px 14px;justify-content:start}
+.call-stack .call-reason{min-height:0}
+.strategy-scoreboard{position:sticky;top:14px;min-width:0;padding:15px;border:1px solid #2b4052;border-radius:13px;background:linear-gradient(160deg,#111f2c,#0b1420)}
+.scoreboard-head{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}.scoreboard-head>b{font:800 11px 'DM Mono';color:#e5f1fa;letter-spacing:.06em}.scoreboard-head>small{font:9px 'DM Mono';color:#7f94a8}
+.scoreboard-columns,.strategy-stat-row{display:grid;grid-template-columns:1fr .8fr 1fr;gap:5px;align-items:center}
+.scoreboard-columns{padding:8px 5px;color:#6f8498;font:8px 'DM Mono';border-bottom:1px solid #263849}
+.strategy-stat-row{padding:11px 5px;border-bottom:1px solid #1d2d3d;font:9px 'DM Mono'}
+.strategy-stat-row>b{color:#c8d7e5;font-size:9px}.strategy-stat-row>span{color:#68e2b1;font-weight:800;font-size:11px}.strategy-stat-row>small{color:#8497aa;text-align:right;font-size:8px}
+.scoreboard-note{margin:12px 0 0;color:#75899d;font-size:9px;line-height:1.5}
+@media(max-width:900px){.calls-layout{grid-template-columns:1fr}.strategy-scoreboard{position:static}.dashboard-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.chart-wrap{height:250px}.call-stack .call-meta{grid-template-columns:repeat(2,minmax(0,1fr))}.strategy-stat-row{grid-template-columns:1fr .7fr 1.2fr}}
