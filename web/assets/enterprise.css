@@ -283,3 +283,9 @@ body{background:radial-gradient(ellipse at 72% -18%,#14294a 0,transparent 42%),r
  .arena-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(min-width:1500px){.content{padding-left:38px;padding-right:38px}.call-stack .call-card{padding:19px}.chart-wrap{height:350px}}
+
+/* Free tier keeps its three core call cards in one clean column. */
+body[data-plan="free"] .call-stack{grid-template-columns:minmax(0,1fr)}
+body[data-plan="free"] .call-stack .call-card{grid-column:1/-1}
+body[data-plan="free"] .calls-layout{grid-template-columns:minmax(0,1.55fr) minmax(230px,.75fr)}
+@media(max-width:1100px){body[data-plan="free"] .calls-layout{grid-template-columns:1fr}}
