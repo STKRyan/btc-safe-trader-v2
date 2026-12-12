@@ -2788,6 +2788,11 @@ async function refreshSnapshot(){
    const old=liveMarkets[key];
    if(!old||Number(event.received_ts||0)>=Number(old.received_ts||0))liveMarkets[key]=event;
   }
+  for(const event of (snapshot.strategy_updates||[])){
+   const key=String(event.asset||'').toUpperCase()+':'+marketTimeframeMinutes(event.timeframe??event.timeframe_minutes??5);
+   if(event.source==='JARVIS_PRACTICE_WORKER')liveMemberStrategies[key]=event;
+   else liveStrategies[key]=event;
+  }
   for(const event of (snapshot.spot||[])){liveSpot[event.symbol]=Object.assign(liveSpot[event.symbol]||{},event);if(event.type==='spot_book')liveSpot[event.symbol].book_received_ts=Number(event.received_ts||0)}
   for(const event of (snapshot.contracts||[])){contractTokens[String(event.token_id||'')]=event;if(event.type==='contract_book')contractBooks[String(event.token_id||'')]=event;}for(const event of (snapshot.contract_books||[])){contractBooks[String(event.token_id||'')]=event;}
   renderMarkets();
