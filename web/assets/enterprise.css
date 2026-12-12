@@ -196,3 +196,90 @@ body[data-plan="insane"] .mode-pill{background:linear-gradient(90deg,#36152c,#1c
 @media(max-width:560px){.chart-wrap{height:250px}.call-stack{padding:12px}.call-stack .call-meta{grid-template-columns:repeat(2,minmax(0,1fr))}.strategy-stat-row{grid-template-columns:1fr .7fr 1.2fr}}
 
 .five-candle-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:9px 12px;margin:-2px 0 10px;border:1px solid #26394a;border-radius:9px;background:#0d1925}.five-candle-strip b{font:800 9px 'DM Mono';color:#9ce9d4;letter-spacing:.06em}.five-candle-strip span{font:9px 'DM Mono';color:#8da1b4}
+
+
+/* JARVIS 2.0 — refined neon terminal */
+:root{
+ --bg:#070a12;--panel:#0e1422;--panel2:#121b2d;--line:#202d43;
+ --muted:#8a9ab4;--text:#edf4ff;--cyan:#45e7ff;--gold:#b68cff;
+ --green:#55f2b0;--red:#ff668f;--orange:#ffbf69;--radius:17px;
+}
+body{background:radial-gradient(ellipse at 72% -18%,#14294a 0,transparent 42%),radial-gradient(ellipse at 8% 24%,#11152d 0,transparent 34%),var(--bg);letter-spacing:.005em}
+.sidebar{background:linear-gradient(180deg,#0b1120,#080d17);border-color:#1e2a42}
+.brand-mark{background:linear-gradient(145deg,#55eaff,#9b7cff);color:#07111c;box-shadow:0 0 24px #45e7ff38}
+.brand small{color:#8c9bff}
+.nav{border-radius:11px;transition:background .18s ease,color .18s ease}
+.nav:hover,.nav.active{background:linear-gradient(90deg,#14283a,#17152f);color:#f4f8ff}
+.nav.active{box-shadow:inset 2px 0 var(--cyan)}
+.nav.active i{color:var(--cyan)}
+.main{background:transparent}
+.topbar{background:#080e1be8;border-color:#1e2b43}
+.mode-pill,.source-tag{border-color:#23566c;color:#75eaff;background:#0b1d2b}
+.sign-btn,.outline-btn{border-color:#34516b;background:#111f32}
+.sign-btn:hover,.outline-btn:hover{border-color:var(--cyan);box-shadow:0 0 18px #45e7ff1b}
+.ticker-strip{background:#0a111e;border-color:#1e2b43}
+.ticker.selected{background:#102339;box-shadow:inset 0 -2px var(--cyan)}
+.metric,.panel{background:linear-gradient(145deg,#111a2b,#0b1220 78%);border-color:#202f49;box-shadow:0 12px 36px #0005}
+.metric{padding:17px 18px;min-height:104px}
+.metric>b{color:#f3f7ff}
+.metric .mini-track i,.meter i{background:linear-gradient(90deg,var(--cyan),#8c7cff)}
+.dashboard-grid{gap:16px;margin-bottom:18px}
+.panel{padding:19px 20px}
+.panel-head{margin-bottom:15px}
+.panel-head h2{font-size:16px;letter-spacing:-.4px}
+.chart-wrap{height:320px}
+.chart-tools button.active{border-color:var(--cyan);color:#a8f5ff;background:#102b3a}
+.book-row .price{font-weight:700}
+.calls-panel{margin-bottom:18px}
+.calls-layout{grid-template-columns:minmax(0,1.7fr) minmax(250px,.7fr);gap:17px}
+.call-stack{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:0;border:0;background:transparent;box-shadow:none}
+.call-column-heading{grid-column:1/-1;padding:4px 2px 9px;margin:0 0 2px;border-bottom:1px solid #25344e}
+.call-column-heading span{color:#8beeff;font-size:10px}
+.call-stack .call-card{padding:16px 17px;background:linear-gradient(150deg,#121d30,#0c1422);border:1px solid #253650;border-radius:15px;box-shadow:0 8px 24px #0003;min-width:0}
+.call-stack .call-card.primary{grid-column:1/-1;background:linear-gradient(120deg,#10283a,#15172e 75%);border-color:#286078;box-shadow:inset 0 1px #ffffff0b,0 10px 30px #0004}
+.call-stack .call-card.hold-card,.call-stack .call-card.guardian-card{grid-column:1/-1}
+.call-stack .call-card:last-child{border-bottom:1px solid #253650}
+.call-stack .call-direction{font-size:26px;margin:10px 0 6px}
+.call-stack .call-direction.small{font-size:21px}
+.call-stack .call-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px 14px;justify-content:start;margin-top:13px}
+.call-stack .call-meta span{min-width:0;color:#8b9bb4}
+.call-stack .call-meta b{overflow-wrap:anywhere;color:#f0f5ff;font-size:10px}
+.call-stack .call-reason{font-size:11px;line-height:1.55}
+.call-title{color:#9baac1;letter-spacing:.8px}
+.call-title b{font-size:9px}
+.confidence{margin-top:14px;color:#a0aec2;font-size:10px}
+.confidence b{color:#f4f8ff;font-size:13px}
+.meter{height:5px;background:#26344d;margin-top:8px}
+.strategy-scoreboard{position:static;align-self:start;padding:18px;border-color:#2a3b59;background:linear-gradient(155deg,#121b30,#0b1220);border-radius:16px}
+.scoreboard-head>b{color:#e8f1ff}
+.strategy-stat-row{padding:13px 5px}
+.strategy-stat-row>span{color:var(--green);font-size:13px}
+.strategy-stat-row>small{font-size:9px}
+.five-candle-strip{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:10px 12px;margin:11px 0 2px;border:1px solid #30406b;border-radius:10px;background:linear-gradient(110deg,#101d32,#15152d)}
+.five-candle-strip b{color:#a9a1ff;font-size:9px}
+.five-candle-strip span{color:#9baac2;font-size:9px;line-height:1.5}
+.arena-stats{grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.arena-stats>div{background:#0c1524;border-color:#22314b;padding:13px}
+.arena-stats b{font-size:18px}
+.lower-grid{gap:16px}
+.event-item{border-color:#1f2d45}
+.chat-launch{background:linear-gradient(130deg,#55eaff,#a18bff);color:#07111c;border:1px solid #80eaff;box-shadow:0 0 26px #45e7ff2c,0 12px 34px #0008}
+.chat-drawer,.login-card{background:#10192a;border-color:#2a3c5b}
+.primary-btn{background:linear-gradient(100deg,#55eaff,#a18bff);color:#07111c}
+.owner-panel{border-color:#34476a}
+.owner-grant-form,.member-result{background:#0b1424;border-color:#273955}
+@media(max-width:1100px){
+ .calls-layout{grid-template-columns:1fr}
+ .strategy-scoreboard{position:static}
+ .arena-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:760px){
+ .content{padding:17px 14px 30px}
+ .panel{padding:15px}
+ .chart-wrap{height:260px}
+ .call-stack{grid-template-columns:1fr;gap:10px}
+ .call-stack .call-card.primary,.call-stack .call-card.hold-card,.call-stack .call-card.guardian-card{grid-column:auto}
+ .call-stack .call-meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .arena-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:1500px){.content{padding-left:38px;padding-right:38px}.call-stack .call-card{padding:19px}.chart-wrap{height:350px}}
