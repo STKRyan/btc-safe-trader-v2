@@ -6963,7 +6963,7 @@ body:before{background:radial-gradient(ellipse at 18% 35%,#ff183322,transparent 
     <div class="k5-note">Exchange OHLCV history. The newest in-progress candle is displayed separately; the strategy reads only five fully completed candles. Refreshes every 15 seconds.</div>
    </section>
    <section class="k5-panel"><h3>THE FIVE COMPLETED CANDLES</h3><div class="k5-candles" id="k5Candles"><div class="empty">Waiting for BTC 15m data.</div></div></section>
-   <section class="k5-panel"><h3>WHY THIS BRAIN IS CALLING OR WAITING</h3><div class="k5-detail" id="k5Explanation">Waiting for five completed BTC 15-minute candles and fresh market context.</div></section>
+   <section class="k5-panel"><h3>SUPPORT · RESISTANCE · MARKET STRUCTURE</h3><div class="k5-levels"><div><span>NEAREST SUPPORT</span><b id="k5Support">—</b></div><div><span>NEAREST RESISTANCE</span><b id="k5Resistance">—</b></div></div><div class="k5-detail" id="k5StructureDetail" style="margin-top:10px">Mapping swing levels, rejections, sweeps, breakouts, and retests from recent BTC 15m history.</div><div class="k5-note">Levels are estimates from historical swing points, not guaranteed floors or ceilings.</div></section><section class="k5-panel"><h3>WHY THIS BRAIN IS CALLING OR WAITING</h3><div class="k5-detail" id="k5Explanation">Waiting for five completed BTC 15-minute candles and fresh market context.</div></section>
    <section class="k5-panel"><h3>MY 5 CANDLE PAPER-TRADE JOURNAL</h3><div class="k5-journal"><table><thead><tr><th>TIME</th><th>CALL</th><th>STAKE</th><th>ENTRY</th><th>EXIT</th><th>P&amp;L</th><th>RESULT</th></tr></thead><tbody id="k5Journal"><tr><td colspan="7">No paper trades recorded on this device yet.</td></tr></tbody></table></div><div class="k5-note">This first journal is stored locally on this device/browser. It does not modify Jarvis’s shared historical performance database or other strategy records.</div></section>
   </main>
   <aside>
@@ -7023,22 +7023,52 @@ body:before{background:radial-gradient(ellipse at 18% 35%,#ff183322,transparent 
  function renderCandles(five){
   $('k5Candles').innerHTML=five.map((c,i)=>{const up=c.close>c.open,down=c.close<c.open,col=up?'#35ff9a':down?'#ff647e':'#ffc66d';return '<div class="k5-candle"><b style="color:'+col+'">CANDLE '+(i+1)+' · '+(up?'UP':down?'DOWN':'FLAT')+'</b><span>O '+fmt(c.open)+'<br>H '+fmt(c.high)+'<br>L '+fmt(c.low)+'<br>C '+fmt(c.close)+'<br>VOL '+Number(c.volume).toFixed(3)+'</span></div>'}).join('');
  }
- function decide(five,livePrice){
-  const bodies=five.map(c=>c.close-c.open),ranges=five.map(c=>Math.max(c.high-c.low,1e-12));
-  const dirs=bodies.map(v=>v>0?1:v<0?-1:0),up=dirs.filter(v=>v===1).length,down=dirs.filter(v=>v===-1).length;
-  const higherHighs=five.slice(1).every((c,i)=>c.high>=five[i].high);
-  const lowerLows=five.slice(1).every((c,i)=>c.low<=five[i].low);
-  const last=five[4],volAvg=five.slice(0,4).reduce((s,c)=>s+c.volume,0)/4,volRatio=volAvg>0?last.volume/volAvg:0;
-  const closeLoc=(last.close-last.low)/ranges[4],bodyStrength=Math.abs(bodies[4])/ranges[4];
-  const buy=up>=4&&last.close>five[0].close&&closeLoc>=.7&&higherHighs;
-  const sell=down>=4&&last.close<five[0].close&&closeLoc<=.3&&lowerLows;
-  if(!buy&&!sell)return {status:'WAIT',reason:'The five completed candles do not show enough aligned structure. Wait for confirmation.',up,down,volRatio};
-  const side=buy?'BUY':'SELL',snipe=bodyStrength>=.78&&volRatio>=1.5;
-  const target=Number(snipe?$('k5SnipeTarget').value:$('k5Target').value);
-  const entry=Number.isFinite(livePrice)&&livePrice>0?livePrice:last.close;
-  const stop=buy?last.low:last.high;
-  if((buy&&stop>=entry)||(sell&&stop<=entry))return {status:'WAIT',reason:'The live entry has no valid protective stop distance. Wait for a safer setup.',up,down,volRatio};
-  return {status:side,side,kind:snipe?'SNIPE':'SCALP',entry,stop,target,targetPrice:buy?entry*(1+target):entry/(1+target),up,down,volRatio,reason:(buy?'Bullish':'Bearish')+' structure: '+up+' up / '+down+' down candles; '+(higherHighs?'higher highs':'no higher-high sequence')+'; '+(lowerLows?'lower lows':'no lower-low sequence')+'; last volume '+volRatio.toFixed(2)+'× the prior-four average.'};
+ function decide(history,livePrice){
+  const five=history.slice(-5),price=Number(livePrice)||five[4].close;
+  const range=c=>Math.max(c.high-c.low,1e-12),body=c=>Math.abs(c.close-c.open);
+  const win=history.slice(-100),atr=win.slice(-14).reduce((s,c)=>s+(c.high-c.low),0)/Math.min(14,win.length);
+  const hi=[],lo=[];
+  for(let i=2;i<win.length-2;i++){const c=win[i],l=win.slice(i-2,i),r=win.slice(i+1,i+3);if(l.every(x=>c.high>=x.high)&&r.every(x=>c.high>=x.high))hi.push(c.high);if(l.every(x=>c.low<=x.low)&&r.every(x=>c.low<=x.low))lo.push(c.low)}
+  const tol=Math.max(price*.0012,atr*.22);
+  const cluster=arr=>{const groups=[];arr.sort((a,b)=>a-b).forEach(v=>{const g=groups[groups.length-1];if(g&&Math.abs(v-g.reduce((s,x)=>s+x,0)/g.length)<=tol)g.push(v);else groups.push([v])});return groups.map(g=>g.reduce((s,x)=>s+x,0)/g.length)};
+  const supports=cluster([...lo,Math.min(...win.slice(-12).map(c=>c.low))]).filter(x=>x<price).sort((a,b)=>b-a);
+  const resistances=cluster([...hi,Math.max(...win.slice(-12).map(c=>c.high))]).filter(x=>x>price).sort((a,b)=>a-b);
+  const support=supports[0]||null,resistance=resistances[0]||null,last=five[4],lastRange=range(last);
+  const lower=Math.min(last.open,last.close)-last.low,upper=last.high-Math.max(last.open,last.close);
+  const supportReject=!!support&&last.low<=support+tol&&lower/lastRange>=.35&&(last.close-last.low)/lastRange>=.6;
+  const resistanceReject=!!resistance&&last.high>=resistance-tol&&upper/lastRange>=.35&&(last.high-last.close)/lastRange>=.6;
+  const prior=win.slice(-6,-1),priorHigh=Math.max(...prior.map(c=>c.high)),priorLow=Math.min(...prior.map(c=>c.low));
+  const base=win.slice(-10,-1).reduce((s,c)=>s+c.volume,0)/Math.max(1,win.slice(-10,-1).length),volRatio=base>0?last.volume/base:0;
+  const bullSweep=last.low<priorLow&&last.close>priorLow,bearSweep=last.high>priorHigh&&last.close<priorHigh;
+  const old=win.slice(-21,-5),oldHigh=old.length?Math.max(...old.map(c=>c.high)):Math.max(...five.slice(0,4).map(c=>c.high)),oldLow=old.length?Math.min(...old.map(c=>c.low)):Math.min(...five.slice(0,4).map(c=>c.low));
+  const breakoutUp=last.close>oldHigh&&volRatio>=1.15,breakoutDown=last.close<oldLow&&volRatio>=1.15;
+  const failedUp=last.high>oldHigh&&last.close<=oldHigh,failedDown=last.low<oldLow&&last.close>=oldLow;
+  const structure=win.slice(-5),hh=structure.slice(1).every((c,i)=>c.high>=structure[i].high),ll=structure.slice(1).every((c,i)=>c.low<=structure[i].low),hl=structure.slice(1).every((c,i)=>c.low>=structure[i].low),lh=structure.slice(1).every((c,i)=>c.high<=structure[i].high);
+  const ups=five.filter(c=>c.close>c.open).length,downs=five.filter(c=>c.close<c.open).length;
+  let bull=0,bear=0;const br=[],sr=[];
+  if(ups>=3&&last.close>five[0].close){bull++;br.push('5-candle bullish pressure')}
+  if(downs>=3&&last.close<five[0].close){bear++;sr.push('5-candle bearish pressure')}
+  if(hh&&hl){bull+=2;br.push('higher highs and higher lows')}
+  if(ll&&lh){bear+=2;sr.push('lower lows and lower highs')}
+  if(supportReject){bull+=2;br.push('support rejection')}
+  if(resistanceReject){bear+=2;sr.push('resistance rejection')}
+  if(bullSweep){bull+=2;br.push('bullish liquidity sweep and reclaim')}
+  if(bearSweep){bear+=2;sr.push('bearish liquidity sweep')}
+  if(breakoutUp){bull+=2;br.push('volume-confirmed resistance breakout')}
+  if(breakoutDown){bear+=2;sr.push('volume-confirmed support breakdown')}
+  if(failedUp){bear++;sr.push('failed upside breakout')}
+  if(failedDown){bull++;br.push('failed downside breakdown')}
+  if(volRatio>=1.2){if(last.close>last.open)bull++;else if(last.close<last.open)bear++}
+  const ds=support?(price-support)/price*100:null,dr=resistance?(resistance-price)/price*100:null,nearS=ds!==null&&ds<Math.max(.18,atr/price*45),nearR=dr!==null&&dr<Math.max(.18,atr/price*45);
+  $('k5Support').textContent=support?'$'+fmt(support):'—';$('k5Resistance').textContent=resistance?'$'+fmt(resistance):'—';
+  const tags=[];if(supportReject)tags.push('SUPPORT REJECTION');if(resistanceReject)tags.push('RESISTANCE REJECTION');if(bullSweep)tags.push('BULLISH SWEEP');if(bearSweep)tags.push('BEARISH SWEEP');if(breakoutUp)tags.push('RESISTANCE BREAKOUT');if(breakoutDown)tags.push('SUPPORT BREAKDOWN');if(failedUp)tags.push('FAILED UPSIDE BREAK');if(failedDown)tags.push('FAILED DOWNSIDE BREAK');tags.push(hh&&hl?'UPTREND STRUCTURE':ll&&lh?'DOWNTREND STRUCTURE':'MIXED STRUCTURE');
+  $('k5StructureDetail').textContent=tags.join(' · ')+' | Volume '+volRatio.toFixed(2)+'× | '+(ds===null?'No support mapped':'Support '+ds.toFixed(2)+'% away')+' | '+(dr===null?'No resistance mapped':'Resistance '+dr.toFixed(2)+'% away');
+  let side=null;if(bull>=3&&bull>bear&&!(nearR&&!breakoutUp))side='BUY';else if(bear>=3&&bear>bull&&!(nearS&&!breakoutDown))side='SELL';
+  if(!side)return {status:'WAIT',reason:nearR?'Price is near resistance; wait for a confirmed breakout or rejection.':nearS?'Price is near support; wait for a confirmed breakdown or rejection.':'Five-candle direction and support/resistance evidence are not aligned.',bull,bear,volRatio};
+  const structural=supportReject||resistanceReject||bullSweep||bearSweep||breakoutUp||breakoutDown,snipe=body(last)/lastRange>=.72&&volRatio>=1.5&&structural,target=Number(snipe?$('k5SnipeTarget').value:$('k5Target').value),entry=price,stop=side==='BUY'?(support||last.low):(resistance||last.high);
+  if((side==='BUY'&&stop>=entry)||(side==='SELL'&&stop<=entry))return {status:'WAIT',reason:'No valid protective stop beyond structural support/resistance.'};
+  const rr=target/(Math.abs(entry-stop)/entry);if(rr<1.5)return {status:'WAIT',reason:'Nearby support/resistance leaves less than 1.5:1 reward-to-risk.'};
+  return {status:side,side,kind:snipe?'SNIPE':'SCALP',entry,stop,target,targetPrice:side==='BUY'?entry*(1+target):entry/(1+target),up:ups,down:downs,volRatio,bull,bear,rewardRisk:rr,reason:(side==='BUY'?br:sr).join(' · ')+' | Reward/risk '+rr.toFixed(2)+' · structural confirmation'};
  }
  function settleOpenTrade(exitPrice,reason){
   if(!openTrade)return;
@@ -7084,7 +7114,7 @@ body:before{background:radial-gradient(ellipse at 18% 35%,#ff183322,transparent 
   }finally{busy=false}
  }
  $('k5Stake').addEventListener('change',()=>{});
- $('k5Target').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5),spot);renderCall()}});
+ $('k5Target').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles,spot);renderCall()}});
  $('k5SnipeTarget').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5));renderCall()}});
  $('k5Refresh').addEventListener('click',load);
  $('k5OpenTrade').addEventListener('click',()=>{
