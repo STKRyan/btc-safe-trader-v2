@@ -3354,10 +3354,18 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
     access = await asyncio.to_thread(_member_access, raw_session)
     if not access["valid"]:
         raise FastAPIHTTPException(status_code=401, detail="Sign in to view your Jarvis strategy record")
-    if access["plan"] not in ("premium", "insane"):
-        raise FastAPIHTTPException(status_code=403, detail="Jarvis strategy learning is available on Premium and Insane.")
     if not DATABASE_URL:
         raise FastAPIHTTPException(status_code=503, detail="Jarvis learning database is not configured")
+    plan = access["plan"]
+    if plan == "free":
+        visible_assets = tuple(_FREE_MARKET_OVERVIEW_SYMBOLS)
+    elif plan == "standard":
+        visible_assets = tuple(_STANDARD_MARKET_OVERVIEW_SYMBOLS)
+    else:
+        visible_assets = tuple(ASSETS)
+    requested_asset = str(asset or "BTC").upper()
+    if requested_asset not in visible_assets:
+        raise FastAPIHTTPException(status_code=403, detail="Strategy history for this market is not included in your current plan.")
     try:
         import psycopg
         from auth import _digest
@@ -3372,12 +3380,12 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
                 ).fetchone()
                 if not user:
                     raise FastAPIHTTPException(status_code=401, detail="Session expired")
-                legacy = load_strategy_stats(conn, user[0], asset=asset, timeframe=timeframe)
+                legacy = load_strategy_stats(conn, user[0], asset=requested_asset, timeframe=timeframe)
                 accounts = load_all_accounts(conn, user[0])
-                markets = {symbol: load_strategy_stats(conn, user[0], asset=symbol, timeframe=timeframe) for symbol in ASSETS}
+                markets = {symbol: load_strategy_stats(conn, user[0], asset=symbol, timeframe=timeframe) for symbol in visible_assets}
                 return legacy, accounts, markets
         stats, accounts, markets = await asyncio.to_thread(read)
-        return {"ok": True, "scope": "member_private", "asset": asset.upper() if asset else "ALL",
+        return {"ok": True, "scope": "member_private", "asset": requested_asset,
                 "timeframe": timeframe, "strategies": stats, "accounts": accounts, "markets": markets,
                 "learning_mode": "paper_outcomes_only",
                 "performance_reset": "full_historical_strategy_records_including_flips"}
