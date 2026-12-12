@@ -18,7 +18,8 @@ async function loadCurrencyChartGrid(){
  if(state.boardBusy)return;state.boardBusy=true;
  try{
   const jobs=[];
-  document.querySelectorAll("[data-board-asset]").forEach(card=>{card.hidden=!state.allowedAssets.includes(card.dataset.boardAsset)});\n  for(const asset of state.allowedAssets)for(const tf of [5,15]){
+  document.querySelectorAll("[data-board-asset]").forEach(card=>{card.hidden=!state.allowedAssets.includes(card.dataset.boardAsset)});
+  for(const asset of state.allowedAssets)for(const tf of [5,15]){
    const interval=tf+"m",key=asset+":"+interval;
    jobs.push((async()=>{try{
     const d=await api("/api/v1/market/history?symbol="+asset+"USDT&interval="+interval+"&limit=90");
