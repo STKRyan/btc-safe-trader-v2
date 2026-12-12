@@ -2320,6 +2320,8 @@ def settle_member_paper_positions(conn):
                 if (reversal and reversal.get("direction") in ("UP", "DOWN")
                         and reversal.get("direction") != direction
                         and float(reversal.get("evidence_score") or 0) >= reversal_minimum
+                        and (str(strategy).lower() != "initial"
+                             or float(reversal.get("flip_risk_meter_pct") or 0) >= 60)
                         and int((reversal.get("brain_consensus") or {}).get("votes", 0) or 0) >= 2):
                     exit_reason = "CONFIRMED_REVERSAL_EXIT"
                     exit_price = live_price
@@ -2564,7 +2566,7 @@ def initial_reversal_is_confirmed(previous_direction, evidence):
     # Do not require unanimity: one dissenting brain must not freeze a wrong side.
     # Hard safety vetoes above still block news, bot-conflict, and opposing-venue risk.
     if (active in (2, 3) and votes > active / 2 and votes >= 2
-            and ((flip_risk >= 60 and score >= 60) or (flip_risk < 60 and score >= 65))):
+            and flip_risk >= 60 and score >= 60):
         return True
 
     # A lone brain cannot reverse an existing call. Keep it under review until
