@@ -106,10 +106,10 @@ def _member_access(raw_session: str) -> dict:
                 """SELECT u.id, lower(trim(u.email))
                    FROM app_sessions s JOIN app_users u ON u.id=s.user_id
                    WHERE s.token_hash=%s AND s.revoked_at IS NULL AND s.expires_at > now()
+                     AND s.last_seen_at > now() - interval '30 days'
                      AND u.status='active'
-                     AND (u.email_verified_at IS NOT NULL OR (%s <> '' AND lower(trim(u.email))=%s))
                    LIMIT 1""",
-                (token_hash, owner_email, owner_email),
+                (token_hash,),
             ).fetchone()
             if identity:
                 user_id, email = identity[0], str(identity[1] or "").strip().lower()
