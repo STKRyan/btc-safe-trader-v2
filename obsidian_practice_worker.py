@@ -1431,6 +1431,11 @@ def scalp_strategy_decision(asset, timeframe_minutes=5, conn=None):
     if brain1.get("direction") != direction:
         print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason=market_chart_disagree market={brain1.get('direction')} chart={direction}", flush=True)
         return None
+    five_candle = (brain2 or {}).get("five_candle") or {}
+    five_direction = str(five_candle.get("direction") or (brain2 or {}).get("five_candle_direction") or "").upper()
+    if five_direction != direction:
+        print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason=five_candle_method_not_aligned five={five_direction or 'UNCONFIRMED'} chart={direction}", flush=True)
+        return None
 
     coinbase = challenge_brain(asset, brain1)
     okx = okx_flow_snapshot(asset, brain1["price"])
@@ -1463,7 +1468,7 @@ def scalp_strategy_decision(asset, timeframe_minutes=5, conn=None):
                    "fresh": True, "side": direction, "confidence": market_quality},
         "brain2": {"name": "MULTI-TIMEFRAME CHART", "available": True,
                    "fresh": True, "side": direction, "confidence": chart_quality,
-                   "checks": brain2.get("checks")},
+                   "checks": brain2.get("checks"), "five_candle": five_candle},
         "brain3": brain3_report,
         "brain_consensus": {"confirmed": True, "direction": direction, "votes": 2,
             "active_brains": 2, "up_votes": 2 if direction == "UP" else 0,
