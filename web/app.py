@@ -177,7 +177,7 @@ async def require_member_for_market_data(request, call_next):
     if path.startswith("/api/v1/") and not (
         path.startswith("/api/v1/auth/") or path == "/api/v1/health" or path == "/api/v1/billing/health"
         or path == "/api/v1/ingest/gold" or path.startswith("/api/v1/billing/") or path == "/api/v1/market/overview"
-        or path == "/api/v1/market/history" or path == "/api/v1/enterprise/paper/live" or path == "/api/v1/jarvis/knowledge" or path == "/api/v1/version" or path in ("/api/v1/internal/history-export", "/api/v1/internal/history-restore", "/api/v1/internal/history-knowledge-events", "/api/v1/internal/sqlite-history-ingest", "/api/v1/internal/history-sqlite-rows") or internal_research
+        or path == "/api/v1/market/history" or path == "/api/v1/market/orderbooks" or path == "/api/v1/snapshot" or path == "/api/v1/enterprise/paper/live" or path == "/api/v1/jarvis/knowledge" or path == "/api/v1/version" or path in ("/api/v1/internal/history-export", "/api/v1/internal/history-restore", "/api/v1/internal/history-knowledge-events", "/api/v1/internal/sqlite-history-ingest", "/api/v1/internal/history-sqlite-rows") or internal_research
     ):
         access = await asyncio.to_thread(_member_access, request.cookies.get("obsidian_session", ""))
         if not access["valid"]:
@@ -2252,6 +2252,10 @@ def _jarvis_gemini_interaction(prompt: str) -> dict:
             result = json.loads(response.read().decode("utf-8"))
     except HTTPError as exc:
         print("JARVIS_CHAT_PROVIDER_ERROR status={}".format(exc.code), flush=True)
+        if exc.code == 429:
+            raise RuntimeError("assistant_rate_limited") from None
+        if exc.code in (401, 403):
+            raise RuntimeError("assistant_provider_auth") from None
         raise RuntimeError("assistant_provider_error") from None
     except (URLError, TimeoutError):
         raise RuntimeError("assistant_provider_unavailable") from None
@@ -2338,6 +2342,10 @@ async def jarvis_assistant_chat(request: FastAPIRequest):
             raise HTTPException(status_code=503, detail="Jarvis Assistant is not configured yet. Please try again later.")
         if code == "assistant_provider_unavailable":
             raise HTTPException(status_code=503, detail="Jarvis could not reach its intelligence service. Please try again.")
+        if code == "assistant_rate_limited":
+            raise HTTPException(status_code=503, detail="Jarvis's AI provider is temporarily rate-limited. Your sign-in is working; please try again shortly.")
+        if code == "assistant_provider_auth":
+            raise HTTPException(status_code=503, detail="Jarvis's AI provider rejected its API credentials. The site owner needs to refresh the AI API key.")
         if code == "assistant_empty_response":
             raise HTTPException(status_code=502, detail="Jarvis did not return an answer. Please try again.")
         raise HTTPException(status_code=502, detail="Jarvis is temporarily unavailable. Please try again.")
