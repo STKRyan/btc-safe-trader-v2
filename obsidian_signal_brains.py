@@ -323,7 +323,7 @@ def chart_brain(asset, timeframe_minutes=15):
             sweep = "LOW_SWEEP_RECLAIM"
         elif last_high > prior_high and last < prior_high and vol_ratio >= 1.5:
             sweep = "HIGH_SWEEP_REJECT"
-        five_alignment_bonus = 3.0 if five_candle_direction and five_candle_direction == (direction or early_direction) else 0.0
+        five_alignment_bonus = 0.0  # Five-candle pressure is reserved for specialist entries, not initial direction or confidence
         quality = min(95.0, 70.0 + 5.0 * max(up, down) + min(7.0, max(0.0, vol_ratio - 1.0) * 4.0) + five_alignment_bonus)
         snipe_direction = (
             "UP" if sweep == "LOW_SWEEP_RECLAIM" else
