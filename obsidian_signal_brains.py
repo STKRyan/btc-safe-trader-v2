@@ -271,6 +271,35 @@ def chart_brain(asset, timeframe_minutes=15):
         vol_base = sum(volumes[-21:-1]) / 20.0
         vol_ratio = volumes[-1] / max(vol_base, 1e-12)
         context_direction = "UP" if c20[-1] > c50[-1] else "DOWN"
+        # Five-candle pressure is an independent microstructure confirmation.
+        # It is deliberately not a whale prediction: it measures completed-candle
+        # bodies, net displacement and relative volume already visible in the feed.
+        five_rows = primary[-5:]
+        five_opens = [float(x[1]) for x in five_rows]
+        five_closes = [float(x[4]) for x in five_rows]
+        five_volumes = [float(x[5]) for x in five_rows]
+        five_up = sum(close > op for op, close in zip(five_opens, five_closes))
+        five_down = sum(close < op for op, close in zip(five_opens, five_closes))
+        five_start = five_opens[0]
+        five_move_pct = ((five_closes[-1] / five_start) - 1.0) * 100.0 if five_start > 0 else 0.0
+        five_volume_ratio = (
+            (sum(five_volumes) / 5.0) /
+            max(sum(volumes[-25:-5]) / 20.0, 1e-12)
+        )
+        five_candle_direction = (
+            "UP" if five_up >= 4 and five_move_pct > 0 and five_volume_ratio >= 1.10
+            else "DOWN" if five_down >= 4 and five_move_pct < 0 and five_volume_ratio >= 1.10
+            else None
+        )
+        five_candle = {
+            "direction": five_candle_direction,
+            "bullish_candles": five_up,
+            "bearish_candles": five_down,
+            "net_move_pct": round(five_move_pct, 4),
+            "relative_volume": round(five_volume_ratio, 3),
+            "completed_candles": 5,
+            "status": "CONFIRMED_PRESSURE" if five_candle_direction else "MIXED_OR_LOW_VOLUME",
+        }
         checks = {
             "macd": "UP" if macd > macd_signal else "DOWN",
             "rsi": "UP" if rsi >= 52 else ("DOWN" if rsi <= 48 else None),
@@ -294,7 +323,8 @@ def chart_brain(asset, timeframe_minutes=15):
             sweep = "LOW_SWEEP_RECLAIM"
         elif last_high > prior_high and last < prior_high and vol_ratio >= 1.5:
             sweep = "HIGH_SWEEP_REJECT"
-        quality = min(95.0, 70.0 + 5.0 * max(up, down) + min(7.0, max(0.0, vol_ratio - 1.0) * 4.0))
+        five_alignment_bonus = 3.0 if five_candle_direction and five_candle_direction == (direction or early_direction) else 0.0
+        quality = min(95.0, 70.0 + 5.0 * max(up, down) + min(7.0, max(0.0, vol_ratio - 1.0) * 4.0) + five_alignment_bonus)
         snipe_direction = (
             "UP" if sweep == "LOW_SWEEP_RECLAIM" else
             "DOWN" if sweep == "HIGH_SWEEP_REJECT" else None
@@ -303,6 +333,7 @@ def chart_brain(asset, timeframe_minutes=15):
             timeframe <= 15 and snipe_direction
             and checks["rsi"] == snipe_direction
             and checks["macd"] == snipe_direction
+            and five_candle_direction == snipe_direction
         )
         if direction is None or quality < 85.0:
             return {
@@ -315,10 +346,12 @@ def chart_brain(asset, timeframe_minutes=15):
                 "checks": checks, "rsi": round(rsi, 2),
                 "macd": round(macd, 8), "macd_signal": round(macd_signal, 8),
                 "vwap": round(vwap, 8), "volume_ratio": round(vol_ratio, 3),
-                "sweep": sweep, "evidence_quality": round(quality, 1),
+                "sweep": sweep, "five_candle": five_candle,
+                "five_candle_direction": five_candle_direction,
+                "evidence_quality": round(quality, 1),
                 "snipe_candidate": snipe_candidate,
                 "snipe_direction": snipe_direction,
-                "snipe_reason": "Sweep reclaim/rejection plus RSI and MACD alignment" if snipe_candidate else "No independent sweep setup",
+                "snipe_reason": "Sweep reclaim/rejection + RSI/MACD + five-candle pressure alignment" if snipe_candidate else "No independent sweep setup with five-candle confirmation",
             }
         return {
             "decision": direction, "direction": direction, "source": "CHART",
@@ -330,9 +363,11 @@ def chart_brain(asset, timeframe_minutes=15):
             "checks": checks, "rsi": round(rsi, 2), "macd": round(macd, 8),
             "macd_signal": round(macd_signal, 8), "vwap": round(vwap, 8),
             "volume_ratio": round(vol_ratio, 3), "sweep": sweep,
+            "five_candle": five_candle,
+            "five_candle_direction": five_candle_direction,
             "snipe_candidate": snipe_candidate,
             "snipe_direction": snipe_direction,
-            "snipe_reason": "Sweep reclaim/rejection plus RSI and MACD alignment" if snipe_candidate else "No independent sweep setup",
+            "snipe_reason": "Sweep reclaim/rejection + RSI/MACD + five-candle pressure alignment" if snipe_candidate else "No independent sweep setup with five-candle confirmation",
             "observed_at": time.time(),
         }
     except Exception as exc:
