@@ -2316,7 +2316,8 @@ def _jarvis_chat_rate_allowed(user_id: str) -> bool:
 def _jarvis_gemini_interaction(prompt: str) -> dict:
     if not GEMINI_API_KEY:
         raise RuntimeError("assistant_not_configured")
-    question = str(prompt or "")
+    full_prompt = str(prompt or "")
+    question = full_prompt.rsplit("CURRENT USER MESSAGE:", 1)[-1]
     needs_fresh_search = bool(re.search(
         r"\b(latest|current|today|right now|this week|breaking|recent|news|price now|live price|what happened|who won|current events)\b",
         question, re.IGNORECASE
