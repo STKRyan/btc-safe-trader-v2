@@ -43,6 +43,7 @@ from jarvis_learning import (
 from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
+from jarvis_market_vocabulary import annotate_market_language
 from jarvis_strategy_accounts import (
     STRATEGIES as JARVIS_STRATEGIES, ensure_accounts as ensure_strategy_accounts,
     sync_closed_positions as sync_strategy_account_events,
@@ -1212,6 +1213,8 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         "web_research": research,
         "cross_market_intelligence": cross_market,
     }
+
+    shared_evidence["market_language"] = annotate_market_language(shared_evidence)
 
     brain1_report = {
         "name": "BINANCE ORDER FLOW",
