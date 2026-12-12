@@ -2848,6 +2848,20 @@ def scan_member_auto_paper_trades(conn):
             kings_rows = fetch_json("klines", {"symbol":"BTCUSDT","interval":kings_interval,"limit":40})
             kings_five_candle_plans[kings_tf] = analyze_five_candle("BTC",kings_tf,kings_rows)
             kp = kings_five_candle_plans[kings_tf]
+            if kp.get("direction") in ("UP", "DOWN"):
+                veto_review = challenge_brain("BTC", {"price": float(kings_rows[-2][4])})
+                veto_side = str(veto_review.get("decision") or "VETO").upper()
+                if veto_side == "VETO" or veto_side != kp["direction"]:
+                    kp = dict(kp)
+                    kp.update({
+                        "direction":"WAIT", "action":"WAIT · OTHER-BRAIN VETO",
+                        "status":"VETOED · PAPER ENTRY BLOCKED", "planned_entry_price":None,
+                        "planned_target_price":None, "planned_stop_price":None,
+                        "entry_block_reason":str(veto_review.get("reason") or "Independent veto review blocked the setup.")[:220],
+                        "veto_source":veto_review.get("source","COINBASE"),
+                    })
+                    kings_five_candle_plans[kings_tf] = kp
+                    print(f"KINGS_5_CANDLE_VETO tf={kings_tf}m source={veto_review.get('source')} reason={str(veto_review.get('reason') or veto_side)[:120]}",flush=True)
             print(f"KINGS_5_CANDLE_SCAN asset=BTC tf={kings_tf}m direction={kp.get('direction')} status={kp.get('status')}",flush=True)
         except Exception as exc:
             kings_five_candle_plans[kings_tf] = {"strategy":"KINGS_5_CANDLE","direction":"WAIT","action":"WAIT · FIVE-CANDLE FEED UNAVAILABLE","status":"WATCHING","evidence_pct":0,"flip_risk_pct":100,"entry_block_reason":f"Live feed unavailable ({type(exc).__name__})."}
