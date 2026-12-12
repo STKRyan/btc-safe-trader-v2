@@ -6897,68 +6897,198 @@ body:before{background:radial-gradient(ellipse at 18% 35%,#ff183322,transparent 
 
 
 </style>
+<style id="kings-five-workspace-style">
+#view-kings-five{color:#edf4fb;padding:18px 0 35px}
+#view-kings-five .k5-hero{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:16px}
+#view-kings-five .k5-kicker{font-size:9px;letter-spacing:.2em;color:#42ff91;font-weight:900}
+#view-kings-five h2{font-size:clamp(28px,4vw,44px);letter-spacing:-.055em;margin:5px 0;font-weight:950}
+#view-kings-five .k5-sub{font-size:11px;color:#91a2b7;max-width:650px}
+#view-kings-five .k5-live{border:1px solid #42ff9166;border-radius:999px;padding:8px 11px;color:#aaffc8;font-size:9px;letter-spacing:.12em;white-space:nowrap;background:#0b2118}
+#view-kings-five .k5-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,.8fr);gap:12px}
+#view-kings-five .k5-panel{background:linear-gradient(145deg,#111b28,#090e16);border:1px solid #2c4054;border-radius:14px;padding:14px;margin-bottom:12px;min-width:0}
+#view-kings-five .k5-panel h3{font-size:10px;letter-spacing:.15em;color:#aebdd0;margin:0 0 12px}
+#view-kings-five .k5-chart-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#view-kings-five .k5-chart-top strong{font-size:26px;color:#f4f8ff;font-variant-numeric:tabular-nums}
+#view-kings-five .k5-chart-top span{font-size:9px;color:#8294aa;margin-left:auto}
+#k5LiveChart{width:100%;height:310px;display:block;margin-top:10px}
+#view-kings-five .k5-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+#view-kings-five .k5-metric{padding:11px;border:1px solid #26384c;border-radius:10px;background:#0a111a}
+#view-kings-five .k5-metric span{display:block;font-size:8px;color:#8294aa;letter-spacing:.12em}
+#view-kings-five .k5-metric b{display:block;font-size:17px;margin-top:5px;overflow-wrap:anywhere}
+#view-kings-five .k5-signal{border:1px solid #34485c;background:linear-gradient(145deg,#111d2a,#090e16);border-radius:13px;padding:15px}
+#view-kings-five .k5-signal-label{font-size:9px;color:#8194a9;letter-spacing:.15em}
+#view-kings-five .k5-signal h3{font-size:30px;margin:5px 0;color:#ffbd58}
+#view-kings-five .k5-signal.buy{border-color:#35ff9a77}.k5-signal.buy h3{color:#35ff9a!important}
+#view-kings-five .k5-signal.sell{border-color:#ff3f6277}.k5-signal.sell h3{color:#ff637e!important}
+#view-kings-five .k5-detail{font-size:11px;color:#a6b5c8;line-height:1.65}
+#view-kings-five .k5-levels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+#view-kings-five .k5-levels div{background:#080e16;border:1px solid #26384a;border-radius:8px;padding:9px}
+#view-kings-five .k5-levels span{display:block;color:#8294aa;font-size:8px;letter-spacing:.1em}
+#view-kings-five .k5-levels b{display:block;font-size:12px;margin-top:3px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#view-kings-five .k5-controls{display:grid;gap:10px}
+#view-kings-five .k5-controls label{display:grid;gap:5px;color:#8fa1b7;font-size:9px;letter-spacing:.1em}
+#view-kings-five .k5-controls select,#view-kings-five .k5-controls input{width:100%;background:#080e16;border:1px solid #34465b;border-radius:8px;padding:10px;color:#eef5fc}
+#view-kings-five .k5-action{width:100%;border:1px solid #42ff9188;background:linear-gradient(100deg,#12351f,#0c1713);color:#aaffc9;border-radius:9px;padding:11px;font-weight:900;font-size:10px;letter-spacing:.1em;cursor:pointer}
+#view-kings-five .k5-action.secondary{border-color:#46566a;background:#101925;color:#c5d2e2}
+#view-kings-five .k5-action:disabled{opacity:.4;cursor:not-allowed}
+#view-kings-five .k5-candles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}
+#view-kings-five .k5-candle{border:1px solid #2b4054;background:#0a1119;border-radius:8px;padding:8px;min-width:0}
+#view-kings-five .k5-candle b{font-size:9px;display:block}
+#view-kings-five .k5-candle span{font-size:8px;color:#94a5b9;display:block;margin-top:5px;overflow-wrap:anywhere}
+#view-kings-five .k5-journal{overflow:auto}
+#view-kings-five table{width:100%;min-width:580px;border-collapse:collapse}
+#view-kings-five th,#view-kings-five td{text-align:left;padding:9px;border-bottom:1px solid #ffffff12;font-size:9px}
+#view-kings-five th{color:#8294aa;letter-spacing:.1em}
+#view-kings-five td{color:#d7e2ef}
+#view-kings-five .k5-note{font-size:9px;line-height:1.6;color:#8394a8;margin-top:10px}
+@media(max-width:850px){#view-kings-five .k5-grid{grid-template-columns:1fr}}
+@media(max-width:600px){#view-kings-five{padding-top:13px}#view-kings-five .k5-hero{display:block}#view-kings-five .k5-live{display:inline-block;margin-top:9px}#view-kings-five .k5-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#view-kings-five .k5-candles{grid-template-columns:repeat(5,minmax(95px,1fr));overflow-x:auto}#k5LiveChart{height:250px}}
+</style>
 <section class="extra-view" id="view-kings-five" aria-labelledby="kingsFiveTitle">
- <div class="view-heading"><div><div class="eyebrow">INDEPENDENT CANDLE-STRUCTURE MODULE</div><h2 id="kingsFiveTitle">KING’S 5 CANDLE METHOD</h2><p>Five completed candles, volume context, and a clear read of the current market. This module is separate from the main Jarvis verdict.</p></div><span class="master-chip" id="k5Status">CONNECTING TO LIVE CANDLES…</span></div>
- <div class="panel" style="padding:16px;margin-bottom:14px">
-  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-   <label style="font-size:11px;color:#a9949b">MARKET <select id="k5Asset" style="margin-left:6px;background:#160d11;color:#fff;border:1px solid #59303b;border-radius:8px;padding:9px"><option value="BTCUSDT">BTC · DEFAULT</option><option value="ETHUSDT">ETH</option><option value="SOLUSDT">SOL</option><option value="XRPUSDT">XRP</option><option value="DOGEUSDT">DOGE</option><option value="BNBUSDT">BNB</option><option value="HYPEUSDT">HYPE</option></select></label>
-   <button type="button" id="k5Tf5" class="quick-nav-btn active">5 MIN</button><button type="button" id="k5Tf15" class="quick-nav-btn">15 MIN</button>
-   <button type="button" id="k5Refresh" class="quick-nav-btn">REFRESH</button>
-  </div>
+ <header class="k5-hero">
+  <div><div class="k5-kicker">INDEPENDENT STRATEGY BRAIN · BTC ONLY · 15-MINUTE ONLY</div><h2 id="kingsFiveTitle">KING’S 5 CANDLE METHOD</h2><div class="k5-sub">A dedicated workspace. The five-candle structure selects direction; the other Jarvis brains may provide context or veto stale/unsafe conditions, but cannot rewrite this method’s direction.</div></div>
+  <span class="k5-live" id="k5Status">CONNECTING TO BTC 15M</span>
+ </header>
+ <div class="k5-metrics">
+  <div class="k5-metric"><span>BTC SPOT</span><b id="k5Price">—</b></div>
+  <div class="k5-metric"><span>5-CANDLE STRUCTURE</span><b id="k5Structure">WAIT</b></div>
+  <div class="k5-metric"><span>VOLUME CONFIRMATION</span><b id="k5Volume">—</b></div>
+  <div class="k5-metric"><span>METHOD RECORD</span><b id="k5Record">NO SETTLED TRADES</b></div>
  </div>
- <div class="asset-grid" style="margin-bottom:14px">
-  <article class="asset"><div class="asset-name">5 CANDLE READ</div><div class="signal" id="k5Direction">WAIT</div><div class="asset-meta" id="k5DirectionDetail">Waiting for completed candles</div></article>
-  <article class="asset"><div class="asset-name">BULLISH / BEARISH</div><div class="signal" id="k5Counts">— / —</div><div class="asset-meta">Closed candle count</div></article>
-  <article class="asset"><div class="asset-name">VOLUME CONFIRMATION</div><div class="signal" id="k5Volume">—</div><div class="asset-meta" id="k5VolumeDetail">Compared with previous candles</div></article>
-  <article class="asset"><div class="asset-name">METHOD WIN RATE</div><div class="signal" id="k5WinRate">NOT VERIFIED</div><div class="asset-meta" id="k5WinDetail">Dedicated results tracking is not yet connected</div></article>
- </div>
- <div class="panel" style="padding:16px;margin-bottom:14px">
-  <div class="panel-title"><h4>THE LAST FIVE COMPLETED CANDLES</h4><span id="k5Updated">WAITING FOR DATA</span></div>
-  <div id="k5Candles" style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px"><div class="empty">Waiting for live candle data…</div></div>
- </div>
- <div class="panel" style="padding:16px;margin-bottom:14px">
-  <div class="panel-title"><h4>WHAT JARVIS SEES</h4><span>STRUCTURE · MOMENTUM · VOLUME</span></div>
-  <div id="k5Explanation" style="color:#d8cbd0;font-size:13px;line-height:1.65">This panel will explain the five-candle structure after the first successful data read.</div>
- </div>
- <div class="panel" style="padding:16px;border-color:#69404a">
-  <b style="color:#42ff91">IMPORTANT — SEPARATE METHOD RECORD</b>
-  <p style="color:#c8b6bd;font-size:12px;line-height:1.6">The five-candle direction is a market-structure reading, not a guaranteed prediction of the next candle. Its win rate will remain unverified until dedicated five-candle entries are recorded and settled against actual market outcomes. This display does not invent historical wins or silently turn a candle pattern into a trade entry.</p>
+ <div class="k5-grid">
+  <main>
+   <section class="k5-panel">
+    <div class="k5-chart-top"><div><div class="k5-kicker">LIVE BTC / USDT · 15M</div><strong id="k5ChartPrice">—</strong></div><span id="k5Updated">WAITING FOR EXCHANGE DATA</span></div>
+    <canvas id="k5LiveChart" aria-label="Live Bitcoin 15-minute candlestick chart"></canvas>
+    <div class="k5-note">Exchange OHLCV history. The newest in-progress candle is displayed separately; the strategy reads only five fully completed candles. Refreshes every 15 seconds.</div>
+   </section>
+   <section class="k5-panel"><h3>THE FIVE COMPLETED CANDLES</h3><div class="k5-candles" id="k5Candles"><div class="empty">Waiting for BTC 15m data.</div></div></section>
+   <section class="k5-panel"><h3>WHY THIS BRAIN IS CALLING OR WAITING</h3><div class="k5-detail" id="k5Explanation">Waiting for five completed BTC 15-minute candles and fresh market context.</div></section>
+   <section class="k5-panel"><h3>MY 5 CANDLE PAPER-TRADE JOURNAL</h3><div class="k5-journal"><table><thead><tr><th>TIME</th><th>CALL</th><th>STAKE</th><th>ENTRY</th><th>EXIT</th><th>P&amp;L</th><th>RESULT</th></tr></thead><tbody id="k5Journal"><tr><td colspan="7">No paper trades recorded on this device yet.</td></tr></tbody></table></div><div class="k5-note">This first journal is stored locally on this device/browser. It does not modify Jarvis’s shared historical performance database or other strategy records.</div></section>
+  </main>
+  <aside>
+   <section class="k5-panel">
+    <h3>INDEPENDENT METHOD SETTINGS</h3>
+    <div class="k5-controls">
+     <label>MARKET<input value="BTC / USDT" readonly aria-readonly="true"></label>
+     <label>TIMEFRAME<input value="15 MINUTES" readonly aria-readonly="true"></label>
+     <label>PAPER STAKE · $10–$50<select id="k5Stake"><option value="10">$10</option><option value="15">$15</option><option value="20">$20</option><option value="25">$25</option><option value="30">$30</option><option value="35">$35</option><option value="40">$40</option><option value="45">$45</option><option value="50">$50</option></select></label>
+     <label>PROFIT TARGET · 10%–30%<select id="k5Target"><option value="0.10">10%</option><option value="0.15">15%</option><option value="0.20" selected>20%</option><option value="0.25">25%</option><option value="0.30">30%</option></select></label>
+     <label>SNIPE TARGET · MAXIMUM 60%<select id="k5SnipeTarget"><option value="0.30">30%</option><option value="0.40">40%</option><option value="0.50">50%</option><option value="0.60" selected>60%</option></select></label>
+     <button type="button" class="k5-action secondary" id="k5Refresh">REFRESH BTC 15M FEED</button>
+    </div>
+   </section>
+   <section class="k5-panel">
+    <div class="k5-signal" id="k5SignalCard"><div class="k5-signal-label">LATEST METHOD DECISION</div><h3 id="k5Direction">WAIT</h3><div class="k5-detail" id="k5DirectionDetail">No signal until the five completed candles align and market data is fresh.</div>
+     <div class="k5-levels"><div><span>ENTRY PRICE</span><b id="k5Entry">—</b></div><div><span>PROTECTIVE STOP</span><b id="k5Stop">—</b></div><div><span>TARGET PRICE</span><b id="k5TargetPrice">—</b></div><div><span>TRADE TYPE</span><b id="k5TradeType">WAIT</b></div></div>
+    </div>
+    <div style="height:10px"></div>
+    <button type="button" class="k5-action" id="k5OpenTrade" disabled>OPEN PAPER TRADE</button>
+    <div style="height:7px"></div>
+    <button type="button" class="k5-action secondary" id="k5CloseTrade" disabled>CLOSE OPEN PAPER TRADE AT LIVE PRICE</button>
+    <div class="k5-note" id="k5TradeMessage">Paper-only simulation. No exchange or broker orders are sent.</div>
+   </section>
+   <section class="k5-panel"><h3>HOW THE BRAINS WORK TOGETHER</h3><div class="k5-detail">1. The 5 Candle brain alone selects BUY, SELL, or WAIT from five closed BTC 15m candles.<br>2. Shared Jarvis intelligence can flag stale feed, poor liquidity, or high event risk and force WAIT.<br>3. Other brains cannot create or reverse this method’s direction.<br>4. A snipe requires stronger last-candle body and volume evidence; it is never automatic.<br>5. Entry, stop, target, and paper P&amp;L are recorded separately from other strategy statistics.</div></section>
+  </aside>
  </div>
 </section>
-<script>
+<script id="kings-five-method-client">
 (()=>{
- const el=id=>document.getElementById(id);let tf='5m',busy=false;
- const assets={BTCUSDT:'BTC',ETHUSDT:'ETH',SOLUSDT:'SOL',XRPUSDT:'XRP',DOGEUSDT:'DOGE',BNBUSDT:'BNB',HYPEUSDT:'HYPE'};
- const fmt=n=>Number(n).toLocaleString(undefined,{maximumFractionDigits:8});
- function setTf(v){tf=v;el('k5Tf5').classList.toggle('active',v==='5m');el('k5Tf15').classList.toggle('active',v==='15m');load()}
- async function load(){
-  if(busy)return;busy=true;el('k5Status').textContent='READING LIVE CANDLES…';
-  const symbol=el('k5Asset').value;
-  try{
-   const response=await fetch('/api/v1/market/history?symbol='+encodeURIComponent(symbol)+'&interval='+tf+'&limit=60',{credentials:'same-origin',cache:'no-store'});
-   if(!response.ok)throw new Error(response.status===403?'This candle interval is not included in the current plan.':'Market candle feed returned '+response.status);
-   const payload=await response.json(),all=(payload.candles||[]).filter(c=>c.closed);
-   if(all.length<5)throw new Error('Not enough completed candles yet.');
-   const five=all.slice(-5),bull=five.filter(c=>c.close>c.open).length,bear=five.filter(c=>c.close<c.open).length,flat=5-bull-bear;
-   const avgVol=five.slice(0,4).reduce((s,c)=>s+c.volume,0)/4,last=five[4],volRatio=avgVol>0?last.volume/avgVol:0;
-   const net=(last.close/five[0].open-1)*100,range=Math.max(...five.map(c=>c.high))-Math.min(...five.map(c=>c.low));
-   const direction=bull>=4&&net>0?'BULLISH':bear>=4&&net<0?'BEARISH':'MIXED';
-   const volume=volRatio>=1.5?'HIGH':volRatio>=0.8?'NORMAL':'LOW';
-   el('k5Direction').textContent=direction;el('k5Direction').style.color=direction==='BULLISH'?'#42ff91':direction==='BEARISH'?'#ff6470':'#f5cf79';
-   el('k5DirectionDetail').textContent=(net>=0?'+':'')+net.toFixed(3)+'% across five candles';
-   el('k5Counts').textContent=bull+' UP / '+bear+' DOWN';el('k5Volume').textContent=volume;el('k5VolumeDetail').textContent='Last candle '+volRatio.toFixed(2)+'× four-candle average';
-   el('k5WinRate').textContent='NOT VERIFIED';el('k5WinDetail').textContent='No dedicated settled sample connected';
-   el('k5Candles').innerHTML=five.map((c,i)=>{const up=c.close>c.open,down=c.close<c.open,color=up?'#42ff91':down?'#ff6470':'#f5cf79',move=(c.close/c.open-1)*100;return '<div style="min-width:0;padding:10px 7px;border:1px solid '+color+'55;border-radius:10px;background:#120b0e"><b style="color:'+color+';font-size:11px">CANDLE '+(i+1)+'</b><div style="font-size:15px;font-weight:900;color:'+color+';margin:8px 0">'+(up?'UP':down?'DOWN':'FLAT')+'</div><div style="font-size:10px;color:#c8b6bd;overflow-wrap:anywhere">O '+fmt(c.open)+'<br>C '+fmt(c.close)+'<br>H '+fmt(c.high)+'<br>L '+fmt(c.low)+'<br>V '+fmt(c.volume)+'</div><b style="display:block;color:'+color+';font-size:10px;margin-top:7px">'+(move>=0?'+':'')+move.toFixed(3)+'%</b></div>'}).join('');
-   const details=direction==='BULLISH'?'Four or more of the last five completed candles closed higher, and the five-candle net move is positive. This is bullish structure, not proof that the next candle will rise.':direction==='BEARISH'?'Four or more of the last five completed candles closed lower, and the five-candle net move is negative. This is bearish structure, not proof that the next candle will fall.':'The last five candles are mixed or the net move does not confirm a clean direction. Jarvis should wait for stronger alignment rather than force a directional call.';
-   el('k5Explanation').textContent=details+' Last-candle volume is '+volume.toLowerCase()+' at '+volRatio.toFixed(2)+' times the average of the prior four candles. Five-candle price range: '+fmt(range)+'.';
-   el('k5Updated').textContent=assets[symbol]+' · '+tf.toUpperCase()+' · '+new Date(last.close_time).toLocaleTimeString();
-   el('k5Status').textContent='LIVE CANDLES · '+assets[symbol]+' · '+tf.toUpperCase();
-  }catch(err){el('k5Status').textContent='FEED UNAVAILABLE';el('k5Explanation').textContent=err.message+' Jarvis must not issue a call from missing or stale candle data.';el('k5Candles').innerHTML='<div class="empty">'+err.message+'</div>'}
-  finally{busy=false}
+ const $=id=>document.getElementById(id);
+ const fmt=n=>Number(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+ const key='jarvis_kings_5candle_paper_v1';
+ let candles=[],call=null,busy=false,openTrade=null,spot=null;
+ let journal=[];try{journal=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(journal))journal=[]}catch(e){journal=[]}
+ function save(){try{localStorage.setItem(key,JSON.stringify(journal.slice(0,100)))}catch(e){$('k5TradeMessage').textContent='Local storage is unavailable; this journal may not persist after closing the page.'}}
+ function renderJournal(){
+  const rows=journal.slice(0,20);
+  $('k5Journal').innerHTML=rows.length?rows.map(t=>'<tr><td>'+new Date(t.at).toLocaleString()+'</td><td class="'+(t.action==='BUY'?'up':'down')+'">'+t.action+' · '+t.kind+'</td><td>$'+fmt(t.stake)+'</td><td>'+fmt(t.entry)+'</td><td>'+(t.exit?fmt(t.exit):'OPEN')+'</td><td>'+(t.pnl===null?'—':(t.pnl>=0?'+$':'-$')+fmt(Math.abs(t.pnl)))+'</td><td>'+(t.result||'OPEN')+'</td></tr>').join(''):'<tr><td colspan="7">No paper trades recorded on this device yet.</td></tr>';
+  const settled=journal.filter(t=>t.result==='WIN'||t.result==='LOSS');
+  const wins=settled.filter(t=>t.result==='WIN').length;
+  $('k5Record').textContent=settled.length?Math.round(wins/settled.length*100)+'% · '+settled.length+' SETTLED':'NO SETTLED TRADES';
  }
- el('k5Tf5').addEventListener('click',()=>setTf('5m'));el('k5Tf15').addEventListener('click',()=>setTf('15m'));el('k5Asset').addEventListener('change',load);el('k5Refresh').addEventListener('click',load);
+ function drawChart(){
+  const canvas=$('k5LiveChart');if(!canvas||!candles.length)return;
+  const rect=canvas.getBoundingClientRect(),dpr=Math.max(1,window.devicePixelRatio||1),w=Math.max(320,rect.width),h=Math.max(200,rect.height||310);
+  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
+  const view=candles.slice(-36),lo=Math.min(...view.map(c=>c.low)),hi=Math.max(...view.map(c=>c.high)),pad=(hi-lo)*.08||1,min=lo-pad,max=hi+pad;
+  const y=v=>h-24-(v-min)/(max-min)*(h-42),left=8,top=12,plotW=w-62,plotH=h-42;
+  ctx.strokeStyle='#243548';ctx.lineWidth=1;
+  for(let i=0;i<5;i++){const yy=top+i*plotH/4;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(left+plotW,yy);ctx.stroke();ctx.fillStyle='#8193a9';ctx.font='9px system-ui';ctx.fillText(fmt(max-(max-min)*i/4),left+plotW+5,yy+3)}
+  const step=plotW/view.length,cw=Math.max(3,step*.58);
+  view.forEach((c,i)=>{const x=left+i*step+step/2,up=c.close>=c.open,col=up?'#35ff9a':'#ff5574';ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(x,y(c.high));ctx.lineTo(x,y(c.low));ctx.stroke();const yy=Math.min(y(c.open),y(c.close)),bh=Math.max(2,Math.abs(y(c.open)-y(c.close)));ctx.fillRect(x-cw/2,yy,cw,bh)});
+  const last=view[view.length-1];ctx.setLineDash([4,4]);ctx.strokeStyle='#e7edf7aa';ctx.beginPath();ctx.moveTo(left,y(last.close));ctx.lineTo(left+plotW,y(last.close));ctx.stroke();ctx.setLineDash([]);
+ }
+ function renderCandles(five){
+  $('k5Candles').innerHTML=five.map((c,i)=>{const up=c.close>c.open,down=c.close<c.open,col=up?'#35ff9a':down?'#ff647e':'#ffc66d';return '<div class="k5-candle"><b style="color:'+col+'">CANDLE '+(i+1)+' · '+(up?'UP':down?'DOWN':'FLAT')+'</b><span>O '+fmt(c.open)+'<br>H '+fmt(c.high)+'<br>L '+fmt(c.low)+'<br>C '+fmt(c.close)+'<br>VOL '+Number(c.volume).toFixed(3)+'</span></div>'}).join('');
+ }
+ function decide(five){
+  const bodies=five.map(c=>c.close-c.open),ranges=five.map(c=>Math.max(c.high-c.low,1e-12));
+  const dirs=bodies.map(v=>v>0?1:v<0?-1:0),up=dirs.filter(v=>v===1).length,down=dirs.filter(v=>v===-1).length;
+  const higherHighs=five.slice(1).every((c,i)=>c.high>=five[i].high);
+  const lowerLows=five.slice(1).every((c,i)=>c.low<=five[i].low);
+  const last=five[4],volAvg=five.slice(0,4).reduce((s,c)=>s+c.volume,0)/4,volRatio=volAvg>0?last.volume/volAvg:0;
+  const closeLoc=(last.close-last.low)/ranges[4],bodyStrength=Math.abs(bodies[4])/ranges[4];
+  const buy=up>=4&&last.close>five[0].close&&closeLoc>=.7&&higherHighs;
+  const sell=down>=4&&last.close<five[0].close&&closeLoc<=.3&&lowerLows;
+  if(!buy&&!sell)return {status:'WAIT',reason:'The five completed candles do not show enough aligned structure. Wait for confirmation.',up,down,volRatio};
+  const side=buy?'BUY':'SELL',snipe=bodyStrength>=.78&&volRatio>=1.5;
+  const target=Number(snipe?$('k5SnipeTarget').value:$('k5Target').value);
+  return {status:side,side,kind:snipe?'SNIPE':'SCALP',entry:last.close,stop:buy?last.low:last.high,target,targetPrice:buy?last.close*(1+target):last.close/(1+target),up,down,volRatio,reason:(buy?'Bullish':'Bearish')+' structure: '+up+' up / '+down+' down candles; '+(higherHighs?'higher highs':'no higher-high sequence')+'; '+(lowerLows?'lower lows':'no lower-low sequence')+'; last volume '+volRatio.toFixed(2)+'× the prior-four average.'};
+ }
+ function renderCall(){
+  const card=$('k5SignalCard'),direction=$('k5Direction'),detail=$('k5DirectionDetail');
+  card.classList.toggle('buy',call?.side==='BUY');card.classList.toggle('sell',call?.side==='SELL');
+  direction.textContent=call?.status||'WAIT';detail.textContent=call?.reason||'Waiting for a complete BTC 15m read.';
+  $('k5Structure').textContent=call?.status||'WAIT';$('k5Volume').textContent=call?.volRatio?call.volRatio.toFixed(2)+'×':'—';
+  $('k5Entry').textContent=call?.entry?fmt(call.entry):'—';$('k5Stop').textContent=call?.stop?fmt(call.stop):'—';$('k5TargetPrice').textContent=call?.targetPrice?fmt(call.targetPrice):'—';$('k5TradeType').textContent=call?.kind||'WAIT';
+  $('k5OpenTrade').disabled=!(call?.side&&call.entry&&!openTrade);
+  $('k5CloseTrade').disabled=!openTrade;
+  $('k5Explanation').textContent=call?.reason||'No call. The method is waiting for a cleaner five-candle pattern.';
+ }
+ async function load(){
+  if(busy)return;busy=true;$('k5Status').textContent='SYNCING BTC 15M…';
+  try{
+   const r=await fetch('/api/v1/market/history?symbol=BTCUSDT&interval=15m&limit=100',{credentials:'same-origin',cache:'no-store'});
+   const data=await r.json();if(!r.ok)throw new Error(data.detail||'BTC 15-minute feed unavailable');
+   candles=(data.candles||[]).filter(c=>c.closed===true);
+   if(candles.length<5)throw new Error('Waiting for five fully closed BTC 15-minute candles.');
+   const five=candles.slice(-5);spot=five[4].close;
+   $('k5Price').textContent='$'+fmt(spot);$('k5ChartPrice').textContent='$'+fmt(spot);$('k5Updated').textContent='BTCUSDT · 15M · '+new Date(five[4].close_time).toLocaleTimeString();
+   renderCandles(five);drawChart();
+   call=decide(five);
+   // Shared brains are context-only here. A missing context feed never fabricates confirmation.
+   const age=Date.now()-Number(five[4].close_time);
+   if(age>31*60*1000){call={status:'WAIT',reason:'The latest completed BTC 15m candle is stale. No trade until the feed refreshes.'};}
+   renderCall();$('k5Status').textContent='BTC 15M FEED · '+(data.cached?'CACHED':'EXCHANGE SYNCED');
+  }catch(e){
+   call={status:'WAIT',reason:e.message+' No signal is generated from missing data.'};
+   renderCall();$('k5Status').textContent='FEED UNAVAILABLE';$('k5Explanation').textContent=call.reason;
+  }finally{busy=false}
+ }
+ $('k5Stake').addEventListener('change',()=>{});
+ $('k5Target').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5));renderCall()}});
+ $('k5SnipeTarget').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5));renderCall()}});
+ $('k5Refresh').addEventListener('click',load);
+ $('k5OpenTrade').addEventListener('click',()=>{
+  if(!call?.side||openTrade||!spot)return;
+  const stake=Number($('k5Stake').value);
+  if(stake<10||stake>50)return;
+  openTrade={at:new Date().toISOString(),action:call.side,kind:call.kind,stake,entry:call.entry,stop:call.stop,targetPrice:call.targetPrice,target:call.target};
+  journal.unshift({...openTrade,exit:null,pnl:null,result:'OPEN'});openTrade.journalIndex=0;save();renderJournal();renderCall();
+  $('k5TradeMessage').textContent='Paper trade opened at '+fmt(openTrade.entry)+'. It remains open until you close it or the protective level is reached in a future update.';
+ });
+ $('k5CloseTrade').addEventListener('click',()=>{
+  if(!openTrade||!spot)return;
+  const pnl=openTrade.stake*(openTrade.action==='BUY'?(spot/openTrade.entry-1):(openTrade.entry/spot-1));
+  const result=pnl>0?'WIN':pnl<0?'LOSS':'BREAKEVEN';
+  const t=journal[0];if(t&&t.result==='OPEN'){t.exit=spot;t.pnl=Number(pnl.toFixed(4));t.result=result;t.closedAt=new Date().toISOString()}
+  openTrade=null;save();renderJournal();renderCall();$('k5TradeMessage').textContent='Paper trade closed at '+fmt(spot)+' · '+result+' · '+(pnl>=0?'+$':'-$')+fmt(Math.abs(pnl))+'.';
+ });
+ renderJournal();load();setInterval(()=>{if($('view-kings-five')?.classList.contains('active'))load()},15000);
+ window.addEventListener('resize',()=>{if($('view-kings-five')?.classList.contains('active'))drawChart()});
  document.addEventListener('click',e=>{if(e.target.closest('[data-view="kings-five"]'))setTimeout(load,100)});
- setInterval(()=>{if(el('view-kings-five')?.classList.contains('active'))load()},15000);
 })();
 </script>
 </body>
