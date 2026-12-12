@@ -22,6 +22,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from kraken_orderbook import register_kraken_assets, kraken_snapshot
+from multi_venue_orderbook import multi_venue_orderbook_snapshot
 from cross_market_intel import cross_market_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals, legacy_bot_signal_report
 from website_three_brain import build_context_brain, adjudicate_three_brains
@@ -434,6 +435,16 @@ def market_brain(asset, timeframe_minutes=15, allow_abstain=False):
     bid_usd = sum(p * q for p, q in bids)
     ask_usd = sum(p * q for p, q in asks)
     book_imbalance = (bid_usd - ask_usd) / max(bid_usd + ask_usd, 1e-12)
+    # Five independent public Level-2 venues corroborate or challenge the primary book.
+    multi_book = multi_venue_orderbook_snapshot(asset)
+    multi_consensus = multi_book.get("consensus") or {}
+    multi_imbalance = multi_consensus.get("median_imbalance")
+    if multi_book.get("live_count", 0) >= 2 and multi_imbalance is not None:
+        book_imbalance = float(multi_imbalance)
+    compact_books = [
+        {key: venue.get(key) for key in ("venue", "available", "best_bid", "best_ask", "spread_pct", "bid_depth_usd", "ask_depth_usd", "imbalance")}
+        for venue in (multi_book.get("venues") or [])
+    ]
     buy_usd = sell_usd = 0.0
     for trade in trades:
         notional = float(trade["p"]) * float(trade["q"])
@@ -467,6 +478,9 @@ def market_brain(asset, timeframe_minutes=15, allow_abstain=False):
                 "indicator_checks": checks, "evidence_quality": 0.0,
                 "atr_pct": round(atr_pct, 5),
                 "suggested_stop_distance_pct": round(max(atr_pct * 1.5, 0.15), 5),
+                "orderbook_live_venues": multi_book.get("live_count", 0),
+                "orderbook_consensus": multi_consensus,
+                "orderbook_venues": compact_books,
                 "observed_at": utcnow().isoformat(),
             }
         return None
@@ -486,6 +500,9 @@ def market_brain(asset, timeframe_minutes=15, allow_abstain=False):
         "direction": direction, "evidence_quality": round(quality, 1),
         "indicator_checks": checks, "target_return_pct": round(target_return, 4),
         "market_structure": structure,
+        "orderbook_live_venues": multi_book.get("live_count", 0),
+        "orderbook_consensus": multi_consensus,
+        "orderbook_venues": compact_books,
         "volume_ratio": round(volume_ratio, 3), "atr_pct": round(atr_pct, 5),
         "suggested_stop_distance_pct": round(max(atr_pct * 1.5, 0.15), 5),
         "flow_imbalance": round(flow_imbalance, 4),
