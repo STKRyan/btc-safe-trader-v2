@@ -7044,125 +7044,14 @@ body:before{background:radial-gradient(ellipse at 18% 35%,#ff183322,transparent 
   if(!openTrade)return;
   const pnl=openTrade.stake*(openTrade.action==='BUY'?(exitPrice/openTrade.entry-1):(openTrade.entry/exitPrice-1));
   const result=pnl>0?'WIN':pnl<0?'LOSS':'BREAKEVEN';
-  const t=journal[0];if(t&&t.result==='OPEN'){t.exit=exitPrice;t.pnl=Number(pnl.toFixed(4));t.result=result;t.closedAt=new Date().toISOString();t.exitReason=reason}
+  const t=journal[0];
+  if(t&&t.result==='OPEN'){
+   t.exit=exitPrice;t.pnl=Number(pnl.toFixed(4));t.result=result;
+   t.closedAt=new Date().toISOString();t.exitReason=reason;
+  }
   openTrade=null;save();renderJournal();
-  $('k5TradeMessage').textContent='Paper trade auto-closed at '+fmt(exitPrice)+' · '+reason+' · '+result+' · '+(pnl>=0?'+
-  const card=$('k5SignalCard'),direction=$('k5Direction'),detail=$('k5DirectionDetail');
-  card.classList.toggle('buy',call?.side==='BUY');card.classList.toggle('sell',call?.side==='SELL');
-  direction.textContent=call?.status||'WAIT';detail.textContent=call?.reason||'Waiting for a complete BTC 15m read.';
-  $('k5Structure').textContent=call?.status||'WAIT';$('k5Volume').textContent=call?.volRatio?call.volRatio.toFixed(2)+'×':'—';
-  $('k5Entry').textContent=call?.entry?fmt(call.entry):'—';$('k5Stop').textContent=call?.stop?fmt(call.stop):'—';$('k5TargetPrice').textContent=call?.targetPrice?fmt(call.targetPrice):'—';$('k5TradeType').textContent=call?.kind||'WAIT';
-  $('k5OpenTrade').disabled=!(call?.side&&call.entry&&!openTrade);
-  $('k5CloseTrade').disabled=!openTrade;
-  $('k5Explanation').textContent=call?.reason||'No call. The method is waiting for a cleaner five-candle pattern.';
- }
- async function load(){
-  if(busy)return;busy=true;$('k5Status').textContent='SYNCING BTC 15M…';
-  try{
-   const r=await fetch('/api/v1/market/history?symbol=BTCUSDT&interval=15m&limit=100',{credentials:'same-origin',cache:'no-store'});
-   const data=await r.json();if(!r.ok)throw new Error(data.detail||'BTC 15-minute feed unavailable');
-   candles=(data.candles||[]).filter(c=>c.closed===true);
-   if(candles.length<5)throw new Error('Waiting for five fully closed BTC 15-minute candles.');
-   const five=candles.slice(-5);
-   const quoteResponse=await fetch('/api/v1/market/overview',{credentials:'same-origin',cache:'no-store'});
-   const quoteData=await quoteResponse.json();
-   const btcQuote=(quoteData.markets||[]).find(m=>m.symbol==='BTCUSDT'&&m.status==='LIVE');
-   spot=btcQuote?Number(btcQuote.price):five[4].close;
-   $('k5Price').textContent='$'+fmt(spot);$('k5ChartPrice').textContent='$'+fmt(spot);$('k5Updated').textContent='BTCUSDT · 15M · '+new Date(five[4].close_time).toLocaleTimeString();
-   renderCandles(five);drawChart();
-   call=decide(five,spot);
-   if(openTrade){
-    const stopped=openTrade.action==='BUY'?spot<=openTrade.stop:spot>=openTrade.stop;
-    const targeted=openTrade.action==='BUY'?spot>=openTrade.targetPrice:spot<=openTrade.targetPrice;
-    if(stopped||targeted)settleOpenTrade(spot,stopped?'STOP':'TARGET');
-   }
-   // Shared brains are context-only here. A missing context feed never fabricates confirmation.
-   const age=Date.now()-Number(five[4].close_time);
-   if(age>31*60*1000){call={status:'WAIT',reason:'The latest completed BTC 15m candle is stale. No trade until the feed refreshes.'};}
-   renderCall();$('k5Status').textContent='BTC 15M FEED · '+(data.cached?'CACHED':'EXCHANGE SYNCED');
-  }catch(e){
-   call={status:'WAIT',reason:e.message+' No signal is generated from missing data.'};
-   renderCall();$('k5Status').textContent='FEED UNAVAILABLE';$('k5Explanation').textContent=call.reason;
-  }finally{busy=false}
- }
- $('k5Stake').addEventListener('change',()=>{});
- $('k5Target').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5));renderCall()}});
- $('k5SnipeTarget').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5));renderCall()}});
- $('k5Refresh').addEventListener('click',load);
- $('k5OpenTrade').addEventListener('click',()=>{
-  if(!call?.side||openTrade||!spot)return;
-  const stake=Number($('k5Stake').value);
-  if(stake<10||stake>50)return;
-  openTrade={at:new Date().toISOString(),action:call.side,kind:call.kind,stake,entry:spot,stop:call.stop,targetPrice:call.side==='BUY'?spot*(1+call.target):spot/(1+call.target),target:call.target};
-  journal.unshift({...openTrade,exit:null,pnl:null,result:'OPEN'});openTrade.journalIndex=0;save();renderJournal();renderCall();
-  $('k5TradeMessage').textContent='Paper trade opened at '+fmt(openTrade.entry)+'. Automatic paper exit is armed at the displayed stop or target.';
- });
- $('k5CloseTrade').addEventListener('click',()=>{
-  if(!openTrade||!spot)return;
-  settleOpenTrade(spot,'MANUAL');renderCall();
- });
- renderJournal();load();setInterval(()=>{if($('view-kings-five')?.classList.contains('active'))load()},15000);
- window.addEventListener('resize',()=>{if($('view-kings-five')?.classList.contains('active'))drawChart()});
- document.addEventListener('click',e=>{if(e.target.closest('[data-view="kings-five"]'))setTimeout(load,100)});
-})();
-</script>
-</body>
-</html>:'-
-  const card=$('k5SignalCard'),direction=$('k5Direction'),detail=$('k5DirectionDetail');
-  card.classList.toggle('buy',call?.side==='BUY');card.classList.toggle('sell',call?.side==='SELL');
-  direction.textContent=call?.status||'WAIT';detail.textContent=call?.reason||'Waiting for a complete BTC 15m read.';
-  $('k5Structure').textContent=call?.status||'WAIT';$('k5Volume').textContent=call?.volRatio?call.volRatio.toFixed(2)+'×':'—';
-  $('k5Entry').textContent=call?.entry?fmt(call.entry):'—';$('k5Stop').textContent=call?.stop?fmt(call.stop):'—';$('k5TargetPrice').textContent=call?.targetPrice?fmt(call.targetPrice):'—';$('k5TradeType').textContent=call?.kind||'WAIT';
-  $('k5OpenTrade').disabled=!(call?.side&&call.entry&&!openTrade);
-  $('k5CloseTrade').disabled=!openTrade;
-  $('k5Explanation').textContent=call?.reason||'No call. The method is waiting for a cleaner five-candle pattern.';
- }
- async function load(){
-  if(busy)return;busy=true;$('k5Status').textContent='SYNCING BTC 15M…';
-  try{
-   const r=await fetch('/api/v1/market/history?symbol=BTCUSDT&interval=15m&limit=100',{credentials:'same-origin',cache:'no-store'});
-   const data=await r.json();if(!r.ok)throw new Error(data.detail||'BTC 15-minute feed unavailable');
-   candles=(data.candles||[]).filter(c=>c.closed===true);
-   if(candles.length<5)throw new Error('Waiting for five fully closed BTC 15-minute candles.');
-   const five=candles.slice(-5);spot=five[4].close;
-   $('k5Price').textContent='$'+fmt(spot);$('k5ChartPrice').textContent='$'+fmt(spot);$('k5Updated').textContent='BTCUSDT · 15M · '+new Date(five[4].close_time).toLocaleTimeString();
-   renderCandles(five);drawChart();
-   call=decide(five);
-   // Shared brains are context-only here. A missing context feed never fabricates confirmation.
-   const age=Date.now()-Number(five[4].close_time);
-   if(age>31*60*1000){call={status:'WAIT',reason:'The latest completed BTC 15m candle is stale. No trade until the feed refreshes.'};}
-   renderCall();$('k5Status').textContent='BTC 15M FEED · '+(data.cached?'CACHED':'EXCHANGE SYNCED');
-  }catch(e){
-   call={status:'WAIT',reason:e.message+' No signal is generated from missing data.'};
-   renderCall();$('k5Status').textContent='FEED UNAVAILABLE';$('k5Explanation').textContent=call.reason;
-  }finally{busy=false}
- }
- $('k5Stake').addEventListener('change',()=>{});
- $('k5Target').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5));renderCall()}});
- $('k5SnipeTarget').addEventListener('change',()=>{if(candles.length>=5){call=decide(candles.slice(-5));renderCall()}});
- $('k5Refresh').addEventListener('click',load);
- $('k5OpenTrade').addEventListener('click',()=>{
-  if(!call?.side||openTrade||!spot)return;
-  const stake=Number($('k5Stake').value);
-  if(stake<10||stake>50)return;
-  openTrade={at:new Date().toISOString(),action:call.side,kind:call.kind,stake,entry:spot,stop:call.stop,targetPrice:call.side==='BUY'?spot*(1+call.target):spot/(1+call.target),target:call.target};
-  journal.unshift({...openTrade,exit:null,pnl:null,result:'OPEN'});openTrade.journalIndex=0;save();renderJournal();renderCall();
-  $('k5TradeMessage').textContent='Paper trade opened at '+fmt(openTrade.entry)+'. Automatic paper exit is armed at the displayed stop or target.';
- });
- $('k5CloseTrade').addEventListener('click',()=>{
-  if(!openTrade||!spot)return;
-  const pnl=openTrade.stake*(openTrade.action==='BUY'?(spot/openTrade.entry-1):(openTrade.entry/spot-1));
-  const result=pnl>0?'WIN':pnl<0?'LOSS':'BREAKEVEN';
-  const t=journal[0];if(t&&t.result==='OPEN'){t.exit=spot;t.pnl=Number(pnl.toFixed(4));t.result=result;t.closedAt=new Date().toISOString()}
-  openTrade=null;save();renderJournal();renderCall();$('k5TradeMessage').textContent='Paper trade closed at '+fmt(spot)+' · '+result+' · '+(pnl>=0?'+$':'-$')+fmt(Math.abs(pnl))+'.';
- });
- renderJournal();load();setInterval(()=>{if($('view-kings-five')?.classList.contains('active'))load()},15000);
- window.addEventListener('resize',()=>{if($('view-kings-five')?.classList.contains('active'))drawChart()});
- document.addEventListener('click',e=>{if(e.target.closest('[data-view="kings-five"]'))setTimeout(load,100)});
-})();
-</script>
-</body>
-</html>)+fmt(Math.abs(pnl))+'.';
+  const sign=pnl>=0?'+':'-';
+  $('k5TradeMessage').textContent='Paper trade closed · '+reason+' · '+result+' · '+sign+'$'+fmt(Math.abs(pnl))+'.';
  }
  function renderCall(){
   const card=$('k5SignalCard'),direction=$('k5Direction'),detail=$('k5DirectionDetail');
