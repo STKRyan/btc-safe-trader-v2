@@ -750,20 +750,27 @@ STATYX_BOARD_SPORTS = {"nba": "nba", "nfl": "nfl", "ncaaf": "cfb"}
 def _free_signal_payload(event: dict) -> dict:
     """Expose only the basic initial call and flip-risk fields to Free members."""
     allowed = {
-        "type", "asset", "timeframe", "timeframe_minutes", "side", "initial_side",
-        "action", "strength", "score", "signal_confidence", "flip_risk", "flipRisk",
-        "flip_count", "market_status", "bid", "ask", "contract_id", "venue",
-        "received_ts", "server_received_at"
+        "type", "asset", "timeframe", "timeframe_minutes", "market_window_start",
+        "side", "initial_side", "initial_call", "initial_standpoint",
+        "initial_action", "initial_status", "initial_reason", "initial_votes",
+        "initial_active_brains", "initial_lean", "initial_watch", "action", "reason",
+        "strength", "score", "evidence_score", "signal_confidence",
+        "flip_risk", "flip_risk_meter_pct", "flipRisk", "flip_count",
+        "market_status", "entry_price", "buy_in_price", "entry_status",
+        "stop_price", "target_price", "target_distance_pct", "buy_percentage",
+        "sell_percentage", "buy_pressure_pct", "sell_pressure_pct",
+        "observed_at", "received_ts", "server_received_at", "bid", "ask",
+        "contract_id", "venue"
     }
     return {key: value for key, value in event.items() if key in allowed}
 
 
 def _snapshot_payload_for_plan(plan: str, signals, spot, contracts, contract_books) -> dict:
     """Return the same tier-filtered market snapshot as the authenticated live stream."""
-    free_assets = {"BTC", "ETH", "SOL"}
-    standard_assets = {"BTC", "ETH", "SOL", "XRP"}
-    free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
-    standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
+    free_assets = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}
+    standard_assets = set(free_assets)
+    free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "BNBUSDT", "HYPEUSDT"}
+    standard_symbols = set(free_symbols)
 
     def timeframe_minutes(event):
         value = event.get("timeframe", event.get("timeframe_minutes", 0))
@@ -942,10 +949,10 @@ async def broadcast(event: dict, previous: dict | None = None):
             continue
         if plan == "free":
             if kind == "signal_update":
-                if asset not in {"BTC", "ETH", "SOL"} or timeframe not in (5, 15):
+                if asset not in {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"} or timeframe not in (5, 15):
                     continue
             elif kind == "spot_trade":
-                if symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT"}:
+                if symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "BNBUSDT", "HYPEUSDT"}:
                     continue
             else:
                 continue
@@ -3357,12 +3364,7 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
     if not DATABASE_URL:
         raise FastAPIHTTPException(status_code=503, detail="Jarvis learning database is not configured")
     plan = access["plan"]
-    if plan == "free":
-        visible_assets = tuple(_FREE_MARKET_OVERVIEW_SYMBOLS)
-    elif plan == "standard":
-        visible_assets = tuple(_STANDARD_MARKET_OVERVIEW_SYMBOLS)
-    else:
-        visible_assets = tuple(_PREMIUM_MARKET_OVERVIEW_SYMBOLS)
+    visible_assets = tuple(_PREMIUM_MARKET_OVERVIEW_SYMBOLS)
     requested_asset = str(asset or "BTC").upper()
     if requested_asset not in visible_assets:
         raise FastAPIHTTPException(status_code=403, detail="Strategy history for this market is not included in your current plan.")
@@ -3418,12 +3420,12 @@ def health():
 
 # Public spot-market overview. This contains exchange spot quotes only, not prediction-contract execution data.
 _market_overview_cache: dict[str, tuple[float, dict]] = {}
-_FREE_MARKET_OVERVIEW_SYMBOLS = {"BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT"}
-_STANDARD_MARKET_OVERVIEW_SYMBOLS = {**_FREE_MARKET_OVERVIEW_SYMBOLS, "XRP": "XRPUSDT"}
-_PREMIUM_MARKET_OVERVIEW_SYMBOLS = {
-    **_STANDARD_MARKET_OVERVIEW_SYMBOLS, "DOGE": "DOGEUSDT",
-    "BNB": "BNBUSDT", "HYPE": "HYPEUSDT",
+_FREE_MARKET_OVERVIEW_SYMBOLS = {
+    "BTC": "BTCUSDT", "ETH": "ETHUSDT", "SOL": "SOLUSDT",
+    "XRP": "XRPUSDT", "DOGE": "DOGEUSDT", "BNB": "BNBUSDT", "HYPE": "HYPEUSDT",
 }
+_STANDARD_MARKET_OVERVIEW_SYMBOLS = dict(_FREE_MARKET_OVERVIEW_SYMBOLS)
+_PREMIUM_MARKET_OVERVIEW_SYMBOLS = dict(_FREE_MARKET_OVERVIEW_SYMBOLS)
 
 @app.get("/api/v1/market/overview")
 async def market_overview(request: FastAPIRequest):
@@ -3588,10 +3590,8 @@ async def market_history(request: FastAPIRequest, symbol: str = "BTCUSDT", inter
     symbol = symbol.upper().strip()
     interval = interval.strip().lower()
     plan = _member_plan(request.cookies.get("obsidian_session", ""))
-    if plan == "free" and (symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT"} or interval not in {"5m", "15m"}):
-        raise HTTPException(status_code=403, detail="Free market history is limited to BTC, ETH and SOL on 5-minute and 15-minute intervals.")
-    if plan == "standard" and (symbol not in {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"} or interval not in {"5m", "15m"}):
-        raise HTTPException(status_code=403, detail="Standard market history is limited to BTC, ETH, SOL and XRP on 5-minute and 15-minute intervals.")
+    if plan in ("free", "standard") and interval not in {"5m", "15m"}:
+        raise HTTPException(status_code=403, detail="The core call feed uses 5-minute and 15-minute market windows.")
     if symbol not in _MARKET_HISTORY_SYMBOLS:
         raise HTTPException(status_code=400, detail="Unsupported market symbol")
     if interval not in _MARKET_HISTORY_INTERVALS:
@@ -3710,10 +3710,10 @@ async def stream(websocket: WebSocket):
     viewer_plans[websocket] = plan
     viewer_notification_preferences[websocket] = await asyncio.to_thread(_notification_preferences_for_session, raw_session)
     viewer_user_ids[websocket] = str(access.get("user_id") or "")
-    free_assets = {"BTC", "ETH", "SOL"}
-    standard_assets = {"BTC", "ETH", "SOL", "XRP"}
-    free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT"}
-    standard_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
+    free_assets = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}
+    standard_assets = set(free_assets)
+    free_symbols = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT", "BNBUSDT", "HYPEUSDT"}
+    standard_symbols = set(free_symbols)
     def event_timeframe(event):
         raw_timeframe = event.get("timeframe", event.get("timeframe_minutes", 0))
         if isinstance(raw_timeframe, str) and raw_timeframe.strip().lower().endswith("m"):
