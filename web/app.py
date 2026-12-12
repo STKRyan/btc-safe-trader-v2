@@ -3619,11 +3619,22 @@ async def market_history(request: FastAPIRequest, symbol: str = "BTCUSDT", inter
 
 @app.get("/api/v1/snapshot")
 def snapshot(request: FastAPIRequest):
-    plan = _member_plan(request.cookies.get("obsidian_session", ""))
+    raw_session = request.cookies.get("obsidian_session", "")
+    access = _member_access(raw_session)
+    plan = access["plan"]
     payload = _snapshot_payload_for_plan(
         plan, latest_signals.values(), latest_spot.values(),
         latest_contracts.values(), latest_contract_books.values()
     )
+    if plan in ("premium", "insane"):
+        # Restore the same strategy board that the live WebSocket sends on connect.
+        # Keep member-specific paper overlays private to their owning account.
+        viewer_id = str(access.get("user_id") or "")
+        payload["strategy_updates"] = [
+            event for key, event in latest_strategy_updates.items()
+            if event.get("source") != "JARVIS_PRACTICE_WORKER"
+            or (viewer_id and key.startswith(viewer_id + ":"))
+        ]
     return {"ok": True, "last_event_at": last_event_at, **payload}
 
 @app.websocket("/api/v1/ingest")
