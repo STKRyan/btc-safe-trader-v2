@@ -297,3 +297,13 @@ body[data-plan="free"] .calls-layout{grid-template-columns:minmax(0,1.55fr) minm
 
 /* Independent 5m / 15m performance cards */
 .timeframe-performance{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 16px}.timeframe-performance-card{border:1px solid #273747;background:linear-gradient(135deg,#111923,#0a1119);border-radius:12px;padding:13px 15px;min-width:0}.timeframe-performance-card.priority{border-color:#36df8a;box-shadow:inset 0 0 22px rgba(40,220,130,.08),0 0 16px rgba(40,220,130,.08)}.timeframe-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#b9c8d8;font-size:10px;font-weight:800;letter-spacing:.12em}.timeframe-card-top b{font-size:22px;color:#45ef9a;letter-spacing:0}.timeframe-card-stats{font-size:12px;font-weight:800;color:#e8f0f7;margin-top:8px}.timeframe-performance-card small{display:block;color:#8798aa;font-size:9px;margin-top:5px;line-height:1.5}@media(max-width:560px){.timeframe-performance{grid-template-columns:1fr}.timeframe-performance-card.priority{order:-1}}
+
+/* Independent 5m and 15m candlestick charts for every supported crypto market. */
+.currency-board{margin:18px 0}.currency-chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.currency-chart-card{min-width:0;padding:13px;border:1px solid #26394b;border-radius:13px;background:linear-gradient(145deg,#101c2a,#0b1420)}
+.currency-chart-title,.currency-mini-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.currency-chart-title{margin-bottom:11px}.currency-chart-title>b{font:800 12px 'DM Mono';color:#e7eff8}.currency-chart-title>span,.currency-mini-head>span{font:9px 'DM Mono';color:#90a5ba}
+.currency-chart-pair{display:grid;grid-template-columns:1fr 1fr;gap:9px}.currency-mini-chart{min-width:0;padding:9px;border:1px solid #223448;border-radius:9px;background:#0a1420}
+.currency-mini-head>b{font:800 9px 'DM Mono';color:#a8c1d8}.currency-mini-chart canvas{display:block;width:100%;height:112px;margin-top:5px}
+.currency-mini-chart>small{display:block;min-height:22px;margin-top:3px;color:#8197aa;font:8px 'DM Mono';line-height:1.45}
+@media(max-width:760px){.currency-chart-grid{grid-template-columns:1fr}.currency-chart-card{padding:11px}.currency-mini-chart canvas{height:104px}}
