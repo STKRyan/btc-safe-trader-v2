@@ -3347,7 +3347,7 @@ def practice_performance(request: FastAPIRequest):
         raise FastAPIHTTPException(status_code=503, detail="Practice performance is temporarily unavailable")
 
 @app.get("/api/v1/jarvis/strategy-stats")
-async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = None):
+async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = None, timeframe: int | None = None):
     """Return the signed-in member's own persistent Jarvis strategy record."""
     from fastapi import HTTPException as FastAPIHTTPException
     raw_session = request.cookies.get("obsidian_session", "")
@@ -3372,13 +3372,13 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
                 ).fetchone()
                 if not user:
                     raise FastAPIHTTPException(status_code=401, detail="Session expired")
-                legacy = load_strategy_stats(conn, user[0], asset=asset)
+                legacy = load_strategy_stats(conn, user[0], asset=asset, timeframe=timeframe)
                 accounts = load_all_accounts(conn, user[0])
-                markets = {symbol: load_strategy_stats(conn, user[0], asset=symbol) for symbol in ASSETS}
+                markets = {symbol: load_strategy_stats(conn, user[0], asset=symbol, timeframe=timeframe) for symbol in ASSETS}
                 return legacy, accounts, markets
         stats, accounts, markets = await asyncio.to_thread(read)
         return {"ok": True, "scope": "member_private", "asset": asset.upper() if asset else "ALL",
-                "strategies": stats, "accounts": accounts, "markets": markets,
+                "timeframe": timeframe, "strategies": stats, "accounts": accounts, "markets": markets,
                 "learning_mode": "paper_outcomes_only",
                 "performance_reset": "full_historical_strategy_records_including_flips"}
     except HTTPException:
