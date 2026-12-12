@@ -2516,7 +2516,7 @@ def publish_worker_strategy_updates(updates, recipient_user_id=None, global_upda
         return False
     url = os.getenv(
         "OBSIDIAN_STRATEGY_PUBLISH_URL",
-        "https://jarvis-obsidian-web-new.onrender.com/api/v1/jarvis/worker-strategy-update",
+        "https://jarvis-enterprises-web.onrender.com/api/v1/jarvis/worker-strategy-update",
     ).strip()
     headers = {"User-Agent": "Jarvis-Strategy-Publisher/1.0", "Accept": "application/json",
                "Content-Type": "application/json"}
