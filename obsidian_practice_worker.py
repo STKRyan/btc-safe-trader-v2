@@ -2313,7 +2313,7 @@ def settle_member_paper_positions(conn):
                     except Exception:
                         reversal_cache[key] = None
                 reversal = reversal_cache[key]
-                reversal_minimum = 65.0 if str(strategy).lower() == "initial" else 80.0
+                reversal_minimum = 65.0 if str(strategy).lower() == "initial" else 72.0
                 if (reversal and reversal.get("direction") in ("UP", "DOWN")
                         and reversal.get("direction") != direction
                         and float(reversal.get("evidence_score") or 0) >= reversal_minimum
