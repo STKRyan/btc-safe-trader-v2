@@ -2596,7 +2596,6 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
             ("high_impact_news_risk", secondary.get("high_impact_news_risk")),
             ("existing_bot_conflict", secondary.get("bot_conflict")),
             ("opposing_venue", secondary.get("opposing_venue")),
-            ("high_flip_risk", flip_risk >= 60 and not confirmed_flip),
         ) if active_veto
     ]
     if veto_reasons:
