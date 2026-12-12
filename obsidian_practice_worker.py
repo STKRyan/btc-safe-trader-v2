@@ -2316,7 +2316,7 @@ def settle_member_paper_positions(conn):
                     except Exception:
                         reversal_cache[key] = None
                 reversal = reversal_cache[key]
-                reversal_minimum = 65.0 if str(strategy).lower() == "initial" else 72.0
+                reversal_minimum = 60.0 if str(strategy).lower() == "initial" else 72.0
                 if (reversal and reversal.get("direction") in ("UP", "DOWN")
                         and reversal.get("direction") != direction
                         and float(reversal.get("evidence_score") or 0) >= reversal_minimum
@@ -2563,7 +2563,8 @@ def initial_reversal_is_confirmed(previous_direction, evidence):
     # Confirmed reversal path: a fresh majority can correct the old call.
     # Do not require unanimity: one dissenting brain must not freeze a wrong side.
     # Hard safety vetoes above still block news, bot-conflict, and opposing-venue risk.
-    if active in (2, 3) and votes > active / 2 and votes >= 2 and score >= 65 and flip_risk < 60:
+    if (active in (2, 3) and votes > active / 2 and votes >= 2
+            and ((flip_risk >= 60 and score >= 60) or (flip_risk < 60 and score >= 65))):
         return True
 
     # A lone brain cannot reverse an existing call. Keep it under review until
@@ -2585,12 +2586,17 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
     score = float(evidence.get("evidence_score") or 0)
     secondary = evidence.get("secondary_veto") or {}
     flip_risk = float(evidence.get("flip_risk_meter_pct") or 0)
+    confirmed_flip = (
+        str(previous_direction or "").upper() in ("UP", "DOWN")
+        and str(previous_direction or "").upper() != str(evidence.get("direction") or "").upper()
+        and initial_reversal_is_confirmed(previous_direction, evidence)
+    )
     veto_reasons = [
         name for name, active_veto in (
             ("high_impact_news_risk", secondary.get("high_impact_news_risk")),
             ("existing_bot_conflict", secondary.get("bot_conflict")),
             ("opposing_venue", secondary.get("opposing_venue")),
-            ("high_flip_risk", flip_risk >= 60),
+            ("high_flip_risk", flip_risk >= 60 and not confirmed_flip),
         ) if active_veto
     ]
     if veto_reasons:
@@ -2611,7 +2617,7 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
     if is_lean:
         if votes < 1 or active < 1 or active > 3 or votes > active or score < 55:
             return False
-    elif votes < 2 or active < 2 or active > 3 or votes > active or votes <= active / 2 or score < 65:
+    elif votes < 2 or active < 2 or active > 3 or votes > active or votes <= active / 2 or score < (60 if confirmed_flip else 65):
         return False
     def compact_brain(report):
         report = report or {}
