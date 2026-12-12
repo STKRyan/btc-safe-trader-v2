@@ -2595,7 +2595,6 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
         name for name, active_veto in (
             ("high_impact_news_risk", secondary.get("high_impact_news_risk")),
             ("existing_bot_conflict", secondary.get("bot_conflict")),
-            ("opposing_venue", secondary.get("opposing_venue")),
         ) if active_veto
     ]
     if veto_reasons:
@@ -2641,6 +2640,7 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
     if time.time() - float(last_sent.get(cooldown_key, 0) or 0) < 30:
         return False
     risk = int(evidence.get("flip_risk_meter_pct") or 0)
+    venue_disagreement = bool(secondary.get("opposing_venue"))
     # Publish an explicit, non-executable reference plan with every initial call.
     # The entry is a spot reference only until a separate strategy trigger opens
     # a paper position; never imply that a signal event itself filled an order.
@@ -2683,9 +2683,11 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
         "initial_lean": is_lean,
         "initial_watch": is_watch,
         "initial_action": ("WATCH · WAITING FOR CONFIRMATION" if is_watch else
+                           "WATCH · VENUE DISAGREEMENT" if venue_disagreement else
                            "INITIAL OUTLOOK · LEAN · ENTRY WAITING" if is_lean else
                            "DIRECTION CONFIRMED · ENTRY WAITING"),
         "action": ("WATCH / NO TRADE" if is_watch else
+                   "WATCH / VENUE DISAGREEMENT" if venue_disagreement else
                    "INITIAL LEAN / ENTRY WAITING" if is_lean else
                    "WAIT / INITIAL DIRECTION"),
         "signal_confidence": score,
@@ -2707,12 +2709,15 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
         "sell_pressure_pct": sell_pressure_pct,
         "pressure_basis": "Average of live executed-flow and displayed-order-book imbalance; not win probability",
         "flip_risk": risk,
-        "market_status": ("LIVE INITIAL WATCH" if is_watch else "LIVE INITIAL LEAN" if is_lean else "LIVE THREE-BRAIN INITIAL"),
+        "market_status": ("LIVE INITIAL WATCH" if is_watch else "LIVE INITIAL · VENUE DISAGREEMENT" if venue_disagreement else "LIVE INITIAL LEAN" if is_lean else "LIVE THREE-BRAIN INITIAL"),
         "initial_status": ("WATCH · BRAIN CONFIRMATION PENDING" if is_watch else
+                           "WATCH · VENUE DISAGREEMENT · ENTRY BLOCKED" if venue_disagreement else
                            "INITIAL OUTLOOK · LEAN · ENTRY WAITING" if is_lean else
                            "CONFIRMED DIRECTION · ENTRY WAITING"),
-        "initial_reason": str(evidence.get("risk_reason") or ("One fresh high-quality brain supports this lean; entry remains separately gated." if is_lean else "Two or more fresh directional brains agree; entry remains a separate check."))[:240],
+        "initial_reason": ("A directional majority exists, but a venue disagrees. Keep this as a watch and do not enter until the conflict resolves." if venue_disagreement else
+                           str(evidence.get("risk_reason") or ("One fresh high-quality brain supports this lean; entry remains separately gated." if is_lean else "Two or more fresh directional brains agree; entry remains a separate check."))[:240]),
         "reason": ("Waiting for fresh independent chart, order-flow and context confirmation." if is_watch else
+                   "A majority supports this direction, but one venue disagrees. Treat it as a watch; no entry until evidence resolves." if venue_disagreement else
                    "Early chart/order-flow lean only. Wait for independent confirmation before entry." if is_lean else
                    "Initial direction confirmed by the live majority. This spot-market read is not a Polymarket contract entry."),
         "three_brains": brains,
