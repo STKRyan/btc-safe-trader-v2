@@ -44,6 +44,7 @@ from obsidian_risk_policy import (
     PAPER_STARTING_BALANCE, position_plan, daily_loss_limit_hit, reentry_allowed
 )
 from jarvis_market_vocabulary import annotate_market_language
+from kings_5_candle_method import analyze_five_candle
 from jarvis_strategy_accounts import (
     STRATEGIES as JARVIS_STRATEGIES, ensure_accounts as ensure_strategy_accounts,
     sync_closed_positions as sync_strategy_account_events,
@@ -2841,6 +2842,16 @@ def scan_member_auto_paper_trades(conn):
     ).fetchone() if owner_email else None
     owner_user_id = str(owner_row[0]) if owner_row else ""
     evidence_cache = {}
+    kings_five_candle_plans = {}
+    for kings_tf, kings_interval in ((5, "5m"), (15, "15m")):
+        try:
+            kings_rows = fetch_json("klines", {"symbol":"BTCUSDT","interval":kings_interval,"limit":40})
+            kings_five_candle_plans[kings_tf] = analyze_five_candle("BTC",kings_tf,kings_rows)
+            kp = kings_five_candle_plans[kings_tf]
+            print(f"KINGS_5_CANDLE_SCAN asset=BTC tf={kings_tf}m direction={kp.get('direction')} status={kp.get('status')}",flush=True)
+        except Exception as exc:
+            kings_five_candle_plans[kings_tf] = {"strategy":"KINGS_5_CANDLE","direction":"WAIT","action":"WAIT · FIVE-CANDLE FEED UNAVAILABLE","status":"WATCHING","evidence_pct":0,"flip_risk_pct":100,"entry_block_reason":f"Live feed unavailable ({type(exc).__name__})."}
+            print(f"KINGS_5_CANDLE_SCAN_RETRY tf={kings_tf}m error={type(exc).__name__}",flush=True)
     initial_direction_cache = {
         (asset, timeframe): latest_initial_direction(conn, asset, timeframe)
         for asset in MEMBER_ASSETS for timeframe in (5, 15)
@@ -2894,6 +2905,8 @@ def scan_member_auto_paper_trades(conn):
                 for asset in MEMBER_ASSETS
                 for timeframe in (5, 15)
             }
+            for kings_tf, kings_plan in kings_five_candle_plans.items():
+                strategy_display.setdefault(("BTC",kings_tf),{})["KINGS_5_CANDLE"] = dict(kings_plan)
             strategy_performance_cache = {}
             for tracked_strategy in ("initial", "scalp", "snipe", "flip"):
                 tracked_snapshot = strategy_account_snapshot(conn, user_id, tracked_strategy)
@@ -3382,6 +3395,8 @@ def scan_member_auto_paper_trades(conn):
                         "performance": strategy_performance_cache.get("initial", {}),
                     }
                 names = ["INITIAL"]
+                if display_asset=="BTC" and display_tf in (5,15):
+                    names.append("KINGS_5_CANDLE")
                 if str(member_plan).lower() in ("premium", "insane"):
                     if specialist_market_allowed(display_asset, display_tf):
                         names += ["SCALP"]
