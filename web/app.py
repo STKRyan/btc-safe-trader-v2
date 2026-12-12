@@ -184,7 +184,7 @@ async def require_member_for_market_data(request, call_next):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Sign in and verify your email to access Obsidian."}, status_code=401)
         plan = access["plan"]
-        path_requires_standard = path in ("/api/v1/practice/performance", "/api/v1/enterprise/paper/live", "/api/v1/enterprise/paper/engine") or path.startswith("/api/v1/paper/")
+        path_requires_standard = path in ("/api/v1/practice/performance", "/api/v1/enterprise/paper/live", "/api/v1/enterprise/paper/engine", "/api/v1/enterprise/paper/timeframe-stats") or path.startswith("/api/v1/paper/")
         path_requires_premium = (
             path in ("/api/v1/market/research", "/api/v1/commodities/15m",
                      "/api/v1/research", "/api/v1/parlays/games", "/api/v1/parlays/status")
@@ -3084,6 +3084,68 @@ def enterprise_paper_engine(request: FastAPIRequest):
     except Exception as exc:
         print("Enterprise member paper ledger unavailable: " + type(exc).__name__, flush=True)
         raise FastAPIHTTPException(status_code=503, detail="Your live member paper ledger is temporarily unavailable.")
+
+
+@app.get("/api/v1/enterprise/paper/timeframe-stats")
+def enterprise_paper_timeframe_stats(request: FastAPIRequest):
+    """Separate 5m and 15m measured outcomes across the shared paper engine."""
+    from fastapi import HTTPException as FastAPIHTTPException
+    access = _member_access(request.cookies.get("obsidian_session", ""))
+    if not access.get("valid"):
+        raise FastAPIHTTPException(status_code=401, detail="Sign in to view timeframe performance.")
+    if access.get("plan") not in ("standard", "premium", "insane"):
+        raise FastAPIHTTPException(status_code=403, detail="Timeframe performance is available with Standard and above.")
+    if not DATABASE_URL:
+        raise FastAPIHTTPException(status_code=503, detail="Paper performance database is not configured.")
+    try:
+        import psycopg
+        with psycopg.connect(DATABASE_URL, connect_timeout=4) as conn:
+            run = conn.execute("""
+                SELECT run_id,status,started_at FROM obsidian_practice_runs
+                WHERE status='running' ORDER BY started_at DESC LIMIT 1
+            """).fetchone()
+            if not run:
+                run = conn.execute("""
+                    SELECT run_id,status,started_at FROM obsidian_practice_runs
+                    ORDER BY started_at DESC LIMIT 1
+                """).fetchone()
+            if not run:
+                return {"ok": True, "paper_only": True, "timeframes": {
+                    "5": {"wins": 0, "losses": 0, "flips": 0, "ties": 0, "open": 0, "win_rate": None, "directional_win_rate": None},
+                    "15": {"wins": 0, "losses": 0, "flips": 0, "ties": 0, "open": 0, "win_rate": None, "directional_win_rate": None}
+                }}
+            run_id,status,started_at = run
+            rows = conn.execute("""
+                SELECT timeframe_minutes,
+                  count(*) FILTER (WHERE outcome='WIN') AS wins,
+                  count(*) FILTER (WHERE outcome='LOSS') AS losses,
+                  count(*) FILTER (WHERE outcome='FLIP') AS flips,
+                  count(*) FILTER (WHERE outcome='TIE') AS ties,
+                  count(*) FILTER (WHERE outcome IS NULL) AS open_count
+                FROM obsidian_practice_calls
+                WHERE run_id=%s AND timeframe_minutes IN (5,15)
+                GROUP BY timeframe_minutes
+            """, (run_id,)).fetchall()
+        result = {}
+        for tf in (5, 15):
+            row = next((r for r in rows if int(r[0]) == tf), None)
+            wins,losses,flips,ties,opened = ([int(x or 0) for x in row[1:]] if row else [0,0,0,0,0])
+            decided = wins + losses
+            result[str(tf)] = {
+                "wins": wins, "losses": losses, "flips": flips, "ties": ties, "open": opened,
+                "settled_directional": decided,
+                "win_rate": round(100.0*wins/decided,1) if decided else None,
+                "flip_rate": round(100.0*flips/(wins+losses+flips),1) if wins+losses+flips else None,
+                "current_win_streak": None, "best_win_streak": None
+            }
+        return {"ok": True, "paper_only": True, "run": {"status": status, "started_at": started_at.isoformat() if started_at else None},
+                "timeframes": result,
+                "basis": "Shared paper-engine settled outcomes across all configured assets; win rate = WIN/(WIN+LOSS); FLIP and TIE are separate."}
+    except FastAPIHTTPException:
+        raise
+    except Exception as exc:
+        print("Jarvis timeframe performance unavailable: " + type(exc).__name__, flush=True)
+        raise FastAPIHTTPException(status_code=503, detail="Timeframe performance is temporarily unavailable.")
 
 
 @app.get("/api/v1/practice/performance")
