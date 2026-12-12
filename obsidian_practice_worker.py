@@ -2850,18 +2850,23 @@ def scan_member_auto_paper_trades(conn):
             kp = kings_five_candle_plans[kings_tf]
             if kp.get("direction") in ("UP", "DOWN"):
                 veto_review = challenge_brain("BTC", {"price": float(kings_rows[-2][4])})
-                veto_side = str(veto_review.get("decision") or "VETO").upper()
-                if veto_side == "VETO" or veto_side != kp["direction"]:
+                veto_side = str(veto_review.get("decision") or "WAIT").upper()
+                # A peer may veto only with a fresh, explicit opposing direction.
+                # An unavailable/neutral peer abstains; it does not impose a hidden majority gate.
+                if veto_side in ("UP", "DOWN") and veto_side != kp["direction"]:
                     kp = dict(kp)
                     kp.update({
                         "direction":"WAIT", "action":"WAIT · OTHER-BRAIN VETO",
                         "status":"VETOED · PAPER ENTRY BLOCKED", "planned_entry_price":None,
                         "planned_target_price":None, "planned_stop_price":None,
-                        "entry_block_reason":str(veto_review.get("reason") or "Independent veto review blocked the setup.")[:220],
+                        "entry_price":None, "target_price":None, "stop_price":None,
+                        "entry_block_reason":str(veto_review.get("reason") or "Independent brain confirmed the opposing direction.")[:220],
                         "veto_source":veto_review.get("source","COINBASE"),
                     })
                     kings_five_candle_plans[kings_tf] = kp
                     print(f"KINGS_5_CANDLE_VETO tf={kings_tf}m source={veto_review.get('source')} reason={str(veto_review.get('reason') or veto_side)[:120]}",flush=True)
+                else:
+                    print(f"KINGS_5_CANDLE_PEER_REVIEW tf={kings_tf}m result={veto_side} action={'CONFIRM' if veto_side == kp['direction'] else 'ABSTAIN_NO_VETO'}",flush=True)
             print(f"KINGS_5_CANDLE_SCAN asset=BTC tf={kings_tf}m direction={kp.get('direction')} status={kp.get('status')}",flush=True)
         except Exception as exc:
             kings_five_candle_plans[kings_tf] = {"strategy":"KINGS_5_CANDLE","direction":"WAIT","action":"WAIT · FIVE-CANDLE FEED UNAVAILABLE","status":"WATCHING","evidence_pct":0,"flip_risk_pct":100,"entry_block_reason":f"Live feed unavailable ({type(exc).__name__})."}
@@ -3471,6 +3476,77 @@ def scan_member_auto_paper_trades(conn):
             )
 
 
+def kings_five_candle_background_loop():
+    """Independently evaluate and publish King's method once per completed BTC candle."""
+    last_completed = {}
+    while not STOP:
+        for timeframe, interval in ((5, "5m"), (15, "15m")):
+            if STOP:
+                break
+            try:
+                rows = fetch_json("klines", {"symbol": "BTCUSDT", "interval": interval, "limit": 40})
+                if not isinstance(rows, list) or len(rows) < 30:
+                    plan = {
+                        "strategy": "KINGS_5_CANDLE", "direction": "WAIT",
+                        "action": "WAIT · CANDLE HISTORY WARMING",
+                        "status": "WATCHING", "evidence_pct": 0, "flip_risk_pct": 100,
+                        "reason": "Waiting for at least 30 BTC candles before evaluating the five-candle structure.",
+                        "entry_block_reason": "Candle history is warming; no paper entry is allowed.",
+                    }
+                    candle_key = "warming"
+                else:
+                    completed = rows[-2]
+                    candle_key = str(completed[6])
+                    if last_completed.get(timeframe) == candle_key:
+                        continue
+                    plan = analyze_five_candle("BTC", timeframe, rows)
+                    if plan.get("direction") in ("UP", "DOWN"):
+                        peer = challenge_brain("BTC", {"price": float(completed[4])})
+                        peer_side = str(peer.get("decision") or "WAIT").upper()
+                        if peer_side in ("UP", "DOWN") and peer_side != plan["direction"]:
+                            plan = dict(plan)
+                            plan.update({
+                                "direction": "WAIT", "action": "WAIT · OTHER-BRAIN VETO",
+                                "status": "VETOED · PAPER ENTRY BLOCKED",
+                                "entry_price": None, "target_price": None, "stop_price": None,
+                                "planned_entry_price": None, "planned_target_price": None,
+                                "planned_stop_price": None,
+                                "entry_block_reason": str(peer.get("reason") or "Independent brain confirmed the opposing direction.")[:220],
+                                "veto_source": peer.get("source", "COINBASE"),
+                            })
+                            print(f"KINGS_5_CANDLE_VETO tf={timeframe}m source={peer.get('source')} reason={str(peer.get('reason') or peer_side)[:120]}", flush=True)
+                        else:
+                            print(f"KINGS_5_CANDLE_PEER_REVIEW tf={timeframe}m result={peer_side} action={'CONFIRM' if peer_side == plan['direction'] else 'ABSTAIN_NO_VETO'}", flush=True)
+                    plan = dict(plan)
+                    plan["reason"] = str(plan.get("reason") or plan.get("entry_block_reason") or "Five-candle structure evaluated from completed candles.")[:240]
+                    plan["relative_volume"] = plan.get("volume_ratio")
+                last_completed[timeframe] = candle_key
+                print(
+                    f"KINGS_5_CANDLE_SCAN asset=BTC tf={timeframe}m direction={plan.get('direction')} "
+                    f"status={plan.get('status')} candle_close={candle_key}",
+                    flush=True,
+                )
+                sent = publish_worker_strategy_updates(
+                    [{"asset": "BTC", "timeframe": timeframe, "strategies": [plan]}],
+                    global_update=True,
+                )
+                print(
+                    f"KINGS_5_CANDLE_PUBLISH tf={timeframe}m success={str(bool(sent)).lower()} "
+                    f"direction={plan.get('direction')}",
+                    flush=True,
+                )
+            except Exception as exc:
+                print(
+                    f"KINGS_5_CANDLE_LOOP_RETRY tf={timeframe}m error={type(exc).__name__} "
+                    f"message={str(exc)[:160]}",
+                    flush=True,
+                )
+        for _ in range(5):
+            if STOP:
+                return
+            time.sleep(1)
+
+
 def member_paper_background_loop():
     """Run member paper accounts under a lock independent of the global test run."""
     while not STOP:
@@ -3739,6 +3815,7 @@ def main():
         # research/member background loops. During Render rolling deploys,
         # standby instances wait here instead of duplicating provider traffic.
         threading.Thread(target=market_research_refresh_loop, name="obsidian-web-research", daemon=True).start()
+        threading.Thread(target=kings_five_candle_background_loop, name="jarvis-kings-five-candle", daemon=True).start()
         threading.Thread(target=member_paper_background_loop, name="obsidian-member-paper", daemon=True).start()
         # Archive a prior run before this new test token; later restarts keep the current token.
         if FRESH_RUN and LAUNCH_TOKEN:
