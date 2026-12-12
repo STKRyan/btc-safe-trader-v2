@@ -68,6 +68,55 @@
         <article class="metric"><span>ORDER FLOW</span><b id="flow-value">—</b><small id="flow-note">Bid / ask pressure</small></article>
         <article class="metric"><span>WHALE ACTIVITY</span><b id="whale-value">—</b><small id="whale-note">Executed large trades</small></article>
       </section>
+      <section class="panel currency-board" id="currency-board">
+        <div class="panel-head"><div><span class="eyebrow">SEVEN-MARKET LIVE CHART GRID</span><h2>Every currency · 5M + 15M</h2></div><span class="source-tag" id="board-refresh-state">UPDATING EVERY 5 SEC</span></div>
+        <p class="radar-note">Each chart is isolated to its own currency and market window. Candles are exchange OHLC data; the latest candle may still be forming. Chart refresh is independent of the signal timer.</p>
+        <div class="currency-chart-grid" id="currency-chart-grid">
+          <article class="currency-chart-card" data-board-asset="BTC">
+            <div class="currency-chart-title"><b>BTC / USDT</b><span id="board-BTC-price">Waiting for feed</span></div>
+            <div class="currency-chart-pair">
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>5 MIN MARKET</b><span id="board-BTC-5m-time">—</span></div><canvas id="board-BTC-5m" aria-label="BTC 5-minute candlestick chart"></canvas><small id="board-BTC-5m-state">Waiting for verified candles</small></div>
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>15 MIN MARKET</b><span id="board-BTC-15m-time">—</span></div><canvas id="board-BTC-15m" aria-label="BTC 15-minute candlestick chart"></canvas><small id="board-BTC-15m-state">Waiting for verified candles</small></div>
+            </div>
+          </article><article class="currency-chart-card" data-board-asset="ETH">
+            <div class="currency-chart-title"><b>ETH / USDT</b><span id="board-ETH-price">Waiting for feed</span></div>
+            <div class="currency-chart-pair">
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>5 MIN MARKET</b><span id="board-ETH-5m-time">—</span></div><canvas id="board-ETH-5m" aria-label="ETH 5-minute candlestick chart"></canvas><small id="board-ETH-5m-state">Waiting for verified candles</small></div>
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>15 MIN MARKET</b><span id="board-ETH-15m-time">—</span></div><canvas id="board-ETH-15m" aria-label="ETH 15-minute candlestick chart"></canvas><small id="board-ETH-15m-state">Waiting for verified candles</small></div>
+            </div>
+          </article><article class="currency-chart-card" data-board-asset="SOL">
+            <div class="currency-chart-title"><b>SOL / USDT</b><span id="board-SOL-price">Waiting for feed</span></div>
+            <div class="currency-chart-pair">
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>5 MIN MARKET</b><span id="board-SOL-5m-time">—</span></div><canvas id="board-SOL-5m" aria-label="SOL 5-minute candlestick chart"></canvas><small id="board-SOL-5m-state">Waiting for verified candles</small></div>
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>15 MIN MARKET</b><span id="board-SOL-15m-time">—</span></div><canvas id="board-SOL-15m" aria-label="SOL 15-minute candlestick chart"></canvas><small id="board-SOL-15m-state">Waiting for verified candles</small></div>
+            </div>
+          </article><article class="currency-chart-card" data-board-asset="XRP">
+            <div class="currency-chart-title"><b>XRP / USDT</b><span id="board-XRP-price">Waiting for feed</span></div>
+            <div class="currency-chart-pair">
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>5 MIN MARKET</b><span id="board-XRP-5m-time">—</span></div><canvas id="board-XRP-5m" aria-label="XRP 5-minute candlestick chart"></canvas><small id="board-XRP-5m-state">Waiting for verified candles</small></div>
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>15 MIN MARKET</b><span id="board-XRP-15m-time">—</span></div><canvas id="board-XRP-15m" aria-label="XRP 15-minute candlestick chart"></canvas><small id="board-XRP-15m-state">Waiting for verified candles</small></div>
+            </div>
+          </article><article class="currency-chart-card" data-board-asset="DOGE">
+            <div class="currency-chart-title"><b>DOGE / USDT</b><span id="board-DOGE-price">Waiting for feed</span></div>
+            <div class="currency-chart-pair">
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>5 MIN MARKET</b><span id="board-DOGE-5m-time">—</span></div><canvas id="board-DOGE-5m" aria-label="DOGE 5-minute candlestick chart"></canvas><small id="board-DOGE-5m-state">Waiting for verified candles</small></div>
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>15 MIN MARKET</b><span id="board-DOGE-15m-time">—</span></div><canvas id="board-DOGE-15m" aria-label="DOGE 15-minute candlestick chart"></canvas><small id="board-DOGE-15m-state">Waiting for verified candles</small></div>
+            </div>
+          </article><article class="currency-chart-card" data-board-asset="BNB">
+            <div class="currency-chart-title"><b>BNB / USDT</b><span id="board-BNB-price">Waiting for feed</span></div>
+            <div class="currency-chart-pair">
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>5 MIN MARKET</b><span id="board-BNB-5m-time">—</span></div><canvas id="board-BNB-5m" aria-label="BNB 5-minute candlestick chart"></canvas><small id="board-BNB-5m-state">Waiting for verified candles</small></div>
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>15 MIN MARKET</b><span id="board-BNB-15m-time">—</span></div><canvas id="board-BNB-15m" aria-label="BNB 15-minute candlestick chart"></canvas><small id="board-BNB-15m-state">Waiting for verified candles</small></div>
+            </div>
+          </article><article class="currency-chart-card" data-board-asset="HYPE">
+            <div class="currency-chart-title"><b>HYPE / USDT</b><span id="board-HYPE-price">Waiting for feed</span></div>
+            <div class="currency-chart-pair">
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>5 MIN MARKET</b><span id="board-HYPE-5m-time">—</span></div><canvas id="board-HYPE-5m" aria-label="HYPE 5-minute candlestick chart"></canvas><small id="board-HYPE-5m-state">Waiting for verified candles</small></div>
+              <div class="currency-mini-chart"><div class="currency-mini-head"><b>15 MIN MARKET</b><span id="board-HYPE-15m-time">—</span></div><canvas id="board-HYPE-15m" aria-label="HYPE 15-minute candlestick chart"></canvas><small id="board-HYPE-15m-state">Waiting for verified candles</small></div>
+            </div>
+          </article>
+        </div>
+      </section>
       <div class="dashboard-grid">
         <section class="panel chart-panel">
           <div class="panel-head"><div><span class="eyebrow">PRICE ACTION · CANDLESTICK VIEW</span><h2>Market chart <span class="chart-live">LIVE</span></h2></div><div class="chart-tools"><button class="active" data-chart-interval="5m">5M</button><button data-chart-interval="15m">15M</button></div></div>
