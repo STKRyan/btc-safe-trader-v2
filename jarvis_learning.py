@@ -402,7 +402,7 @@ def strategy_learning_gate(conn, user_id, asset, timeframe, strategy, minimum_sa
     return rate >= 50.0, sample, round(rate, 1)
 
 
-def load_strategy_stats(conn, user_id, asset=None):
+def load_strategy_stats(conn, user_id, asset=None, timeframe=None):
     # Reconcile missing legacy settlements before reading market scoreboards.
     # Existing journal rows are immutable; inserts are idempotent and preserve outcomes.
     from jarvis_strategy_accounts import ensure_accounts
@@ -416,6 +416,9 @@ def load_strategy_stats(conn, user_id, asset=None):
         if asset:
             where += " AND j.asset=%s"
             params.append(str(asset).upper())
+        if timeframe is not None:
+            where += " AND j.timeframe_minutes=%s"
+            params.append(int(timeframe))
         rows = conn.execute(
             f"SELECT j.outcome FROM jarvis_strategy_journal j "
             f"JOIN jarvis_strategy_accounts a ON a.user_id=j.user_id AND a.strategy=lower(j.strategy) "
