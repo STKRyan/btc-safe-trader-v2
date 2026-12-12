@@ -2582,12 +2582,12 @@ def initial_reversal_is_confirmed(previous_direction, evidence):
     # Confirmed reversal path: a fresh majority can correct the old call.
     # Do not require unanimity: one dissenting brain must not freeze a wrong side.
     # Hard safety vetoes above still block news, bot-conflict, and opposing-venue risk.
-    if (active in (2, 3) and votes > active / 2 and votes >= 2
-            and flip_risk >= 60 and score >= 60):
+    # A reversal is higher risk than holding the current call. Require all
+    # three independent brains to be live and unanimous, plus stronger evidence.
+    # This prevents a 2-of-3 majority from forcing a flip in a noisy market.
+    if active == 3 and votes == 3 and flip_risk >= 70 and score >= 75:
         return True
 
-    # A lone brain cannot reverse an existing call. Keep it under review until
-    # at least two independent brains establish a majority; this avoids noisy flips. 
     return False
 
 
@@ -2634,7 +2634,14 @@ def publish_initial_market_call(asset, timeframe, evidence, previous_direction=N
     if is_lean:
         if votes < 1 or active < 1 or active > 3 or votes > active or score < 55:
             return False
-    elif votes < 2 or active < 2 or active > 3 or votes > active or votes <= active / 2 or score < (60 if confirmed_flip else 65):
+    elif active != 3 or votes != 3 or score < 75:
+        # Confirmed initial calls require unanimous, fresh 3-brain agreement.
+        # Missing/stale brains abstain; they never count as supporting votes.
+        print(
+            f"JARVIS_INITIAL_VETO asset={asset} tf={timeframe}m "
+            f"reason=unanimous_confirmation_required votes={votes}/{active} score={score:.1f}",
+            flush=True,
+        )
         return False
     def compact_brain(report):
         report = report or {}
