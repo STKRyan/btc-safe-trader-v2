@@ -239,12 +239,42 @@ def evaluate_five_candle_method(asset: str, timeframe_minutes: int,
                 "market_structure": market, "evidence": reasons}
 
     context = shared_intelligence if isinstance(shared_intelligence, dict) else {}
+    # The other brains are consulted as independent risk reviewers, not voters.
+    # A different directional opinion is recorded as dissent, never as an
+    # automatic veto. Only an explicit, reasoned hard-veto blocks this strategy.
+    reports = context.get("other_brain_reviews") or context.get("brain_reviews") or []
+    if isinstance(reports, dict):
+        reports = list(reports.values())
+    consulted, dissent, vetoes = [], [], []
+    for report in reports if isinstance(reports, list) else []:
+        if not isinstance(report, dict):
+            continue
+        name = str(report.get("name") or report.get("brain") or "OTHER_BRAIN")
+        review_side = str(report.get("side") or report.get("direction") or "").upper()
+        consulted.append(name)
+        if review_side in {"BUY", "SELL", "UP", "DOWN"}:
+            normalized = "BUY" if review_side in {"BUY", "UP"} else "SELL"
+            if normalized != side:
+                dissent.append({"brain": name, "side": normalized,
+                                "reason": str(report.get("reason") or "")[:240]})
+        if report.get("hard_veto") is True or report.get("veto") is True:
+            reason = str(report.get("veto_reason") or report.get("reason") or "").strip()
+            if reason:
+                vetoes.append({"brain": name, "reason": reason[:240]})
+    review = {"consulted_brains": consulted, "dissent": dissent,
+              "vetoes": vetoes, "decision_owner": "KINGS_5_CANDLE"}
     if context.get("feed_fresh") is False or context.get("liquidity_ok") is False:
-        return {"status": "NO_CALL", "reason": "Shared intelligence veto: stale feed or poor liquidity",
-                "strategy": "KINGS_5_CANDLE", "candidate_side": side, "market_structure": market}
+        return {"status": "NO_CALL", "reason": "Safety veto: stale feed or poor liquidity",
+                "strategy": "KINGS_5_CANDLE", "candidate_side": side,
+                "brain_review": review, "market_structure": market}
     if context.get("event_risk") == "high":
         return {"status": "NO_CALL", "reason": "High event risk; wait for a cleaner setup",
-                "strategy": "KINGS_5_CANDLE", "candidate_side": side, "market_structure": market}
+                "strategy": "KINGS_5_CANDLE", "candidate_side": side,
+                "brain_review": review, "market_structure": market}
+    if vetoes:
+        return {"status": "NO_CALL", "reason": "Explicit safety veto from consulted brain(s)",
+                "strategy": "KINGS_5_CANDLE", "candidate_side": side,
+                "brain_review": review, "market_structure": market}
 
     # Snipe needs a strong close and volume expansion plus a structural trigger.
     structural_trigger = market["support_rejection"] or market["resistance_rejection"] or market["bullish_liquidity_sweep"] or market["bearish_liquidity_sweep"] or market["breakout_up"] or market["breakout_down"]
@@ -269,6 +299,7 @@ def evaluate_five_candle_method(asset: str, timeframe_minutes: int,
         "volume_ratio": round(trigger_vol_ratio, 3), "body_strength": round(body_strength, 3),
         "bull_score": bull_score, "bear_score": bear_score,
         "market_structure": market, "evidence": reasons,
+        "brain_review": review,
         "reward_to_risk": round(reward_multiple, 2),
         "explanation": "Five closed BTC 15m candles trigger the setup; swing support/resistance, rejections, sweeps, breakouts, retests and risk filters confirm or veto it.",
         "paper_only": True,
