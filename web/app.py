@@ -2568,7 +2568,7 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
     if not isinstance(updates, list) or not updates or len(updates) > 14:
         raise FastAPIHTTPException(status_code=400, detail="Strategy market updates are invalid")
     allowed_assets = {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}
-    allowed_strategies = {"INITIAL", "SCALP", "SNIPE", "FLIP"}
+    allowed_strategies = {"INITIAL", "SCALP", "SNIPE", "FLIP", "KINGS_5_CANDLE"}
     results = []
     for update in updates:
         if not isinstance(update, dict):
@@ -2581,7 +2581,7 @@ async def ingest_jarvis_worker_strategy_update(request: FastAPIRequest):
         if asset not in allowed_assets or timeframe not in (5, 15):
             continue
         plans = update.get("strategies")
-        if not isinstance(plans, list) or len(plans) > 4:
+        if not isinstance(plans, list) or len(plans) > 5:
             continue
         safe_plans = []
         for plan in plans:
