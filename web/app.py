@@ -3362,7 +3362,7 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
     elif plan == "standard":
         visible_assets = tuple(_STANDARD_MARKET_OVERVIEW_SYMBOLS)
     else:
-        visible_assets = tuple(ASSETS)
+        visible_assets = tuple(_PREMIUM_MARKET_OVERVIEW_SYMBOLS)
     requested_asset = str(asset or "BTC").upper()
     if requested_asset not in visible_assets:
         raise FastAPIHTTPException(status_code=403, detail="Strategy history for this market is not included in your current plan.")
