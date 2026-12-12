@@ -1214,9 +1214,12 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         "confidence": float(brain2.get("evidence_quality") or 0),
         "evidence_quality": float(brain2.get("evidence_quality") or 0),
         "reason": brain2.get("reason"),
+        "five_candle": brain2.get("five_candle"),
+        "five_candle_direction": brain2.get("five_candle_direction"),
         "snipe_candidate": bool(brain2.get("snipe_candidate")),
         "snipe_evidence": {
             "sweep": brain2.get("sweep"),
+            "five_candle": brain2.get("five_candle"),
             "rsi": brain2.get("rsi"),
             "macd": brain2.get("macd"),
             "checks": brain2.get("checks"),
