@@ -12,6 +12,7 @@ from datetime import datetime, timezone, date
 from pathlib import Path
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request as FastAPIRequest, HTTPException
 from research_auth import internal_research_authorized
+from orderbook_aggregator import orderbook_snapshot
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from urllib.request import Request, urlopen
@@ -197,7 +198,7 @@ async def require_member_for_market_data(request, call_next):
             from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Gold and Silver market data are available with Standard and above."}, status_code=403)
         if path.startswith("/api/v1/") and plan == "free" and path not in (
-            "/api/v1/market/overview", "/api/v1/market/history", "/api/v1/health",
+            "/api/v1/market/overview", "/api/v1/market/history", "/api/v1/market/orderbooks", "/api/v1/health",
             "/api/v1/snapshot", "/api/v1/sports/catalog", "/api/v1/jarvis/strategy-stats"
         ) and not path.startswith(("/api/v1/auth/", "/api/v1/billing/")):
             from fastapi.responses import JSONResponse
@@ -3616,6 +3617,19 @@ async def commodities_15m():
     _commodity_market_cache = (now, payload)
     return payload
 
+
+@app.get("/api/v1/market/orderbooks")
+async def market_orderbooks(request: FastAPIRequest, asset: str = "BTC"):
+    """Five independent public Level-2 books; unavailable venues are explicit."""
+    asset = str(asset or "BTC").upper().strip()
+    if asset not in {"BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE"}:
+        raise HTTPException(status_code=400, detail="Unsupported market")
+    try:
+        payload = await asyncio.to_thread(orderbook_snapshot, asset)
+        return payload
+    except Exception as exc:
+        print("Jarvis multi-venue order book unavailable: " + type(exc).__name__, flush=True)
+        raise HTTPException(status_code=503, detail="Order-book sources are temporarily unavailable")
 
 @app.get("/api/v1/market/history")
 async def market_history(request: FastAPIRequest, symbol: str = "BTCUSDT", interval: str = "1m", limit: int = 500):
