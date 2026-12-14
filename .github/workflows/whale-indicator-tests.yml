@@ -1,0 +1,39 @@
+name: Whale indicator active-service checks
+
+on:
+  pull_request:
+    branches:
+      - fix/jarvis-calls-channel-lock
+    paths:
+      - "web/index.html"
+      - "web/assets/whale-indicator.js"
+      - "web/assets/whale-indicator.css"
+      - "tests/test_whale_indicator.py"
+      - ".github/workflows/whale-indicator-tests.yml"
+  push:
+    branches:
+      - fix/jarvis-calls-channel-lock
+    paths:
+      - "web/index.html"
+      - "web/assets/whale-indicator.js"
+      - "web/assets/whale-indicator.css"
+      - "tests/test_whale_indicator.py"
+      - ".github/workflows/whale-indicator-tests.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check browser JavaScript syntax
+        run: node --check web/assets/whale-indicator.js
+      - name: Check dashboard HTML integration
+        run: python -m unittest discover -s tests -p "test_whale_indicator.py" -v
+      - name: Compile FastAPI application
+        run: python -m py_compile web/app.py
