@@ -530,6 +530,7 @@ def _market_data_publisher_worker():
 
 def publish_market_data(asset, exchange, coinbase):
     """Queue one canonical multi-timeframe market snapshot without blocking the scan loop."""
+    global _MARKET_DATA_WORKERS_STARTED
     if not JARVIS_MARKET_DATA_URL or not JARVIS_MARKET_DATA_TOKEN:return
     asset=str(asset).upper()
     stamp=time.time()
@@ -546,7 +547,6 @@ def publish_market_data(asset, exchange, coinbase):
             "exchange":exchange or {},"coinbase":coinbase or {}
         }
         if not _MARKET_DATA_WORKERS_STARTED:
-            global _MARKET_DATA_WORKERS_STARTED
             _MARKET_DATA_WORKERS_STARTED=True
             for index in range(3):
                 threading.Thread(target=_market_data_publisher_worker,daemon=True,
