@@ -8,6 +8,8 @@ on:
       - "jarvis_event_router.py"
       - "jarvis_voice_service.py"
       - "requirements.txt"
+      - "requirements-voice.txt"
+      - "Dockerfile.voice"
       - "tests/test_jarvis_event_router.py"
       - ".github/workflows/original-btc-paper-bot.yml"
   schedule:
