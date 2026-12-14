@@ -62,3 +62,7 @@ services:
         value: "30"
       - key: DISCORD_WEBHOOK_URL
         sync: false
+      - key: JARVIS_SIGNAL_WEBHOOK_URL
+        sync: false
+      - key: JARVIS_SIGNAL_WEBHOOK_TOKEN
+        sync: false
