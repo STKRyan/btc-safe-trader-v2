@@ -1,0 +1,18 @@
+.whale-panel{margin:14px 0 18px;padding:clamp(13px,2vw,19px);min-width:0;border:1px solid rgba(104,222,255,.24);border-radius:16px;background:linear-gradient(145deg,rgba(12,27,43,.84),rgba(4,10,19,.88));box-shadow:inset 0 1px rgba(255,255,255,.04),0 14px 36px rgba(0,0,0,.3);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);overflow:hidden}
+.whale-head,.whale-identity,.whale-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0}
+.whale-identity{justify-content:flex-start}.whale-glyph{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:13px;background:rgba(104,222,255,.09);border:1px solid rgba(104,222,255,.22);font-size:24px}
+.whale-heading h3{margin:0;color:#eaf8ff;font-size:14px;letter-spacing:.13em}.whale-subtitle,.whale-kicker{font-size:9px;letter-spacing:.1em;color:#91a9bd}.whale-subtitle{margin:4px 0 0}
+.whale-status{font-size:8px;letter-spacing:.08em;color:#83e6c2;border:1px solid rgba(91,226,180,.25);background:rgba(30,170,130,.08);padding:6px 8px;border-radius:99px;white-space:nowrap}
+.whale-primary{display:flex;flex-direction:column;justify-content:center;gap:7px;margin-top:14px;padding:13px;border:1px solid rgba(133,174,207,.16);border-radius:12px;background:rgba(2,8,16,.4);min-width:0}
+.whale-direction{font-size:clamp(16px,2vw,21px);letter-spacing:.06em;overflow-wrap:anywhere}.whale-note{margin:0;color:#a9bbcb;font-size:11px;line-height:1.5}
+.whale-primary.bullish{border-color:rgba(0,209,154,.38);box-shadow:inset 3px 0 #00d19a}.whale-primary.bullish .whale-direction{color:#48e0b4}
+.whale-primary.bearish{border-color:rgba(255,85,112,.38);box-shadow:inset 3px 0 #ff5570}.whale-primary.bearish .whale-direction{color:#ff7188}
+.whale-primary.neutral{box-shadow:inset 3px 0 #9d4edd}.whale-primary.neutral .whale-direction{color:#c69aff}
+.whale-primary.unknown{box-shadow:inset 3px 0 #91a0b4}.whale-primary.unknown .whale-direction{color:#a8b5c4}
+.whale-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:9px;min-width:0}
+.whale-metric{display:flex;flex-direction:column;justify-content:center;gap:7px;min-width:0;padding:11px;border:1px solid rgba(133,174,207,.14);border-radius:10px;background:rgba(2,8,16,.38)}
+.whale-metric b{font-size:clamp(11px,1.4vw,15px);color:#e5f4ff;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.whale-footer{flex-wrap:wrap;margin-top:12px;color:#8499ad;font-size:8px;letter-spacing:.04em}
+@media(max-width:720px){.whale-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.whale-head{align-items:flex-start}.whale-status{font-size:7px}}
+@media(max-width:390px){.whale-panel{padding:11px}.whale-metrics{grid-template-columns:1fr}.whale-metric{flex-direction:row;align-items:center;justify-content:space-between}.whale-footer{align-items:flex-start;flex-direction:column}.whale-glyph{width:38px;height:38px;flex-basis:38px}}
+@media(prefers-reduced-motion:reduce){.whale-panel *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
