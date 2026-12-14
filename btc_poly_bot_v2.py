@@ -2071,7 +2071,7 @@ def update_dashboard(conn: sqlite3.Connection, tech: dict, opinions: dict, opini
         print(f"Discord dashboard update failed: {type(exc).__name__}: {exc}")
 
 
-def update_btc_channel_message(conn: sqlite3.Connection, webhook_env: str, state_prefix: str, embed: dict, interval: int) -> None:
+def update_btc_channel_message(conn: sqlite3.Connection, state_prefix: str, embed: dict, interval: int) -> None:
     """Create a channel message once, then edit it at a controlled cadence."""
     webhook = verified_jarvis_calls_webhook()
     logged_key = state_prefix + "_missing_webhook_logged"
@@ -2082,7 +2082,7 @@ def update_btc_channel_message(conn: sqlite3.Connection, webhook_env: str, state
             "SELECT state_value FROM bot_state WHERE state_key=?", (logged_key,)
         ).fetchone()
         if not logged:
-            print(f"{state_prefix} skipped: required Render environment variable {webhook_env} is missing.")
+            print(f"{state_prefix} skipped: JARVIS_CALLS_WEBHOOK_URL is missing or not verified.")
             conn.execute(
                 "INSERT INTO bot_state(state_key,state_value) VALUES(?,?) "
                 "ON CONFLICT(state_key) DO UPDATE SET state_value=excluded.state_value",
@@ -2140,15 +2140,13 @@ def update_btc_channel_message(conn: sqlite3.Connection, webhook_env: str, state
 def update_btc_live_channel(conn: sqlite3.Connection, tech: dict, opinions: dict) -> None:
     """Mirror the existing 5-minute BTC terminal into its Discord message."""
     embed = _dashboard_embed(conn, tech, opinions, minutes=5, dashboard_name="BTC LIVE")
-    update_btc_channel_message(conn, "DISCORD_BTC_LIVE_WEBHOOK_URL",
-                               "btc_live_dashboard", embed, DISCORD_DASHBOARD_UPDATE_SECONDS)
+    update_btc_channel_message(conn, "btc_live_dashboard", embed, DISCORD_DASHBOARD_UPDATE_SECONDS)
 
 
 def update_btc_15m_live_channel(conn: sqlite3.Connection, tech: dict, opinions: dict) -> None:
     """Create and refresh a separate 15-minute Polymarket BTC dashboard message."""
     embed = _dashboard_embed(conn, tech, opinions, minutes=15, dashboard_name="BTC LIVE")
-    update_btc_channel_message(conn, "DISCORD_BTC_LIVE_WEBHOOK_URL",
-                               "btc_live_15m_dashboard", embed, DISCORD_DASHBOARD_UPDATE_SECONDS)
+    update_btc_channel_message(conn, "btc_live_15m_dashboard", embed, DISCORD_DASHBOARD_UPDATE_SECONDS)
 
 
 def update_btc_chart_channel(conn: sqlite3.Connection, candles: list[list[float]], tech: dict) -> None:
@@ -2192,8 +2190,7 @@ def update_btc_chart_channel(conn: sqlite3.Connection, candles: list[list[float]
         "footer": {"text": "BTC price visualization · paper trading only"},
         "timestamp": utc_now().isoformat()
     }
-    update_btc_channel_message(conn, "DISCORD_BTC_CHART_WEBHOOK_URL",
-                               "btc_live_chart", embed, 30)
+    update_btc_channel_message(conn, "btc_live_chart", embed, 30)
 
 
 def scan_one(conn: sqlite3.Connection, minutes: int, tech: dict) -> None:
