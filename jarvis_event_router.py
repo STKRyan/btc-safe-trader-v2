@@ -88,3 +88,8 @@ def publish_jarvis_voice_announcement(message: str, *, event_id: str = "", categ
     except Exception as exc:
         print(f"Jarvis voice event queue unavailable: {type(exc).__name__}.")
         return False
+
+
+def verified_jarvis_calls_webhook() -> str:
+    """Return the dedicated webhook only after its actual channel ID is verified."""
+    return _verified_text_webhook()
