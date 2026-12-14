@@ -544,7 +544,7 @@ def publish_market_data(asset, exchange, coinbase):
             start_price=float(candles_15[-97]["open"])
             if start_price>0:
                 exchange_payload["change24h"]=(float(candles_15[-1]["close"])/start_price-1.0)*100.0
-                exchange_payload["volume24h"]=sum(float(row["volume"]) for row in candles_15[-96:])
+                exchange_payload["volume24h"]=sum(float(row["volume"])*float(row["close"]) for row in candles_15[-96:])
         payload={
             "event_type":"market_data_snapshot","schema_version":1,
             "asset":asset,"timestamp":int(stamp*1000),
