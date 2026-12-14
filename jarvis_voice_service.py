@@ -103,10 +103,11 @@ async def _speak_worker():
                 if client.is_playing():
                     continue
                 finished = asyncio.Event()
+                playback_loop = asyncio.get_running_loop()
                 def after_play(error):
                     if error:
                         print("Jarvis voice playback ended with an audio error.")
-                    bot.loop.call_soon_threadsafe(finished.set)
+                    playback_loop.call_soon_threadsafe(finished.set)
                 client.play(discord.FFmpegPCMAudio(audio_path), after=after_play)
                 last_spoken_at = time.monotonic()
                 await finished.wait()
