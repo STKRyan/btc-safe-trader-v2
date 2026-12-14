@@ -1,0 +1,20 @@
+# Optional isolated Jarvis voice process.
+# Applying this Blueprint creates a persistent paid private service; review Render's
+# plan/cost before approving. This file is configuration only and does not deploy it.
+services:
+  - type: pserv
+    name: jarvis-voice
+    runtime: docker
+    region: ohio
+    plan: starter
+    dockerfilePath: ./Dockerfile.voice
+    dockerContext: .
+    envVars:
+      - key: DISCORD_BOT_TOKEN
+        sync: false
+      - key: JARVIS_VOICE_ANNOUNCEMENT_TOKEN
+        sync: false
+      - key: JARVIS_VOICE_CHANNEL_ID
+        value: "1575642619349041244"
+      - key: VOICE_HTTP_PORT
+        value: "10000"
