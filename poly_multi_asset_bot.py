@@ -21,7 +21,34 @@ GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart"
 DB_PATH = os.getenv("POLY_BOT_DB", "poly_multi_asset.sqlite3")
-WEBHOOK = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
+# Jarvis signal delivery is fail-closed to one verified Discord channel.
+JARVIS_CALLS_CHANNEL_ID = os.getenv("JARVIS_CALLS_CHANNEL_ID", "").strip()
+JARVIS_CALLS_WEBHOOK_URL = os.getenv("JARVIS_CALLS_WEBHOOK_URL", "").strip()
+_JARVIS_WEBHOOK_VERIFIED_AT = 0.0
+_JARVIS_WEBHOOK_VERIFIED = False
+
+def verified_jarvis_calls_webhook():
+    global _JARVIS_WEBHOOK_VERIFIED_AT, _JARVIS_WEBHOOK_VERIFIED
+    if not JARVIS_CALLS_CHANNEL_ID.isdigit() or not JARVIS_CALLS_WEBHOOK_URL.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
+        print("Jarvis Discord routing blocked: set JARVIS_CALLS_CHANNEL_ID and JARVIS_CALLS_WEBHOOK_URL.")
+        return ""
+    if time.monotonic() - _JARVIS_WEBHOOK_VERIFIED_AT > 60:
+        try:
+            check = S.get(JARVIS_CALLS_WEBHOOK_URL, timeout=8)
+            check.raise_for_status()
+            actual_channel_id = str(check.json().get("channel_id", ""))
+            if actual_channel_id != JARVIS_CALLS_CHANNEL_ID:
+                _JARVIS_WEBHOOK_VERIFIED = False
+                print("Jarvis Discord routing blocked: webhook channel does not match JARVIS_CALLS_CHANNEL_ID.")
+                return ""
+            _JARVIS_WEBHOOK_VERIFIED = True
+            _JARVIS_WEBHOOK_VERIFIED_AT = time.monotonic()
+        except Exception as exc:
+            _JARVIS_WEBHOOK_VERIFIED = False
+            print(f"Jarvis Discord webhook verification failed: {type(exc).__name__}.")
+            return ""
+    return JARVIS_CALLS_WEBHOOK_URL if _JARVIS_WEBHOOK_VERIFIED else ""
+
 # Keep analysis cadence independent from the Discord message cadence.
 SCAN_SECONDS = 3.0
 DISCORD_BOARD_UPDATE_SECONDS = max(10, int(os.getenv("MULTI_DISCORD_REFRESH_SECONDS", "15")))
@@ -302,12 +329,13 @@ def get(url, params=None):
         _HTTP_LOCAL.session=session
     r=session.get(url,params=params,timeout=(3,8)); r.raise_for_status(); return r.json()
 def send(text, embed=None):
-    if not WEBHOOK.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
-        print("Discord webhook missing or invalid; message not sent."); return False
+    webhook = verified_jarvis_calls_webhook()
+    if not webhook:
+        return False
     payload={"content":text[:1900], "allowed_mentions":{"parse":[]}}
     if embed: payload["embeds"]=embed if isinstance(embed,list) else [embed]
     try:
-        r=S.post(WEBHOOK, json=payload, timeout=12); r.raise_for_status(); return True
+        r=S.post(webhook, json=payload, timeout=12); r.raise_for_status(); return True
     except Exception as e: print(f"Discord send failed: {type(e).__name__}: {e}"); return False
 
 
@@ -2735,9 +2763,9 @@ def publish_board(c, embeds):
             return
     except (TypeError,ValueError):
         pass
-    webhook=os.getenv("DISCORD_WEBHOOK_URL","").strip()
-    if not webhook.startswith(("https://discord.com/api/webhooks/","https://discordapp.com/api/webhooks/")):
-        print("Multi-bot Discord webhook missing or invalid; board not sent.")
+    webhook=verified_jarvis_calls_webhook()
+    if not webhook:
+        print("Multi-bot Discord board blocked by Jarvis channel routing guard.")
         return
     row=c.execute("SELECT value FROM bot_state WHERE key='multi_dashboard_message_id'").fetchone()
     message_id=str(row["value"]) if row else ""
