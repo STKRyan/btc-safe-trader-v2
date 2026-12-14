@@ -16,6 +16,7 @@ import math
 import os
 import sqlite3
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -2400,17 +2401,27 @@ def publish_dashboard_market_stream(
             },
         },
     }
-    try:
-        response = requests.post(
-            url, json=payload, headers={"Authorization": f"Bearer {token}"}, timeout=2.5
-        )
-        response.raise_for_status()
-        publish_dashboard_market_stream.last_sent_at = now
-    except Exception as exc:
-        last_error = getattr(publish_dashboard_market_stream, "last_error_at", 0.0)
-        if now - last_error >= 30:
-            print(f"Website BTC stream publish failed: {type(exc).__name__}: {str(exc)[:180]}", flush=True)
-            publish_dashboard_market_stream.last_error_at = now
+    if getattr(publish_dashboard_market_stream, "in_flight", False):
+        return
+    publish_dashboard_market_stream.last_sent_at = now
+    publish_dashboard_market_stream.in_flight = True
+
+    def deliver() -> None:
+        try:
+            response = requests.post(
+                url, json=payload, headers={"Authorization": f"Bearer {token}"}, timeout=3.0
+            )
+            response.raise_for_status()
+        except Exception as exc:
+            failed_at = time.time()
+            last_error = getattr(publish_dashboard_market_stream, "last_error_at", 0.0)
+            if failed_at - last_error >= 30:
+                print(f"Website BTC stream publish failed: {type(exc).__name__}: {str(exc)[:180]}", flush=True)
+                publish_dashboard_market_stream.last_error_at = failed_at
+        finally:
+            publish_dashboard_market_stream.in_flight = False
+
+    threading.Thread(target=deliver, daemon=True, name="jarvis-btc-dashboard-publisher").start()
 
 
 def update_btc_chart_channel(conn: sqlite3.Connection, candles: list[list[float]], tech: dict) -> None:
