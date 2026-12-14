@@ -18,6 +18,12 @@ services:
         sync: false
       - key: DISCORD_BTC_CHART_WEBHOOK_URL
         sync: false
+      - key: JARVIS_MARKET_STREAM_URL
+        value: https://jarvis-enterpris.onrender.com/api/internal/market-snapshot
+      - key: JARVIS_MARKET_STREAM_TOKEN
+        sync: false
+      - key: JARVIS_MARKET_STREAM_INTERVAL_SECONDS
+        value: "2"
 
   - type: worker
     name: btc-chart-agent
