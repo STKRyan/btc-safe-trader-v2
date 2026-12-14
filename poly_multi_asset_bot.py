@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 import requests
+from jarvis_signal_bridge import build_signal, publish_confirmed_signal
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from three_brain_intelligence import adjudicate_snipes, adjudicate_initial_call, settled_brain_score
@@ -1451,6 +1452,26 @@ def maybe_enter(c, asset, tf, m, tech, defer_entry=False):
         add_ledger(c,call_id,"ENTRY",asset,side,-stake,stats["ask"],qty,0,cash,
                    f"Bought {qty:.4f} contracts at ask; position sizing {PAPER_POSITION_FRACTION*100:.2f}% of paper equity")
         c.commit()
+
+        # This non-deferred path is reached only for the cross-currency winner
+        # already confirmed by the independent three-brain gate.
+        signal_strength = min(100.0, max(0.0,
+            50.0 + min(25.0, abs(int(tech.get("score", 0))) * 5.0)
+            + (10.0 if brain.get("agrees") else 0.0)
+            + (10.0 if current_risk <= 35 else 0.0)
+            + (5.0 if float(stats.get("depth", 0) or 0) >= 3 * MIN_DEPTH else 0.0)
+        ))
+        bridge_payload = build_signal(
+            asset=asset, timeframe=tf, side=side, confidence=signal_strength,
+            entry=float(stats["ask"]), market_id=str(m.get("id") or ""),
+            market_slug=str(m.get("slug") or ""), flip_risk=current_risk,
+            votes=abs(int(tech.get("score", 0))),
+            depth_usd=float(stats.get("depth", 0) or 0),
+            spread=float(stats.get("spread", 0) or 0),
+        )
+        if publish_confirmed_signal(bridge_payload):
+            print(f"Jarvis Enterprises received qualified {asset} {tf}m {side} three-brain paper signal.", flush=True)
+
         send("",
              embed=trade_event_embed(asset,tf,side,"ENTRY",trade_type,
                  float(stats["ask"]),float(stats["bid"]),0.0,tech,float(stats.get("imbalance",0)),
