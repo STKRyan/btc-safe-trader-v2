@@ -13,7 +13,7 @@ Set these non-secret values:
 
 - JARVIS_VOICE_CHANNEL_ID=1575642619349041244
 - PORT=10000 (or the host-provided port)
-- Optional JARVIS_TTS_VOICE=en-US-GuyNeural
+- Optional JARVIS_TTS_VOICE=en-GB-RyanNeural (default; Edge TTS British English voice)
 
 The bot needs the OAuth2 scopes `bot` and `applications.commands`, plus View Channel, Connect, and Speak permissions in the dedicated voice channel. Gateway intents are limited to Guilds and Guild Voice States; Message Content Intent is not required. On startup, the service registers a server-scoped `/join` command. Run `/join` in `#jarvis-calls` after joining the dedicated Jarvis voice channel. The service validates both channel IDs and refuses to join any other voice channel. FFmpeg is required for playback.
 
