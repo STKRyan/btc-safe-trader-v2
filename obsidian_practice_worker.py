@@ -2061,8 +2061,7 @@ def claim_due_practice_settlements(conn, run_id, limit=200):
               ON q.job_key='practice-settle:' || c.id::text
             WHERE c.run_id=%s AND c.outcome IS NULL
               AND (q.job_key IS NULL OR
-                   (q.completed_at IS NULL AND q.lease_expires_at <= now()) OR
-                   q.worker_id=%s)
+                   (q.completed_at IS NULL AND q.lease_expires_at <= now()))
             ORDER BY c.entry_at
             FOR UPDATE OF c SKIP LOCKED
             LIMIT %s
@@ -2087,7 +2086,7 @@ def claim_due_practice_settlements(conn, run_id, limit=200):
           FROM obsidian_practice_calls c
           JOIN claimed q ON q.job_key='practice-settle:' || c.id::text
           ORDER BY c.entry_at
-        """, (run_id, WORKER_INSTANCE_ID, limit, WORKER_INSTANCE_ID,
+        """, (run_id, limit, WORKER_INSTANCE_ID,
               WORKER_SHARD_ID, WORKER_CLAIM_LEASE_SECONDS)).fetchall()
 
 
