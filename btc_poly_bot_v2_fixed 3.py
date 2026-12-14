@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from typing import Any, Optional
 
 import requests
+from jarvis_event_router import verified_jarvis_calls_webhook
 
 GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
@@ -64,13 +65,13 @@ def utc_now() -> datetime:
 
 def discord_send(message: str, reply_markup: Optional[dict] = None) -> bool:
     """Send an alert to the configured Discord channel using a private webhook."""
-    webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
+    webhook = verified_jarvis_calls_webhook()
     if not webhook:
-        print("DISCORD_WEBHOOK_URL is missing; Discord alert was not sent.")
+        print("JARVIS_CALLS_WEBHOOK_URL is missing; Discord alert was not sent.")
         return False
     if not (webhook.startswith("https://discord.com/api/webhooks/") or
             webhook.startswith("https://discordapp.com/api/webhooks/")):
-        print("DISCORD_WEBHOOK_URL does not look like a Discord webhook URL.")
+        print("JARVIS_CALLS_WEBHOOK_URL does not look like a Discord webhook URL.")
         return False
 
     # Convert the scanner's existing HTML-style into readable Discord Markdown.
@@ -891,7 +892,7 @@ def _dashboard_embed(conn: sqlite3.Connection, tech: dict, opinions: dict) -> di
 
 def update_dashboard(conn: sqlite3.Connection, tech: dict, opinions: dict) -> None:
     """Create once, then edit the same Discord webhook message on each scan."""
-    webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
+    webhook = verified_jarvis_calls_webhook()
     if not webhook or not (webhook.startswith("https://discord.com/api/webhooks/") or webhook.startswith("https://discordapp.com/api/webhooks/")):
         return
     row = conn.execute("SELECT state_value FROM bot_state WHERE state_key='dashboard_message_id'").fetchone()
