@@ -60,8 +60,8 @@ async def _ensure_voice_connection():
         if me is None:
             me = await guild.fetch_member(bot.user.id)
         perms = channel.permissions_for(me)
-        if not perms.connect or not perms.speak:
-            raise RuntimeError("Bot requires Connect and Speak permissions in the dedicated voice channel.")
+        if not perms.view_channel or not perms.connect or not perms.speak:
+            raise RuntimeError("Bot requires View Channel, Connect, and Speak permissions in the dedicated voice channel.")
         client = discord.utils.get(bot.voice_clients, guild=guild)
         if client and client.is_connected():
             if client.channel.id != VOICE_CHANNEL_ID:
@@ -206,7 +206,7 @@ async def on_message(message: discord.Message):
     except Exception as exc:
         print(f"Jarvis !join command failed: {type(exc).__name__}.")
         await message.reply(
-            "Jarvis could not connect. Check the bot's Connect and Speak permissions.",
+            "Jarvis could not connect. Check the bot's View Channel, Connect, and Speak permissions.",
             mention_author=False,
         )
 
