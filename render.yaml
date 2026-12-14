@@ -12,11 +12,11 @@ services:
     envVars:
       - key: BTC_BOT_DB
         value: /opt/render/project/src/data/btc_poly_v2.sqlite3
-      - key: DISCORD_WEBHOOK_URL
+      - key: JARVIS_CALLS_WEBHOOK_URL
         sync: false
-      - key: DISCORD_BTC_LIVE_WEBHOOK_URL
+      - key: JARVIS_VOICE_ANNOUNCEMENT_URL
         sync: false
-      - key: DISCORD_BTC_CHART_WEBHOOK_URL
+      - key: JARVIS_VOICE_ANNOUNCEMENT_TOKEN
         sync: false
 
   - type: worker
@@ -36,7 +36,7 @@ services:
         value: "5"
       - key: BTC_CHART_SAMPLE_SECONDS
         value: "3"
-      - key: DISCORD_BTC_CHART_WEBHOOK_URL
+      - key: JARVIS_CALLS_WEBHOOK_URL
         sync: false
 
   - type: worker
@@ -56,5 +56,9 @@ services:
         value: "2"
       - key: SIGNAL_REPEAT_SECONDS
         value: "30"
-      - key: DISCORD_WEBHOOK_URL
+      - key: JARVIS_CALLS_WEBHOOK_URL
+        sync: false
+      - key: JARVIS_VOICE_ANNOUNCEMENT_URL
+        sync: false
+      - key: JARVIS_VOICE_ANNOUNCEMENT_TOKEN
         sync: false
