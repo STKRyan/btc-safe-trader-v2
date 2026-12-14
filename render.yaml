@@ -58,3 +58,7 @@ services:
         value: "30"
       - key: DISCORD_WEBHOOK_URL
         sync: false
+      - key: JARVIS_MARKET_DATA_URL
+        sync: false
+      - key: JARVIS_MARKET_DATA_TOKEN
+        sync: false
