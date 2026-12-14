@@ -6,7 +6,7 @@ It discovers supported crypto 5m+15m UP/DOWN markets via Gamma search,
 uses independent reference-price feeds, and learns only from resolved paper calls.
 """
 from __future__ import annotations
-import argparse, json, math, os, re, sqlite3, sys, time
+import argparse, json, math, os, re, sqlite3, sys, time, queue, threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -33,6 +33,14 @@ PAPER_POSITION_FRACTION = min(0.05, max(0.001, float(os.getenv("PAPER_POSITION_F
 PAPER_TOTAL_EXPOSURE_FRACTION = 0.05
 JARVIS_KNOWLEDGE_URL=os.getenv("JARVIS_KNOWLEDGE_URL","").strip()
 JARVIS_KNOWLEDGE_TOKEN=os.getenv("JARVIS_KNOWLEDGE_TOKEN","").strip()
+# Canonical market feed publisher for the Jarvis web dashboard.
+JARVIS_MARKET_DATA_URL=os.getenv("JARVIS_MARKET_DATA_URL","").strip()
+JARVIS_MARKET_DATA_TOKEN=os.getenv("JARVIS_MARKET_DATA_TOKEN","").strip()
+_MARKET_DATA_QUEUE=queue.Queue(maxsize=28)
+_MARKET_DATA_WORKERS_STARTED=False
+_MARKET_DATA_LAST_PUBLISH={}
+_MARKET_DATA_LAST_ERROR=0.0
+_CHART_CANDLE_CACHE={}
 _JARVIS_CACHE={}
 _JARVIS_LAST_PUBLISH={}
 _JARVIS_LAST_ERROR=0.0
@@ -475,6 +483,80 @@ def reference_candles(asset):
     result=data["chart"]["result"][0]; q=result["indicators"]["quote"][0]
     closes=q.get("close") or []; volumes=q.get("volume") or [0]*len(closes)
     return [(float(p),float(v or 0)) for p,v in zip(closes,volumes) if p is not None]
+
+def chart_candles(asset, timeframe):
+    """Fetch normalized completed/forming OHLCV candles from the same Binance reference feed."""
+    asset=str(asset).upper()
+    minutes=15 if int(timeframe)==15 else 5
+    key=(asset,minutes)
+    cached=_CHART_CANDLE_CACHE.get(key)
+    if cached and time.time()-cached[0]<12:return cached[1]
+    if asset not in SYMBOLS:return []
+    rows=get("https://data-api.binance.vision/api/v3/klines",
+             {"symbol":SYMBOLS[asset],"interval":f"{minutes}m","limit":140})
+    now_ms=int(time.time()*1000)
+    candles=[]
+    for row in rows:
+        try:
+            opened=int(row[0]); close_time=int(row[6])
+            candle={"time":opened,"open":float(row[1]),"high":float(row[2]),
+                    "low":float(row[3]),"close":float(row[4]),"volume":float(row[5]),
+                    "closeTime":close_time,"closed":close_time<now_ms}
+            if candle["open"]>0 and candle["close"]>0 and candle["high"]>=max(candle["open"],candle["close"]) and candle["low"]<=min(candle["open"],candle["close"]):
+                candles.append(candle)
+        except (TypeError,ValueError,IndexError):
+            continue
+    _CHART_CANDLE_CACHE[key]=(time.time(),candles)
+    return candles
+
+
+def _market_data_publisher_worker():
+    while True:
+        payload=_MARKET_DATA_QUEUE.get()
+        try:
+            response=requests.post(JARVIS_MARKET_DATA_URL,json=payload,
+                headers={"x-jarvis-market-token":JARVIS_MARKET_DATA_TOKEN,
+                         "Content-Type":"application/json"},timeout=2.5)
+            response.raise_for_status()
+        except Exception as exc:
+            global _MARKET_DATA_LAST_ERROR
+            stamp=time.time()
+            if stamp-_MARKET_DATA_LAST_ERROR>60:
+                print(f"Jarvis dashboard market stream unavailable: {type(exc).__name__}: {str(exc)[:120]}",flush=True)
+                _MARKET_DATA_LAST_ERROR=stamp
+        finally:
+            _MARKET_DATA_QUEUE.task_done()
+
+
+def publish_market_data(asset, exchange, coinbase):
+    """Queue one canonical multi-timeframe market snapshot without blocking the scan loop."""
+    if not JARVIS_MARKET_DATA_URL or not JARVIS_MARKET_DATA_TOKEN:return
+    asset=str(asset).upper()
+    stamp=time.time()
+    if stamp-_MARKET_DATA_LAST_PUBLISH.get(asset,0)<5:return
+    try:
+        candles_5=chart_candles(asset,5)
+        candles_15=chart_candles(asset,15)
+        if len(candles_5)<2 or len(candles_15)<2:return
+        payload={
+            "event_type":"market_data_snapshot","schema_version":1,
+            "asset":asset,"timestamp":int(stamp*1000),
+            "source":"btc-safe-trader-v2/binance-live-tape",
+            "timeframes":{"5m":{"candles":candles_5},"15m":{"candles":candles_15}},
+            "exchange":exchange or {},"coinbase":coinbase or {}
+        }
+        if not _MARKET_DATA_WORKERS_STARTED:
+            global _MARKET_DATA_WORKERS_STARTED
+            _MARKET_DATA_WORKERS_STARTED=True
+            for index in range(3):
+                threading.Thread(target=_market_data_publisher_worker,daemon=True,
+                                 name=f"jarvis-market-publisher-{index+1}").start()
+        _MARKET_DATA_QUEUE.put_nowait(payload)
+        _MARKET_DATA_LAST_PUBLISH[asset]=stamp
+    except queue.Full:
+        print("Jarvis market-data publish queue full; newest snapshot skipped.",flush=True)
+    except Exception as exc:
+        print(f"Could not prepare Jarvis market-data snapshot for {asset}: {type(exc).__name__}: {str(exc)[:120]}",flush=True)
 
 
 def indicators(candles, timeframe=5, peer_context=None):
@@ -2770,6 +2852,8 @@ def cycle(c):
             candles=reference_candles(asset)
             peer_by_timeframe={tf:jarvis_peer_context(asset,tf) for tf in tfs}
             tech_by_timeframe={tf:indicators(candles,tf,peer_by_timeframe[tf]) for tf in tfs}
+            # One normalized feed event fans out to the web analysis engine and Discord formatter.
+            publish_market_data(asset,exchange_snapshot(asset,seconds=5),coinbase_snapshot(asset,seconds=10))
         except Exception as e:
             msg=f"**{asset}** · FEED ERROR · {type(e).__name__}: {str(e)[:100]}"; print(msg); lines.append(msg); continue
         for tf in tfs:
