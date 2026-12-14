@@ -33,7 +33,9 @@ jobs:
 
       - name: Run multi-asset paper scanner
         env:
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          JARVIS_CALLS_WEBHOOK_URL: ${{ secrets.JARVIS_CALLS_WEBHOOK_URL }}
+          JARVIS_VOICE_ANNOUNCEMENT_URL: ${{ vars.JARVIS_VOICE_ANNOUNCEMENT_URL }}
+          JARVIS_VOICE_ANNOUNCEMENT_TOKEN: ${{ secrets.JARVIS_VOICE_ANNOUNCEMENT_TOKEN }}
           POLY_BOT_DB: poly_multi_asset.sqlite3
           SCAN_INTERVAL_SECONDS: "15"
           PAPER_STAKE_USD: "2"
