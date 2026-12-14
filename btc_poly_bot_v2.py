@@ -23,6 +23,7 @@ from typing import Any, Optional
 
 import requests
 import urllib.parse
+from jarvis_event_router import send_jarvis_webhook_alert, publish_jarvis_voice_announcement
 
 GAMMA = "https://gamma-api.polymarket.com"
 CLOB = "https://clob.polymarket.com"
@@ -243,6 +244,7 @@ def discord_send(message: str, reply_markup: Optional[dict] = None) -> bool:
     text = re.sub(r"<\s*/\s*code\s*>", chr(96), text, flags=re.IGNORECASE)
     text = re.sub(r"<[^>]+>", "", text)
     text = html.unescape(text).strip()
+    publish_jarvis_voice_announcement(text)
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     headline = re.sub(r"\*\*", "", lines[0] if lines else "BTC SIGNAL UPDATE").strip()[:220]
     upper = text.upper()
@@ -285,9 +287,7 @@ def discord_send(message: str, reply_markup: Optional[dict] = None) -> bool:
     if confirm: fields.append({"name":"CHECK","value":"\n".join(confirm)[:500],"inline":True})
     payload={"embeds":[{"title":f"{badge} · {headline or 'BTC SIGNAL'}","description":"**LIVE PAPER SIGNAL**\nUpdated with the latest scan. See the persistent dashboard for the full meters.","color":color,"fields":fields[:4],"footer":{"text":"BTC signal desk · paper only · no live orders"},"timestamp":utc_now().isoformat()}],"allowed_mentions":{"parse":[]}}
     try:
-        response = SESSION.post(webhook, json=payload, timeout=HTTP_TIMEOUT)
-        response.raise_for_status()
-        return True
+        return send_jarvis_webhook_alert(payload)
     except Exception as exc:
         print(f"Discord send failed: {type(exc).__name__}: {exc}")
         return False
@@ -2065,10 +2065,10 @@ def update_dashboard(conn: sqlite3.Connection, tech: dict, opinions: dict, opini
 
 def update_btc_channel_message(conn: sqlite3.Connection, webhook_env: str, state_prefix: str, embed: dict, interval: int) -> None:
     """Create a channel message once, then edit it at a controlled cadence."""
-    webhook = os.getenv(webhook_env, "").strip()
+    webhook = verified_jarvis_calls_webhook()
     logged_key = state_prefix + "_missing_webhook_logged"
     if not webhook:
-        # Log missing dashboard webhooks once, so Render makes configuration
+        # All BTC dashboard posts share the verified #jarvis-calls destination.
         # problems visible without flooding logs on the 1-second scan loop.
         logged = conn.execute(
             "SELECT state_value FROM bot_state WHERE state_key=?", (logged_key,)
@@ -2084,10 +2084,6 @@ def update_btc_channel_message(conn: sqlite3.Connection, webhook_env: str, state
         return
     conn.execute("DELETE FROM bot_state WHERE state_key=?", (logged_key,))
     conn.commit()
-    if not (webhook.startswith("https://discord.com/api/webhooks/") or
-            webhook.startswith("https://discordapp.com/api/webhooks/")):
-        print(f"{state_prefix} skipped: invalid Discord webhook URL.")
-        return
     last_key = state_prefix + "_last_update"
     message_key = state_prefix + "_message_id"
     row = conn.execute("SELECT state_value FROM bot_state WHERE state_key=?", (last_key,)).fetchone()
