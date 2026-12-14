@@ -1866,7 +1866,12 @@ def settle_due(conn, run_id):
                     conn.execute("""
                       UPDATE obsidian_practice_calls SET peak_return_pct=%s
                       WHERE id=%s AND outcome IS NULL
-                    """, (peak, call_id))
+                        AND EXISTS (
+                          SELECT 1 FROM obsidian_worker_job_claims q
+                          WHERE q.job_key=%s AND q.worker_id=%s
+                            AND q.completed_at IS NULL AND q.lease_expires_at > now()
+                        )
+                    """, (peak, call_id, f"practice-settle:{call_id}", WORKER_INSTANCE_ID))
                 release_practice_settlement_claim(conn, call_id, completed=False)
                 continue
             net = gross - 0.30
