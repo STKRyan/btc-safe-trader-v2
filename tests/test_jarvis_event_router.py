@@ -51,8 +51,11 @@ class JarvisRoutingTests(unittest.TestCase):
         cases = {
             "BTC BUY PAPER UP": "NEW_CALL",
             "confirmed flip to DOWN": "CONFIRMED_FLIP",
+            "STRONG CONFIRMED REVERSAL": "CONFIRMED_FLIP",
             "TAKE PROFIT target hit": "TAKE_PROFIT",
+            "BTC PROFIT TARGET +10%": "TAKE_PROFIT",
             "STOP LOSS protection": "STOP_LOSS_PROTECTION",
+            "SCALP STOP exit": "STOP_LOSS_PROTECTION",
             "WHALE BUY detected": "WHALE_EVENT",
             "LIQUIDITY SWEEP detected": "MARKET_CHANGE",
         }
