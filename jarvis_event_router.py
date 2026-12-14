@@ -1,6 +1,7 @@
 """Strictly separated Jarvis Discord text and voice event routing."""
 from __future__ import annotations
-import os, re, time
+import json, os, re, time
+from pathlib import Path
 from typing import Any
 import requests
 TEXT_CHANNEL_ID = "1581837119977033810"
@@ -8,6 +9,14 @@ VOICE_CHANNEL_ID = "1575642619349041244"
 WEBHOOK_URL = os.getenv("JARVIS_CALLS_WEBHOOK_URL", "").strip()
 VOICE_URL = os.getenv("JARVIS_VOICE_ANNOUNCEMENT_URL", "").strip().rstrip("/")
 VOICE_TOKEN = os.getenv("JARVIS_VOICE_ANNOUNCEMENT_TOKEN", "").strip()
+ALERT_ASSET_DIR = Path(os.getenv("JARVIS_ALERT_ASSETS_DIR", str(Path(__file__).resolve().parent / "assets" / "alerts")))
+ALERT_IMAGES = {
+    "LIQUIDITY_SWEEP": ("liquidity_sweep.jpg", "image/jpeg"),
+    "SNIPE": ("snipe.jpg", "image/jpeg"),
+    "SCALP": ("scalp.jpg", "image/jpeg"),
+    "RUG_PULL": ("rug_pull.jpg", "image/jpeg"),
+    "WHALE": ("whale_detected.jpg", "image/jpeg"),
+}
 _session = requests.Session()
 _verified_at = 0.0
 _verified = False
@@ -35,25 +44,60 @@ def _verified_text_webhook() -> str:
             return ""
     return WEBHOOK_URL if _verified else ""
 
-def send_jarvis_webhook_alert(payload: dict[str, Any], *, edit_url: str | None = None) -> bool:
-    """Send a Discord webhook payload only after verifying #jarvis-calls."""
+def send_jarvis_webhook_alert(payload: dict[str, Any], *, edit_url: str | None = None,
+                              alert_type: str | None = None) -> bool:
+    """Send to verified #jarvis-calls; attach the matching local image when available."""
     webhook = _verified_text_webhook()
     if not webhook:
         return False
     try:
         if edit_url:
+            if alert_type:
+                print("Jarvis image attachment skipped for message edits; attachments are sent on new alerts.")
             if not edit_url.startswith(webhook.rstrip("/") + "/messages/"):
                 print("Jarvis text edit blocked: message URL is outside the verified webhook.")
                 return False
             response = _session.patch(edit_url, json=payload, timeout=12)
         else:
-            response = _session.post(webhook + "?wait=true", json=payload, timeout=12)
+            image_spec = ALERT_IMAGES.get(str(alert_type or "").upper())
+            image_path = ALERT_ASSET_DIR / image_spec[0] if image_spec else None
+            if image_path and image_path.is_file():
+                filename, mime_type = image_spec
+                outgoing = dict(payload)
+                embeds = outgoing.get("embeds") or []
+                if embeds:
+                    embeds = [dict(item) for item in embeds]
+                    embeds[0]["image"] = {"url": "attachment://" + filename}
+                    outgoing["embeds"] = embeds
+                with image_path.open("rb") as image_file:
+                    response = _session.post(webhook + "?wait=true",
+                        data={"payload_json": json.dumps(outgoing)},
+                        files={"files[0]": (filename, image_file, mime_type)}, timeout=15)
+            else:
+                if image_spec:
+                    print(f"Jarvis alert image missing: {image_path}; sending text alert only.")
+                response = _session.post(webhook + "?wait=true", json=payload, timeout=12)
         response.raise_for_status()
         return True
     except Exception as exc:
         print(f"Jarvis text alert delivery failed: {type(exc).__name__}.")
         return False
 
+def classify_jarvis_alert(text: str) -> str | None:
+    """Classify explicit positive event wording; ignore negative whale status text."""
+    value = re.sub(r"[*_`]+", " ", str(text or "")).upper()
+    negative_whale = any(term in value for term in ("NO CLEAR WHALE", "NO VERIFIED ALIGNED WHALE", "WHALE NOT CONFIRMED"))
+    if "RUG PULL CONFIRMED" in value or "CONFIRMED RUG PULL" in value:
+        return "RUG_PULL"
+    if "LIQUIDITY SWEEP CONFIRMED" in value or "CONFIRMED LIQUIDITY SWEEP" in value:
+        return "LIQUIDITY_SWEEP"
+    if "SNIPE CONFIRMED" in value or "CONFIRMED SNIPE" in value:
+        return "SNIPE"
+    if "SCALP CALL" in value or "SCALP CONFIRMED" in value:
+        return "SCALP"
+    if not negative_whale and any(term in value for term in ("WHALE-SIZE UP WALL", "WHALE-SIZE DOWN WALL", "BIG BUYER / WHALE BID WALL", "BIG SELLER / WHALE ASK WALL")):
+        return "WHALE"
+    return None
 def _voice_category(message: str) -> str | None:
     value = re.sub(r"[*_\x60<>]", " ", str(message)).upper()
     rules = (
