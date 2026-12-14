@@ -31,9 +31,9 @@ last_spoken_at = 0.0
 voice_lock = asyncio.Lock()
 
 def _safe_text(value: str) -> str:
-    value = re.sub(r"https?://\\S+", "", str(value))
-    value = re.sub(r"[^\\w\\s.,!?$%:+-]", " ", value)
-    return re.sub(r"\\s+", " ", value).strip()[:500]
+    value = re.sub("https?://[^ ]+", "", str(value))
+    value = "".join(ch if ch.isalnum() or ch.isspace() or ch in ".,!?$%:+-" else " " for ch in value)
+    return " ".join(value.split())[:500]
 
 async def _target_channel():
     channel = bot.get_channel(VOICE_CHANNEL_ID)
