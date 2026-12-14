@@ -282,7 +282,7 @@ def discord_send(message: str, reply_markup: Optional[dict] = None) -> bool:
     if meters: fields.append({"name":"🟠 LIVE METERS","value":"\n".join(meters)[:900],"inline":False})
     if records: fields.append({"name":"📊 RESULTS","value":"\n".join(records)[:900],"inline":False})
     if market: fields.append({"name":"MARKET","value":"\n".join(market)[:500],"inline":True})
-    if confirm: fields.append({"name":"CHECK","value":"\n".join(confirm)[:500],"inline":True}
+    if confirm: fields.append({"name":"CHECK","value":"\n".join(confirm)[:500],"inline":True})
     payload={"embeds":[{"title":f"{badge} · {headline or 'BTC SIGNAL'}","description":"**LIVE PAPER SIGNAL**\nUpdated with the latest scan. See the persistent dashboard for the full meters.","color":color,"fields":fields[:4],"footer":{"text":"BTC signal desk · paper only · no live orders"},"timestamp":utc_now().isoformat()}],"allowed_mentions":{"parse":[]}}
     try:
         response = SESSION.post(webhook, json=payload, timeout=HTTP_TIMEOUT)
