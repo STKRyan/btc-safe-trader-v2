@@ -14,6 +14,10 @@ on:
       - "requirements-voice.txt"
       - "Dockerfile.voice"
       - "tests/test_jarvis_event_router.py"
+      - "jarvis_local_stt.py"
+      - "tests/test_jarvis_local_stt.py"
+      - "requirements-voice-stt-experiment.txt"
+      - "JARVIS_AUDIO_RECEIVE_EXPERIMENT.md"
       - ".github/workflows/jarvis-voice-service-tests.yml"
   workflow_dispatch:
 
@@ -37,7 +41,10 @@ jobs:
         run: python -m pip install --disable-pip-version-check -r requirements-web.txt -r requirements-voice.txt
 
       - name: Validate voice and website syntax
-        run: python -m py_compile jarvis_voice_service.py jarvis_event_router.py web/app.py
+        run: python -m py_compile jarvis_voice_service.py jarvis_event_router.py web/app.py jarvis_local_stt.py tests/test_jarvis_local_stt.py
+
+      - name: Test isolated local STT adapter
+        run: python -m unittest discover -s tests -p 'test_jarvis_local_stt.py' -v
 
       - name: Test isolated text and voice routing
         run: python -m unittest discover -s tests -p 'test_jarvis_event_router.py' -v
