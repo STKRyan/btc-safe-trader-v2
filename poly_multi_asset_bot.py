@@ -539,12 +539,18 @@ def publish_market_data(asset, exchange, coinbase):
         candles_5=chart_candles(asset,5)
         candles_15=chart_candles(asset,15)
         if len(candles_5)<2 or len(candles_15)<2:return
+        exchange_payload=dict(exchange or {})
+        if len(candles_15)>=97:
+            start_price=float(candles_15[-97]["open"])
+            if start_price>0:
+                exchange_payload["change24h"]=(float(candles_15[-1]["close"])/start_price-1.0)*100.0
+                exchange_payload["volume24h"]=sum(float(row["volume"]) for row in candles_15[-96:])
         payload={
             "event_type":"market_data_snapshot","schema_version":1,
             "asset":asset,"timestamp":int(stamp*1000),
             "source":"btc-safe-trader-v2/binance-live-tape",
             "timeframes":{"5m":{"candles":candles_5},"15m":{"candles":candles_15}},
-            "exchange":exchange or {},"coinbase":coinbase or {}
+            "exchange":exchange_payload,"coinbase":coinbase or {}
         }
         if not _MARKET_DATA_WORKERS_STARTED:
             _MARKET_DATA_WORKERS_STARTED=True
