@@ -264,12 +264,30 @@ def discord_send(message: str, reply_markup: Optional[dict] = None) -> bool:
     if records: fields.append({"name":"📊 RESULTS","value":"\n".join(records)[:900],"inline":False})
     if market: fields.append({"name":"MARKET","value":"\n".join(market)[:500],"inline":True})
     if confirm: fields.append({"name":"CHECK","value":"\n".join(confirm)[:500],"inline":True})
+    gif_text = text.upper()
+    if any(term in gif_text for term in ("RUG PULL", "RUG_RISK", "RUG RISK")):
+        gif_name = "rug-pull.gif"
+    elif any(term in gif_text for term in ("LIQUIDITY SWEEP", "SWEEP_HIGH", "SWEEP_LOW", "BUY SWEEP", "SELL SWEEP")):
+        gif_name = "liquidity-sweep.gif"
+    elif "WHALE" in gif_text:
+        gif_name = "whale-detected.gif"
+    elif "SNIPE" in gif_text:
+        gif_name = "snipe.gif"
+    elif "SCALP" in gif_text:
+        gif_name = "scalp.gif"
+    else:
+        gif_name = ""
+    gif_base = os.getenv("JARVIS_GIF_BASE_URL", "").strip().rstrip("/")
+    if not gif_base:
+        gif_base = "https://raw.githubusercontent.com/STKRyan/Jarvis-intelligence-/feature/dynamic-schedule-notifications/src/assets/images/".rstrip("/")
+    gif_url = f"{gif_base}/{gif_name}" if gif_name else ""
     payload={
         "embeds":[{
             "title":f"{badge} · {headline or 'BTC SIGNAL'}",
             "description":"**LIVE PAPER SIGNAL**\nUpdated with the latest scan. See the persistent dashboard for the full meters.",
             "color":color,
             "fields":fields[:4],
+            **({"image":{"url":gif_url}} if gif_url else {}),
             "footer":{"text":"BTC signal desk · paper only · no live orders"},
             "timestamp":utc_now().isoformat()
         }],
