@@ -56,6 +56,36 @@ class JarvisSignalBridgeTests(unittest.TestCase):
         ))
         self.assertEqual(sender.call_count, 1)
 
+    def test_signal_id_includes_asset(self):
+        payload = build_signal(
+            asset="ETH", timeframe=15, side="DOWN", confidence=80,
+            entry=0.42, market_id="m2", market_slug="eth-updown-15m",
+            flip_risk=30, votes=3, depth_usd=2000, spread=0.01,
+        )
+        self.assertTrue(payload["id"].startswith("eth:"))
+
+    def test_rejects_stale_timestamp_and_non_paper_payload(self):
+        payload = self.good_payload()
+        payload["timestamp"] = "2000-01-01T00:00:00+00:00"
+        sender = Mock()
+        self.assertFalse(publish_confirmed_signal(
+            payload, url="https://jarvis.example/api/internal/signals",
+            token="test-secret", post=sender,
+        ))
+        payload = self.good_payload()
+        payload["paper_only"] = False
+        self.assertFalse(publish_confirmed_signal(
+            payload, url="https://jarvis.example/api/internal/signals",
+            token="test-secret", post=sender,
+        ))
+        sender.assert_not_called()
+
+    def test_rejects_nonfinite_signal_fields(self):
+        args = dict(asset="BTC", timeframe=5, side="UP", confidence=float("nan"),
+                    entry=0.51, market_id="m", market_slug="s",
+                    flip_risk=20, votes=4, depth_usd=2000, spread=0.01)
+        self.assertIsNone(build_signal(**args))
+
     def test_rejects_non_https_destination(self):
         self.assertFalse(publish_confirmed_signal(
             self.good_payload(), url="http://jarvis.example/hook",
