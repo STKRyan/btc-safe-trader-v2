@@ -1,0 +1,4 @@
+-r requirements.txt
+discord.py[voice]>=2.4,<3
+aiohttp>=3.9,<4
+edge-tts>=6.1,<8
