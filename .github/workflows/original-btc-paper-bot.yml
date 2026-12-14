@@ -4,6 +4,7 @@ name: Original BTC Paper Bot
 
 on:
   push:
+    branches: [main]
     paths:
       - "btc_poly_bot_v2.py"
       - "independent_brain_feeds.py"
