@@ -473,6 +473,9 @@ def alert_once(conn: sqlite3.Connection, key: str, message: str) -> None:
     clean = html.unescape(clean).strip()
     match = re.search(r"BTC\s+(\d+)m", clean, flags=re.IGNORECASE)
     timeframe = int(match.group(1)) if match else 5
+    prior_alert = conn.execute("SELECT 1 FROM alerts WHERE alert_key=?", (key,)).fetchone()
+    if not prior_alert:
+        publish_jarvis_voice_announcement(clean, event_id=key)
     if timeframe not in (5, 15):
         timeframe = 5
     state_key = f"live_call_note_{timeframe}m"
