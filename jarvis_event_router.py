@@ -10,26 +10,30 @@ VOICE_URL = os.getenv("JARVIS_VOICE_ANNOUNCEMENT_URL", "").strip().rstrip("/")
 VOICE_TOKEN = os.getenv("JARVIS_VOICE_ANNOUNCEMENT_TOKEN", "").strip()
 _session = requests.Session()
 _verified_at = 0.0
+_verified = False
 
 def _verified_text_webhook() -> str:
-    global _verified_at
+    global _verified_at, _verified
     if not WEBHOOK_URL.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
         print("Jarvis text alert blocked: dedicated webhook is missing or invalid.")
         return ""
-    if time.monotonic() - _verified_at > 60:
+    if not _verified or time.monotonic() - _verified_at > 60:
         try:
             response = _session.get(WEBHOOK_URL, timeout=8)
             response.raise_for_status()
             if str(response.json().get("channel_id", "")) != TEXT_CHANNEL_ID:
+                _verified = False
                 _verified_at = 0.0
                 print("Jarvis text alert blocked: webhook channel ID mismatch.")
                 return ""
+            _verified = True
             _verified_at = time.monotonic()
         except Exception as exc:
+            _verified = False
             _verified_at = 0.0
             print(f"Jarvis text webhook verification failed: {type(exc).__name__}.")
             return ""
-    return WEBHOOK_URL
+    return WEBHOOK_URL if _verified else ""
 
 def send_jarvis_webhook_alert(payload: dict[str, Any], *, edit_url: str | None = None) -> bool:
     """Send a Discord webhook payload only after verifying #jarvis-calls."""
