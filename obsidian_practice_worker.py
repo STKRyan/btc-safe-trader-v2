@@ -72,7 +72,7 @@ from worker_sharding import load_worker_shard_config, stable_shard_for_job, job_
 
 WORKER_SHARD_ID, WORKER_SHARD_COUNT = load_worker_shard_config(os.environ)
 
-WORKER_INSTANCE_ID = os.getenv("WORKER_INSTANCE_ID", "").strip() or str(uuid.uuid4())
+WORKER_INSTANCE_ID = f"{os.getenv('WORKER_INSTANCE_ID', 'worker').strip() or 'worker'}:{uuid.uuid4()}"
 WORKER_CLAIM_LEASE_SECONDS = max(30, int(os.getenv("WORKER_CLAIM_LEASE_SECONDS", "90")))
 
 def specialist_market_allowed(asset, timeframe):
