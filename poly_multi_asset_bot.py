@@ -334,6 +334,9 @@ def send(text, embed=None):
     for item in (embed if isinstance(embed, list) else ([embed] if embed else [])):
         if isinstance(item, dict):
             voice_text += " " + str(item.get("title", "")) + " " + str(item.get("description", ""))
+            for field in item.get("fields", []):
+                if isinstance(field, dict):
+                    voice_text += " " + str(field.get("name", "")) + " " + str(field.get("value", ""))
     publish_jarvis_voice_announcement(voice_text)
     webhook = verified_jarvis_calls_webhook()
     if not webhook:
