@@ -5,6 +5,7 @@ import json, os, time, urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 import requests
+from jarvis_event_router import verified_jarvis_calls_webhook
 
 TICKER = "https://api.exchange.coinbase.com/products/BTC-USD/ticker"
 HTTP_TIMEOUT = 15
@@ -14,7 +15,6 @@ CANDLE_SECONDS = 10
 MAX_SAMPLES = 1200  # approximately one hour at 3-second sampling
 MAX_CANDLES = 360  # approximately one hour of 10-second sampled candles
 STATE_PATH = Path(os.getenv("BTC_CHART_STATE_PATH", "data/btc_chart_state.json"))
-WEBHOOK_ENV = "DISCORD_BTC_CHART_WEBHOOK_URL"
 SESSION = requests.Session()
 SESSION.headers.update({"User-Agent": "BTC-15s-Candlestick-Chart-Agent/1.0"})
 
@@ -194,17 +194,12 @@ def main():
     retry_delay, last_missing_notice = 5, 0.0
     state = load_state()
     while True:
-        webhook = os.getenv(WEBHOOK_ENV, "").strip()
+        webhook = verified_jarvis_calls_webhook()
         if not webhook:
             if time.time() - last_missing_notice >= 300:
-                print(f"{WEBHOOK_ENV} is not set on this chart service; waiting safely.", flush=True)
+                print("BTC chart waiting for the verified #jarvis-calls webhook.", flush=True)
                 last_missing_notice = time.time()
             time.sleep(15)
-            continue
-        if not (webhook.startswith("https://discord.com/api/webhooks/") or
-                webhook.startswith("https://discordapp.com/api/webhooks/")):
-            print("Chart webhook format is invalid; waiting safely.", flush=True)
-            time.sleep(300)
             continue
         try:
             sampled_at = time.time()
