@@ -19,7 +19,7 @@ class WhaleIndicatorIntegrationTests(unittest.TestCase):
 
     def test_only_counts_executed_whale_sized_coinbase_prints(self):
         self.assertIn('event.type !== "coinbase_whale_alert"', JS)
-        self.assertIn('executed !==', JS)
+        self.assertIn('if (!executed', JS)
         self.assertIn('notional < 1000000', JS)
         self.assertIn('kind.includes("WHALE")', JS)
         self.assertIn('source_event_id', JS)
