@@ -18,6 +18,10 @@ services:
         sync: false
       - key: DISCORD_BTC_CHART_WEBHOOK_URL
         sync: false
+      - key: JARVIS_SIGNAL_WEBHOOK_URL
+        sync: false
+      - key: JARVIS_SIGNAL_WEBHOOK_TOKEN
+        sync: false
 
   - type: worker
     name: btc-chart-agent
@@ -57,4 +61,8 @@ services:
       - key: SIGNAL_REPEAT_SECONDS
         value: "30"
       - key: DISCORD_WEBHOOK_URL
+        sync: false
+      - key: JARVIS_SIGNAL_WEBHOOK_URL
+        sync: false
+      - key: JARVIS_SIGNAL_WEBHOOK_TOKEN
         sync: false

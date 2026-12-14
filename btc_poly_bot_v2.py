@@ -22,6 +22,7 @@ from typing import Any, Optional
 
 import requests
 import urllib.parse
+from jarvis_signal_bridge import build_signal, publish_confirmed_signal
 from live_market_tape import register_live_tokens, live_flow_snapshot, register_exchange_assets, exchange_snapshot
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 
@@ -2578,6 +2579,24 @@ def scan_one(conn: sqlite3.Connection, minutes: int, tech: dict) -> None:
         "remaining_seconds":remaining
     }
     create_paper_trade(conn, market, minutes, side, token_id, ask, "STANDARD", entry_features)
+
+    # Forward only after every scanner entry/risk gate has passed and the
+    # paper position is recorded. Jarvis is a downstream voice relay only.
+    bridge_payload = build_signal(
+        asset="BTC",
+        timeframe=minutes,
+        side=side,
+        confidence=live_strength,
+        entry=ask,
+        market_id=str(market.get("id") or ""),
+        market_slug=slug,
+        flip_risk=signal_flip,
+        votes=abs(int(tech["score"])),
+        depth_usd=stats["depth"],
+        spread=stats["spread"],
+    )
+    if publish_confirmed_signal(bridge_payload):
+        print(f"Jarvis Enterprises received qualified BTC {minutes}m {side} paper signal.", flush=True)
 
 
 def print_summary(conn: sqlite3.Connection) -> None:
