@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - "jarvis_voice_service.py"
+      - "btc_poly_bot_v2.py"
+      - "poly_multi_asset_bot.py"
       - "jarvis_event_router.py"
       - "requirements-voice.txt"
       - "Dockerfile.voice"
