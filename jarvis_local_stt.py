@@ -25,9 +25,10 @@ class VoskTranscriber:
         if not self.model_path:
             raise LocalSTTError("Set JARVIS_VOSK_MODEL_PATH to an already-installed local Vosk model.")
         try:
-            from vosk import Model  # type: ignore[import-not-found]
+            from vosk import KaldiRecognizer, Model  # type: ignore[import-not-found]
         except ImportError as exc:
             raise LocalSTTError("Vosk is not installed. Install the optional experiment requirements.") from exc
+        self._recognizer_class = KaldiRecognizer
         if not os.path.isdir(self.model_path):
             raise LocalSTTError("The configured Vosk model directory does not exist.")
         try:
@@ -44,8 +45,7 @@ class VoskTranscriber:
         if len(pcm) % SAMPLE_WIDTH_BYTES:
             raise LocalSTTError("PCM byte length must contain complete 16-bit samples.")
         try:
-            from vosk import KaldiRecognizer  # type: ignore[import-not-found]
-            recognizer = KaldiRecognizer(self._model, SAMPLE_RATE)
+            recognizer = self._recognizer_class(self._model, SAMPLE_RATE)
             recognizer.SetWords(False)
             recognizer.AcceptWaveform(pcm)
             result = json.loads(recognizer.FinalResult() or "{}")
