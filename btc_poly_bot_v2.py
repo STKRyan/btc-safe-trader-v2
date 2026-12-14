@@ -1092,6 +1092,11 @@ def manage_open_trades(conn: sqlite3.Connection, tech: dict) -> None:
             sell_line = f"<b>Simulated exit bid:</b> ${bid:.3f}"
 
         if action != trade["last_action"]:
+            if any(term in action.upper() for term in ("EXIT", "TARGET", "STOP", "FLIP", "SELL 50%")):
+                publish_jarvis_voice_announcement(
+                    f"BTC paper position {trade_type} {position_side}: {action}",
+                    event_id="btc-paper-trade-" + str(trade["id"]) + "-" + action,
+                )
             conn.execute("UPDATE paper_trades SET last_action=? WHERE id=?", (action, trade["id"]))
             conn.commit()
 
