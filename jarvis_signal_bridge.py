@@ -5,6 +5,7 @@ orders and never blocks the scanner for more than the configured HTTP timeout.
 """
 from __future__ import annotations
 
+import math
 import os
 import time
 from datetime import datetime, timezone
@@ -35,11 +36,12 @@ def build_signal(
         vote_count = int(votes)
     except (TypeError, ValueError):
         return None
-    if (not symbol.isalnum() or direction not in ("UP", "DOWN")
-            or horizon not in (5, 15) or strength < _MIN_CONFIDENCE
-            or not 0.0 < price < 1.0 or not 0 <= risk <= 100
-            or depth < 0 or spread_value < 0 or vote_count < 3
-            or not market_id or not market_slug):
+    if (not symbol.isalnum() or len(symbol) > 12 or direction not in ("UP", "DOWN")
+            or horizon not in (5, 15) or not all(math.isfinite(x) for x in
+                (strength, price, risk, depth, spread_value))
+            or strength < _MIN_CONFIDENCE or not 0.0 < price < 1.0
+            or not 0 <= risk <= 100 or depth < 0 or spread_value < 0
+            or vote_count < 3 or not market_id or not market_slug):
         return None
     stamp = datetime.now(timezone.utc).isoformat()
     signal_id = f"{symbol.lower()}:{market_id}:{horizon}:{direction}"
@@ -72,7 +74,17 @@ def publish_confirmed_signal(payload: dict | None, *, url: str | None = None,
     """POST a confirmed signal to Jarvis; network failures safely return False."""
     target = (url if url is not None else os.getenv("JARVIS_SIGNAL_WEBHOOK_URL", "")).strip()
     secret = (token if token is not None else os.getenv("JARVIS_SIGNAL_WEBHOOK_TOKEN", "")).strip()
-    if not payload or not target or not secret:
+    if (not payload or payload.get("confirmed") is not True
+            or payload.get("paper_only") is not True
+            or str(payload.get("status", "")).lower() != "confirmed"
+            or not target or not secret):
+        return False
+    try:
+        stamp = datetime.fromisoformat(str(payload.get("timestamp", "")).replace("Z", "+00:00"))
+        age = (datetime.now(timezone.utc) - stamp).total_seconds()
+        if age < -15 or age > 120:
+            return False
+    except (TypeError, ValueError, OverflowError):
         return False
     parsed = urlparse(target)
     if parsed.scheme != "https" or not parsed.netloc:
