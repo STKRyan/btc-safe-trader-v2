@@ -23,8 +23,17 @@ if not INGEST_TOKEN:
 if VOICE_CHANNEL_ID != 1575642619349041244:
     raise SystemExit("Configured voice channel ID is not the approved Jarvis voice channel.")
 
+# Message content is enabled only so the dedicated text command can be read.
+# Voice connections remain locked to VOICE_CHANNEL_ID in _target_channel().
 intents = discord.Intents.none()
+intents.guilds = True
+intents.guild_messages = True
+intents.message_content = True
+intents.voice_states = True
 bot = discord.Client(intents=intents)
+
+COMMAND_TEXT_CHANNEL_ID = 1581837119977033810
+JOIN_COMMAND = "!join"
 announce_queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=MAX_QUEUE)
 recent: OrderedDict[str, float] = OrderedDict()
 last_spoken_at = 0.0
@@ -166,6 +175,40 @@ async def start_http():
     site = web.TCPSite(runner, HOST, PORT)
     await site.start()
     print(f"Jarvis voice event endpoint listening on port {PORT}; credentials are not logged.")
+
+
+
+@bot.event
+async def on_message(message: discord.Message):
+    # Commands are accepted only in #jarvis-calls; ignore bots and all other messages.
+    if message.author.bot or message.guild is None:
+        return
+    if message.channel.id != COMMAND_TEXT_CHANNEL_ID:
+        return
+    if message.content.strip().lower() != JOIN_COMMAND:
+        return
+
+    caller_voice = getattr(message.author, "voice", None)
+    caller_channel = getattr(caller_voice, "channel", None)
+    if caller_channel is None or caller_channel.id != VOICE_CHANNEL_ID:
+        await message.reply(
+            "Join the dedicated Jarvis voice channel first, then run !join here.",
+            mention_author=False,
+        )
+        return
+
+    try:
+        client = await _ensure_voice_connection()
+        await message.reply(
+            f"Jarvis connected to <#{VOICE_CHANNEL_ID}>.",
+            mention_author=False,
+        )
+    except Exception as exc:
+        print(f"Jarvis !join command failed: {type(exc).__name__}.")
+        await message.reply(
+            "Jarvis could not connect. Check the bot's Connect and Speak permissions.",
+            mention_author=False,
+        )
 
 @bot.event
 async def on_ready():
