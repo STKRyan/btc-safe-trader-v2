@@ -2309,6 +2309,110 @@ def update_btc_15m_live_channel(conn: sqlite3.Connection, tech: dict, opinions: 
                                "btc_live_15m_dashboard", embed, DISCORD_DASHBOARD_UPDATE_SECONDS)
 
 
+
+
+def _aggregate_dashboard_candles(rows: list[list[float]], interval_minutes: int) -> list[dict]:
+    """Aggregate the BTC scanner's existing Coinbase 1m candles; do not open another feed."""
+    bucket_seconds = interval_minutes * 60
+    buckets: dict[int, dict] = {}
+    for row in rows:
+        try:
+            timestamp = int(float(row[0]))
+            low, high, open_price, close_price, volume = map(float, row[1:6])
+        except (TypeError, ValueError, IndexError):
+            continue
+        if timestamp <= 0 or min(low, high, open_price, close_price) <= 0:
+            continue
+        bucket = (timestamp // bucket_seconds) * bucket_seconds
+        candle = buckets.get(bucket)
+        if candle is None:
+            buckets[bucket] = {
+                "time": bucket * 1000, "open": open_price, "high": high,
+                "low": low, "close": close_price, "volume": max(0.0, volume),
+                "closeTime": (bucket + bucket_seconds) * 1000 - 1,
+            }
+        else:
+            candle["high"] = max(candle["high"], high)
+            candle["low"] = min(candle["low"], low)
+            candle["close"] = close_price
+            candle["volume"] += max(0.0, volume)
+    return [buckets[key] for key in sorted(buckets)][-80:]
+
+
+def publish_dashboard_market_stream(
+    candles: list[list[float]], exchange: dict, coinbase: dict,
+    tech_5m: dict, tech_15m: dict,
+    opinion_5m: Optional[dict] = None, opinion_15m: Optional[dict] = None,
+) -> None:
+    """Fan out the existing BTC scanner snapshot to the website; Discord remains on this same scan cycle."""
+    url = os.getenv(
+        "JARVIS_MARKET_STREAM_URL",
+        "https://jarvis-enterpris.onrender.com/api/internal/market-snapshot",
+    ).strip()
+    token = os.getenv("JARVIS_MARKET_STREAM_TOKEN", "").strip()
+    if not url or not token or not candles:
+        return
+    interval = max(1.0, float(os.getenv("JARVIS_MARKET_STREAM_INTERVAL_SECONDS", "2")))
+    now = time.time()
+    last_sent = getattr(publish_dashboard_market_stream, "last_sent_at", 0.0)
+    if now - last_sent < interval:
+        return
+
+    latest_price = exchange.get("last_price") or candles[-1][4]
+    try:
+        latest_price = float(latest_price)
+    except (TypeError, ValueError):
+        return
+    if latest_price <= 0:
+        return
+
+    timestamp_ms = int(now * 1000)
+    bids = exchange.get("top5_bid_levels") or []
+    asks = exchange.get("top5_ask_levels") or []
+    payload = {
+        "eventId": f"btc-safe-trader-v2:{timestamp_ms}",
+        "timestamp": timestamp_ms,
+        "symbol": "BTC",
+        "price": latest_price,
+        "source": "btc-safe-trader-v2/live_market_tape",
+        "candles5m": _aggregate_dashboard_candles(candles, 5),
+        "candles15m": _aggregate_dashboard_candles(candles, 15),
+        "orderBook": {
+            "bids": [[float(level["price"]), float(level["size"])] for level in bids if level.get("price") and level.get("size")],
+            "asks": [[float(level["price"]), float(level["size"])] for level in asks if level.get("price") and level.get("size")],
+        },
+        "exchange": exchange,
+        "coinbase": coinbase,
+        "analysis": {
+            "5m": {
+                "side": tech_5m.get("side"), "score": tech_5m.get("score"),
+                "combined_score": tech_5m.get("combined_score"), "rsi": tech_5m.get("rsi"),
+                "move1": tech_5m.get("move1"), "move3": tech_5m.get("move3"),
+                "move10": tech_5m.get("move10"), "vol_ratio": tech_5m.get("vol_ratio"),
+                "opinion": opinion_5m or {},
+            },
+            "15m": {
+                "side": tech_15m.get("side"), "score": tech_15m.get("score"),
+                "combined_score": tech_15m.get("combined_score"), "rsi": tech_15m.get("rsi"),
+                "move1": tech_15m.get("move1"), "move3": tech_15m.get("move3"),
+                "move10": tech_15m.get("move10"), "vol_ratio": tech_15m.get("vol_ratio"),
+                "opinion": opinion_15m or {},
+            },
+        },
+    }
+    try:
+        response = requests.post(
+            url, json=payload, headers={"Authorization": f"Bearer {token}"}, timeout=2.5
+        )
+        response.raise_for_status()
+        publish_dashboard_market_stream.last_sent_at = now
+    except Exception as exc:
+        last_error = getattr(publish_dashboard_market_stream, "last_error_at", 0.0)
+        if now - last_error >= 30:
+            print(f"Website BTC stream publish failed: {type(exc).__name__}: {str(exc)[:180]}", flush=True)
+            publish_dashboard_market_stream.last_error_at = now
+
+
 def update_btc_chart_channel(conn: sqlite3.Connection, candles: list[list[float]], tech: dict) -> None:
     """Update one Discord message with a rolling 60-minute chart image."""
     if not candles:
@@ -2633,6 +2737,11 @@ def main() -> int:
                 update_dashboard(conn, tech, dashboard_opinion, dashboard_opinion_15)
                 update_btc_live_channel(conn, tech, dashboard_opinion)
                 update_btc_15m_live_channel(conn, tech_15, dashboard_opinion_15)
+                # Dashboard and Discord announcements consume this same scan snapshot.
+                publish_dashboard_market_stream(
+                    candles, exchange_context, coinbase_context, tech, tech_15,
+                    dashboard_opinion, dashboard_opinion_15
+                )
                 # BTC Live chart delivery remains paused and separate from signal delivery.
                 # Resolve a small, bounded settlement batch only after fresh calls
                 # and Discord dashboards have been delivered for this cycle.
