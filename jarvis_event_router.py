@@ -53,12 +53,12 @@ def send_jarvis_webhook_alert(payload: dict[str, Any], *, edit_url: str | None =
 def _voice_category(message: str) -> str | None:
     value = re.sub(r"[*_\x60<>]", " ", str(message)).upper()
     rules = (
-        ("STOP_LOSS_PROTECTION", ("STOP LOSS", "STOP-LOSS", "PROTECT / EXIT", "EXIT RISK", "STOP TRIGGER")),
-        ("TAKE_PROFIT", ("TAKE PROFIT", "TAKE-PROFIT", "TARGET HIT", "PARTIAL PROFIT")),
-        ("CONFIRMED_FLIP", ("CONFIRMED FLIP", "FLIP CONFIRMED", "FLIPPED")),
-        ("WHALE_EVENT", ("WHALE BUY", "WHALE SELL", "WHALE ALERT", "WHALE EVENT")),
+        ("STOP_LOSS_PROTECTION", ("STOP LOSS", "STOP-LOSS", "SCALP STOP", "PROTECT / EXIT", "EXIT RISK", "STOP TRIGGER")),
+        ("TAKE_PROFIT", ("TAKE PROFIT", "TAKE-PROFIT", "PROFIT TARGET", "SCALP TARGET", "TARGET HIT", "PARTIAL PROFIT")),
+        ("CONFIRMED_FLIP", ("CONFIRMED FLIP", "FLIP CONFIRMED", "FLIP / REASSESS", "STRONG CONFIRMED REVERSAL", "FLIPPED")),
+        ("WHALE_EVENT", ("WHALE",)),
         ("NEW_CALL", ("BUY PAPER", "NEW CALL", "NEW SIGNAL", "ENTRY FILTERS PASS")),
-        ("MARKET_CHANGE", ("LIQUIDITY SWEEP", "ORDER BOOK", "MARKET ALERT", "BREAKOUT", "BREAKDOWN")),
+        ("MARKET_CHANGE", ("LIQUIDITY", "ORDER BOOK", "MARKET ALERT", "BREAKOUT", "BREAKDOWN", "VOLATILITY", "PRICE MOVE")),
     )
     for category, terms in rules:
         if any(term in value for term in terms):
