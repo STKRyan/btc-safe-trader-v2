@@ -68,6 +68,10 @@ BASE = "https://data-api.binance.vision/api/v3/"
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")  # Seven-market global Jarvis scanner.
 MEMBER_ASSETS = ("BTC", "ETH", "SOL", "XRP", "DOGE", "BNB", "HYPE")
 
+from worker_sharding import load_worker_shard_config, stable_shard_for_job, job_belongs_to_worker_shard
+
+WORKER_SHARD_ID, WORKER_SHARD_COUNT = load_worker_shard_config(os.environ)
+
 def specialist_market_allowed(asset, timeframe):
     """SCALP and FLIP remain BTC-only specialists."""
     try:
@@ -3768,6 +3772,7 @@ def reclassify_directional_paper_outcomes(conn):
 
 def main():
     global STOP
+    print(f"OBSIDIAN_WORKER_SHARD_CONFIG shard_id={WORKER_SHARD_ID} shard_count={WORKER_SHARD_COUNT} assignment=prepared_not_enabled_until_atomic_claims", flush=True)
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
     # The web service applies numbered SQL migrations at startup. The worker
