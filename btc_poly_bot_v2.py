@@ -2312,6 +2312,19 @@ def update_btc_15m_live_channel(conn: sqlite3.Connection, tech: dict, opinions: 
 
 
 
+def _safe_market_stream_value(value):
+    """Convert feed values into strict JSON without NaN/Infinity or opaque objects."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {str(key): _safe_market_stream_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_safe_market_stream_value(item) for item in value]
+    if value is None or isinstance(value, (str, int, bool)):
+        return value
+    return str(value)
+
+
 def _aggregate_dashboard_candles(rows: list[list[float]], interval_minutes: int) -> list[dict]:
     """Aggregate the BTC scanner's existing Coinbase 1m candles; do not open another feed."""
     bucket_seconds = interval_minutes * 60
@@ -2401,6 +2414,7 @@ def publish_dashboard_market_stream(
             },
         },
     }
+    payload = _safe_market_stream_value(payload)
     if getattr(publish_dashboard_market_stream, "in_flight", False):
         return
     publish_dashboard_market_stream.last_sent_at = now
