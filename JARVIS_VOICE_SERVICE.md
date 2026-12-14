@@ -15,9 +15,16 @@ Set these non-secret values:
 - PORT=10000 (or the host-provided port)
 - Optional JARVIS_TTS_VOICE=en-US-GuyNeural
 
-The bot needs View Channel, Connect, and Speak permissions in the dedicated voice channel. It does not request message-reading intents. The service validates the channel ID and refuses to start if configured for another channel. FFmpeg is required for playback.
+The bot needs the OAuth2 scopes `bot` and `applications.commands`, plus View Channel, Connect, and Speak permissions in the dedicated voice channel. Gateway intents are limited to Guilds and Guild Voice States; Message Content Intent is not required. On startup, the service registers a server-scoped `/join` command. Run `/join` in `#jarvis-calls` after joining the dedicated Jarvis voice channel. The service validates both channel IDs and refuses to join any other voice channel. FFmpeg is required for playback.
 
 Scanner processes need JARVIS_VOICE_ANNOUNCEMENT_URL pointing to this service's reachable HTTPS base URL and the same JARVIS_VOICE_ANNOUNCEMENT_TOKEN. They also need JARVIS_CALLS_WEBHOOK_URL for the independent text destination. Set JARVIS_CALLS_WEBHOOK_URL as a GitHub Actions secret and on the existing Render scanner services; set JARVIS_VOICE_ANNOUNCEMENT_URL as a GitHub Actions variable and the scanner service environment value. Set JARVIS_VOICE_ANNOUNCEMENT_TOKEN as a GitHub Actions secret and on both scanner and voice services. DISCORD_BOT_TOKEN belongs only on the voice service.
+
+## Slash command
+
+- `/join` is synchronized to the guild containing the configured voice channel when the bot becomes ready.
+- Invoke it in `#jarvis-calls` while you are already connected to the dedicated Jarvis voice channel.
+- The bot replies privately with the connection result. The command does not move users or join a different voice channel.
+- If the command is not visible, confirm the bot was invited with the `applications.commands` OAuth2 scope, then restart the voice service so it can sync the guild command.
 
 ## Event behavior
 
