@@ -2364,7 +2364,12 @@ def publish_dashboard_market_stream(
         "https://jarvis-enterpris.onrender.com/api/internal/market-snapshot",
     ).strip()
     token = os.getenv("JARVIS_MARKET_STREAM_TOKEN", "").strip()
-    if not url or not token or not candles:
+    if not url or not candles:
+        return
+    if not token:
+        if not getattr(publish_dashboard_market_stream, "missing_token_warned", False):
+            print("Website BTC stream is not enabled: add the JARVIS_MARKET_STREAM_TOKEN GitHub Actions secret.", flush=True)
+            publish_dashboard_market_stream.missing_token_warned = True
         return
     interval = max(1.0, float(os.getenv("JARVIS_MARKET_STREAM_INTERVAL_SECONDS", "2")))
     now = time.time()
