@@ -54,7 +54,7 @@ def _voice_category(message: str) -> str | None:
     value = re.sub(r"[*_\x60<>]", " ", str(message)).upper()
     rules = (
         ("STOP_LOSS_PROTECTION", ("STOP LOSS", "STOP-LOSS", "SCALP STOP", "PROTECT / EXIT", "EXIT RISK", "STOP TRIGGER")),
-        ("TAKE_PROFIT", ("TAKE PROFIT", "TAKE-PROFIT", "PROFIT TARGET", "SCALP TARGET", "TARGET HIT", "PARTIAL PROFIT")),
+        ("TAKE_PROFIT", ("TAKE PROFIT", "TAKE-PROFIT", "PROFIT TARGET", "SCALP TARGET", "PROFIT +", "SELL 50%", "TARGET HIT", "PARTIAL PROFIT")),
         ("CONFIRMED_FLIP", ("CONFIRMED FLIP", "FLIP CONFIRMED", "FLIP / REASSESS", "STRONG CONFIRMED REVERSAL", "FLIPPED")),
         ("WHALE_EVENT", ("WHALE",)),
         ("NEW_CALL", ("BUY PAPER", "NEW CALL", "NEW SIGNAL", "ENTRY FILTERS PASS")),
