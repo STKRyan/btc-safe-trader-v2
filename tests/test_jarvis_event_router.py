@@ -5,6 +5,7 @@ import jarvis_event_router as router
 class JarvisRoutingTests(unittest.TestCase):
     def setUp(self):
         router._verified_at = 0.0
+        router._verified = False
 
     def test_text_gif_embed_uses_only_verified_text_webhook(self):
         verify = Mock()
