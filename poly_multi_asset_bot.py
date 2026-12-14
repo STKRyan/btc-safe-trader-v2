@@ -13,7 +13,7 @@ from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 import requests
-from jarvis_event_router import send_jarvis_webhook_alert, publish_jarvis_voice_announcement
+from jarvis_event_router import send_jarvis_webhook_alert, publish_jarvis_voice_announcement, classify_jarvis_alert
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot, set_live_event_sink
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from three_brain_intelligence import adjudicate_snipes, adjudicate_initial_call, settled_brain_score
@@ -343,8 +343,9 @@ def send(text, embed=None):
         return False
     payload={"content":text[:1900], "allowed_mentions":{"parse":[]}}
     if embed: payload["embeds"]=embed if isinstance(embed,list) else [embed]
+    alert_type = classify_jarvis_alert(voice_text)
     try:
-        return send_jarvis_webhook_alert(payload)
+        return send_jarvis_webhook_alert(payload, alert_type=alert_type)
     except Exception as e: print(f"Discord send failed: {type(e).__name__}: {e}"); return False
 
 
