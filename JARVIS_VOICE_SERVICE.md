@@ -33,3 +33,20 @@ Only approved event categories are accepted. Duplicate event IDs are suppressed 
 ## Start
 
 Build with Dockerfile.voice on an always-on host that exposes the authenticated /announce endpoint over HTTPS (or route scanners to it over a private network). Do not use a short-lived scheduled GitHub Actions job for voice connectivity. This repository change does not create or deploy a paid host resource; the voice process will not connect until it is deployed and its secrets/permissions are configured.
+
+
+## Website health integration and Render deployment
+
+The current repository website is a Python FastAPI application at `web/app.py`; there is no `server.ts` or Node.js Express entry point in this branch. Do not import the Python Discord client into the web process. The voice bot remains a separate persistent process using `Dockerfile.voice`.
+
+The website's existing `GET /api/v1/health` response now includes `voice_service` with `configured`, `status`, `connected`, and (when available) `queue_depth`. It probes the voice service with a two-second timeout and reports `unavailable` rather than failing the website health request if the voice service is down.
+
+For a private Render deployment, the opt-in `render-voice.yaml` Blueprint defines a dedicated private Docker service named `jarvis-voice`. After creating it, set these values on the website and each scanner that publishes voice events:
+
+- `JARVIS_VOICE_ANNOUNCEMENT_URL=http://jarvis-voice:10000`
+- `JARVIS_VOICE_HEALTH_URL=http://jarvis-voice:10000` (website only)
+- `JARVIS_VOICE_ANNOUNCEMENT_TOKEN` equal to the secret configured on the voice service.
+
+Keep `JARVIS_CALLS_WEBHOOK_URL` configured separately on the text-alert producers. The router verifies the webhook's actual channel ID before posting to #jarvis-calls; voice announcements use only the authenticated HTTP endpoint and the fixed voice-channel ID.
+
+**Cost and activation:** `render-voice.yaml` is configuration only. It does not create or deploy a Render resource. Its persistent `starter` private service is paid; review the current Render plan price and approve the Blueprint before applying it. No service has been deployed or charged by this repository change.
