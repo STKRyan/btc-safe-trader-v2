@@ -534,7 +534,7 @@ def publish_market_data(asset, exchange, coinbase):
     if not JARVIS_MARKET_DATA_URL or not JARVIS_MARKET_DATA_TOKEN:return
     asset=str(asset).upper()
     stamp=time.time()
-    if stamp-_MARKET_DATA_LAST_PUBLISH.get(asset,0)<5:return
+    if stamp-_MARKET_DATA_LAST_PUBLISH.get(asset,0)<10:return
     try:
         candles_5=chart_candles(asset,5)
         candles_15=chart_candles(asset,15)
