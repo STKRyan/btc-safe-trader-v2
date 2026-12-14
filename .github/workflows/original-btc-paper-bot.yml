@@ -46,7 +46,7 @@ jobs:
             signalforge-shared-learning-${{ github.ref_name }}-
 
       - name: Validate Python syntax
-        run: python -m py_compile btc_poly_bot_v2.py jarvis_event_router.py jarvis_voice_service.py
+        run: python -m py_compile btc_poly_bot_v2.py btc_chart_agent.py jarvis_event_router.py jarvis_voice_service.py
 
       - name: Install dependencies
         run: python -m pip install --disable-pip-version-check -r requirements.txt
