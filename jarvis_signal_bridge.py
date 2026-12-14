@@ -42,7 +42,7 @@ def build_signal(
             or not market_id or not market_slug):
         return None
     stamp = datetime.now(timezone.utc).isoformat()
-    signal_id = f"btc:{market_id}:{horizon}:{direction}"
+    signal_id = f"{symbol.lower()}:{market_id}:{horizon}:{direction}"
     return {
         "id": signal_id,
         "signal_id": signal_id,
