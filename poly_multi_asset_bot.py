@@ -301,11 +301,43 @@ def get(url, params=None):
         session.headers.update({"User-Agent":"Poly-Multi-Asset-Paper-Scanner/1.0"})
         _HTTP_LOCAL.session=session
     r=session.get(url,params=params,timeout=(3,8)); r.raise_for_status(); return r.json()
+def signal_gif_url(text="", embeds=None):
+    """Choose the matching Jarvis event GIF for a Discord signal card."""
+    haystack = str(text or "")
+    for item in (embeds if isinstance(embeds, list) else [embeds] if embeds else []):
+        if isinstance(item, dict):
+            haystack += " " + str(item.get("title", "")) + " " + str(item.get("description", ""))
+            haystack += " " + " ".join(str(field.get("name", "")) + " " + str(field.get("value", ""))
+                                       for field in item.get("fields", []) if isinstance(field, dict))
+    value = haystack.upper()
+    if any(term in value for term in ("RUG PULL", "RUG_RISK", "RUG RISK")):
+        filename = "rug-pull.gif"
+    elif any(term in value for term in ("LIQUIDITY SWEEP", "SWEEP_HIGH", "SWEEP_LOW", "BUY SWEEP", "SELL SWEEP")):
+        filename = "liquidity-sweep.gif"
+    elif "WHALE" in value:
+        filename = "whale-detected.gif"
+    elif "SNIPE" in value:
+        filename = "snipe.gif"
+    elif "SCALP" in value:
+        filename = "scalp.gif"
+    else:
+        return ""
+    base = os.getenv("JARVIS_GIF_BASE_URL", "").strip().rstrip("/")
+    if not base:
+        base = "https://raw.githubusercontent.com/STKRyan/Jarvis-intelligence-/feature/dynamic-schedule-notifications/src/assets/images/".rstrip("/")
+    return base + "/" + filename
+
+
 def send(text, embed=None):
     if not WEBHOOK.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
         print("Discord webhook missing or invalid; message not sent."); return False
+    embeds = embed if isinstance(embed, list) else [embed] if embed else []
+    gif_url = signal_gif_url(text, embeds)
+    if gif_url:
+        embeds = [({**item, "image": {"url": gif_url}} if isinstance(item, dict) and not item.get("image") else item)
+                  for item in embeds]
     payload={"content":text[:1900], "allowed_mentions":{"parse":[]}}
-    if embed: payload["embeds"]=embed if isinstance(embed,list) else [embed]
+    if embeds: payload["embeds"]=embeds
     try:
         r=S.post(WEBHOOK, json=payload, timeout=12); r.raise_for_status(); return True
     except Exception as e: print(f"Discord send failed: {type(e).__name__}: {e}"); return False
