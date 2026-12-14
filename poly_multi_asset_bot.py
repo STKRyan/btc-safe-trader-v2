@@ -13,6 +13,7 @@ from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 import requests
+from jarvis_event_router import send_jarvis_webhook_alert, publish_jarvis_voice_announcement
 from live_market_tape import register_live_tokens, live_flow_snapshot, streamed_book_stats, register_exchange_assets, exchange_snapshot, set_live_event_sink
 from independent_brain_feeds import register_coinbase_assets, coinbase_snapshot
 from three_brain_intelligence import adjudicate_snipes, adjudicate_initial_call, settled_brain_score
@@ -329,13 +330,18 @@ def get(url, params=None):
         _HTTP_LOCAL.session=session
     r=session.get(url,params=params,timeout=(3,8)); r.raise_for_status(); return r.json()
 def send(text, embed=None):
+    voice_text = str(text or "")
+    for item in (embed if isinstance(embed, list) else ([embed] if embed else [])):
+        if isinstance(item, dict):
+            voice_text += " " + str(item.get("title", "")) + " " + str(item.get("description", ""))
+    publish_jarvis_voice_announcement(voice_text)
     webhook = verified_jarvis_calls_webhook()
     if not webhook:
         return False
     payload={"content":text[:1900], "allowed_mentions":{"parse":[]}}
     if embed: payload["embeds"]=embed if isinstance(embed,list) else [embed]
     try:
-        r=S.post(webhook, json=payload, timeout=12); r.raise_for_status(); return True
+        return send_jarvis_webhook_alert(payload)
     except Exception as e: print(f"Discord send failed: {type(e).__name__}: {e}"); return False
 
 
