@@ -17,7 +17,7 @@ Set these non-secret values:
 
 The bot needs View Channel, Connect, and Speak permissions in the dedicated voice channel. It does not request message-reading intents. The service validates the channel ID and refuses to start if configured for another channel. FFmpeg is required for playback.
 
-Scanner processes need JARVIS_VOICE_ANNOUNCEMENT_URL pointing to this service's HTTPS base URL and the same JARVIS_VOICE_ANNOUNCEMENT_TOKEN. They also need JARVIS_CALLS_WEBHOOK_URL for the independent text destination.
+Scanner processes need JARVIS_VOICE_ANNOUNCEMENT_URL pointing to this service's reachable HTTPS base URL and the same JARVIS_VOICE_ANNOUNCEMENT_TOKEN. They also need JARVIS_CALLS_WEBHOOK_URL for the independent text destination. Set JARVIS_CALLS_WEBHOOK_URL as a GitHub Actions secret and on the existing Render scanner services; set JARVIS_VOICE_ANNOUNCEMENT_URL as a GitHub Actions variable and the scanner service environment value. Set JARVIS_VOICE_ANNOUNCEMENT_TOKEN as a GitHub Actions secret and on both scanner and voice services. DISCORD_BOT_TOKEN belongs only on the voice service.
 
 ## Event behavior
 
@@ -25,4 +25,4 @@ Only approved event categories are accepted. Duplicate event IDs are suppressed 
 
 ## Start
 
-Build with Dockerfile.voice on an always-on worker/container host. Do not use a short-lived scheduled GitHub Actions job for voice connectivity. The voice worker is not deployed or provisioned by this repository change.
+Build with Dockerfile.voice on an always-on host that exposes the authenticated /announce endpoint over HTTPS (or route scanners to it over a private network). Do not use a short-lived scheduled GitHub Actions job for voice connectivity. This repository change does not create or deploy a paid host resource; the voice process will not connect until it is deployed and its secrets/permissions are configured.
