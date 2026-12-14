@@ -11,11 +11,11 @@ VOICE_URL = os.getenv("JARVIS_VOICE_ANNOUNCEMENT_URL", "").strip().rstrip("/")
 VOICE_TOKEN = os.getenv("JARVIS_VOICE_ANNOUNCEMENT_TOKEN", "").strip()
 ALERT_ASSET_DIR = Path(os.getenv("JARVIS_ALERT_ASSETS_DIR", str(Path(__file__).resolve().parent / "assets" / "alerts")))
 ALERT_IMAGES = {
-    "LIQUIDITY_SWEEP": ("liquidity_sweep.jpg", "image/jpeg"),
-    "SNIPE": ("snipe.jpg", "image/jpeg"),
-    "SCALP": ("scalp.jpg", "image/jpeg"),
-    "RUG_PULL": ("rug_pull.jpg", "image/jpeg"),
-    "WHALE": ("whale_detected.jpg", "image/jpeg"),
+    "LIQUIDITY_SWEEP": ("IMG_2405.png", "image/png"),
+    "SNIPE": ("IMG_2402.png", "image/png"),
+    "SCALP": ("IMG_2401.png", "image/png"),
+    "RUG_PULL": ("IMG_2404.png", "image/png"),
+    "WHALE": ("IMG_2403.png", "image/png"),
 }
 _session = requests.Session()
 _verified_at = 0.0
