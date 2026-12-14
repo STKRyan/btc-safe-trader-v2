@@ -60,6 +60,35 @@ HTTP_TIMEOUT = 12
 DB_PATH = os.getenv("BTC_BOT_DB", "btc_poly_v2.sqlite3")
 
 SESSION = requests.Session()
+
+# Jarvis signal delivery is fail-closed to one verified Discord channel.
+JARVIS_CALLS_CHANNEL_ID = os.getenv("JARVIS_CALLS_CHANNEL_ID", "").strip()
+JARVIS_CALLS_WEBHOOK_URL = os.getenv("JARVIS_CALLS_WEBHOOK_URL", "").strip()
+_JARVIS_WEBHOOK_VERIFIED_AT = 0.0
+_JARVIS_WEBHOOK_VERIFIED = False
+
+def verified_jarvis_calls_webhook() -> str:
+    global _JARVIS_WEBHOOK_VERIFIED_AT, _JARVIS_WEBHOOK_VERIFIED
+    if not JARVIS_CALLS_CHANNEL_ID.isdigit() or not JARVIS_CALLS_WEBHOOK_URL.startswith(("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")):
+        print("Jarvis Discord routing blocked: set JARVIS_CALLS_CHANNEL_ID and JARVIS_CALLS_WEBHOOK_URL.")
+        return ""
+    if time.monotonic() - _JARVIS_WEBHOOK_VERIFIED_AT > 60:
+        try:
+            check = SESSION.get(JARVIS_CALLS_WEBHOOK_URL, timeout=8)
+            check.raise_for_status()
+            actual_channel_id = str(check.json().get("channel_id", ""))
+            if actual_channel_id != JARVIS_CALLS_CHANNEL_ID:
+                _JARVIS_WEBHOOK_VERIFIED = False
+                print("Jarvis Discord routing blocked: webhook channel does not match JARVIS_CALLS_CHANNEL_ID.")
+                return ""
+            _JARVIS_WEBHOOK_VERIFIED = True
+            _JARVIS_WEBHOOK_VERIFIED_AT = time.monotonic()
+        except Exception as exc:
+            _JARVIS_WEBHOOK_VERIFIED = False
+            print(f"Jarvis Discord webhook verification failed: {type(exc).__name__}.")
+            return ""
+    return JARVIS_CALLS_WEBHOOK_URL if _JARVIS_WEBHOOK_VERIFIED else ""
+
 SESSION.headers.update({"User-Agent": "BTC-Conservative-Paper-Bot/2.0"})
 
 JARVIS_KNOWLEDGE_URL = os.getenv("JARVIS_KNOWLEDGE_URL", "").strip()
@@ -200,18 +229,9 @@ def utc_now() -> datetime:
 
 
 def discord_send(message: str, reply_markup: Optional[dict] = None) -> bool:
-    """Send a compact, color-accented BTC signal card to Discord."""
-    webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
+    """Send a BTC signal only to the verified #jarvis-calls webhook."""
+    webhook = verified_jarvis_calls_webhook()
     if not webhook:
-        webhook = os.getenv("DISCORD_BTC_LIVE_WEBHOOK_URL", "").strip()
-        if webhook:
-            print("Discord alert using configured BTC live webhook fallback.")
-        else:
-            print("DISCORD_WEBHOOK_URL and DISCORD_BTC_LIVE_WEBHOOK_URL are missing; Discord alert was not sent.")
-            return False
-    if not (webhook.startswith("https://discord.com/api/webhooks/") or
-            webhook.startswith("https://discordapp.com/api/webhooks/")):
-        print("DISCORD_WEBHOOK_URL does not look like a Discord webhook URL.")
         return False
     text = message
     text = re.sub(r"<\s*br\s*/?\s*>", "\n", text, flags=re.IGNORECASE)
@@ -243,7 +263,6 @@ def discord_send(message: str, reply_markup: Optional[dict] = None) -> bool:
         color,badge=0x19C37D,"🟢 UP"
     else:
         color,badge=0x4BD9FF,"📡 UPDATE"
-
     def pick(terms, limit=1):
         found=[]
         for line in lines[1:]:
@@ -263,18 +282,8 @@ def discord_send(message: str, reply_markup: Optional[dict] = None) -> bool:
     if meters: fields.append({"name":"🟠 LIVE METERS","value":"\n".join(meters)[:900],"inline":False})
     if records: fields.append({"name":"📊 RESULTS","value":"\n".join(records)[:900],"inline":False})
     if market: fields.append({"name":"MARKET","value":"\n".join(market)[:500],"inline":True})
-    if confirm: fields.append({"name":"CHECK","value":"\n".join(confirm)[:500],"inline":True})
-    payload={
-        "embeds":[{
-            "title":f"{badge} · {headline or 'BTC SIGNAL'}",
-            "description":"**LIVE PAPER SIGNAL**\nUpdated with the latest scan. See the persistent dashboard for the full meters.",
-            "color":color,
-            "fields":fields[:4],
-            "footer":{"text":"BTC signal desk · paper only · no live orders"},
-            "timestamp":utc_now().isoformat()
-        }],
-        "allowed_mentions":{"parse":[]}
-    }
+    if confirm: fields.append({"name":"CHECK","value":"\n".join(confirm)[:500],"inline":True}
+    payload={"embeds":[{"title":f"{badge} · {headline or 'BTC SIGNAL'}","description":"**LIVE PAPER SIGNAL**\nUpdated with the latest scan. See the persistent dashboard for the full meters.","color":color,"fields":fields[:4],"footer":{"text":"BTC signal desk · paper only · no live orders"},"timestamp":utc_now().isoformat()}],"allowed_mentions":{"parse":[]}}
     try:
         response = SESSION.post(webhook, json=payload, timeout=HTTP_TIMEOUT)
         response.raise_for_status()
@@ -282,6 +291,7 @@ def discord_send(message: str, reply_markup: Optional[dict] = None) -> bool:
     except Exception as exc:
         print(f"Discord send failed: {type(exc).__name__}: {exc}")
         return False
+
 def menu_markup() -> dict:
     return {"inline_keyboard": [
         [{"text": "📊 Dashboard", "callback_data": "dashboard"},
@@ -1998,19 +2008,9 @@ def update_dashboard(conn: sqlite3.Connection, tech: dict, opinions: dict, opini
         last_update = 0.0
     if time.time() - last_update < DISCORD_DASHBOARD_UPDATE_SECONDS:
         return
-    webhook = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
+    webhook = verified_jarvis_calls_webhook()
     if not webhook:
-        # Use the configured live-dashboard destination as a safe fallback so
-        # the main dashboard still appears when only the live webhook is set.
-        webhook = os.getenv("DISCORD_BTC_LIVE_WEBHOOK_URL", "").strip()
-        if webhook:
-            print("Discord main dashboard using DISCORD_BTC_LIVE_WEBHOOK_URL fallback.")
-        else:
-            print("Discord dashboard skipped: DISCORD_WEBHOOK_URL and live webhook are missing.")
-            return
-    if not (webhook.startswith("https://discord.com/api/webhooks/") or
-            webhook.startswith("https://discordapp.com/api/webhooks/")):
-        print("Discord dashboard skipped: webhook secret is not a valid Discord webhook URL.")
+        print("Discord dashboard blocked by Jarvis channel routing guard.")
         return
     row = conn.execute("SELECT state_value FROM bot_state WHERE state_key='dashboard_message_id'").fetchone()
     message_id = row["state_value"] if row else ""
