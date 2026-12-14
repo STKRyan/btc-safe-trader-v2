@@ -72,6 +72,9 @@ from worker_sharding import load_worker_shard_config, stable_shard_for_job, job_
 
 WORKER_SHARD_ID, WORKER_SHARD_COUNT = load_worker_shard_config(os.environ)
 
+WORKER_INSTANCE_ID = os.getenv("WORKER_INSTANCE_ID", "").strip() or str(uuid.uuid4())
+WORKER_CLAIM_LEASE_SECONDS = max(30, int(os.getenv("WORKER_CLAIM_LEASE_SECONDS", "90")))
+
 def specialist_market_allowed(asset, timeframe):
     """SCALP and FLIP remain BTC-only specialists."""
     try:
@@ -1720,6 +1723,37 @@ def initialize(conn):
     conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS exit_reason TEXT")
     conn.execute("ALTER TABLE obsidian_practice_calls ADD COLUMN IF NOT EXISTS realized_pnl NUMERIC(16,8) NOT NULL DEFAULT 0")
 
+    # Durable coordination tables. Additive only: historical calls are untouched.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS obsidian_worker_job_claims (
+          job_key TEXT PRIMARY KEY,
+          worker_id TEXT NOT NULL,
+          shard_id INTEGER NOT NULL,
+          lease_expires_at TIMESTAMPTZ NOT NULL,
+          completed_at TIMESTAMPTZ,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    """)
+    conn.execute("""
+        CREATE INDEX IF NOT EXISTS obsidian_worker_job_claims_lease_idx
+        ON obsidian_worker_job_claims(lease_expires_at)
+        WHERE completed_at IS NULL
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS obsidian_practice_entry_keys (
+          opportunity_key TEXT PRIMARY KEY,
+          call_id BIGINT UNIQUE REFERENCES obsidian_practice_calls(id),
+          created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS obsidian_practice_settlement_events (
+          call_id BIGINT PRIMARY KEY REFERENCES obsidian_practice_calls(id),
+          outcome TEXT NOT NULL,
+          settled_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+          realized_pnl NUMERIC(16,8) NOT NULL
+        )
+    """)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS obsidian_practice_launches (
           launch_token TEXT PRIMARY KEY,
@@ -1801,13 +1835,7 @@ def daily_loss_guard_hit(conn, run_id):
 
 def settle_due(conn, run_id):
     """Manage paper positions continuously; target/stop/trailing/time exits."""
-    due = conn.execute("""
-      SELECT id,symbol,direction,timeframe_minutes,entry_price,settle_at,position_notional,
-             stop_distance_pct,target_distance_pct,peak_return_pct
-      FROM obsidian_practice_calls
-      WHERE run_id=%s AND outcome IS NULL
-      ORDER BY entry_at LIMIT 200
-    """, (run_id,)).fetchall()
+    due = claim_due_practice_settlements(conn, run_id, limit=200)
     for (call_id, symbol, direction, timeframe_minutes, entry_price, settle_at, notional,
          stop_pct, target_pct, peak_pct) in due:
         try:
@@ -1834,10 +1862,12 @@ def settle_due(conn, run_id):
             if exit_reason is None and utcnow() >= settle_at:
                 exit_reason = "TIME_HORIZON"
             if not exit_reason:
-                conn.execute("""
-                  UPDATE obsidian_practice_calls SET peak_return_pct=%s
-                  WHERE id=%s AND outcome IS NULL
-                """, (peak, call_id))
+                with conn.transaction():
+                    conn.execute("""
+                      UPDATE obsidian_practice_calls SET peak_return_pct=%s
+                      WHERE id=%s AND outcome IS NULL
+                    """, (peak, call_id))
+                release_practice_settlement_claim(conn, call_id, completed=False)
                 continue
             net = gross - 0.30
             notional_value = float(notional or 0)
@@ -1845,13 +1875,12 @@ def settle_due(conn, run_id):
             # Win rate measures whether the original direction was correct;
             # fees remain in net_return_pct and realized_pnl, not the call score.
             outcome = "WIN" if gross > 0 else ("LOSS" if gross < 0 else "TIE")
-            conn.execute("""
-              UPDATE obsidian_practice_calls
-              SET exit_price=%s,gross_return_pct=%s,net_return_pct=%s,
-                  outcome=%s,settled_at=now(),peak_return_pct=%s,
-                  exit_reason=%s,realized_pnl=%s
-              WHERE id=%s AND outcome IS NULL
-            """, (exit_price, gross, net, outcome, peak, exit_reason, pnl, call_id))
+            finalized = finalize_practice_settlement(
+                conn, call_id, exit_price, gross, net, outcome, peak, exit_reason, pnl
+            )
+            if not finalized:
+                print(f"SETTLEMENT_ALREADY_CLAIMED_OR_COMPLETED id={call_id}", flush=True)
+                continue
             print(f"OBSIDIAN_PAPER_EXIT id={call_id} {symbol} {direction} {exit_reason} {outcome} net_pct={net:.4f} pnl={pnl:.4f}", flush=True)
             if outcome == "WIN":
                 asset_name = str(symbol).upper().replace("USDT", "")
@@ -1875,6 +1904,10 @@ def settle_due(conn, run_id):
                     "settled_at": utcnow().isoformat(),
                 })
         except Exception as exc:
+            try:
+                release_practice_settlement_claim(conn, call_id, completed=False)
+            except Exception:
+                pass
             print(f"SETTLEMENT_RETRY id={call_id} error={type(exc).__name__}", flush=True)
 
 
@@ -1952,6 +1985,149 @@ def select_best_horizon_candidate(options, fifteen_minute_preference_gap=8.0):
     return preferred_15m[0] if preferred_15m else best
 
 
+
+
+def _practice_opportunity_key(run_id, asset, timeframe, entry_time):
+    """One idempotency key per run/asset/timeframe candle window."""
+    epoch = int(entry_time.timestamp())
+    minutes = int(timeframe)
+    bucket = epoch - (epoch % (minutes * 60))
+    return f"primary:{run_id}:{str(asset).upper()}:{minutes}:{bucket}"
+
+
+def insert_primary_practice_call(conn, run_id, asset, evidence, timeframe, plan, entry_time=None):
+    """Atomically reserve an opportunity key and create its paper call once."""
+    now = entry_time or utcnow()
+    timeframe = int(timeframe)
+    opportunity_key = _practice_opportunity_key(run_id, asset, timeframe, now)
+    bucket_start = int(now.timestamp()) - (int(now.timestamp()) % (timeframe * 60))
+    bucket_end = bucket_start + timeframe * 60
+    with conn.transaction():
+        existing = conn.execute("""
+          SELECT id FROM obsidian_practice_calls
+          WHERE run_id=%s AND asset=%s AND timeframe_minutes=%s
+            AND entry_at >= to_timestamp(%s) AND entry_at < to_timestamp(%s)
+          ORDER BY id LIMIT 1
+        """, (run_id, asset, timeframe, bucket_start, bucket_end)).fetchone()
+        if existing:
+            conn.execute("""
+              INSERT INTO obsidian_practice_entry_keys(opportunity_key,call_id)
+              VALUES(%s,%s) ON CONFLICT(opportunity_key) DO NOTHING
+            """, (opportunity_key, existing[0]))
+            return None
+        reserved = conn.execute("""
+          INSERT INTO obsidian_practice_entry_keys(opportunity_key)
+          VALUES(%s) ON CONFLICT(opportunity_key) DO NOTHING
+          RETURNING opportunity_key
+        """, (opportunity_key,)).fetchone()
+        if not reserved:
+            return None
+        settle_at = now.timestamp() + timeframe * 60
+        inserted = conn.execute("""
+          INSERT INTO obsidian_practice_calls
+          (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
+           evidence_score,entry_price,entry_at,settle_at,evidence,
+           position_notional,quantity,stop_price,target_price,
+           stop_distance_pct,target_distance_pct,peak_return_pct)
+          VALUES(%s,%s,%s,%s,'primary','Premium',%s,%s,%s,%s,
+                 to_timestamp(%s),%s,%s,%s,%s,%s,%s,%s,0)
+          RETURNING id
+        """, (run_id, asset, evidence["symbol"], timeframe,
+              evidence["direction"], evidence["evidence_score"],
+              evidence["price"], now, settle_at, Jsonb(evidence),
+              plan.notional, plan.quantity, plan.stop_price, plan.target_price,
+              plan.stop_distance_pct, plan.target_distance_pct)).fetchone()
+        conn.execute("""
+          UPDATE obsidian_practice_entry_keys SET call_id=%s
+          WHERE opportunity_key=%s AND call_id IS NULL
+        """, (inserted[0], opportunity_key))
+        jarvis_mark_market_entry(conn, asset=asset, timeframe=timeframe)
+        return inserted[0]
+
+
+def claim_due_practice_settlements(conn, run_id, limit=200):
+    """Claim due calls in a short transaction; API requests happen after commit."""
+    with conn.transaction():
+        return conn.execute("""
+          WITH due AS (
+            SELECT c.id
+            FROM obsidian_practice_calls c
+            LEFT JOIN obsidian_worker_job_claims q
+              ON q.job_key='practice-settle:' || c.id::text
+            WHERE c.run_id=%s AND c.outcome IS NULL
+              AND (q.job_key IS NULL OR
+                   (q.completed_at IS NULL AND q.lease_expires_at <= now()) OR
+                   q.worker_id=%s)
+            ORDER BY c.entry_at
+            FOR UPDATE OF c SKIP LOCKED
+            LIMIT %s
+          ), claimed AS (
+            INSERT INTO obsidian_worker_job_claims
+              (job_key,worker_id,shard_id,lease_expires_at,completed_at,updated_at)
+            SELECT 'practice-settle:' || id::text,%s,%s,
+                   now() + (%s * interval '1 second'),NULL,now()
+            FROM due
+            ON CONFLICT(job_key) DO UPDATE SET
+              worker_id=EXCLUDED.worker_id, shard_id=EXCLUDED.shard_id,
+              lease_expires_at=EXCLUDED.lease_expires_at,
+              completed_at=NULL, updated_at=now()
+            WHERE obsidian_worker_job_claims.completed_at IS NULL
+              AND (obsidian_worker_job_claims.lease_expires_at <= now()
+                   OR obsidian_worker_job_claims.worker_id=EXCLUDED.worker_id)
+            RETURNING job_key
+          )
+          SELECT c.id,c.symbol,c.direction,c.timeframe_minutes,c.entry_price,
+                 c.settle_at,c.position_notional,c.stop_distance_pct,
+                 c.target_distance_pct,c.peak_return_pct
+          FROM obsidian_practice_calls c
+          JOIN claimed q ON q.job_key='practice-settle:' || c.id::text
+          ORDER BY c.entry_at
+        """, (run_id, WORKER_INSTANCE_ID, limit, WORKER_INSTANCE_ID,
+              WORKER_SHARD_ID, WORKER_CLAIM_LEASE_SECONDS)).fetchall()
+
+
+def release_practice_settlement_claim(conn, call_id, completed=False):
+    """Release a retryable lease or mark the settlement job complete."""
+    with conn.transaction():
+        conn.execute("""
+          UPDATE obsidian_worker_job_claims
+          SET completed_at=CASE WHEN %s THEN now() ELSE NULL END,
+              lease_expires_at=CASE WHEN %s THEN lease_expires_at ELSE now() END,
+              updated_at=now()
+          WHERE job_key=%s AND worker_id=%s AND completed_at IS NULL
+        """, (completed, completed, f"practice-settle:{call_id}", WORKER_INSTANCE_ID))
+
+
+def finalize_practice_settlement(conn, call_id, exit_price, gross, net, outcome, peak, exit_reason, pnl):
+    """Apply a settlement and its idempotency event in one short transaction."""
+    with conn.transaction():
+        row = conn.execute("""
+          UPDATE obsidian_practice_calls
+          SET exit_price=%s,gross_return_pct=%s,net_return_pct=%s,
+              outcome=%s,settled_at=now(),peak_return_pct=%s,
+              exit_reason=%s,realized_pnl=%s
+          WHERE id=%s AND outcome IS NULL
+            AND EXISTS (
+              SELECT 1 FROM obsidian_worker_job_claims q
+              WHERE q.job_key=%s AND q.worker_id=%s
+                AND q.completed_at IS NULL AND q.lease_expires_at > now()
+            )
+          RETURNING id
+        """, (exit_price, gross, net, outcome, peak, exit_reason, pnl,
+              call_id, f"practice-settle:{call_id}", WORKER_INSTANCE_ID)).fetchone()
+        if not row:
+            return False
+        conn.execute("""
+          INSERT INTO obsidian_practice_settlement_events(call_id,outcome,realized_pnl)
+          VALUES(%s,%s,%s) ON CONFLICT(call_id) DO NOTHING
+        """, (call_id, outcome, pnl))
+        conn.execute("""
+          UPDATE obsidian_worker_job_claims
+          SET completed_at=now(),updated_at=now()
+          WHERE job_key=%s AND worker_id=%s AND completed_at IS NULL
+        """, (f"practice-settle:{call_id}", WORKER_INSTANCE_ID))
+        return True
+
 def scan_timeframe(conn, run_id, timeframe):
     """Evaluate a horizon, apply hard risk sizing, and record one paper position."""
     candidates = []
@@ -2015,21 +2191,12 @@ def scan_timeframe(conn, run_id, timeframe):
         print(f"OBSIDIAN_RISK_VETO asset={best_asset} tf={timeframe}m reason=position_size_unavailable", flush=True)
         return
     now = utcnow()
-    settle_at = now.timestamp() + timeframe * 60
-    conn.execute("""
-      INSERT INTO obsidian_practice_calls
-      (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
-       evidence_score,entry_price,entry_at,settle_at,evidence,
-       position_notional,quantity,stop_price,target_price,
-       stop_distance_pct,target_distance_pct,peak_return_pct)
-      VALUES(%s,%s,%s,%s,'primary','Premium',%s,%s,%s,%s,
-             to_timestamp(%s),%s,%s,%s,%s,%s,%s,%s,0)
-    """, (run_id, best_asset, evidence["symbol"], timeframe,
-          evidence["direction"], evidence["evidence_score"],
-          evidence["price"], now, settle_at, Jsonb(evidence),
-          plan.notional, plan.quantity, plan.stop_price, plan.target_price,
-          plan.stop_distance_pct, plan.target_distance_pct))
-    jarvis_mark_market_entry(conn, asset=best_asset, timeframe=timeframe)
+    inserted_call_id = insert_primary_practice_call(
+        conn, run_id, best_asset, evidence, timeframe, plan, entry_time=now
+    )
+    if inserted_call_id is None:
+        print(f"OBSIDIAN_DUPLICATE_OPPORTUNITY_BLOCKED asset={best_asset} tf={timeframe}m", flush=True)
+        return
     print(
         f"OBSIDIAN_MARKET_SELECTED asset={best_asset} tf={timeframe}m "
         f"side={evidence['direction']} quality={best_quality} "
@@ -2221,21 +2388,12 @@ def scan_best_opportunity(conn, run_id):
         print(f"OBSIDIAN_RISK_VETO asset={best['asset']} tf={best['timeframe']}m reason=position_size_unavailable", flush=True)
         return
     now = utcnow()
-    settle_at = now.timestamp() + best["timeframe"] * 60
-    conn.execute("""
-      INSERT INTO obsidian_practice_calls
-      (run_id,asset,symbol,timeframe_minutes,strategy,tier,direction,
-       evidence_score,entry_price,entry_at,settle_at,evidence,
-       position_notional,quantity,stop_price,target_price,
-       stop_distance_pct,target_distance_pct,peak_return_pct)
-      VALUES(%s,%s,%s,%s,'primary','Premium',%s,%s,%s,%s,
-             to_timestamp(%s),%s,%s,%s,%s,%s,%s,%s,0)
-    """, (run_id, best["asset"], evidence["symbol"], best["timeframe"],
-          evidence["direction"], evidence["evidence_score"],
-          evidence["price"], now, settle_at, Jsonb(evidence),
-          plan.notional, plan.quantity, plan.stop_price, plan.target_price,
-          plan.stop_distance_pct, plan.target_distance_pct))
-    jarvis_mark_market_entry(conn, asset=best["asset"], timeframe=best["timeframe"])
+    inserted_call_id = insert_primary_practice_call(
+        conn, run_id, best["asset"], evidence, best["timeframe"], plan, entry_time=now
+    )
+    if inserted_call_id is None:
+        print(f"OBSIDIAN_DUPLICATE_OPPORTUNITY_BLOCKED asset={best['asset']} tf={best['timeframe']}m", flush=True)
+        return
     print(
         f"OBSIDIAN_BEST_OPPORTUNITY asset={best['asset']} tf={best['timeframe']}m "
         f"side={evidence['direction']} evidence={evidence['evidence_score']} "
@@ -3772,7 +3930,7 @@ def reclassify_directional_paper_outcomes(conn):
 
 def main():
     global STOP
-    print(f"OBSIDIAN_WORKER_SHARD_CONFIG shard_id={WORKER_SHARD_ID} shard_count={WORKER_SHARD_COUNT} assignment=prepared_not_enabled_until_atomic_claims", flush=True)
+    print(f"OBSIDIAN_WORKER_SHARD_CONFIG shard_id={WORKER_SHARD_ID} shard_count={WORKER_SHARD_COUNT} assignment=stable_helper_ready scanner_sharding=held_until_global_coordination_replacement", flush=True)
     if LIVE_TRADING_ENABLED or PRACTICE_MODE != "paper":
         raise RuntimeError("Safety stop: this worker only permits PAPER mode; live trading must remain disabled")
     # The web service applies numbered SQL migrations at startup. The worker
