@@ -4,8 +4,10 @@ name: Original BTC Paper Bot
 
 on:
   push:
+    branches: [main]
     paths:
       - "btc_poly_bot_v2.py"
+      - "independent_brain_feeds.py"
       - ".github/workflows/original-btc-paper-bot.yml"
   schedule:
     - cron: "2-59/5 * * * *"
@@ -111,10 +113,12 @@ jobs:
           DISCORD_BTC_LIVE_WEBHOOK_URL: ${{ secrets.DISCORD_BTC_LIVE_WEBHOOK_URL }}
           JARVIS_KNOWLEDGE_URL: https://obsidian-live-market-intelligence.onrender.com/api/v1/jarvis/knowledge
           JARVIS_KNOWLEDGE_TOKEN: ${{ secrets.JARVIS_KNOWLEDGE_TOKEN }}
+          JARVIS_MARKET_STREAM_URL: https://jarvis-enterpris.onrender.com/api/internal/market-snapshot
+          JARVIS_MARKET_STREAM_TOKEN: ${{ secrets.JARVIS_MARKET_STREAM_TOKEN }}
           BTC_BOT_DB: data/btc_poly_v2.sqlite3
         run: |
           mkdir -p data
-          python btc_poly_bot_v2.py --duration 240
+          python btc_poly_bot_v2.py --duration 295
 
       - name: Publish original BTC dashboard snapshot
         if: always()
