@@ -3049,6 +3049,32 @@ async def jarvis_strategy_stats(request: FastAPIRequest, asset: str | None = Non
         raise FastAPIHTTPException(status_code=503, detail="Jarvis strategy stats are temporarily unavailable")
 
 
+def _jarvis_voice_health() -> dict:
+    """Read the separate voice process health without making website startup depend on it."""
+    base_url = os.getenv("JARVIS_VOICE_HEALTH_URL", "").strip().rstrip("/")
+    if not base_url:
+        announce_url = os.getenv("JARVIS_VOICE_ANNOUNCEMENT_URL", "").strip().rstrip("/")
+        base_url = announce_url
+    if not base_url:
+        return {"configured": False, "status": "not_configured", "connected": False}
+    try:
+        with urlopen(base_url + "/health", timeout=2) as response:
+            payload = json.loads(response.read(16_384).decode("utf-8"))
+        if str(payload.get("voice_channel_id", "")) != "1575642619349041244":
+            return {"configured": True, "status": "channel_mismatch", "connected": False}
+        connected = bool(payload.get("connected"))
+        return {
+            "configured": True,
+            "status": "connected" if connected else "disconnected",
+            "connected": connected,
+            "queue_depth": int(payload.get("queue_depth", 0)),
+            "voice_channel_id": "1575642619349041244",
+        }
+    except Exception:
+        # Voice is an optional independent process; never fail the website health route.
+        return {"configured": True, "status": "unavailable", "connected": False}
+
+
 @app.get("/api/v1/health")
 def health():
     database_status = "not_configured"
@@ -3066,7 +3092,8 @@ def health():
         "latest_signals": len(latest_signals), "last_event_at": last_event_at,
         "database_configured": bool(DATABASE_URL),
         "database_status": database_status,
-        "publisher_configured": bool(FEED_TOKEN)
+        "publisher_configured": bool(FEED_TOKEN),
+        "voice_service": _jarvis_voice_health()
     }
 
 # Public spot-market overview. This contains exchange spot quotes only, not prediction-contract execution data.
