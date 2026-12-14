@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - poly_multi_asset_bot.py
+      - btc_poly_bot_v2.py
       - live_market_tape.py
       - requirements.txt
       - render.yaml
@@ -13,6 +14,7 @@ on:
     branches: [main]
     paths:
       - poly_multi_asset_bot.py
+      - btc_poly_bot_v2.py
       - live_market_tape.py
       - requirements.txt
       - render.yaml
@@ -32,4 +34,4 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validate BTC bot Python syntax
-        run: python -m py_compile poly_multi_asset_bot.py live_market_tape.py
+        run: python -m py_compile poly_multi_asset_bot.py btc_poly_bot_v2.py live_market_tape.py
