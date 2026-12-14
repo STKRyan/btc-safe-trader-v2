@@ -22,7 +22,7 @@ CLOB = "https://clob.polymarket.com"
 YAHOO = "https://query1.finance.yahoo.com/v8/finance/chart"
 DB_PATH = os.getenv("POLY_BOT_DB", "poly_multi_asset.sqlite3")
 # Jarvis signal delivery is fail-closed to one verified Discord channel.
-JARVIS_CALLS_CHANNEL_ID = os.getenv("JARVIS_CALLS_CHANNEL_ID", "").strip()
+JARVIS_CALLS_CHANNEL_ID = "1581837119977033810"
 JARVIS_CALLS_WEBHOOK_URL = os.getenv("JARVIS_CALLS_WEBHOOK_URL", "").strip()
 _JARVIS_WEBHOOK_VERIFIED_AT = 0.0
 _JARVIS_WEBHOOK_VERIFIED = False
