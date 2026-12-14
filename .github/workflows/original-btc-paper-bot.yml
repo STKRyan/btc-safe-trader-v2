@@ -4,6 +4,11 @@ on:
   push:
     paths:
       - "btc_poly_bot_v2.py"
+      - "btc_chart_agent.py"
+      - "jarvis_event_router.py"
+      - "jarvis_voice_service.py"
+      - "requirements.txt"
+      - "tests/test_jarvis_event_router.py"
       - ".github/workflows/original-btc-paper-bot.yml"
   schedule:
     - cron: "2-59/5 * * * *"
