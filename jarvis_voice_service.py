@@ -4,6 +4,7 @@ import asyncio, hashlib, os, re, tempfile, time
 from collections import OrderedDict
 from aiohttp import web
 import discord
+from discord import app_commands
 import edge_tts
 
 VOICE_CHANNEL_ID = int(os.getenv("JARVIS_VOICE_CHANNEL_ID", "1575642619349041244"))
@@ -23,17 +24,15 @@ if not INGEST_TOKEN:
 if VOICE_CHANNEL_ID != 1575642619349041244:
     raise SystemExit("Configured voice channel ID is not the approved Jarvis voice channel.")
 
-# Message content is enabled only so the dedicated text command can be read.
+# Slash commands use the interaction gateway; message-content access is not needed.
 # Voice connections remain locked to VOICE_CHANNEL_ID in _target_channel().
 intents = discord.Intents.none()
 intents.guilds = True
-intents.guild_messages = True
-intents.message_content = True
 intents.voice_states = True
 bot = discord.Client(intents=intents)
+tree = app_commands.CommandTree(bot)
 
 COMMAND_TEXT_CHANNEL_ID = 1581837119977033810
-JOIN_COMMAND = "!join"
 announce_queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=MAX_QUEUE)
 recent: OrderedDict[str, float] = OrderedDict()
 last_spoken_at = 0.0
@@ -178,41 +177,61 @@ async def start_http():
 
 
 
-@bot.event
-async def on_message(message: discord.Message):
-    # Commands are accepted only in #jarvis-calls; ignore bots and all other messages.
-    if message.author.bot or message.guild is None:
-        return
-    if message.channel.id != COMMAND_TEXT_CHANNEL_ID:
-        return
-    if message.content.strip().lower() != JOIN_COMMAND:
+async def _join_command(interaction: discord.Interaction):
+    # Keep the control surface in #jarvis-calls, separate from the voice destination.
+    if interaction.guild is None or interaction.channel_id != COMMAND_TEXT_CHANNEL_ID:
+        await interaction.response.send_message(
+            "Run /join in #jarvis-calls.", ephemeral=True
+        )
         return
 
-    caller_voice = getattr(message.author, "voice", None)
+    caller_voice = getattr(interaction.user, "voice", None)
     caller_channel = getattr(caller_voice, "channel", None)
     if caller_channel is None or caller_channel.id != VOICE_CHANNEL_ID:
-        await message.reply(
-            "Join the dedicated Jarvis voice channel first, then run !join here.",
-            mention_author=False,
+        await interaction.response.send_message(
+            "Join the dedicated Jarvis voice channel first, then run /join in #jarvis-calls.",
+            ephemeral=True,
         )
         return
 
     try:
-        client = await _ensure_voice_connection()
-        await message.reply(
-            f"Jarvis connected to <#{VOICE_CHANNEL_ID}>.",
-            mention_author=False,
+        await _ensure_voice_connection()
+        await interaction.response.send_message(
+            f"Jarvis connected to <#{VOICE_CHANNEL_ID}> and is ready for market narration.",
+            ephemeral=True,
         )
     except Exception as exc:
-        print(f"Jarvis !join command failed: {type(exc).__name__}.")
-        await message.reply(
+        print(f"Jarvis /join command failed: {type(exc).__name__}.")
+        await interaction.response.send_message(
             "Jarvis could not connect. Check the bot's View Channel, Connect, and Speak permissions.",
-            mention_author=False,
+            ephemeral=True,
         )
+
+
+async def _sync_guild_join_command():
+    channel = await _target_channel()
+    guild_ref = discord.Object(id=channel.guild.id)
+    command = app_commands.Command(
+        name="join",
+        description="Connect Jarvis to its dedicated voice channel",
+        callback=_join_command,
+    )
+    tree.add_command(command, guild=guild_ref, override=True)
+    synced = await tree.sync(guild=guild_ref)
+    if not any(item.name == "join" for item in synced):
+        raise RuntimeError("Discord did not register the /join command in the Jarvis server.")
+    print("Jarvis /join slash command synchronized to its Discord server.")
+
 
 @bot.event
 async def on_ready():
     print(f"Jarvis voice service authenticated as {bot.user}; target channel is locked.")
+    if not getattr(bot, "_jarvis_slash_synced", False):
+        try:
+            await _sync_guild_join_command()
+            bot._jarvis_slash_synced = True
+        except Exception as exc:
+            print(f"Jarvis slash-command sync failed: {type(exc).__name__}.")
     if not getattr(bot, "_jarvis_workers_started", False):
         bot._jarvis_workers_started = True
         bot.loop.create_task(start_http())
