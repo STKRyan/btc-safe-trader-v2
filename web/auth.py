@@ -89,15 +89,17 @@ class NotificationPreferences(BaseModel):
     market_15m: bool = True
     buy_sell_confirmations: bool = True
     entries_exits: bool = True
-    snipes_scalps: bool = True
+    snipes_scalps: bool = False
     reversals_failed_retests: bool = True
     flip_alerts: bool = True
-    major_sweeps: bool = True
-    large_trades: bool = True
-    whale_activity: bool = True
-    book_walls: bool = True
-    targets_stops: bool = True
+    major_sweeps: bool = False
+    large_trades: bool = False
+    whale_activity: bool = False
+    book_walls: bool = False
+    targets_stops: bool = False
     risk_warnings: bool = True
+    whale_battles: bool = False
+    rug_pull_warnings: bool = True
 
 
 class ProfileUpdate(BaseModel):
@@ -589,7 +591,7 @@ def update_private_profile(
 def get_notification_preferences(request: FastAPIRequest):
     user = _current_user(request)
     with _db() as conn:
-        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_btc":true,"market_eth":false,"market_sol":false,"market_xrp":false,"market_doge":false,"market_bnb":false,"market_hype":false,"market_gold":false,"market_silver":false,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"entries_exits":true,"snipes_scalps":true,"reversals_failed_retests":true,"flip_alerts":true,"major_sweeps":true,"large_trades":true,"whale_activity":true,"book_walls":true,"targets_stops":true,"risk_warnings":true}'::jsonb""")
+        conn.execute("""ALTER TABLE app_user_profiles ADD COLUMN IF NOT EXISTS notification_preferences JSONB NOT NULL DEFAULT '{"master_enabled":true,"market_btc":true,"market_eth":false,"market_sol":false,"market_xrp":false,"market_doge":false,"market_bnb":false,"market_hype":false,"market_gold":false,"market_silver":false,"market_5m":true,"market_15m":true,"buy_sell_confirmations":true,"entries_exits":true,"snipes_scalps":false,"reversals_failed_retests":true,"flip_alerts":true,"major_sweeps":false,"large_trades":false,"whale_activity":false,"whale_battles":false,"rug_pull_warnings":true,"book_walls":false,"targets_stops":false,"risk_warnings":true}'::jsonb""")
         conn.execute(
             "INSERT INTO app_user_profiles(user_id,display_name) VALUES(%s,%s) ON CONFLICT(user_id) DO NOTHING",
             (user["id"], user["email"].split("@", 1)[0][:40]),
