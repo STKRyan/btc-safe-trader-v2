@@ -1,15 +1,10 @@
 """Unit tests for the isolated local Vosk adapter; no model or network required."""
-import json
 import sys
 import types
 import unittest
 from unittest.mock import patch
 
-from jarvis_local_stt import (
-    MAX_PCM_BYTES,
-    LocalSTTError,
-    VoskTranscriber,
-)
+from jarvis_local_stt import MAX_PCM_BYTES, LocalSTTError, VoskTranscriber
 
 
 class FakeModel:
@@ -18,7 +13,6 @@ class FakeModel:
 
 
 class FakeRecognizer:
-    next_result = '{"text": " hello   Jarvis "}'
     def __init__(self, model, sample_rate):
         self.model = model
         self.sample_rate = sample_rate
@@ -27,7 +21,7 @@ class FakeRecognizer:
     def AcceptWaveform(self, pcm):
         self.pcm = pcm
     def FinalResult(self):
-        return self.next_result
+        return '{"text": " hello   Jarvis "}'
 
 
 class LocalSTTTests(unittest.TestCase):
@@ -41,21 +35,18 @@ class LocalSTTTests(unittest.TestCase):
 
     def test_transcribes_and_normalizes_text(self):
         transcriber = self.make_transcriber()
-        self.assertEqual(transcriber.transcribe_pcm(b"\\x01\\x00" * 100), "hello Jarvis")
+        self.assertEqual(transcriber.transcribe_pcm(bytes([1, 0]) * 100), "hello Jarvis")
 
     def test_empty_audio_returns_empty(self):
-        transcriber = self.make_transcriber()
-        self.assertEqual(transcriber.transcribe_pcm(b""), "")
+        self.assertEqual(self.make_transcriber().transcribe_pcm(b""), "")
 
     def test_rejects_oversized_segment(self):
-        transcriber = self.make_transcriber()
         with self.assertRaises(LocalSTTError):
-            transcriber.transcribe_pcm(b"\\x00" * (MAX_PCM_BYTES + 2))
+            self.make_transcriber().transcribe_pcm(bytes(MAX_PCM_BYTES + 2))
 
     def test_rejects_incomplete_sample(self):
-        transcriber = self.make_transcriber()
         with self.assertRaises(LocalSTTError):
-            transcriber.transcribe_pcm(b"\\x00")
+            self.make_transcriber().transcribe_pcm(bytes([0]))
 
     def test_missing_model_path_fails_closed(self):
         with self.assertRaises(LocalSTTError):
