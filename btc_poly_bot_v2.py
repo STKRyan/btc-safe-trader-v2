@@ -62,7 +62,7 @@ DB_PATH = os.getenv("BTC_BOT_DB", "btc_poly_v2.sqlite3")
 SESSION = requests.Session()
 
 # Jarvis signal delivery is fail-closed to one verified Discord channel.
-JARVIS_CALLS_CHANNEL_ID = os.getenv("JARVIS_CALLS_CHANNEL_ID", "").strip()
+JARVIS_CALLS_CHANNEL_ID = "1581837119977033810"
 JARVIS_CALLS_WEBHOOK_URL = os.getenv("JARVIS_CALLS_WEBHOOK_URL", "").strip()
 _JARVIS_WEBHOOK_VERIFIED_AT = 0.0
 _JARVIS_WEBHOOK_VERIFIED = False
