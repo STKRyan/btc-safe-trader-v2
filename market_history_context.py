@@ -66,22 +66,20 @@ def load_historical_market_context(conn, asset, timeframe, now=None):
         sqlstate = getattr(exc, "sqlstate", None)
         if not sqlstate and getattr(exc, "diag", None):
             sqlstate = getattr(exc.diag, "sqlstate", None)
-        if sqlstate == "42P01":
-            result = _unavailable(symbol, minutes, "Historical archive tables have not been created yet")
-            with _LOCK:
-                _CACHE[symbol] = (current, _MISSING_TABLE_TTL_SECONDS, result)
-            return result
-        raise
+        reason = ("Historical archive tables have not been created yet"
+                  if sqlstate == "42P01" else "Historical archive lookup unavailable")
+        result = _unavailable(symbol, minutes, reason)
+        with _LOCK:
+            _CACHE[symbol] = (current, _MISSING_TABLE_TTL_SECONDS, result)
+        return result
 
     coverage = []
     total_observations = 0
-    total_markets = set()
     for row in rows:
         provider, interval, observations, markets, first_seen, latest_seen = row
         observations = int(observations or 0)
         market_count = int(markets or 0)
         total_observations += observations
-        total_markets.add((str(provider), int(interval), market_count))
         coverage.append({
             "provider": str(provider),
             "interval_minutes": int(interval),
