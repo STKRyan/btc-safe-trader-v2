@@ -54,6 +54,28 @@ class IngestTests(unittest.TestCase):
  def test_supported_polymarket_bucket_tiers(self):
   self.assertEqual(m.POLY_BUCKET_SECONDS,{1:60,5:300,30:1800,180:10800,720:43200})
 
+ def test_postgres_schema_uses_valid_double_precision_type(self):
+  class FakeCursor:
+   def fetchone(self): return ("expected_db",)
+  class FakeConnection:
+   def __init__(self): self.sql=[]
+   def execute(self,sql,*args):
+    self.sql.append(str(sql))
+    return FakeCursor()
+   def commit(self): pass
+   def close(self): pass
+  class FakePsycopg:
+   connection=FakeConnection()
+   @classmethod
+   def connect(cls,url): return cls.connection
+  import sys
+  with patch.dict(sys.modules,{"psycopg":FakePsycopg}):
+   store=m.Store("postgresql://fake","postgres","expected_db",0)
+   store.close()
+  schema=" ".join(FakePsycopg.connection.sql)
+  self.assertIn("implied_probability DOUBLE PRECISION",schema)
+  self.assertIn("raw_price DOUBLE PRECISION",schema)
+
  def test_polymarket_metadata_is_compact_and_keeps_resolution_state(self):
   market={"question":"Bitcoin Up or Down?","description":"long description","resolved":True,
           "closed":True,"slug":"btc-updown","endDate":"2026-12-15T00:00:00Z",
