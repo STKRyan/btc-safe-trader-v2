@@ -14,7 +14,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - name: Test historical importer
+        run: python tests/test_market_ingest.py -v
       - name: Test cached historical archive context
         run: python tests/test_market_history_context.py -v
-      - name: Compile worker and context module
-        run: python -m py_compile obsidian_practice_worker.py market_history_context.py
+      - name: Test opt-in backfill runner
+        run: python tests/test_market_history_backfill.py -v
+      - name: Compile worker, importer, and context modules
+        run: python -m py_compile obsidian_practice_worker.py market_history_context.py run_market_history_backfill.py scripts/market_ingest.py
