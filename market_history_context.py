@@ -25,6 +25,20 @@ GROUP BY provider, interval_minutes
 ORDER BY provider, interval_minutes
 """
 
+_RESOLVED_SQL = """
+SELECT market_id, token_id, market_title,
+       metadata_json::jsonb->>'outcome' AS outcome,
+       implied_probability, observed_at
+FROM market_probability_history
+WHERE asset = %s
+  AND provider = 'polymarket'
+  AND interval_minutes = 0
+  AND metadata_json::jsonb->>'resolved' = 'true'
+  AND observed_at <= NOW()
+ORDER BY observed_at DESC
+LIMIT 12
+"""
+
 
 def _iso(value):
     return value.isoformat() if hasattr(value, "isoformat") else (str(value) if value is not None else None)
@@ -38,6 +52,7 @@ def _unavailable(asset, timeframe, reason):
         "source": "market_probability_history",
         "used_for_vote": False,
         "coverage": [],
+        "resolved_samples": [],
         "reason": reason,
     }
 
@@ -74,6 +89,7 @@ def load_historical_market_context(conn, asset, timeframe, now=None):
         return result
 
     coverage = []
+    resolved_samples = []
     total_observations = 0
     for row in rows:
         provider, interval, observations, markets, first_seen, latest_seen = row
@@ -89,6 +105,22 @@ def load_historical_market_context(conn, asset, timeframe, now=None):
             "latest_observation": _iso(latest_seen),
         })
 
+    if rows:
+        sample_rows = conn.execute(_RESOLVED_SQL, (symbol,)).fetchall()
+        for market_id, token_id, title, outcome, probability, resolved_at in sample_rows:
+            try:
+                final_probability = float(probability)
+            except (TypeError, ValueError):
+                continue
+            resolved_samples.append({
+                "market_id": str(market_id),
+                "token_id": str(token_id or ""),
+                "title": str(title or market_id),
+                "outcome": str(outcome or ""),
+                "final_probability": final_probability,
+                "resolved_at": _iso(resolved_at),
+            })
+
     result = {
         "available": bool(coverage and total_observations),
         "asset": symbol,
@@ -97,7 +129,8 @@ def load_historical_market_context(conn, asset, timeframe, now=None):
         "used_for_vote": False,
         "observation_count": total_observations,
         "coverage": coverage,
-        "reason": "Archive coverage loaded; historical records are context only" if coverage else "No historical rows imported for this asset yet",
+        "resolved_samples": resolved_samples,
+        "reason": "Archive coverage loaded; resolved samples are context only" if coverage else "No historical rows imported for this asset yet",
     }
     with _LOCK:
         _CACHE[symbol] = (current, _CACHE_TTL_SECONDS, result)
