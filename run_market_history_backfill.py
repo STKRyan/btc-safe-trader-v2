@@ -62,8 +62,8 @@ def _run_backfill():
                 "SELECT status FROM jarvis_market_history_backfill_control WHERE job_key=%s",
                 (JOB_KEY,),
             ).fetchone()
-            if row and row[0] == "completed":
-                print("JARVIS_HISTORY_BACKFILL skipped reason=already_completed", flush=True)
+            if row and row[0] in ("completed", "stopped_size_guard"):
+                print(f"JARVIS_HISTORY_BACKFILL skipped reason=already_{row[0]}", flush=True)
                 return
 
             conn.execute("""
@@ -98,8 +98,16 @@ def _run_backfill():
             env = os.environ.copy()
             env["PYTHONUNBUFFERED"] = "1"
             result = subprocess.run(command, env=env, check=False)
-            status = "completed" if result.returncode == 0 else "failed"
-            detail = f"importer_exit_code={result.returncode}"
+            max_size = float(max_size_gb)
+            current_size = int(conn.execute("SELECT pg_database_size(current_database())").fetchone()[0])
+            size_limit = int(max_size * 1024**3) if max_size > 0 else None
+            if result.returncode == 0:
+                status = "completed"
+            elif size_limit is not None and current_size >= size_limit:
+                status = "stopped_size_guard"
+            else:
+                status = "failed"
+            detail = f"importer_exit_code={result.returncode};database_size_bytes={current_size}"
             conn.execute("""
               UPDATE jarvis_market_history_backfill_control
               SET status=%s,finished_at=NOW(),exit_code=%s,detail=%s
