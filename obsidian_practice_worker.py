@@ -3864,6 +3864,10 @@ def main():
         # Prepare all shared journals before starting background loops so
         # schema changes never race the live scanner or member-paper thread.
         initialize(conn)
+        # Optional one-time history import runs in a separate daemon thread and
+        # only when the owner explicitly enables JARVIS_HISTORY_BACKFILL.
+        from run_market_history_backfill import start_market_history_backfill_if_enabled
+        start_market_history_backfill_if_enabled()
         reclassify_directional_paper_outcomes(conn)
         # Only the process that owns the global run lock may launch shared
         # research/member background loops. During Render rolling deploys,
