@@ -1,0 +1,87 @@
+import importlib.util, pathlib, tempfile, unittest, datetime, urllib.parse
+from unittest.mock import patch
+p=pathlib.Path(__file__).resolve().parents[1]/"scripts"/"market_ingest.py"
+spec=importlib.util.spec_from_file_location("market_ingest",p)
+m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+
+class IngestTests(unittest.TestCase):
+ def test_word_boundary_asset_classification(self):
+  self.assertEqual(m.asset_match("Bitcoin market"),"BTC")
+  self.assertEqual(m.asset_match("ETH price"),"ETH")
+  self.assertIsNone(m.asset_match("whether price rises"))
+  self.assertIsNone(m.asset_match("Bitcoin versus Ethereum market"))
+ def test_probability_range(self):
+  self.assertEqual(m.probability("0.72"),0.72)
+  self.assertIsNone(m.probability(72))
+  self.assertIsNone(m.probability(-0.1))
+ def test_sqlite_idempotent_insert(self):
+  with tempfile.TemporaryDirectory() as d:
+   s=m.Store(str(pathlib.Path(d)/"test.db"),"sqlite")
+   row=("poly","BTC","condition","token","Bitcoin",datetime.datetime(2026,1,1),60,.72,.72,"{}")
+   self.assertEqual(s.insert(row),1); self.assertEqual(s.insert(row),0)
+   alternate_interval=(*row[:6],5,*row[7:])
+   self.assertEqual(s.insert(alternate_interval),1)
+   self.assertEqual(s.db.execute("select count(*) from market_probability_history").fetchone()[0],2)
+   s.close()
+ def test_polymarket_token_outcome_alignment(self):
+  market={"clobTokenIds":"[\"yes-token\",\"no-token\"]","outcomes":"[\"Yes\",\"No\"]"}
+  self.assertEqual(m.token_outcomes(market),[("yes-token","Yes",0),("no-token","No",1)])
+ def test_polymarket_v2_data_envelope(self):
+  payload={"data":[{"timestamp":1760000000,"price":0.63}],"pagination":{"next_cursor":None}}
+  self.assertEqual(m.poly_points(payload),payload["data"])
+ def test_polymarket_v2_nested_envelope(self):
+  payload={"data":{"history":[{"t":1760000000,"p":0.52}]}}
+  self.assertEqual(m.poly_points(payload),payload["data"]["history"])
+ def test_polymarket_whole_life_pagination(self):
+  requested=[]
+  def fake(url):
+   query=urllib.parse.parse_qs(urllib.parse.urlparse(url).query)
+   requested.append(query)
+   if "cursor" not in query:
+    return {"data":[{"timestamp":1760000000,"price":0.6,"resolution_seconds":10800}],
+            "pagination":{"next_cursor":"page-2"}}
+   return {"data":[{"timestamp":1760000001,"price":0.7,"resolution_seconds":0}],
+           "pagination":{"next_cursor":None}}
+  with patch.object(m,"get_json",side_effect=fake), patch.object(m.time,"sleep"):
+   points=m.poly_lifetime_history("token-123",10800)
+  self.assertEqual(len(points),2)
+  self.assertEqual(requested[0]["interval"],["max"])
+  self.assertEqual(requested[0]["bucket_seconds"],["10800"])
+  self.assertNotIn("start",requested[0])
+  self.assertNotIn("end",requested[0])
+  self.assertEqual(requested[1]["cursor"],["page-2"])
+
+ def test_supported_polymarket_bucket_tiers(self):
+  self.assertEqual(m.POLY_BUCKET_SECONDS,{1:60,5:300,30:1800,180:10800,720:43200})
+
+ def test_polymarket_metadata_is_compact_and_keeps_resolution_state(self):
+  market={"question":"Bitcoin Up or Down?","description":"long description","resolved":True,
+          "closed":True,"slug":"btc-updown","endDate":"2026-12-15T00:00:00Z",
+          "outcomePrices":"[1,0]"}
+  metadata=m.poly_metadata(market,"Yes",0)
+  self.assertEqual(metadata["outcome"],"Yes")
+  self.assertTrue(metadata["resolved"])
+  self.assertTrue(metadata["closed"])
+  self.assertNotIn("description",metadata)
+  self.assertNotIn("outcomePrices",metadata)
+
+ def test_point_resolution_is_preserved(self):
+  self.assertEqual(m.poly_interval_minutes({"resolution_seconds":300},300),5)
+  self.assertEqual(m.poly_interval_minutes({"resolution_seconds":10800},10800),180)
+  self.assertEqual(m.poly_interval_minutes({"resolution_seconds":0},10800),0)
+  self.assertEqual(m.poly_interval_minutes({},300),5)
+
+ def test_recent_windows_have_no_boundary_gaps(self):
+  requested=[]
+  def fake(url):
+   requested.append(urllib.parse.parse_qs(urllib.parse.urlparse(url).query))
+   return {"data":[],"pagination":{"next_cursor":None}}
+  with patch.object(m,"POLY_CHUNK",10), patch.object(m,"get_json",side_effect=fake), patch.object(m.time,"sleep"):
+   m.poly_history("token-123",100,121,5)
+  self.assertEqual([(int(q["start"][0]),int(q["end"][0])) for q in requested],
+                   [(100,110),(110,120),(120,121)])
+
+ def test_chunk_caps(self):
+  self.assertEqual(m.POLY_CHUNK,14*86400); self.assertLessEqual(m.KALSHI_PERIODS,5000)
+
+if __name__=="__main__": unittest.main()
