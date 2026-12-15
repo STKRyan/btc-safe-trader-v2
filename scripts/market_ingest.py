@@ -96,7 +96,7 @@ class Store:
         self.db.execute("""CREATE TABLE IF NOT EXISTS market_probability_history(
           provider VARCHAR, asset VARCHAR, market_id VARCHAR, token_id VARCHAR DEFAULT '',
           market_title VARCHAR, observed_at TIMESTAMP, interval_minutes INTEGER,
-          implied_probability DOUBLE, raw_price DOUBLE, metadata_json VARCHAR,
+          implied_probability DOUBLE PRECISION, raw_price DOUBLE PRECISION, metadata_json VARCHAR,
           PRIMARY KEY(provider,market_id,token_id,observed_at,interval_minutes))""")
         self.db.execute("""CREATE INDEX IF NOT EXISTS market_probability_history_asset_provider_interval_idx
           ON market_probability_history(asset,provider,interval_minutes,observed_at)""")
