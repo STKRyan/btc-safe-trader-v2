@@ -60,6 +60,16 @@ class HistoricalMarketContextTests(unittest.TestCase):
         self.assertFalse(result["used_for_vote"])
         self.assertIn("not been created", result["reason"])
 
+    def test_optional_archive_query_error_does_not_break_scanner_context(self):
+        class QueryError(Exception):
+            sqlstate = "XX000"
+        result = load_historical_market_context(
+            FakeConnection(error=QueryError("temporary")), "DOGE", 5, now=100.0
+        )
+        self.assertFalse(result["available"])
+        self.assertFalse(result["used_for_vote"])
+        self.assertIn("unavailable", result["reason"])
+
     def test_empty_archive_reports_no_rows(self):
         result = load_historical_market_context(FakeConnection(), "SOL", 5, now=100.0)
         self.assertFalse(result["available"])
