@@ -20,8 +20,9 @@ class FakeResult:
 
 
 class FakeConnection:
-    def __init__(self, rows=None, error=None):
+    def __init__(self, rows=None, sample_rows=None, error=None):
         self.rows = list(rows or [])
+        self.sample_rows = list(sample_rows or [])
         self.error = error
         self.calls = 0
 
@@ -30,7 +31,7 @@ class FakeConnection:
         self.asserted_asset = params[0]
         if self.error:
             raise self.error
-        return FakeResult(self.rows)
+        return FakeResult(self.sample_rows if "resolved" in query else self.rows)
 
 
 class UndefinedTableError(Exception):
@@ -44,17 +45,22 @@ class HistoricalMarketContextTests(unittest.TestCase):
     def test_returns_provider_and_resolution_coverage_without_vote(self):
         first = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
         latest = datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc)
-        conn = FakeConnection([
-            ("polymarket", 5, 120, 3, first, latest),
-            ("polymarket", 180, 40, 3, first, latest),
-            ("kalshi", 60, 80, 2, first, latest),
-        ])
+        conn = FakeConnection(
+            rows=[
+                ("polymarket", 5, 120, 3, first, latest),
+                ("polymarket", 180, 40, 3, first, latest),
+                ("kalshi", 60, 80, 2, first, latest),
+            ],
+            sample_rows=[("market-1", "token-1", "Bitcoin Up or Down", "Yes", 1.0, latest)],
+        )
         result = load_historical_market_context(conn, "btc", 5, now=100.0)
         self.assertTrue(result["available"])
         self.assertEqual(result["asset"], "BTC")
         self.assertEqual(result["observation_count"], 240)
         self.assertEqual(len(result["coverage"]), 3)
         self.assertFalse(result["used_for_vote"])
+        self.assertEqual(result["resolved_samples"][0]["final_probability"], 1.0)
+        self.assertEqual(result["resolved_samples"][0]["outcome"], "Yes")
         self.assertEqual(conn.asserted_asset, "BTC")
 
     def test_missing_archive_table_abstains_cleanly(self):
@@ -83,7 +89,7 @@ class HistoricalMarketContextTests(unittest.TestCase):
         conn = FakeConnection([("kalshi", 60, 10, 1, None, None)])
         first = load_historical_market_context(conn, "BTC", 5, now=100.0)
         second = load_historical_market_context(conn, "BTC", 15, now=200.0)
-        self.assertEqual(conn.calls, 1)
+        self.assertEqual(conn.calls, 2)
         self.assertEqual(first["timeframe_minutes"], 5)
         self.assertEqual(second["timeframe_minutes"], 15)
 
