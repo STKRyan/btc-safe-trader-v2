@@ -1,0 +1,20 @@
+name: Historical market context tests
+
+on:
+  pull_request:
+    branches: [main, standalone-supreme-dashboard]
+  push:
+    branches: [feat/polymarket-history-context, standalone-supreme-dashboard]
+
+jobs:
+  history-context:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Test cached historical archive context
+        run: python tests/test_market_history_context.py -v
+      - name: Compile worker and context module
+        run: python -m py_compile obsidian_practice_worker.py market_history_context.py
