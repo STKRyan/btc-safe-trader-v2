@@ -26,6 +26,7 @@ from multi_venue_orderbook import multi_venue_orderbook_snapshot
 from cross_market_intel import cross_market_snapshot
 from obsidian_signal_brains import chart_brain, okx_flow_snapshot, adjudicate_bot_signals, legacy_bot_signal_report
 from website_three_brain import build_context_brain, adjudicate_three_brains
+from market_history_context import load_historical_market_context
 from research_auth import internal_research_headers
 from jarvis_learning import (
     ensure_schema as ensure_jarvis_schema,
@@ -1213,6 +1214,13 @@ def three_brain_decision(asset, timeframe_minutes=15, conn=None, primary_initial
         },
         "web_research": research,
         "cross_market_intelligence": cross_market,
+        # Historical archive coverage is supplied as non-voting context only.
+        # It never changes the three-brain majority or counts as a paper call.
+        "historical_market_archive": load_historical_market_context(conn, asset, timeframe) if conn is not None else {
+            "available": False, "asset": asset, "timeframe_minutes": timeframe,
+            "used_for_vote": False, "reason": "Database connection unavailable",
+            "coverage": [],
+        },
     }
 
     shared_evidence["market_language"] = annotate_market_language(shared_evidence)
@@ -1448,6 +1456,11 @@ def scalp_strategy_decision(asset, timeframe_minutes=5, conn=None):
     }
     research = market_research_snapshot(asset)
     brain3_report = build_context_brain(coinbase, okx, bot_brain, research)
+    historical_archive = load_historical_market_context(conn, asset, timeframe) if conn is not None else {
+        "available": False, "asset": asset, "timeframe_minutes": timeframe,
+        "used_for_vote": False, "reason": "Database connection unavailable", "coverage": [],
+    }
+    brain3_report["historical_market_archive"] = historical_archive
     if brain3_report.get("high_impact_news_risk") or bot_brain.get("conflict"):
         print(f"OBSIDIAN_SCALP_VETO asset={asset} tf={timeframe}m reason=news_or_existing_bot_conflict", flush=True)
         return None
@@ -1548,6 +1561,11 @@ def high_flip_fallback_decision(asset, timeframe_minutes=5, conn=None, min_indic
     }
     research = market_research_snapshot(asset)
     context = build_context_brain(coinbase, okx, bot_brain, research)
+    historical_archive = load_historical_market_context(conn, asset, timeframe) if conn is not None else {
+        "available": False, "asset": asset, "timeframe_minutes": timeframe,
+        "used_for_vote": False, "reason": "Database connection unavailable", "coverage": [],
+    }
+    context["historical_market_archive"] = historical_archive
     if context.get("high_impact_news_risk") or bot_brain.get("conflict"):
         print(f"OBSIDIAN_HIGH_FLIP_VETO asset={asset} tf={timeframe}m reason=news_or_existing_bot_conflict", flush=True)
         return None
@@ -1622,6 +1640,11 @@ def snipe_strategy_decision(asset, timeframe_minutes=5, conn=None):
     }
     research = market_research_snapshot(asset)
     brain3_report = build_context_brain(coinbase, okx, bot_brain, research)
+    historical_archive = load_historical_market_context(conn, asset, timeframe) if conn is not None else {
+        "available": False, "asset": asset, "timeframe_minutes": timeframe,
+        "used_for_vote": False, "reason": "Database connection unavailable", "coverage": [],
+    }
+    brain3_report["historical_market_archive"] = historical_archive
     if brain3_report.get("high_impact_news_risk") or bot_brain.get("conflict"):
         print(f"OBSIDIAN_SNIPE_VETO asset={asset} tf={timeframe}m reason=news_or_existing_bot_conflict", flush=True)
         return None
