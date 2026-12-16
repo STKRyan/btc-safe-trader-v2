@@ -54,6 +54,26 @@ class IngestTests(unittest.TestCase):
  def test_supported_polymarket_bucket_tiers(self):
   self.assertEqual(m.POLY_BUCKET_SECONDS,{1:60,5:300,30:1800,180:10800,720:43200})
 
+ def test_postgres_schema_commits_ddl_before_ingest(self):
+  class FakeCursor:
+   def fetchone(self): return ("expected_db",)
+  class FakeConnection:
+   def __init__(self): self.sql=[]; self.commits=0
+   def execute(self,sql,*args):
+    self.sql.append(str(sql))
+    return FakeCursor()
+   def commit(self): self.commits+=1
+   def close(self): pass
+  class FakePsycopg:
+   connection=FakeConnection()
+   @classmethod
+   def connect(cls,url): return cls.connection
+  import sys
+  with patch.dict(sys.modules,{"psycopg":FakePsycopg}):
+   store=m.Store("postgresql://fake","postgres","expected_db",0)
+   store.close()
+  self.assertGreaterEqual(FakePsycopg.connection.commits,2)
+
  def test_postgres_schema_uses_valid_double_precision_type(self):
   class FakeCursor:
    def fetchone(self): return ("expected_db",)
@@ -102,6 +122,27 @@ class IngestTests(unittest.TestCase):
    m.poly_history("token-123",100,121,5)
   self.assertEqual([(int(q["start"][0]),int(q["end"][0])) for q in requested],
                    [(100,110),(110,120),(120,121)])
+
+ def test_kalshi_market_window_uses_open_and_close_times(self):
+  market={"open_time":"2026-01-01T00:00:00Z","close_time":"2026-01-01T00:15:00Z"}
+  start,end=m.kalshi_market_window(market,0,2000000000)
+  self.assertEqual(start,m.epoch(market["open_time"],None))
+  self.assertEqual(end,m.epoch(market["close_time"],None))
+
+ def test_kalshi_market_discovery_is_cached_across_assets(self):
+  m._KALSHI_MARKET_CACHE.clear()
+  calls=[]
+  def fake(url):
+   calls.append(url)
+   if "/historical/markets?" in url:
+    return {"markets":[{"ticker":"ETH-OLD","title":"Ethereum market"}],"cursor":None}
+   return {"markets":[{"ticker":"BTC-LIVE","title":"Bitcoin market"}],"cursor":None}
+  with patch.object(m,"get_json",side_effect=fake):
+   btc=m.kalshi_markets("BTC",100,200)
+   eth=m.kalshi_markets("ETH",100,200)
+  self.assertEqual([x["ticker"] for x in btc],["BTC-LIVE"])
+  self.assertEqual([x["ticker"] for x in eth],["ETH-OLD"])
+  self.assertEqual(len(calls),2)
 
  def test_chunk_caps(self):
   self.assertEqual(m.POLY_CHUNK,14*86400); self.assertLessEqual(m.KALSHI_PERIODS,5000)

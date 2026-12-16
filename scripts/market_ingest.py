@@ -93,6 +93,7 @@ class Store:
         if expected_database and backend!="postgres":
             self.db.close()
             raise ValueError("--expected-database is supported only with --backend postgres")
+        logging.info("Initializing PostgreSQL historical archive schema")
         self.db.execute("""CREATE TABLE IF NOT EXISTS market_probability_history(
           provider VARCHAR, asset VARCHAR, market_id VARCHAR, token_id VARCHAR DEFAULT '',
           market_title VARCHAR, observed_at TIMESTAMP, interval_minutes INTEGER,
@@ -103,18 +104,25 @@ class Store:
         self.db.execute("""CREATE TABLE IF NOT EXISTS market_ingest_runs(
           run_id VARCHAR PRIMARY KEY, provider VARCHAR, asset VARCHAR, started_at TIMESTAMP,
           finished_at TIMESTAMP, rows_written BIGINT, status VARCHAR, error VARCHAR)""")
+        self.db.commit()
+        self._pending=0
+        logging.info("PostgreSQL historical archive schema ready")
     def database_size_bytes(self):
         if self.backend!="postgres": return None
         return int(self.db.execute("SELECT pg_database_size(current_database())").fetchone()[0])
     def insert(self,row):
         if self.backend=="postgres":
-            with self.db.cursor() as cur:
-                cur.execute("""INSERT INTO market_probability_history
-                  (provider,asset,market_id,token_id,market_title,observed_at,interval_minutes,
-                   implied_probability,raw_price,metadata_json)
-                  VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                  ON CONFLICT(provider,market_id,token_id,observed_at,interval_minutes) DO NOTHING""",row)
-                inserted=cur.rowcount
+            try:
+                with self.db.cursor() as cur:
+                    cur.execute("""INSERT INTO market_probability_history
+                      (provider,asset,market_id,token_id,market_title,observed_at,interval_minutes,
+                       implied_probability,raw_price,metadata_json)
+                      VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                      ON CONFLICT(provider,market_id,token_id,observed_at,interval_minutes) DO NOTHING""",row)
+                    inserted=cur.rowcount
+            except Exception:
+                logging.exception("PostgreSQL history insert failed asset=%s market=%s",row[1],row[2])
+                raise
             self._pending+=1
             if self._pending>=100: self.commit()
             return int(inserted)
@@ -152,27 +160,47 @@ def kalshi_cutoff():
     if not value: raise RuntimeError("Kalshi historical cutoff response has no market settlement cutoff")
     return epoch(value,dt.datetime.now(dt.timezone.utc))
 
+_KALSHI_MARKET_CACHE = {}
+
 def kalshi_markets(asset,start,end):
-    found={}; historical_discovered=False
-    # The historical markets endpoint is cursor-paginated and does not accept
-    # the live endpoint's min_close_ts/max_close_ts filters. Historical
-    # discovery is required: do not silently report a live-only partial archive.
-    for path,params in (("/markets",{"limit":1000,"min_close_ts":start,"max_close_ts":end}),
-                        ("/historical/markets",{"limit":1000})):
-        try:
-            for m in paginate(KALSHI,path,params,("markets",)):
-                title=" ".join(str(m.get(k) or "") for k in ("title","subtitle","ticker","event_ticker","series_ticker"))
-                if asset_match(title)==asset and m.get("ticker"): found[str(m["ticker"])]=m
-            if path=="/historical/markets": historical_discovered=True
-        except Exception as e:
-            if path=="/historical/markets":
-                raise RuntimeError("Kalshi historical market discovery failed; refusing an incomplete archive: "+str(e)) from e
-            logging.warning("Kalshi live-market discovery %s: %s",asset,e)
-    if not historical_discovered:
-        raise RuntimeError("Kalshi historical market discovery did not complete")
-    return list(found.values())
+    # Discover both tiers once per run, then reuse the asset buckets. The old
+    # per-asset implementation paginated the entire historical catalog 11 times.
+    cache_key=(int(start),int(end))
+    if cache_key not in _KALSHI_MARKET_CACHE:
+        found={name:{} for name in ASSETS}; historical_discovered=False
+        for path,params in (("/markets",{"limit":1000,"min_close_ts":start,"max_close_ts":end}),
+                            ("/historical/markets",{"limit":1000})):
+            try:
+                for m in paginate(KALSHI,path,params,("markets",)):
+                    title=" ".join(str(m.get(k) or "") for k in ("title","subtitle","ticker","event_ticker","series_ticker"))
+                    matched=asset_match(title)
+                    if matched and m.get("ticker"): found[matched][str(m["ticker"])]=m
+                if path=="/historical/markets": historical_discovered=True
+            except Exception as e:
+                if path=="/historical/markets":
+                    raise RuntimeError("Kalshi historical market discovery failed; refusing an incomplete archive: "+str(e)) from e
+                logging.warning("Kalshi live-market discovery failed: %s",e)
+        if not historical_discovered:
+            raise RuntimeError("Kalshi historical market discovery did not complete")
+        _KALSHI_MARKET_CACHE[cache_key]={name:list(rows.values()) for name,rows in found.items()}
+    return list(_KALSHI_MARKET_CACHE[cache_key].get(asset,[]))
+
+def kalshi_market_window(m,start,end):
+    """Restrict candle requests to each market's actual open/close lifetime."""
+    open_value=m.get("open_time") or m.get("created_time")
+    close_value=(m.get("close_time") or m.get("latest_expiration_time") or
+                 m.get("expected_expiration_time") or m.get("settlement_ts") or m.get("settled_time"))
+    if open_value:
+        try: start=max(int(start),epoch(open_value,dt.datetime.fromtimestamp(int(start),dt.timezone.utc)))
+        except (TypeError,ValueError,OverflowError): pass
+    if close_value:
+        try: end=min(int(end),epoch(close_value,dt.datetime.fromtimestamp(int(end),dt.timezone.utc)))
+        except (TypeError,ValueError,OverflowError): pass
+    return int(start),int(end)
 
 def kalshi_candles(m,start,end,interval,cutoff):
+    start,end=kalshi_market_window(m,start,end)
+    if start>=end: return []
     ticker=str(m["ticker"]); series=m.get("series_ticker"); out=[]
     settled=m.get("settlement_ts") or m.get("settled_time") or m.get("close_time")
     try: archived=bool(settled) and epoch(settled,dt.datetime.now(dt.timezone.utc)) < cutoff

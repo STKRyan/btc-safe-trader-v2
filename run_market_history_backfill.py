@@ -18,6 +18,23 @@ EXPECTED_DATABASE_DEFAULT = "master_trader_prod_db_fwof"
 ASSETS = ("BTC", "ETH", "SOL", "XRP", "ZEC", "HYPE", "DOGE", "BNB", "GOLD", "SILVER", "OIL")
 
 
+def _run_importer(command, env):
+    """Stream importer output to Render logs and retain a short diagnostic tail."""
+    process = subprocess.Popen(
+        command, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, bufsize=1,
+    )
+    tail = []
+    assert process.stdout is not None
+    for line in process.stdout:
+        message = line.rstrip()
+        print("JARVIS_HISTORY_IMPORT " + message, flush=True)
+        tail.append(message)
+        if len(tail) > 40:
+            tail.pop(0)
+    return process.wait(), tail
+
+
 def _run_backfill():
     if os.getenv("JARVIS_HISTORY_BACKFILL", "").strip().lower() != "enabled":
         return
@@ -97,22 +114,25 @@ def _run_backfill():
             )
             env = os.environ.copy()
             env["PYTHONUNBUFFERED"] = "1"
-            result = subprocess.run(command, env=env, check=False)
+            exit_code, log_tail = _run_importer(command, env)
             max_size = float(max_size_gb)
             current_size = int(conn.execute("SELECT pg_database_size(current_database())").fetchone()[0])
             size_limit = int(max_size * 1024**3) if max_size > 0 else None
-            if result.returncode == 0:
+            if exit_code == 0:
                 status = "completed"
             elif size_limit is not None and current_size >= size_limit:
                 status = "stopped_size_guard"
             else:
                 status = "failed"
-            detail = f"importer_exit_code={result.returncode};database_size_bytes={current_size}"
+            detail = (
+                f"importer_exit_code={exit_code};database_size_bytes={current_size};"
+                f"log_tail={' | '.join(log_tail)[-1000:]}"
+            )
             conn.execute("""
               UPDATE jarvis_market_history_backfill_control
               SET status=%s,finished_at=NOW(),exit_code=%s,detail=%s
               WHERE job_key=%s
-            """, (status, result.returncode, detail, JOB_KEY))
+            """, (status, exit_code, detail, JOB_KEY))
             print(f"JARVIS_HISTORY_BACKFILL {status} {detail}", flush=True)
         except Exception as exc:
             try:
