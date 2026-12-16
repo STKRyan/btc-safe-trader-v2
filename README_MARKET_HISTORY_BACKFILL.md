@@ -18,7 +18,7 @@ The worker starts the import in a daemon thread after its normal database initia
 ## What it imports
 
 - Polymarket: each outcome token's full market-life history at permanent 3-hour resolution, plus recent 5-minute history.
-- Kalshi: archived market candles from 2020-01-01, where the public API provides them.
+- Kalshi: archived market candles from 2020-01-01, where the public API provides them. The market catalog is paginated once per run and bucketed by asset; candle requests are clipped to each market's open/close lifetime to avoid repeatedly requesting years of empty time ranges.
 - Assets: BTC, ETH, SOL, XRP, ZEC, HYPE, DOGE, BNB, Gold, Silver, Oil.
 
 The importer checks `current_database()` against the expected target before creating any history tables. It only creates the dedicated history, ingest-run, and one-time control tables. It does not modify user accounts, subscriptions, paper-call counts, trading ledgers, or place orders.
