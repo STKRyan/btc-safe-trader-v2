@@ -54,6 +54,26 @@ class IngestTests(unittest.TestCase):
  def test_supported_polymarket_bucket_tiers(self):
   self.assertEqual(m.POLY_BUCKET_SECONDS,{1:60,5:300,30:1800,180:10800,720:43200})
 
+ def test_postgres_schema_commits_ddl_before_ingest(self):
+  class FakeCursor:
+   def fetchone(self): return ("expected_db",)
+  class FakeConnection:
+   def __init__(self): self.sql=[]; self.commits=0
+   def execute(self,sql,*args):
+    self.sql.append(str(sql))
+    return FakeCursor()
+   def commit(self): self.commits+=1
+   def close(self): pass
+  class FakePsycopg:
+   connection=FakeConnection()
+   @classmethod
+   def connect(cls,url): return cls.connection
+  import sys
+  with patch.dict(sys.modules,{"psycopg":FakePsycopg}):
+   store=m.Store("postgresql://fake","postgres","expected_db",0)
+   store.close()
+  self.assertGreaterEqual(FakePsycopg.connection.commits,2)
+
  def test_postgres_schema_uses_valid_double_precision_type(self):
   class FakeCursor:
    def fetchone(self): return ("expected_db",)
