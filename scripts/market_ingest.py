@@ -104,18 +104,25 @@ class Store:
         self.db.execute("""CREATE TABLE IF NOT EXISTS market_ingest_runs(
           run_id VARCHAR PRIMARY KEY, provider VARCHAR, asset VARCHAR, started_at TIMESTAMP,
           finished_at TIMESTAMP, rows_written BIGINT, status VARCHAR, error VARCHAR)""")
+        self.db.commit()
+        self._pending=0
+        logging.info("PostgreSQL historical archive schema ready")
     def database_size_bytes(self):
         if self.backend!="postgres": return None
         return int(self.db.execute("SELECT pg_database_size(current_database())").fetchone()[0])
     def insert(self,row):
         if self.backend=="postgres":
-            with self.db.cursor() as cur:
-                cur.execute("""INSERT INTO market_probability_history
-                  (provider,asset,market_id,token_id,market_title,observed_at,interval_minutes,
-                   implied_probability,raw_price,metadata_json)
-                  VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                  ON CONFLICT(provider,market_id,token_id,observed_at,interval_minutes) DO NOTHING""",row)
-                inserted=cur.rowcount
+            try:
+                with self.db.cursor() as cur:
+                    cur.execute("""INSERT INTO market_probability_history
+                      (provider,asset,market_id,token_id,market_title,observed_at,interval_minutes,
+                       implied_probability,raw_price,metadata_json)
+                      VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                      ON CONFLICT(provider,market_id,token_id,observed_at,interval_minutes) DO NOTHING""",row)
+                    inserted=cur.rowcount
+            except Exception:
+                logging.exception("PostgreSQL history insert failed asset=%s market=%s",row[1],row[2])
+                raise
             self._pending+=1
             if self._pending>=100: self.commit()
             return int(inserted)
