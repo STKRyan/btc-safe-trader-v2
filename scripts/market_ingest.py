@@ -152,27 +152,47 @@ def kalshi_cutoff():
     if not value: raise RuntimeError("Kalshi historical cutoff response has no market settlement cutoff")
     return epoch(value,dt.datetime.now(dt.timezone.utc))
 
+_KALSHI_MARKET_CACHE = {}
+
 def kalshi_markets(asset,start,end):
-    found={}; historical_discovered=False
-    # The historical markets endpoint is cursor-paginated and does not accept
-    # the live endpoint's min_close_ts/max_close_ts filters. Historical
-    # discovery is required: do not silently report a live-only partial archive.
-    for path,params in (("/markets",{"limit":1000,"min_close_ts":start,"max_close_ts":end}),
-                        ("/historical/markets",{"limit":1000})):
-        try:
-            for m in paginate(KALSHI,path,params,("markets",)):
-                title=" ".join(str(m.get(k) or "") for k in ("title","subtitle","ticker","event_ticker","series_ticker"))
-                if asset_match(title)==asset and m.get("ticker"): found[str(m["ticker"])]=m
-            if path=="/historical/markets": historical_discovered=True
-        except Exception as e:
-            if path=="/historical/markets":
-                raise RuntimeError("Kalshi historical market discovery failed; refusing an incomplete archive: "+str(e)) from e
-            logging.warning("Kalshi live-market discovery %s: %s",asset,e)
-    if not historical_discovered:
-        raise RuntimeError("Kalshi historical market discovery did not complete")
-    return list(found.values())
+    # Discover both tiers once per run, then reuse the asset buckets. The old
+    # per-asset implementation paginated the entire historical catalog 11 times.
+    cache_key=(int(start),int(end))
+    if cache_key not in _KALSHI_MARKET_CACHE:
+        found={name:{} for name in ASSETS}; historical_discovered=False
+        for path,params in (("/markets",{"limit":1000,"min_close_ts":start,"max_close_ts":end}),
+                            ("/historical/markets",{"limit":1000})):
+            try:
+                for m in paginate(KALSHI,path,params,("markets",)):
+                    title=" ".join(str(m.get(k) or "") for k in ("title","subtitle","ticker","event_ticker","series_ticker"))
+                    matched=asset_match(title)
+                    if matched and m.get("ticker"): found[matched][str(m["ticker"])]=m
+                if path=="/historical/markets": historical_discovered=True
+            except Exception as e:
+                if path=="/historical/markets":
+                    raise RuntimeError("Kalshi historical market discovery failed; refusing an incomplete archive: "+str(e)) from e
+                logging.warning("Kalshi live-market discovery failed: %s",e)
+        if not historical_discovered:
+            raise RuntimeError("Kalshi historical market discovery did not complete")
+        _KALSHI_MARKET_CACHE[cache_key]={name:list(rows.values()) for name,rows in found.items()}
+    return list(_KALSHI_MARKET_CACHE[cache_key].get(asset,[]))
+
+def kalshi_market_window(m,start,end):
+    """Restrict candle requests to each market's actual open/close lifetime."""
+    open_value=m.get("open_time") or m.get("created_time")
+    close_value=(m.get("close_time") or m.get("latest_expiration_time") or
+                 m.get("expected_expiration_time") or m.get("settlement_ts") or m.get("settled_time"))
+    if open_value:
+        try: start=max(int(start),epoch(open_value,dt.datetime.fromtimestamp(int(start),dt.timezone.utc)))
+        except (TypeError,ValueError,OverflowError): pass
+    if close_value:
+        try: end=min(int(end),epoch(close_value,dt.datetime.fromtimestamp(int(end),dt.timezone.utc)))
+        except (TypeError,ValueError,OverflowError): pass
+    return int(start),int(end)
 
 def kalshi_candles(m,start,end,interval,cutoff):
+    start,end=kalshi_market_window(m,start,end)
+    if start>=end: return []
     ticker=str(m["ticker"]); series=m.get("series_ticker"); out=[]
     settled=m.get("settlement_ts") or m.get("settled_time") or m.get("close_time")
     try: archived=bool(settled) and epoch(settled,dt.datetime.now(dt.timezone.utc)) < cutoff
