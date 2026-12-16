@@ -123,6 +123,26 @@ class IngestTests(unittest.TestCase):
   self.assertEqual([(int(q["start"][0]),int(q["end"][0])) for q in requested],
                    [(100,110),(110,120),(120,121)])
 
+ def test_polymarket_asset_match_ignores_generic_multi_asset_description(self):
+  market={"question":"Bitcoin Up or Down?","slug":"bitcoin-up-or-down","description":"Markets for Bitcoin, Ethereum, Solana and other assets."}
+  self.assertEqual(m.poly_market_asset_match(market),"BTC")
+
+ def test_polymarket_asset_match_rejects_ambiguous_primary_question(self):
+  market={"question":"Bitcoin versus Ethereum","description":"Bitcoin"}
+  self.assertIsNone(m.poly_market_asset_match(market))
+
+ def test_kalshi_discovery_failure_is_cached_across_assets(self):
+  m._KALSHI_MARKET_CACHE.clear()
+  calls=[]
+  def fake_paginate(base,path,params,keys):
+   calls.append(path)
+   if path=="/historical/markets": raise RuntimeError("429")
+   return []
+  with patch.object(m,"paginate",side_effect=fake_paginate):
+   with self.assertRaises(RuntimeError): m.kalshi_markets("BTC",100,200)
+   with self.assertRaises(RuntimeError): m.kalshi_markets("ETH",100,200)
+  self.assertEqual(calls,["/markets","/historical/markets"])
+
  def test_kalshi_market_window_uses_open_and_close_times(self):
   market={"open_time":"2026-01-01T00:00:00Z","close_time":"2026-01-01T00:15:00Z"}
   start,end=m.kalshi_market_window(market,0,2000000000)

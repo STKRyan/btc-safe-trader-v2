@@ -45,13 +45,26 @@ def items(payload,*keys):
             if isinstance(payload.get(k),list): return [x for x in payload[k] if isinstance(x,dict)]
     return []
 
-def asset_match(text):
+def asset_matches(text):
     text=str(text or "").lower()
     matches=[]
     for asset,aliases in ASSETS.items():
         if any(re.search(r"(?<![a-z0-9])"+re.escape(a)+r"(?![a-z0-9])",text) for a in aliases):
             matches.append(asset)
+    return matches
+
+def asset_match(text):
+    matches=asset_matches(text)
     return matches[0] if len(matches)==1 else None
+
+def poly_market_asset_match(market):
+    # Prefer the actual question/title/slug. Descriptions often contain generic
+    # cross-asset copy, which made otherwise valid BTC/ETH markets look ambiguous.
+    primary=" ".join(str(market.get(k) or "") for k in ("question","title","slug","ticker"))
+    matches=asset_matches(primary)
+    if len(matches)==1: return matches[0]
+    if len(matches)>1: return None
+    return asset_match(market.get("description"))
 
 def probability(value):
     try: n=float(value)
@@ -163,27 +176,34 @@ def kalshi_cutoff():
 _KALSHI_MARKET_CACHE = {}
 
 def kalshi_markets(asset,start,end):
-    # Discover both tiers once per run, then reuse the asset buckets. The old
-    # per-asset implementation paginated the entire historical catalog 11 times.
+    # Discover both tiers once per run, then reuse the asset buckets. Cache
+    # failures too, so one 429 does not trigger 11 repeated catalog scans.
     cache_key=(int(start),int(end))
     if cache_key not in _KALSHI_MARKET_CACHE:
-        found={name:{} for name in ASSETS}; historical_discovered=False
-        for path,params in (("/markets",{"limit":1000,"min_close_ts":start,"max_close_ts":end}),
-                            ("/historical/markets",{"limit":1000})):
-            try:
-                for m in paginate(KALSHI,path,params,("markets",)):
-                    title=" ".join(str(m.get(k) or "") for k in ("title","subtitle","ticker","event_ticker","series_ticker"))
-                    matched=asset_match(title)
-                    if matched and m.get("ticker"): found[matched][str(m["ticker"])]=m
-                if path=="/historical/markets": historical_discovered=True
-            except Exception as e:
-                if path=="/historical/markets":
-                    raise RuntimeError("Kalshi historical market discovery failed; refusing an incomplete archive: "+str(e)) from e
-                logging.warning("Kalshi live-market discovery failed: %s",e)
-        if not historical_discovered:
-            raise RuntimeError("Kalshi historical market discovery did not complete")
-        _KALSHI_MARKET_CACHE[cache_key]={name:list(rows.values()) for name,rows in found.items()}
-    return list(_KALSHI_MARKET_CACHE[cache_key].get(asset,[]))
+        try:
+            found={name:{} for name in ASSETS}; historical_discovered=False
+            for path,params in (("/markets",{"limit":1000,"min_close_ts":start,"max_close_ts":end}),
+                                ("/historical/markets",{"limit":1000})):
+                try:
+                    for m in paginate(KALSHI,path,params,("markets",)):
+                        title=" ".join(str(m.get(k) or "") for k in ("title","subtitle","ticker","event_ticker","series_ticker"))
+                        matched=asset_match(title)
+                        if matched and m.get("ticker"): found[matched][str(m["ticker"])]=m
+                    if path=="/historical/markets": historical_discovered=True
+                except Exception as e:
+                    if path=="/historical/markets":
+                        raise RuntimeError("Kalshi historical market discovery failed; refusing an incomplete archive: "+str(e)) from e
+                    logging.warning("Kalshi live-market discovery failed: %s",e)
+            if not historical_discovered:
+                raise RuntimeError("Kalshi historical market discovery did not complete")
+            _KALSHI_MARKET_CACHE[cache_key]={name:list(rows.values()) for name,rows in found.items()}
+        except Exception as e:
+            _KALSHI_MARKET_CACHE[cache_key]=e
+            raise
+    cached=_KALSHI_MARKET_CACHE[cache_key]
+    if isinstance(cached,BaseException):
+        raise RuntimeError("Cached Kalshi market discovery failure for this run: "+str(cached)) from cached
+    return list(cached.get(asset,[]))
 
 def kalshi_market_window(m,start,end):
     """Restrict candle requests to each market's actual open/close lifetime."""
@@ -251,9 +271,8 @@ def poly_markets(asset):
             batch=items(get_json(GAMMA+"/markets?"+q),"markets")
             if not batch: break
             for m in batch:
-                title=" ".join(str(m.get(k) or "") for k in ("question","title","slug","description"))
                 mid=m.get("conditionId") or m.get("id")
-                if asset_match(title)==asset and mid: found[str(mid)]=m
+                if poly_market_asset_match(m)==asset and mid: found[str(mid)]=m
             if len(batch)<200: break
             offset+=len(batch); time.sleep(.08)
     return list(found.values())
