@@ -93,6 +93,7 @@ class Store:
         if expected_database and backend!="postgres":
             self.db.close()
             raise ValueError("--expected-database is supported only with --backend postgres")
+        logging.info("Initializing PostgreSQL historical archive schema")
         self.db.execute("""CREATE TABLE IF NOT EXISTS market_probability_history(
           provider VARCHAR, asset VARCHAR, market_id VARCHAR, token_id VARCHAR DEFAULT '',
           market_title VARCHAR, observed_at TIMESTAMP, interval_minutes INTEGER,
